@@ -92,7 +92,7 @@ export class Studio implements StudioLike {
   private down: Line | null = null;
   private wantVoice: MediaStreamTrack | null = null;
   private wantFilm: MediaStream | null = null;
-  private mouth: RTCRtpSender | null = null;
+  private mouth: RTCRtpTransceiver | null = null;
   /** `stream` is null once what is sent has to be sent afresh. */
   private sentFilm: { stream: MediaStream | null; parts: RTCRtpTransceiver[] } | null = null;
   private wanted = new Map<string, { id: string; kind: 'voice' | 'film' }>();
@@ -130,7 +130,7 @@ export class Studio implements StudioLike {
       await this.connected(pc);
       this.check(epoch);
       this.up = { pc, session: s.session, own: s.own };
-      this.mouth = voice.sender;
+      this.mouth = voice;
       this.id = s.id;
       this.guard(pc, epoch, () => this.gone());
       this.looking = window.setInterval(() => { void this.look(); }, LOOK);
@@ -210,7 +210,7 @@ export class Studio implements StudioLike {
   sendVoice(track: MediaStreamTrack | null): void {
     this.wantVoice = track;
     // Another track on the same line: nothing to agree with the studio.
-    void this.mouth?.replaceTrack(track).catch(() => {});
+    void this.mouth?.sender.replaceTrack(track).catch(() => {});
   }
 
   sendFilm(stream: MediaStream | null): void {
@@ -224,6 +224,9 @@ export class Studio implements StudioLike {
       this.gone();
     });
   }
+
+  /** An answer from the studio, with the voice and the film's sound each set as it should be. Every answer covers both. */
+  private tuned(sdp: string, sounds: string[]): string { return tuneOpus(tuneOpus(sdp, [this.mouth!.mid!], SPEECH), sounds, MUSIC); }
 
   private async syncFilm(epoch: number): Promise<void> {
     this.check(epoch);
@@ -239,7 +242,7 @@ export class Studio implements StudioLike {
       const out = await this.ask<{ sdp: string | null }>('drop', { session: up.session, own: up.own, mids, sdp });
       this.check(epoch);
       if (!out.sdp) throw new Error('drop: no answer');
-      await pc.setRemoteDescription({ type: 'answer', sdp: out.sdp });
+      await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(out.sdp, []) });
     }
     const tracks = film?.getTracks().filter((t) => t.readyState === 'live') ?? [];
     if (!film || this.sentFilm || !tracks.some((t) => t.kind === 'video')) return;
@@ -263,7 +266,7 @@ export class Studio implements StudioLike {
       tracks: parts.map((t) => ({ mid: t.mid, name: named(sounds.includes(t.mid!) ? 'sound' : 'film') })),
     });
     this.check(epoch);
-    await pc.setRemoteDescription({ type: 'answer', sdp: tuneOpus(out.sdp, sounds, MUSIC) });
+    await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(out.sdp, sounds) });
     for (const t of parts) if (!sounds.includes(t.mid!)) {
       const how = t.sender.getParameters();
       how.degradationPreference = 'maintain-framerate';

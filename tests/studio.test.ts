@@ -69,6 +69,8 @@ describe('the studio, by way of its server function', () => {
     const up = FakePC.all[0], video = up.getTransceivers().find((t) => t.kind === 'video')!;
     expect(video.init.sendEncodings).toHaveLength(2);
     expect(up.remote.at(-1)).toContain('stereo=1');
+    // The voice keeps its own setting through every change the film makes.
+    expect(up.remote.every((sdp) => sdp.includes('maxaveragebitrate=48000'))).toBe(true);
     expect(cloud.requests.find((r) => JSON.stringify(r.body).includes('"preferredRid":"a"'))).toBeDefined();
     a.sendFilm(null); b.want([a.id], null);
     await run(1000);
