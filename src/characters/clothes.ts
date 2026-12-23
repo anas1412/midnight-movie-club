@@ -1,8 +1,8 @@
-import { Color, FrontSide, LatheGeometry, MeshPhysicalNodeMaterial, SkinnedMesh, Vector2, Vector3, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
-import { abs, atan, attribute, clamp, Continue, cross, dFdx, dFdy, dot, exp, float, Fn, fract, fwidth, If, length, Loop, max, mix, normalize, normalMap, positionGeometry, positionView, sign, sin, smoothstep, texture, uniform, uniformArray, uv, vec2, vec3 } from 'three/tsl';
+import { Color, FrontSide, LatheGeometry, MeshPhysicalNodeMaterial, SkinnedMesh, Vector2, Vector3, type BufferGeometry, type Node, type Skeleton, type Texture } from 'three/webgpu';
+import { abs, atan, attribute, clamp, Continue, cross, dFdx, dFdy, dot, exp, float, Fn, fract, fwidth, If, length, Loop, max, mix, normalize, normalMap, positionGeometry, positionView, referenceBuffer, sign, sin, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { skipOcclusion } from '../render/layers';
 import type { Materials } from '../render/materials/library';
-import { TintedPhysicalMaterial } from '../render/materials/tinted';
+import { own, ownTexture, TintedPhysicalMaterial } from '../render/materials/tinted';
 import type { TextureName } from '../render/textures';
 import type { Rig } from './rig';
 import type { Fabric, Weave } from './tailoring/wear';
@@ -22,27 +22,39 @@ export function bends(rig: Rig): Bend[] {
   return out;
 }
 
+/** The joints of a guest: elbows, knees and hips, on each side. */
+const JOINTS = 6;
+/**
+ * A guest's joints as the shader reads them: for each, where it is and how far it is bent now, then the
+ * way the limb runs through it. One for each guest, on every garment they wear (`userData.creases`).
+ */
+export function creaseData(bends: Bend[]): Float32Array {
+  const data = new Float32Array(JOINTS * 8);
+  bends.forEach((b, i) => { b.at.toArray(data, i * 8); b.axis.toArray(data, i * 8 + 4); });
+  return data;
+}
+/** Bends joint `i` this far, 0 to 1. */
+export const setBend = (data: Float32Array, i: number, bent: number): void => { data[i * 8 + 3] = bent; };
+
 /**
  * The creases a bending joint presses into cloth, in metres. The folds of cloth at rest are cut into the
  * garments themselves (tailoring/); these come only as the joint bends past how it hangs. Measured where
  * the garment was made (`p`, the unposed position), so they stay put on the cloth as the guest moves.
  */
-function creased(p: Node<'vec3'>, creases: Bend[], flex: { value: number[] }): Node<'float'> {
-  const bendAt = uniformArray<'vec3'>(creases.map((c) => c.at), 'vec3');
-  const bendAxis = uniformArray<'vec3'>(creases.map((c) => c.axis), 'vec3');
-  // The same array the guest writes each frame (Character): read again on every draw.
-  const flexed = uniformArray<'float'>(flex.value, 'float');
+function creased(p: Node<'vec3'>): Node<'float'> {
+  // Read from the mesh being drawn, as its skeleton is: every guest's cloth is one shader.
+  const joints = referenceBuffer('userData.creases', 'vec4', JOINTS * 2, null) as unknown as { element(i: Node<'int'>): Node<'vec4'> };
   return Fn(() => {
     const h = float(0).toVar();
-    Loop(creases.length, ({ i }) => {
-      const v = p.sub(bendAt.element(i)).toVar(), a = bendAxis.element(i).toVar();
+    Loop(JOINTS, ({ i }) => {
+      const joint = joints.element(i.mul(2)).toVar(), a = joints.element(i.mul(2).add(1)).xyz.toVar(), v = p.sub(joint.xyz).toVar();
       const s = dot(v, a).toVar(), side = v.sub(a.mul(s)).toVar(), r = length(side).toVar();
       // Most of a garment is nowhere near a given joint: leaving early skips most of the cost of cloth.
       If(abs(s).greaterThan(0.1).or(r.greaterThan(0.15)), () => { Continue(); });
       const turn = atan(dot(side, cross(a, vec3(0, 0, 1))), side.z);
       const near = exp(s.mul(s).negate().div(0.0014)).mul(float(1).sub(smoothstep(0.09, 0.15, r)));
       // They fan out from the crook of the joint and die away round the side of it.
-      h.addAssign(flexed.element(i).mul(near).mul(sin(s.mul(170).add(abs(sin(turn)).mul(3.4)).add(float(i).mul(1.7)))));
+      h.addAssign(joint.w.mul(near).mul(sin(s.mul(170).add(abs(sin(turn)).mul(3.4)).add(float(i).mul(1.7)))));
     });
     return h.mul(0.0022);
   }).once()().toVar('clothCrease');
@@ -62,40 +74,63 @@ const WEAVES: Record<Exclude<Weave, 'gold' | 'pearl'>, { map: TextureName; tile:
   rib: { map: 'rib', tile: 0.044, bump: 1, rough: 1, sheen: 0.45 },
 };
 
-/** A garment's outside. Every cloth is the same shader, with its own weave, colour and stripe. */
-function clothMaterial(f: Fabric & { weave: keyof typeof WEAVES }, mats: Materials, creases: Bend[], flex: { value: number[] }): TintedPhysicalMaterial {
-  const tint = new Color(f.color), look = WEAVES[f.weave], maps = mats.maps(look.map);
-  // Only the outside is drawn here; the inside is the lining (merge.ts).
-  const m = new TintedPhysicalMaterial({ side: FrontSide, color: tint, sheen: look.sheen, sheenRoughness: 0.55, sheenColor: tint.clone().lerp(new Color(0xffffff), 0.3) });
-  const at = uv(), st = at.div(uniform(look.tile)), sew = attribute<'vec3'>('sew', 'vec3');
-  const crease = creased(positionGeometry, creases, flex);
+/** A garment's outside: what makes it this cloth and no other. How it is drawn is the same for all (clothNodes). */
+class ClothMaterial extends TintedPhysicalMaterial {
+  weave: Texture | null = null;
+  weaveNormal: Texture | null = null;
+  weaveRough: Texture | null = null;
+  /** Metres one tile of the weave covers, how strongly it is bumped, and its roughness. */
+  weaveLook = new Vector3();
+  /** The stripe: metres from one to the next, its width, and how much of it shows (0: none). */
+  stripe = new Vector3(1, 0, 0);
+  /** The stripe's colour, as a share of the cloth's own, which it is multiplied into. */
+  stripeShare = new Vector3(1, 1, 1);
+}
+
+/** The one set of nodes every cloth is drawn by. */
+let nodes: Pick<ClothMaterial, 'tintNode' | 'sheenNode' | 'roughnessNode' | 'normalNode'> | null = null;
+function clothNodes(): NonNullable<typeof nodes> {
+  if (nodes) return nodes;
+  const look = own('weaveLook', 'vec3'), stripe = own('stripe', 'vec3'), at = uv(), st = at.div(look.x), sew = attribute<'vec3'>('sew', 'vec3');
+  const crease = creased(positionGeometry);
 
   // A stripe is woven in, so it runs with the grain; far off, where it is finer than a pixel, it fades to its average.
-  const s = f.stripe, c = new Color(s?.color ?? 0xffffff), gap = uniform(s?.gap ?? 1), wide = uniform(s?.width ?? 0);
+  const gap = stripe.x, wide = stripe.y;
   const fine = fwidth(at.x).max(1e-5), off = abs(fract(at.x.div(gap).add(0.5)).sub(0.5)).mul(gap);
   const line = float(1).sub(smoothstep(wide.mul(0.5).sub(fine.mul(0.5)), wide.mul(0.5).add(fine.mul(0.5)), off)).mul(clamp(wide.div(fine), 0, 1));
-  // As a share of the cloth's own colour, which it is multiplied into.
-  const share = uniform(new Vector3(c.r / Math.max(tint.r, 1e-3), c.g / Math.max(tint.g, 1e-3), c.b / Math.max(tint.b, 1e-3)));
   // Sewn lines, and the row of stitches just in from a turned edge.
   // Across a room they are finer than a pixel, and fade instead of breaking up into dots.
   const near = (d: Node<'float'>, size: number): Node<'float'> => clamp(float(size).div(fwidth(d).max(1e-6)), 0, 1);
   const seam = float(1).sub(smoothstep(0.0006, 0.0022, abs(sew.x))).mul(near(sew.x, 0.0024)), stitch = float(1).sub(smoothstep(0.0004, 0.0012, abs(sew.y.sub(0.0055)))).mul(near(sew.y, 0.0012));
-  m.tintNode = texture(maps.map, st).rgb.mul(mix(vec3(1), share, line.mul(uniform(s ? 0.8 : 0))))
+  const tintNode = ownTexture('weave', st).rgb.mul(mix(vec3(1), own('stripeShare', 'vec3'), line.mul(stripe.z)))
     .mul(float(1).sub(seam.mul(0.42))).mul(float(1).sub(stitch.mul(0.14))).mul(sew.z);
-  // The bloom on the nap is light from all round, and there is none of that down in a fold.
-  m.sheenNode = uniform(new Vector3(m.sheenColor.r, m.sheenColor.g, m.sheenColor.b).multiplyScalar(look.sheen)).mul(sew.z.mul(sew.z));
-  m.roughnessNode = texture(maps.roughnessMap, st).g.mul(uniform(look.rough));
 
   // The surface: the weave, bumped by the creases of a bent joint, the groove of a seam and the pull of stitches.
-  const weave = normalMap(texture(maps.normalMap, st), vec2(uniform(look.bump)));
-  m.normalNode = Fn(() => {
+  const weave = normalMap(ownTexture('weaveNormal', st), vec2(look.y));
+  const normalNode = Fn(() => {
     const h = crease.sub(float(1).sub(smoothstep(0, 0.0035, abs(sew.x))).mul(near(sew.x, 0.0016)).mul(0.0014)).sub(stitch.mul(0.0004));
     const sx = dFdx(positionView), sy = dFdy(positionView), n = normalize(weave).toVar();
     const r1 = cross(sy, n), r2 = cross(n, sx), det = dot(sx, r1);
     const grad = sign(det).mul(dFdx(h).mul(r1).add(dFdy(h).mul(r2)));
     return normalize(max(abs(det), 1e-12).mul(n).sub(grad));
   })();
-  return m;
+  // The bloom on the nap is light from all round, and there is none of that down in a fold.
+  const sheenNode = own('sheenColor', 'color').mul(own('sheen', 'float')).mul(sew.z.mul(sew.z));
+  nodes = { tintNode, sheenNode, roughnessNode: ownTexture('weaveRough', st).g.mul(look.z), normalNode };
+  return nodes;
+}
+export function clothMaterial(f: Fabric & { weave: keyof typeof WEAVES }, mats: Materials): ClothMaterial {
+  const tint = new Color(f.color), look = WEAVES[f.weave], maps = mats.maps(look.map), s = f.stripe;
+  // Only the outside is drawn here; the inside is the lining (merge.ts).
+  const m = new ClothMaterial({ side: FrontSide, color: tint, sheen: look.sheen, sheenRoughness: 0.55, sheenColor: tint.clone().lerp(new Color(0xffffff), 0.3) });
+  m.weave = maps.map; m.weaveNormal = maps.normalMap; m.weaveRough = maps.roughnessMap;
+  m.weaveLook.set(look.tile, look.bump, look.rough);
+  if (s) {
+    const c = new Color(s.color);
+    m.stripe.set(s.gap, s.width, 0.8);
+    m.stripeShare.set(c.r / Math.max(tint.r, 1e-3), c.g / Math.max(tint.g, 1e-3), c.b / Math.max(tint.b, 1e-3));
+  }
+  return Object.assign(m, clothNodes());
 }
 
 /** The colour inside a garment: its own, darker. */
@@ -105,10 +140,11 @@ export const liningColor = (f: Fabric): Color => new Color(f.color).multiplyScal
 export const isCloth = (f: Fabric): boolean => f.weave !== 'gold' && f.weave !== 'pearl';
 
 /** The outside of a garment, moving with `skeleton`. Its inside and its shadow are joined with the guest's others (merge.ts). */
-export function garmentMesh(geometry: BufferGeometry, fabric: Fabric, mats: Materials, skeleton: Skeleton, creases: Bend[], flex: { value: number[] }): SkinnedMesh {
+export function garmentMesh(geometry: BufferGeometry, fabric: Fabric, mats: Materials, skeleton: Skeleton, creases: Float32Array): SkinnedMesh {
   const { weave } = fabric;
   const solid = weave === 'gold' ? { metalness: 1, roughness: 0.28 } : { roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.15 };
-  const mesh = new SkinnedMesh(geometry, weave === 'gold' || weave === 'pearl' ? new MeshPhysicalNodeMaterial({ color: fabric.color, ...solid }) : clothMaterial({ ...fabric, weave }, mats, creases, flex));
+  const mesh = new SkinnedMesh(geometry, weave === 'gold' || weave === 'pearl' ? new MeshPhysicalNodeMaterial({ color: fabric.color, ...solid }) : clothMaterial({ ...fabric, weave }, mats));
+  mesh.userData.creases = creases;
   mesh.receiveShadow = true;
   mesh.bind(skeleton);
   skipOcclusion(mesh);

@@ -4,7 +4,7 @@ import type { Quality } from '../render/quality';
 import { Animator, type Motion } from './animator';
 import { damp } from '../core/math';
 import { buildCharacter, type BuiltCharacter } from './body';
-import { bends, BUTTON, garmentMesh, isCloth, liningColor, type Bend } from './clothes';
+import { bends, BUTTON, creaseData, garmentMesh, isCloth, liningColor, setBend, type Bend } from './clothes';
 import { buildFace } from './face';
 import { furMeshes, type Coat } from './fur';
 import { mergeRigid, over, reachOf, standIn } from './merge';
@@ -47,7 +47,7 @@ export class Character {
   private far = false;
   private creases: Bend[];
   /** How far each joint is bent, 0 to 1, for the creases in the cloth over it. */
-  private flex: { value: number[] };
+  private flex: Float32Array;
 
   /** `built` is the body and clothes already meshed elsewhere (the loading worker); without it they are meshed here. */
   constructor(private spec: CharacterSpec, mats: Materials, quality: Quality, built?: BuiltCharacter) {
@@ -72,11 +72,11 @@ export class Character {
     this.group.add(...coat.meshes);
     this.coat = coat;
     this.creases = bends(this.rig);
-    this.flex = { value: this.creases.map(() => 0) };
+    this.flex = creaseData(this.creases);
     const lightSkin = over(built.skin, built.far.skin), lightCloth = built.garments.map((geo, i) => over(geo, built.far.garments[i]));
     this.detail.push({ mesh: coat.meshes[0], full: built.skin, light: lightSkin });
     built.garments.forEach((full, i) => {
-      const mesh = garmentMesh(full, built.fabrics[i], mats, this.rig.skeleton, this.creases, this.flex);
+      const mesh = garmentMesh(full, built.fabrics[i], mats, this.rig.skeleton, this.flex);
       this.group.add(mesh);
       this.detail.push({ mesh, full, light: lightCloth[i] });
     });
@@ -118,7 +118,7 @@ export class Character {
     }
     this.creases.forEach((c, i) => {
       const bent = 2 * Math.acos(Math.min(1, Math.abs(this.rig.bone(c.bone).quaternion.w)));
-      this.flex.value[i] = Math.min(1, bent / 1.3);
+      setBend(this.flex, i, Math.min(1, bent / 1.3));
     });
   }
 

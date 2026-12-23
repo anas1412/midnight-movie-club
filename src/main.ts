@@ -217,6 +217,10 @@ requestAnimationFrame(resetInfo);
  * full-screen shaders are built when it first draws, behind the loading screen (warmLights).
  */
 const prepareShaders = async (mirror?: MirrorProp): Promise<void> => {
+  // three works out which lights are on once per picture drawn, and nothing is drawn between one call of
+  // this and the next: the house was prepared for the street's lights, and all of it again at its first
+  // picture. Counted as a new picture, it looks at the lights afresh.
+  (renderer.info as { calls: number }).calls++;
   // The textures go up to the card first: compiling yields to this thread, but uploading would not.
   uploadTextures();
   // Everything, hidden or not: a compile passes over what is hidden (the cinema until you climb, the

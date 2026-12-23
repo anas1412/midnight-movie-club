@@ -1,7 +1,7 @@
-import { InstancedBufferGeometry, SkinnedMesh, type BufferGeometry, type Node, type Skeleton, type UniformNode } from 'three/webgpu';
-import { abs, attribute, dFdx, dFdy, Discard, dot, float, floor, Fn, fract, fwidth, If, instanceIndex, length, max, mix, mod, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, texture, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { InstancedBufferGeometry, SkinnedMesh, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
+import { abs, attribute, dFdx, dFdy, Discard, dot, float, floor, Fn, fract, fwidth, If, instanceIndex, length, max, mix, mod, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
 import { skipOcclusion } from '../render/layers';
-import { TintedStandardMaterial } from '../render/materials/tinted';
+import { own, TintedStandardMaterial } from '../render/materials/tinted';
 import { PELT, pelt } from './pelt';
 
 /** How long fur is, as a share of the longest, when its roots are fully in the dark. */
@@ -14,25 +14,45 @@ const furHash = (cell: Node<'vec3'>): Node<'float'> => {
   return fract(q.x.add(q.y).mul(q.z));
 };
 
+/** What makes a coat this guest's and no other's. How it is drawn is the same for all (furNodes). */
+class FurMaterial extends TintedStandardMaterial {
+  /** The fur's length in metres. */
+  furLength = 0;
+  /** 1 or 2: every layer is drawn, or every other one. */
+  stride = 1;
+  /** Scales to a metre on bare hide (0: none). */
+  scales = 0;
+}
+type FurNodes = Partial<Pick<FurMaterial, 'positionNode' | 'colorNode' | 'tintNode'>>;
+/** The nodes each kind of coat is drawn by, made once and shared by every guest with that kind. */
+const kinds = new Map<string, FurNodes>();
+
 /**
  * The coat's shading, as a node material. `shells` is how many fur layers the mesh draws (0: the
- * skin itself), `stride` 1 or 2 (every layer, or every other one), `furLength` the fur's length,
- * `scales` scales a metre on bare hide (0: none).
+ * skin itself), `furLength` the fur's length, `scales` scales a metre on bare hide (0: none).
  */
-function furMaterial(shells: number, stride: UniformNode<'float'>, furLength: number, scales = 0): TintedStandardMaterial {
+export function furMaterial(shells: number, furLength: number, scales = 0): FurMaterial {
   // Fully rough and not metal: a matt coat, lit by the same light as everything else in the house,
   // the room's soft environment light included (three's WebGPU Lambert material leaves that out,
   // and the coat came out black).
-  const m = new TintedStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const m = new FurMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   m.alphaToCoverage = shells > 0;
+  m.furLength = furLength; m.scales = scales;
+  const kind = `${shells} ${scales > 0}`;
+  let nodes = kinds.get(kind);
+  if (!nodes) kinds.set(kind, nodes = furNodes(shells, scales > 0));
+  return Object.assign(m, nodes);
+}
+
+function furNodes(shells: number, scaly: boolean): FurNodes {
+  const m: FurNodes = {};
   const fur = attribute<'float'>('fur', 'float');
   // Where the strand grows, measured on the body as it was built, not as it is posed.
   const bind = positionGeometry;
   if (shells > 0) {
     // Every layer of the coat is drawn in one go; which layer this is comes from its place in the batch.
-    const shell = float(instanceIndex).mul(stride).add(stride).div(shells);
-    // A uniform, not a number in the shader's text: guests with fur of different lengths share one shader.
-    const reach = fur.mul(uniform(furLength)).mul(shell);
+    const stride = own('stride', 'float'), shell = float(instanceIndex).mul(stride).add(stride).div(shells);
+    const reach = fur.mul(own('furLength', 'float')).mul(shell);
     m.positionNode = positionLocal.add(normalLocal.normalize().mul(reach)).sub(vec3(0, reach.mul(shell).mul(0.45), 0));
     const layer = varying(shell);
     // The vertex colour is multiplied in after this (vertexColors): here the strands' shape and shade.
@@ -57,10 +77,10 @@ function furMaterial(shells: number, stride: UniformNode<'float'>, furLength: nu
   } else {
     // The deeper the coat, the less light reaches its roots; between short hairs the skin is nearly as bright as they are.
     let shade: Node<'float'> = mix(1, 0.42, smoothstep(0, DEEP, fur));
-    if (scales > 0) {
+    if (scaly) {
       // Bare hide: a grid of scales, each a slightly different shade, dark in the creases.
       // Each row is shifted half a scale, like roof tiles, and the corners are rounded.
-      const cut = bind.mul(scales);
+      const cut = bind.mul(own('scales', 'float'));
       const row = mod(floor(cut.y), 2).mul(0.5);
       const q = cut.add(vec3(row, 0, row));
       const f = abs(fract(q).sub(0.5));
@@ -85,13 +105,11 @@ export interface Coat {
  * are copies of one mesh drawn together, so a coat costs one draw, not one for each layer.
  */
 export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, farFur: BufferGeometry, skeleton: Skeleton, shells: number, length: number, scales = 0): Coat {
-  const none = uniform(1);
-  const base = new SkinnedMesh(skin, furMaterial(0, none, length, scales));
+  const base = new SkinnedMesh(skin, furMaterial(0, length, scales));
   base.receiveShadow = true;
   // Its shadow and its place in the occlusion come from the guest's stand-in (merge.ts).
   skipOcclusion(base);
   const meshes: SkinnedMesh[] = [base];
-  const stride = uniform(1);
   const layersOf = (g: BufferGeometry, count: number): InstancedBufferGeometry => {
     const layers = new InstancedBufferGeometry();
     layers.index = g.index;
@@ -99,10 +117,11 @@ export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, farFur: Buf
     layers.instanceCount = count;
     return layers;
   };
-  let mesh: SkinnedMesh | null = null;
+  let mesh: SkinnedMesh | null = null, coat: FurMaterial | null = null;
   const full = layersOf(fur, shells), light = layersOf(farFur, Math.floor(shells / 2));
   if (shells > 0) {
-    mesh = new SkinnedMesh(full, furMaterial(shells, stride, length));
+    coat = furMaterial(shells, length);
+    mesh = new SkinnedMesh(full, coat);
     mesh.receiveShadow = true;
     skipOcclusion(mesh);
     meshes.push(mesh);
@@ -111,8 +130,8 @@ export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, farFur: Buf
   return {
     meshes,
     thin(on) {
-      if (!mesh) return;
-      stride.value = on ? 2 : 1;
+      if (!mesh || !coat) return;
+      coat.stride = on ? 2 : 1;
       mesh.geometry = on ? light : full;
     },
   };
