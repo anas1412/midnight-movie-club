@@ -28,6 +28,12 @@ The set in the corner plays YouTube live streams. The list is in [`src/show/chan
 
 In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped.
 
+## Film and voices (LiveKit)
+
+The shared screen and the voices go through [LiveKit Cloud](https://livekit.com): whoever shares sends one copy, and LiveKit passes it on. `api/studio.mjs` signs each browser's pass, and needs three environment variables on Vercel, from the LiveKit project's settings: `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. No webhook is needed.
+
+Without them, or for anyone who cannot get in (the free plan stops when its monthly allowance is spent), browsers link to each other directly, as chat and movement always do. `src/net/session.ts` decides that pair by pair.
+
 ## Visitors
 
 When someone enters or leaves a room, the page tells [`api/visit.mjs`](api/visit.mjs), which writes one line to Vercel's runtime log: an id, the room code, join or leave. The id is a keyed hash of IP address + User-Agent (the address itself is never logged), so it names a browser on a network, not a person; the same person on another network or browser is someone new. Needs a `VISITOR_SALT` environment variable on Vercel (any long random string; changing it resets everyone's ids).

@@ -16,7 +16,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 
 /** The longest name a person may go by, in letters. */
 export const NAME_LIMIT = 20;
@@ -42,8 +42,8 @@ export type Message =
   | { t: 'pick'; v?: number; i: number; k: string; name: string }
   /** Host to someone at the door whose copy of the game is a different version. */
   | { t: 'mismatch' }
-  /** Host to a newcomer: the guest is yours, and who else is here. */
-  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][] }
+  /** Host to a newcomer: the guest is yours, and who else is here. `studio` is the secret name of the room's LiveKit room, told only to those let in; `media` is what each guest is called in there. */
+  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][] }
   /** Host to a newcomer when every guest is taken. */
   | { t: 'full' }
   | { t: 'state'; s: GuestState }
@@ -59,6 +59,8 @@ export type Message =
   | { t: 'handover'; to: number }
   /** Guest `by` started (`on`) or stopped sharing a screen. */
   | { t: 'share'; on: boolean; by: number }
+  /** What guest `by` is called in the studio, where the screen and voices travel; '' when they could not get in and need a direct link. */
+  | { t: 'media'; by: number; id: string }
   /** Guest `by` said something. */
   | { t: 'chat'; by: number; text: string }
   /** Host to everyone: the show on the big screen is running (`on`) or stopped. */
@@ -70,6 +72,8 @@ export type Message =
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const address = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80;
+const studioName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{32}$/.test(v);
+const mediaId = (v: unknown): v is string => typeof v === 'string' && /^([0-9a-f-]{36})?$/.test(v);
 const index = (v: unknown): v is number => num(v) && Number.isInteger(v) && v >= -1 && v < 64;
 
 /** Checks something received from another browser before it is trusted. */
@@ -85,12 +89,14 @@ export function isMessage(v: unknown): v is Message {
     case 'swap': return index(m.from) && m.from >= 0 && index(m.to) && m.to >= 0;
     case 'join': return index(m.i) && m.i >= 0 && address(m.id) && validName(m.name);
     case 'share': return typeof m.on === 'boolean' && index(m.by) && m.by >= 0;
+    case 'media': return index(m.by) && m.by >= 0 && mediaId(m.id);
     case 'lock': case 'show': return typeof m.on === 'boolean';
     case 'channel': return index(m.i) && m.i >= 0;
     case 'chat': return index(m.by) && m.by >= 0 && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 200;
     case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && typeof m.lock === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
       && Array.isArray(m.ids) && m.ids.length < 64 && m.ids.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && address(p[1]))
-      && Array.isArray(m.names) && m.names.length < 64 && m.names.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validName(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
+      && Array.isArray(m.names) && m.names.length < 64 && m.names.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validName(p[1]))
+      && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
     case 'state': {
       const s = m.s as Record<string, unknown> | null;
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)

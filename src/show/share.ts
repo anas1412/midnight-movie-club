@@ -55,7 +55,12 @@ export class ScreenShare {
     if (!ScreenShare.supported) return { failed: 'this browser cannot share a screen' };
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        // No larger than full HD: a 4K desktop costs far more to send and looks no better on the big screen.
+        video: { frameRate: 30, width: { max: 1920 }, height: { max: 1080 } },
+        // The film's own sound, both sides of it, without the clean-up meant for a voice at a microphone.
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
+      });
     } catch (e) {
       const err = e as DOMException;
       console.warn('Screen share refused:', err.name, err.message);
