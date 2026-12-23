@@ -1,0 +1,75 @@
+import { Mesh, MeshPhysicalMaterial, Raycaster, Vector3, type Group } from 'three';
+import { describe, expect, it } from 'vitest';
+import { CAST } from '../src/characters/cast';
+import { Rig } from '../src/characters/rig';
+import { fieldAt } from '../src/characters/sdf';
+import type { CharacterSpec } from '../src/characters/spec';
+import type { Materials } from '../src/render/materials/library';
+
+const plain = new MeshPhysicalMaterial(), mats = new Proxy({}, { get: (_, k) => (/^(straw|brass|gold|wood)/.test(String(k)) ? plain : () => plain) }) as Materials;
+const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** How long the coat is at a point of the skin, as body.ts and fur.ts grow it. The number of layers it is drawn in does not change that. */
+function coat(spec: CharacterSpec, p: Vector3): number {
+  let fur = 0, all = 0;
+  for (const q of spec.body) { const w = (q.carve ? 40 : q.paint ? 6 : 1) / (Math.max(q.dist(p.x, p.y, p.z), 0) + 0.008) ** 4; fur += q.fur * w; all += w; }
+  return (fur / all) * (spec.furMask ? ease(0, 0.015, spec.furMask(p.x, p.y, p.z)) : 1) * spec.furLength;
+}
+
+/** Up and down a hat at angle `a` (from the wearer's left, by the front) and `r` out from its middle: heights over the hat's origin along its own upright. */
+interface Column { /** Every surface of the hat there, from the top. */ hat: number[]; /** The top of the head, brows and shut or open lids. */ head: number; /** And of the hair on it. */ hair: number }
+
+function look(spec: CharacterSpec): { hat: Group; at(a: number, r: number, ears?: boolean): Column; into(p: Vector3): number } {
+  const rig = new Rig(spec.bones);
+  spec.dress!(rig, mats);
+  rig.root.updateMatrixWorld(true);
+  const groups = rig.bone('head').children.filter((c): c is Group => (c as Group).isGroup && c.children.some((m) => (m as Mesh).isMesh));
+  // The hat is what stands highest of all that is fixed to the head.
+  const hat = groups.sort((p, q) => q.position.y - p.position.y)[0];
+  hat.traverse((m) => { if ((m as Mesh).isMesh) (m as Mesh).material = new MeshPhysicalMaterial({ side: 2 }); });
+  const parts = (ears: boolean): { prims: CharacterSpec['body'] } => ({ prims: spec.body.filter((p) => !p.paint && (p.bone === 'head' || (ears && /^ear/.test(p.bone)))) });
+  const both = parts(true), bare = parts(false), up = new Vector3(0, 1, 0).transformDirection(hat.matrixWorld), ray = new Raycaster();
+  const solid = (p: Vector3, ears: boolean): number => Math.min(fieldAt(ears ? both : bare, p.x, p.y, p.z), ...spec.eyes.map((e) => Math.hypot(p.x - e.pos[0], p.y - e.pos[1], p.z - e.pos[2]) - e.radius * 1.1));
+  return {
+    hat,
+    into: (p) => -fieldAt({ prims: both.prims.filter((q) => q.bone !== 'head') }, p.x, p.y, p.z),
+    at(a, r, ears = false) {
+      const foot = hat.localToWorld(new Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), p = new Vector3();
+      ray.set(p.copy(foot).addScaledVector(up, 0.3), up.clone().negate());
+      const hits = ray.intersectObject(hat, true).map((h) => 0.3 - h.distance);
+      let head = 0.1;
+      while (head > -0.1 && solid(p.copy(foot).addScaledVector(up, head), ears) > 0) head -= 0.0005;
+      if (head <= -0.1) return { hat: hits, head: -1, hair: -1 };
+      // The way the skin faces, and the hair along it, hanging a little (fur.ts).
+      const f = ears ? both : bare, e = 1e-4, n = new Vector3(fieldAt(f, p.x + e, p.y, p.z) - fieldAt(f, p.x - e, p.y, p.z), fieldAt(f, p.x, p.y + e, p.z) - fieldAt(f, p.x, p.y - e, p.z), fieldAt(f, p.x, p.y, p.z + e) - fieldAt(f, p.x, p.y, p.z - e)).normalize();
+      return { hat: hits, head, hair: head + coat(spec, p) * Math.max(0, n.dot(up) - 0.45 * up.y) };
+    },
+  };
+}
+
+const ROUND = Array.from({ length: 48 }, (_, i) => ((i + 0.3) / 48) * Math.PI * 2);
+
+describe("the Fox's boater", () => {
+  const spec = CAST.map((make) => make()).find((s) => s.name === 'Fox')!, { hat, at, into } = look(spec);
+
+  it('lies on the brow: no skin, lid, ear or hair is as high as the underside of the brim, anywhere round it', () => {
+    let skin = Infinity, hair = Infinity;
+    for (const a of ROUND) for (const r of [0.08, 0.086, 0.092, 0.098, 0.103]) {
+      const c = at(a, r, true), under = c.hat[c.hat.length - 1];
+      skin = Math.min(skin, under - c.head); hair = Math.min(hair, under - c.hair);
+    }
+    expect(skin).toBeGreaterThan(0.0005);
+    expect(hair).toBeGreaterThan(0);
+  });
+
+  it('sits down on the head: its sweatband reaches the skin all the way round, so no light shows under it', () => {
+    for (const a of ROUND) { const c = at(a, 0.0728); expect(c.head, `${Math.round((a * 180) / Math.PI)} degrees`).toBeGreaterThan(c.hat[c.hat.length - 1]); }
+  });
+
+  it('stands clear of the ears', () => {
+    let deep = -Infinity;
+    const p = new Vector3();
+    for (const a of ROUND) for (const [r, y] of [[0.107, 0.006], [0.104, 0.012], [0.079, 0.03], [0.079, 0.05], [0.072, 0.068]]) deep = Math.max(deep, into(hat.localToWorld(p.set(Math.cos(a) * r, y, Math.sin(a) * r))));
+    expect(deep).toBeLessThan(-0.002);
+  });
+});

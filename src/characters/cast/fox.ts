@@ -1,9 +1,9 @@
 import { CylinderGeometry } from 'three';
 import { add, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { perch, pressed, seat, type Brow } from './hats';
+import { pressed, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
-import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
+import { capsule, ellipsoid, fieldAt, type Prim, type V3 } from '../sdf';
 import type { BoneSpec, CharacterSpec } from '../spec';
 import { along, mirror, whiskers } from './build';
 import { cheeks, mouth, muzzle, pointedEars, snub, sockets } from './heads';
@@ -49,7 +49,7 @@ function bones(): BoneSpec[] {
 
 const PAWS = paws({ shoulder: SHOULDER, upperArm: 0.23, foreArm: 0.21, hipX: HIP_X, ankleY: ANKLE_Y }, { hand: SOCK, foot: SOCK, wrist: 0.036, handR: 0.043, footR: 0.047, footLen: 0.128, fur: 0.2, fingers: 3, long: 1.55, thick: 0.27, toes: 4, pad: 0x4a3530, claws: 1.1 });
 
-const EYE: V3 = [0.07, 1.332, 0.134];
+const EYE: V3 = [0.07, 1.332, 0.134], EYE_R = 0.031;
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -91,16 +91,41 @@ const WEAR: Wear = {
   neck: { kind: 'bow', cloth: { weave: 'satin', color: 0x6e1423 } },
 };
 
+/**
+ * The boater: how far out its crown and its brim are, and where its middle is. Forward of the ears, whose roots
+ * are as wide as the brim, and tipped to lie along the head. Level from side to side: cocked, one side of a brim
+ * this wide goes into the brow, or the other stands off the head.
+ */
+const BOATER = { crown: 0.078, brim: 0.107, z: 0.09, tip: 0.4 };
+
+/**
+ * Where the boater comes to rest. A stiff brim is held up by the highest thing under it, wherever that is: the
+ * brows, the lids over the eyes, the slope up to the ears. What is inside the crown goes up into the crown.
+ */
+function rest(prims: Prim[]): Brow {
+  const { crown, brim, z, tip } = BOATER, up = Math.cos(tip), out = Math.sin(tip), from = 1.417;
+  const face = { prims: prims.filter((p) => /^(head|ear)/.test(p.bone) && !p.paint) };
+  const solid = (px: number, py: number, pz: number): boolean => fieldAt(face, px, py, pz) <= 0 || Math.hypot(Math.abs(px) - EYE[0], py - EYE[1], pz - EYE[2]) <= EYE_R * 1.1;
+  let high = -0.06;
+  for (let r = crown; r <= brim + 1e-6; r += (brim - crown) / 4) for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2, px = Math.cos(a) * r, pz = Math.sin(a) * r;
+    // Down the hat's own upright, from over the head, no further than what is already known to hold it.
+    for (let h = 0.1; h > high; h -= 0.0005) if (solid(px, from + h * up - pz * out, z + h * out + pz * up)) { high = h; break; }
+  }
+  high += 0.0015;
+  return { x: 0, y: from + high * up, z: z + high * out, rx: crown, rz: crown, tip };
+}
+
 /** Straw boater, bow tie and nose: rigid pieces fixed to bones. */
 function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   nails(rig, PAWS.claws, 0x100b09);
   const head = rig.bone('head'), headAt = rig.rest('head');
-  const hat = seat(head, headAt, fit, 0.004);
-  // Cocked a little to one side; the tip forward is the head's own slope (perch).
-  hat.rotation.z = -0.06;
+  const hat = seat(head, headAt, fit), ribbon = mats.felt(0x6e1423);
   add(hat, worldUV(turned([[0.06, 0], [0.104, 0], [0.107, 0.006], [0.104, 0.012], [0.078, 0.014], [0.075, 0.06], [0.07, 0.068], [0, 0.068]], 36), 0.25), mats.straw);
-  add(hat, new CylinderGeometry(0.0775, 0.0785, 0.024, 36, 1, true), mats.felt(0x6e1423), { y: 0.027 });
-  ribbonBow(hat, mats.felt(0x6e1423), { x: 0.0785, y: 0.027, z: 0, ry: Math.PI / 2 }, 0.022, 0.054);
+  add(hat, new CylinderGeometry(0.0775, 0.0785, 0.024, 36, 1, true), ribbon, { y: 0.027 });
+  // The sweatband inside the crown, that the head goes up into: it closes the space where the head falls away from the brim.
+  add(hat, new CylinderGeometry(0.074, 0.0725, 0.017, 36, 1, true), ribbon, { y: -0.0075 });
+  ribbonBow(hat, ribbon, { x: 0.0785, y: 0.027, z: 0, ry: Math.PI / 2 }, 0.022, 0.054);
 
   snub(rig, [0, 1.272, 0.292], 0.021, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.25, 0.175], nose: -0.06, part: 0.13, sag: 0.05, lift: 0.17, round: 1.35, out: 0.0035 });
@@ -108,19 +133,18 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
 }
 
 export function fox(): CharacterSpec {
-  const prims = body(),
-    // Forward of the ears, whose roots are as wide as the brim, and tipped to lie along the brow.
-    fit = perch(prims, 0, 0.072, 0.078, 0.37);
+  const prims = body(), fit = rest(prims);
   return {
     name: 'Fox',
     bones: bones(),
     body: prims,
     wear: WEAR,
-    furMask: pressed(fit, 0.026, 0.004),
+    // Nothing stands up through the brim; further down than its underside the coat is as long as ever.
+    furMask: pressed(fit, BOATER.brim - BOATER.crown + 0.002, 0),
     furLength: 0.03,
     eyes: [
-      { pos: EYE, radius: 0.031, iris: 0xd9902a, yaw: 0.36 },
-      { pos: mirror(EYE, -1), radius: 0.031, iris: 0xd9902a, yaw: -0.36 },
+      { pos: EYE, radius: EYE_R, iris: 0xd9902a, yaw: 0.36 },
+      { pos: mirror(EYE, -1), radius: EYE_R, iris: 0xd9902a, yaw: -0.36 },
     ],
     lid: 0x8f4a2a,
     legs: { thigh: HIP_Y - KNEE_Y, shin: KNEE_Y - ANKLE_Y, ankle: ANKLE_Y, hipWidth: HIP_X },
