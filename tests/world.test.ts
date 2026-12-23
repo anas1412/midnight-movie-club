@@ -24,7 +24,7 @@ describe('room protocol', () => {
     expect(successors([7, 2, 4, 0], 0)).toEqual([2, 4, 7]);
     expect(successors([3], 3)).toEqual([]);
     expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, 'Ana']], studio: 'a'.repeat(32), media: [[0, '']] })).toBe(true);
-    expect(isMessage({ t: 'media', by: 1, id: '01234567-89ab-4cde-8f01-23456789abcd' })).toBe(true);
+    expect(isMessage({ t: 'media', by: 1, id: `d6f73f6f0c6645a7bb8f74e3fcb00a2f.${'a'.repeat(32)}` })).toBe(true);
     expect(isMessage({ t: 'media', by: 1, id: 'someone' })).toBe(false);
     expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, '']], studio: 'a'.repeat(32), media: [] })).toBe(false);
     expect(isMessage({ t: 'lock', on: 'yes' })).toBe(false);

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeNet, FakePeer, FakeStudio, FakeStudios, type Browser, type FakeConn } from './fake-net';
-import enterStudio, { pass } from '../api/studio.mjs';
 import type { Session as SessionType, SessionEvents } from '../src/net/session';
 import { pickFree } from '../src/net/protocol';
 
@@ -150,7 +149,7 @@ describe('the studio', () => {
   const stream = (name: string): MediaStream => ({ name }) as unknown as MediaStream;
   /** Everyone sends a voice, named after them, both ways it can go. */
   const speak = async (list: Player[]): Promise<void> => {
-    for (const p of list) { p.s.setVoice(stream(`${p.name} direct`)); p.s.swapVoice(stream(`${p.name} studio`) as never); }
+    for (const p of list) { p.s.setVoice({ ...stream(`${p.name} direct`), getAudioTracks: () => [] } as never); p.s.swapVoice(stream(`${p.name} studio`) as never); }
     await run(3000);
   };
   const heard = (p: Player): string[] => [...p.voices].sort(([a], [b]) => a - b).map(([, s]) => (s as { name: string }).name);
@@ -250,45 +249,37 @@ describe('the studio', () => {
     expect(heard(a)).toEqual(['C studio', 'B studio']);
     expect(heard(c)).toEqual(['A studio', 'B studio']);
   });
+  it('is gone back into by itself, and the film with it', async () => {
+    const [a, b, c] = await room();
+    await speak([a, b, c]);
+    a.s.startShare(stream('film'));
+    await run(1000);
+    a.studio.drop();
+    await run(1000);
+    expect([shown(b), shown(c)]).toEqual(['film', 'film']);
+    expect(heard(b)).toEqual(['A direct', 'C studio']);
+    await run(16000);
+    expect(a.studio.id).not.toBe('');
+    expect([shown(b), shown(c)]).toEqual(['film', 'film']);
+    expect(heard(b)).toEqual(['A studio', 'C studio']);
+    expect(b.studio.wantFilm).toBe(a.studio.id);
+  });
+  it('is asked for no more than is played', async () => {
+    const [a, b, c] = await room();
+    a.s.startShare(stream('film'));
+    await run(1000);
+    expect(b.studio.wantFilm).toBe(a.studio.id);
+    expect(a.studio.wantFilm).toBe(null);
+    a.s.stopShare(); c.s.close();
+    await run(1000);
+    expect(b.studio.wantFilm).toBe(null);
+    expect(b.studio.wantVoices).toEqual([a.studio.id]);
+  });
   it('is left when the room is', async () => {
     const [, b] = await room();
     b.s.close();
     expect(b.studio.id).toBe('');
     expect(b.voices.size).toBe(0);
-  });
-});
-
-describe('the way into the studio', () => {
-  const ask = (body: unknown, headers: Record<string, string> = { origin: 'https://club.test', host: 'club.test' }, method = 'POST'): { code: number; data: Record<string, string> } => {
-    const out = { code: 0, data: {} as Record<string, string> };
-    const res = { setHeader: () => {}, status: (n: number) => { out.code = n; return res; }, json: (d: Record<string, string>) => { out.data = d; } };
-    enterStudio({ method, headers, body }, res);
-    return out;
-  };
-  const room = 'a'.repeat(32);
-  afterEach(() => { vi.unstubAllEnvs(); });
-
-  it('answers only this site, only for a room by its secret name, and only when it is set up', () => {
-    expect(ask({ room }).code).toBe(503);
-    vi.stubEnv('LIVEKIT_URL', 'wss://x.test'); vi.stubEnv('LIVEKIT_API_KEY', 'key'); vi.stubEnv('LIVEKIT_API_SECRET', 'not a real one');
-    expect(ask({ room }, { origin: 'https://other.test', host: 'club.test' }).code).toBe(403);
-    expect(ask({ room }, { host: 'club.test' }).code).toBe(403);
-    expect(ask({ room: 'ABC234' }).code).toBe(400);
-    expect(ask({ room }, undefined, 'GET').code).toBe(405);
-    const ok = ask({ room });
-    expect(ok.code).toBe(200);
-    expect(JSON.stringify(ok.data)).not.toContain('not a real one');
-    expect(ask({ room }).data.id).not.toBe(ok.data.id);
-  });
-  it('signs a pass for that room alone, that can send no data and must be used soon', async () => {
-    const [head, body, sign] = (pass('key', 'shh', room, 'me', 1000) as string).split('.');
-    const plain = (s: string): string => atob(s.replace(/-/g, '+').replace(/_/g, '/')), bytes = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(s, (c) => c.charCodeAt(0));
-    const secret = await crypto.subtle.importKey('raw', bytes('shh'), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-    expect(await crypto.subtle.verify('HMAC', secret, bytes(plain(sign)), bytes(`${head}.${body}`))).toBe(true);
-    const claims = JSON.parse(plain(body)) as { iss: string; sub: string; exp: number; video: Record<string, unknown> };
-    expect(claims).toMatchObject({ iss: 'key', sub: 'me', exp: 1600 });
-    expect(claims.video).toMatchObject({ room, roomJoin: true, canPublishData: false });
-    expect(claims.video.roomAdmin).toBeUndefined();
   });
 });
 

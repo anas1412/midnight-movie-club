@@ -16,7 +16,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 
 /** The longest name a person may go by, in letters. */
 export const NAME_LIMIT = 20;
@@ -42,7 +42,7 @@ export type Message =
   | { t: 'pick'; v?: number; i: number; k: string; name: string }
   /** Host to someone at the door whose copy of the game is a different version. */
   | { t: 'mismatch' }
-  /** Host to a newcomer: the guest is yours, and who else is here. `studio` is the secret name of the room's LiveKit room, told only to those let in; `media` is what each guest is called in there. */
+  /** Host to a newcomer: the guest is yours, and who else is here. `studio` is the secret name of the room's studio, told only to those let in; `media` is what each guest is called in there. */
   | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][] }
   /** Host to a newcomer when every guest is taken. */
   | { t: 'full' }
@@ -73,7 +73,7 @@ export type Message =
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const address = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80;
 const studioName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{32}$/.test(v);
-const mediaId = (v: unknown): v is string => typeof v === 'string' && /^([0-9a-f-]{36})?$/.test(v);
+const mediaId = (v: unknown): v is string => typeof v === 'string' && /^([A-Za-z0-9_-]{8,80}\.[A-Za-z0-9_-]{32})?$/.test(v);
 const index = (v: unknown): v is number => num(v) && Number.isInteger(v) && v >= -1 && v < 64;
 
 /** Checks something received from another browser before it is trusted. */

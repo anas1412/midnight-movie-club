@@ -69,12 +69,12 @@ export class FakeCall extends Emitter {
   }
 }
 
-/** A pretend LiveKit: rooms by name, and what each browser in them sends. `up` false is a site without it, or one whose free allowance is spent. */
+/** A pretend studio (src/net/studio.ts): rooms by name, and what each browser in them sends. `up` false is a site without it, or one whose free allowance is spent. */
 export class FakeStudios {
   up = true;
   inside = new Map<string, Set<FakeStudio>>();
   private next = 0;
-  freshId(): string { return `00000000-0000-4000-8000-${String(++this.next).padStart(12, '0')}`; }
+  freshId(): string { return `session${String(++this.next).padStart(6, '0')}.${'x'.repeat(32)}`; }
 }
 export class FakeStudio {
   id = '';
@@ -99,8 +99,11 @@ export class FakeStudio {
   /** Let go by the server. */
   drop(): void { this.leave(); this.onGone(); }
   private find(id: string): FakeStudio | undefined { return [...(this.all.inside.get(this.room) ?? [])].find((s) => s.id === id); }
-  voice(id: string): never { return (this.find(id)?.myVoice ?? null) as never; }
-  film(id: string): never { return (this.find(id)?.myFilm ?? null) as never; }
+  wantVoices: string[] = [];
+  wantFilm: string | null = null;
+  want(voices: string[], film: string | null): void { this.wantVoices = voices; this.wantFilm = film; }
+  voice(id: string): never { return ((this.wantVoices.includes(id) && this.find(id)?.myVoice) || null) as never; }
+  film(id: string): never { return ((this.wantFilm === id && this.find(id)?.myFilm) || null) as never; }
   sendVoice(t: unknown): void { this.myVoice = t; this.stir(); }
   sendFilm(s: unknown): void { this.myFilm = s; this.stir(); }
 }

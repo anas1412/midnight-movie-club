@@ -19,6 +19,8 @@ const PREFIX = 'midnight-movie-club-';
 const SILENCE = 10000;
 /** How often links are checked, and the broker's line mended. */
 const WATCH = 2000;
+/** How long after losing the studio it is tried again, each time longer; after the last it is let be. */
+const RETURN = [15000, 45000, 120000];
 /** How long two guests wait to hear whether they can both be reached in the studio before they link directly. */
 const GRACE = 12000;
 /** How long a knock at a room may go unanswered. */
@@ -124,6 +126,8 @@ export class Session {
   private sentTo = new Map<string, MediaConnection>();
   /** The secret name of this room's studio, made by whoever opened the room. */
   private den = '';
+  /** How many times this browser has lost this room's studio. */
+  private lost = 0;
   /** The studio this browser is on its way into, or ''. */
   private entering = '';
   /** What each guest is called in the studio, this browser's included: '' when they are not in it, nothing until they have said. */
@@ -147,7 +151,12 @@ export class Session {
   constructor(private castSize: number, private on: SessionEvents, private load: () => Promise<typeof Peer> = loadPeer, private studio: StudioLike = new Studio()) {
     studio.onChange = () => this.tune();
     // Let go by the studio: say so, and the others link to this browser directly.
-    studio.onGone = () => { if (this.me >= 0) this.tellMedia(''); };
+    studio.onGone = () => {
+      if (this.me < 0) return;
+      this.tellMedia('');
+      const den = this.den, wait = RETURN[this.lost++];
+      if (wait) window.setTimeout(() => { if (den === this.den && this.me >= 0 && !this.studio.id) this.enterStudio(); }, wait);
+    };
     // Leaving the page says goodbye at once, so nobody is left standing in the room.
     addEventListener('pagehide', () => this.close());
     // A browser that crashed or lost its network says nothing. Everyone reports several
@@ -276,7 +285,7 @@ export class Session {
     clearTimeout(this.timer);
     this.endCalls();
     this.endVoices();
-    this.studio.leave(); this.den = this.entering = '';
+    this.studio.leave(); this.den = this.entering = ''; this.lost = 0;
     this.ids.clear(); this.keys.clear(); this.names.clear(); this.media.clear(); this.met.clear();
     this.peer?.destroy();
     this.peer = null; this.broker = null;
@@ -295,6 +304,8 @@ export class Session {
   /** Gives the session this browser's voice. Links to the other guests open as soon as it has one. */
   setVoice(stream: MediaStream): void {
     this.mouth = stream;
+    const track = stream.getAudioTracks()[0];
+    if (track) this.studio.sendVoice(track);
     this.linkVoices();
   }
 
@@ -346,7 +357,10 @@ export class Session {
     void this.studio.enter(den).then((ok) => {
       if (this.entering !== den) return;
       this.entering = '';
-      if (den === this.den && this.me >= 0) this.tellMedia(ok ? this.studio.id : '');
+      if (den !== this.den || this.me < 0) return;
+      // A screen shared while this browser was out of the studio goes there now.
+      if (ok && this.sharer === this.me) this.studio.sendFilm(this.stream);
+      this.tellMedia(ok ? this.studio.id : '');
     });
   }
 
@@ -362,6 +376,9 @@ export class Session {
     const now = Date.now();
     for (const i of this.everyone) if (!this.met.has(i)) this.met.set(i, now);
     for (const i of [...this.met.keys()]) if (!this.everyone.has(i)) this.met.delete(i);
+    // Asked for by name, so that nothing is received that is not played: above all no screen the host has not named.
+    const near = [...this.everyone].filter((i) => i !== this.me && this.way(this.me, i) === 'studio'), by = this.isHost ? this.sharer : this.film;
+    this.studio.want(near.map((i) => this.media.get(i)!), near.includes(by) ? this.media.get(by)! : null);
     const heard = (i: number): MediaStream | null => (i !== this.me && this.everyone.has(i) && this.way(this.me, i) === 'studio' ? this.studio.voice(this.media.get(i)!) : null);
     for (const [i, s] of this.playing) if (heard(i) !== s) { this.playing.delete(i); this.on.voice(i, null); }
     this.linkVoices();
