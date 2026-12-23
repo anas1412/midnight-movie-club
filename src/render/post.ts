@@ -1,12 +1,12 @@
 import { Layers, MeshBasicNodeMaterial, RenderPipeline, type Node, PerspectiveCamera, type PassNode, type Scene, type WebGPURenderer } from 'three/webgpu';
-import { builtinAOContext, clamp, dot, float, floor, Fn, fract, mix, mrt, normalView, output, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { builtinAOContext, dot, float, floor, Fn, fract, mix, normalView, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type BloomNode from 'three/addons/tsl/display/BloomNode.js';
 import { LAYER } from './layers';
 import type { Quality } from './quality';
-import { WINDOW } from './window';
+import { windowIn } from './window';
 
 /**
  * The post-processing chain, as three's WebGPU renderer runs it: a node graph drawn by one
@@ -35,10 +35,6 @@ export class Post {
     this.pipeline = new RenderPipeline(renderer);
     // Only the scene itself is anti-aliased; every effect after it is one plain full-screen draw.
     const scenePass = pass(scene, camera, { samples: quality.msaa });
-    // A second output: where the scene leaves a window onto the film playing behind the canvas
-    // (the television's tube, render/window.ts). Everything writes 0 there unless it says otherwise;
-    // alpha is left to the materials, which use it for their own ends (fur's strand edges).
-    scenePass.setMRT(mrt({ output, [WINDOW]: float(0) }));
     this.scenePass = scenePass;
     if (quality.ambientOcclusion) {
       // Solid surfaces only: light beams, dust, fur and the sky have no surface and must not darken
@@ -72,7 +68,8 @@ export class Post {
       this.occlusion = occlusion;
     }
     const lit = scenePass.getTextureNode('output');
-    const window = scenePass.getTextureNode(WINDOW).r;
+    // Where the scene leaves a window onto the film playing behind the canvas: the television's tube.
+    const window = windowIn(lit);
     let colour: Node<'vec4'> = lit;
     if (quality.bloom) {
       this.bloom = bloom(lit, this.glowStrength, 0.7, 1.0);
@@ -104,7 +101,7 @@ export class Post {
       const g = hash(floor(screenUV.mul(vec2(aspect, 1)).mul(720)).add(floor(time.mul(24))));
       col.addAssign(g.sub(0.5).mul(0.028).mul(amount).mul(l.add(0.4)));
       // Where the scene left a window (the television's screen) nothing is drawn, grain included.
-      const solid = float(1).sub(clamp(window, 0, 1));
+      const solid = float(1).sub(window);
       return vec4(col.mul(fade).mul(solid), float(1).sub(float(1).sub(solid).mul(fade)));
     })();
   }

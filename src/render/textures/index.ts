@@ -1,7 +1,7 @@
 import type { Baked } from './bake';
 import { bricks } from './brick';
 import { cloth, straw } from './fabric';
-import { damask, plaster } from './wallpaper';
+import { plaster } from './wallpaper';
 import { grain, planks } from './wood';
 
 /**
@@ -11,7 +11,6 @@ import { grain, planks } from './wood';
 export const TEXTURES = {
   planks: () => planks(),
   grain: () => grain(),
-  damask: () => damask(),
   plaster: () => plaster(),
   pile: () => cloth(1, 61),
   woven: () => cloth(0.25, 67),

@@ -1,6 +1,12 @@
 import { Bone, Skeleton, Vector3 } from 'three';
 import type { BoneSpec } from './spec';
 
+/**
+ * Bones every skeleton has room for. The number is written into a skinned shader, so guests with
+ * different numbers of bones would each need shaders of their own; padded to one size they share them.
+ */
+const SLOTS = 32;
+
 /** A skeleton whose bones all have no rotation in the bind pose. */
 export class Rig {
   readonly skeleton: Skeleton;
@@ -26,7 +32,9 @@ export class Rig {
     }
     this.root = bones[0];
     this.root.updateMatrixWorld(true);
-    this.skeleton = new Skeleton(bones);
+    if (bones.length > SLOTS) throw new Error(`${bones.length} bones, and room for ${SLOTS}`);
+    // The spare bones hang from nothing, move nothing, and no vertex is bound to them.
+    this.skeleton = new Skeleton([...bones, ...Array.from({ length: SLOTS - bones.length }, () => new Bone())]);
   }
 
   bone(name: string): Bone {

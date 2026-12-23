@@ -1,5 +1,6 @@
-import { BackSide, Color, DoubleSide, FrontSide, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SkinnedMesh, Vector3, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
-import { abs, atan, attribute, color, Continue, cross, dFdx, dFdy, dot, exp, faceDirection, float, Fn, fract, If, length, Loop, materialColor, max, mix, normalGeometry, normalize, normalView, positionGeometry, positionView, sign, sin, smoothstep, uniformArray, vec3 } from 'three/tsl';
+import { BackSide, Color, DoubleSide, FrontSide, MeshStandardNodeMaterial, SkinnedMesh, Vector3, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
+import { abs, atan, attribute, Continue, cross, dFdx, dFdy, dot, exp, faceDirection, float, Fn, fract, If, length, Loop, max, mix, normalGeometry, normalize, normalView, positionGeometry, positionView, sign, sin, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { TintedPhysicalMaterial } from '../render/materials/tinted';
 import type { Rig } from './rig';
 import type { GarmentSpec } from './spec';
 
@@ -60,10 +61,10 @@ function folds(p: Node<'vec3'>, creases: Bend[], flex: { value: number[] }): Nod
 }
 
 /** Tailored cloth: a soft sheen, a fine weave, and optional pinstripes that follow each limb. */
-function clothMaterial(spec: GarmentSpec, creases: Bend[], flex: { value: number[] }): MeshPhysicalNodeMaterial {
+function clothMaterial(spec: GarmentSpec, creases: Bend[], flex: { value: number[] }): TintedPhysicalMaterial {
   const tint = new Color(spec.color);
   // Only the outside is drawn here; the inside is the lining, below. The shadow still comes from both faces.
-  const m = new MeshPhysicalNodeMaterial({ side: FrontSide, shadowSide: DoubleSide, color: tint, roughness: 0.92, sheen: 0.7, sheenRoughness: 0.6, sheenColor: tint.clone().lerp(new Color(0xffffff), 0.35) });
+  const m = new TintedPhysicalMaterial({ side: FrontSide, shadowSide: DoubleSide, color: tint, roughness: 0.92, sheen: 0.7, sheenRoughness: 0.6, sheenColor: tint.clone().lerp(new Color(0xffffff), 0.35) });
   // Where the cloth was cut: its unposed position and normal, the limb it wraps, and its seams and hems.
   const bind = positionGeometry, bindNormal = normalGeometry;
   const limb = attribute<'vec3'>('limb', 'vec3'), sew = attribute<'vec2'>('sew', 'vec2');
@@ -74,13 +75,20 @@ function clothMaterial(spec: GarmentSpec, creases: Bend[], flex: { value: number
   const u = normalize(cross(ax, vec3(0, 0, 1)));
   const w = cross(ax, u);
   const pick = smoothstep(0.35, 0.65, abs(dot(normalize(bindNormal), w)));
-  const coord = mix(dot(bind, w), dot(bind, u), pick).div(0.026);
-  const line = float(1).sub(smoothstep(0, 0.09, abs(fract(coord).sub(0.5))));
-  const striped = spec.stripe === undefined ? materialColor : mix(materialColor, color(new Color(spec.stripe)), line.mul(0.75));
+  // Stripes laid across each way of the limb, and one set faded into the other where the cloth turns:
+  // fading between the places themselves bent the stripes into whorls over the shoulders.
+  const pin = (across: Node<'float'>): Node<'float'> => float(1).sub(smoothstep(0, 0.09, abs(fract(across.div(0.026)).sub(0.5))));
+  const line = mix(pin(dot(bind, w)), pin(dot(bind, u)), pick);
+  // The stripe's colour is a uniform, as a share of the cloth's own: every striped cloth shares one shader.
+  const pinned = (stripe: number): Node<'vec3'> => {
+    const c = new Color(stripe);
+    return mix(vec3(1), uniform(new Vector3(c.r / Math.max(tint.r, 1e-3), c.g / Math.max(tint.g, 1e-3), c.b / Math.max(tint.b, 1e-3))), line.mul(0.75));
+  };
+  const striped = spec.stripe === undefined ? vec3(1) : pinned(spec.stripe);
   const weave = sin(bind.x.mul(1400)).mul(sin(bind.y.mul(1400))).mul(sin(bind.z.mul(1400)));
   const seamLine = float(1).sub(smoothstep(0.0015, 0.004, abs(sew.x)));
   const hemLine = float(1).sub(smoothstep(0.0015, 0.0035, abs(sew.y.sub(0.016))));
-  m.colorNode = striped
+  m.tintNode = striped
     .mul(weave.mul(0.06).add(0.96))
     .mul(float(1).sub(max(seamLine, hemLine).mul(0.3)))
     .mul(smoothstep(-0.002, 0.002, fold).mul(0.1).add(0.9));

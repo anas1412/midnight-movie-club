@@ -43,6 +43,7 @@ import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP } from './wor
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
 import { loadCarpets } from './world/props/carpets';
+import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
 import { buildRoom, ROOM } from './world/room';
@@ -82,15 +83,17 @@ applyEnvironment(renderer, scene);
 
 // The workers start on the guests and the room's textures at once, while the street is put up here.
 const builder = new Builder();
-const roomTextures = (['planks', 'damask', 'pile', 'woven'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
+const roomTextures = (['planks', 'pile', 'woven'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
 // The paintings on the walls come over the network meanwhile, decoded off this thread.
 const paintingImages = loadPaintings(import.meta.env.BASE_URL);
 const carpetImages = loadCarpets(import.meta.env.BASE_URL);
+const wallpaperImage = loadWallpaper(import.meta.env.BASE_URL);
 // `?guests=6` limits how many are built, to measure a full house of six.
 const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
 const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, quality.bodyCell));
 
-const mats = createMaterials();
+const papers: { wall?: Texture } = {};
+const mats = createMaterials(papers);
 const lights = houseLights(scene, quality.shadowSize);
 /** The inside face of the front wall, with the front door in it. */
 const INNER = HALL.z1;
@@ -286,7 +289,8 @@ for (const { name, b } of await Promise.all(roomTextures)) mats.provide(name, b)
 mark('textures');
 progress(0.2, 'Sweeping the hall');
 await nextFrame();
-const [paintings, carpets] = await Promise.all([paintingImages, carpetImages]);
+const [paintings, carpets, wallpaper] = await Promise.all([paintingImages, carpetImages, wallpaperImage]);
+papers.wall = wallpaper;
 const hall = buildHall(mats, quality, lights.hall, paintings, carpets);
 scene.add(hall.group);
 mark('hall');
@@ -568,13 +572,35 @@ interface Walk {
 let walk: Walk | null = null;
 const camAhead = new Vector3(), camBehind = new Vector3(), headAt = new Vector3(), fromPos = new Vector3(), chase = new Vector3(), fromQ = new Quaternion(), toQ = new Quaternion();
 /** Where a guest walking in stops: inside the door, on the hall's runner, clear of the door's swing. */
-const INSIDE_DOOR = { x: 0.3, z: INNER - 1.75 };
+const INSIDE_DOOR = { x: 0.3, z: INNER - 2.6 };
+/**
+ * The hall as the camera knows it while its guest comes in. The hall's own bounds stop at the front
+ * wall, and a guest still in the doorway is outside them: the camera had no room at all and closed up
+ * inside their head. The doorway is open behind them, so the wall on that side stands back out in the
+ * street, comes in with them, and stops clear of the door's leaf until it has shut.
+ */
+const ENTRY = { ...HALL_BOUNDS };
+/** Where the camera must be before the door may swing to: further in than its leaf reaches. */
+const CLEAR_OF_LEAF = INNER - DOOR.w - 0.05;
+/** True from the first step in until the door has shut behind. */
+let entering = false;
+const CAMERA_ROOM = 0.22;
+const easeEntry = (): void => {
+  // On the way in, by how far the guest has come; after it, clear of the leaf until it is shut (then `entering` ends).
+  const far = walk?.way === 'in'
+    ? lerp(INNER + 3.2, CLEAR_OF_LEAF + CAMERA_ROOM, smoothstep(INNER - 0.2, INSIDE_DOOR.z, player.z))
+    : Math.min(INNER, Math.max(CLEAR_OF_LEAF + CAMERA_ROOM, player.z + 0.8));
+  ENTRY.halfDepth = (far - HALL.z0) / 2;
+  ENTRY.z = (far + HALL.z0) / 2;
+};
 const startWalk = (way: Way, path: Point[], then?: () => void): void => {
   walk = { way, t: 0, path, covered: 0, speed: 0, yaw: player.character.group.rotation.y, y: path[0].y ?? 0, cameraT: 0, arrived: 0, then };
 };
 const enterHouse = (): void => {
   player.standAt(PORCH.x, PORCH.z, player.character.group.rotation.y);
   goLevel(hallLevel);
+  entering = true;
+  view.setLevel(hallLevel.boxes, ENTRY);
   startWalk('in', wayIn({ x: PORCH.x, z: PORCH.z }, INSIDE_DOOR, INNER));
 };
 /** Up the stairs from the hall, or down them from the cinema, from wherever the player stands near them. */
@@ -611,7 +637,7 @@ const walkOn = (dt: number): void => {
   w.y = at.y;
   // The door opens ahead of whoever goes through it, and shuts once they are clear.
   const last = w.path[w.path.length - 1], before = w.path[w.path.length - 2];
-  if (w.way === 'in') doorWanted = w.covered < length - Math.hypot(last.x - before.x, last.z - before.z) + 0.35;
+  if (w.way === 'in') doorWanted = w.covered < length - Math.hypot(last.x - before.x, last.z - before.z) || camera.position.z > CLEAR_OF_LEAF + 0.02;
   else if (w.way === 'out') doorWanted = at.z > INNER - 2 && w.covered < length - 0.6;
   // Turned smoothly onto each new leg; at the end, round to face down the hall, the screen, or back toward the street.
   if (w.covered >= length) w.arrived += dt;
@@ -643,6 +669,7 @@ const walkOn = (dt: number): void => {
       view.yaw = lerp(view.yaw, w.yaw + Math.PI, inside > 0.999 ? 1 : damp(3, dt));
       chase.copy(camera.position);
       toQ.copy(camera.quaternion);
+      easeEntry();
       view.update(dt, headAt);
       camera.position.lerpVectors(chase, camera.position, inside);
       camera.quaternion.slerpQuaternions(toQ, camera.quaternion, inside);
@@ -653,7 +680,7 @@ const walkOn = (dt: number): void => {
       camera.position.lerpVectors(fromPos, camera.position, start);
       camera.quaternion.slerpQuaternions(fromQ, toQ, start);
     }
-    if (w.arrived > 0.6) finishWalk();
+    if (w.arrived > 0.6 && camera.position.z <= CLEAR_OF_LEAF + 0.02) finishWalk();
     return;
   }
   if (!w.camera) {
@@ -1204,6 +1231,10 @@ const frame = (dt: number, time: number): void => {
   const street = state.current === 'title';
   // The door opens for you walking through; nobody else uses it, since each guest's hall is their own.
   if (!walk) doorWanted = false;
+  if (entering && !walk) {
+    easeEntry();
+    if (doorOpen === 0 || level !== hallLevel) { entering = false; view.setLevel(level.view?.boxes ?? level.boxes, level.view?.bounds ?? level.bounds); }
+  }
   // And it never shuts on the camera: it waits, open, until the camera is out of the leaf's way.
   const p = camera.position;
   if (doorOpen > 0 && p.z < INNER + 0.05 && Math.hypot(p.x - HINGE_X, p.z - INNER) < DOOR.w + 0.1) doorWanted = true;

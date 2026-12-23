@@ -10,7 +10,7 @@ import { fieldAt, type Field, type Prim } from '../sdf';
  */
 
 /** The outline of a head at the height a hat band sits: an oval, centred at `x`, `z`. */
-export interface Brow { x: number; y: number; z: number; rx: number; rz: number }
+export interface Brow { x: number; y: number; z: number; rx: number; rz: number; /** How far the hat is tipped forward, radians; upright unless given. */ tip?: number }
 
 /** Ears, horns and tufts stand outside a hat; they are not part of the head it fits. */
 const skull = (body: Prim[]): Field => ({ prims: body.filter((p) => p.bone === 'head' && !p.paint) });
@@ -34,17 +34,20 @@ export function brow(body: Prim[], y: number, z = 0.02): Brow {
   return { x: 0, y, z: cz, rx: reach(f, 0, y, cz, 1, 0), rz: (front + back) / 2 };
 }
 
-/** The height a round base of radius `r` centred at `x`, `z` comes to rest at on top of the head. */
-export function perch(body: Prim[], x: number, z: number, r: number): Brow {
-  const f = skull(body);
+/**
+ * The height a round base of radius `r` centred at `x`, `z` comes to rest at on top of the head,
+ * tipped forward by `tip` to lie along the head where it slopes to the brow.
+ */
+export function perch(body: Prim[], x: number, z: number, r: number, tip = 0): Brow {
+  const f = skull(body), slope = Math.tan(tip);
   let rest = Infinity;
   // The rim rests where the head is lowest under it, so no gap shows anywhere round the edge.
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
     // Scan down from above the head until the column meets it.
-    for (let yy = 2.2; yy > 0.5; yy -= 0.002) if (fieldAt(f, px, yy, pz) <= 0) { rest = Math.min(rest, yy); break; }
+    for (let yy = 2.2; yy > 0.5; yy -= 0.002) if (fieldAt(f, px, yy, pz) <= 0) { rest = Math.min(rest, yy + (pz - z) * slope); break; }
   }
-  return { x, y: rest, z, rx: r, rz: r };
+  return { x, y: rest, z, rx: r, rz: r, tip };
 }
 
 /**
@@ -53,10 +56,10 @@ export function perch(body: Prim[], x: number, z: number, r: number): Brow {
  * Negative inside, for `CharacterSpec.furMask`.
  */
 export function pressed(b: Brow, wide = 0, under = 0.012): (x: number, y: number, z: number) => number {
-  const rx = b.rx + wide, rz = b.rz + wide, r = Math.min(rx, rz);
+  const rx = b.rx + wide, rz = b.rz + wide, r = Math.min(rx, rz), slope = Math.tan(b.tip ?? 0);
   return (x, y, z) => {
     const qx = (x - b.x) / rx, qz = (z - b.z) / rz;
-    return Math.max((Math.sqrt(qx * qx + qz * qz) - 1) * r, b.y - under - y);
+    return Math.max((Math.sqrt(qx * qx + qz * qz) - 1) * r, b.y - (z - b.z) * slope - under - y);
   };
 }
 
@@ -64,6 +67,7 @@ export function pressed(b: Brow, wide = 0, under = 0.012): (x: number, y: number
 export function seat(head: { add(o: Group): unknown }, rest: { x: number; y: number; z: number }, b: Brow, sink = 0): Group {
   const hat = new Group();
   hat.position.set(b.x - rest.x, b.y - sink - rest.y, b.z - rest.z);
+  hat.rotation.x = b.tip ?? 0;
   head.add(hat);
   return hat;
 }

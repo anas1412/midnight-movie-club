@@ -1,6 +1,6 @@
 import {
   ClampToEdgeWrapping, Color, DataTexture, DoubleSide, FloatType, HalfFloatType, IrradianceNode, LinearFilter, MeshLambertNodeMaterial,
-  OrthographicCamera, RenderTarget, RGBAFormat, type Light, type Material, type Mesh, type Node, type NodeBuilder, type NodeMaterial, type Object3D, type Scene, type WebGPURenderer,
+  OrthographicCamera, RenderTarget, RGBAFormat, type Light, type Material, type Mesh, type Node, type NodeBuilder, type NodeMaterial, type Object3D, type Scene, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { lights, normalize, normalViewGeometry, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { DataUtils } from 'three';
@@ -71,7 +71,10 @@ class AtlasPaint extends MeshLambertNodeMaterial {
   override setupVertex(builder: NodeBuilder): Node {
     super.setupVertex(builder);
     const at = uv(1);
-    return vec4(at.x.mul(2).sub(1), at.y.mul(-2).add(1), 0, 1);
+    // The file's first row is the atlas's v = 0, and so must be the first row read back: the top one
+    // from WebGPU, the bottom one from WebGL. Drawn one way for both, one of them baked upside down.
+    const up = builder.renderer.coordinateSystem === WebGPUCoordinateSystem ? -1 : 1;
+    return vec4(at.x.mul(2).sub(1), at.y.mul(2).sub(1).mul(up), 0, 1);
   }
 }
 
@@ -248,6 +251,10 @@ export async function useBakedLight(renderer: WebGPURenderer, room: LightRoom, u
       copy = renderer.library.fromMaterial(from.clone()) as NodeMaterial;
       copy.lightsNode = liveLights;
       copy.setupLightMap = () => new IrradianceNode(light);
+      // three shares one built shader, its textures included, between materials with the same key, and the
+      // key does not see inside setupLightMap: without the map in it the hall was lit by the street's light.
+      const key = copy.customProgramCacheKey.bind(copy);
+      copy.customProgramCacheKey = () => `${key()}:${map.uuid}`;
       copies.set(from, copy);
     }
     m.material = copy;

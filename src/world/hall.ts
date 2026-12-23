@@ -13,6 +13,7 @@ import { float } from 'three/tsl';
 import { carpet, type CarpetImages } from './props/carpets';
 import { pierGlass, type MirrorProp } from './props/mirror';
 import { phoneTable } from './props/phone';
+import { cupboard, flightSide } from './props/spandrel';
 import { banister, wall } from './room';
 
 /** The hall's walls, as a walker and the camera know them. */
@@ -76,7 +77,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   const boxes: Box[] = [];
   stairs(mats, group, boxes);
 
-  const mirror = pierGlass(mats, quality.mirror);
+  const mirror = pierGlass(mats, quality.mirror, quality.ambientOcclusion);
   mirror.object.position.set(MIRROR.x, 0, MIRROR.z);
   mirror.object.rotation.y = MIRROR.yaw;
   group.add(mirror.object);
@@ -189,6 +190,16 @@ function stairs(mats: Materials, g: Group, boxes: Box[]): void {
   // The landing, a block in the corner.
   add(g, new BoxGeometry(landing.x1 - landing.x0, landing.y, landing.z1 - landing.z0).translate((landing.x0 + landing.x1) / 2, landing.y / 2, (landing.z0 + landing.z1) / 2), side);
   add(g, rbox(landing.x1 - landing.x0 + 0.02, 0.03, landing.z1 - landing.z0 + 0.02, 0.008), tread, { x: (landing.x0 + landing.x1) / 2, y: landing.y - 0.012, z: (landing.z0 + landing.z1) / 2 });
+  // The stairs' sides toward the hall are panelled: the first flight's, facing the room; the second's,
+  // facing the back wall; and its tall end by the front door, where the cupboard under the stairs is.
+  const side1 = new Group(), side2 = new Group(), end = new Group();
+  side1.position.set(first.x0, 0, first.z0); side1.rotation.y = -Math.PI / 2;
+  side2.position.set(second.x0, 0, second.z0); side2.rotation.y = Math.PI;
+  end.position.set(second.x1, 0, second.z0); end.rotation.y = -Math.PI / 2;
+  flightSide(mats, side1, first.z1 - first.z0, 0, landing.y);
+  flightSide(mats, side2, second.x0 - second.x1, landing.y, UP, HALL.height);
+  cupboard(mats, end, second.z1 - second.z0, HALL.height);
+  g.add(side1, side2, end);
   // Rails up the open sides of both flights, and along the landing's open edge.
   banister(mats, g, first.x0 + 0.04, first.z0 + 0.1, first.x0 + 0.04, first.z1, rise, landing.y);
   banister(mats, g, second.x0, second.z0 + 0.04, second.x1 + 0.1, second.z0 + 0.04, landing.y, UP);

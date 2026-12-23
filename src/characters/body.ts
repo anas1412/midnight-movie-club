@@ -30,7 +30,7 @@ const smooth = (a: number, b: number, v: number): number => {
  * point is to that bone's shapes. Shapes on the far side of the body are
  * ignored so one leg never drags the other.
  */
-function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinIndex: Uint16Array, skinWeight: Float32Array, at: number, scratch: Float32Array): void {
+function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinIndex: Float32Array, skinWeight: Float32Array, at: number, scratch: Float32Array): void {
   scratch.fill(0);
   for (const p of body) {
     if (p.paint) continue;
@@ -54,7 +54,8 @@ function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinInde
 
 function toGeometry(m: SurfaceMesh, indices: Uint32Array, body: Prim[], rig: Rig): BufferGeometry {
   const count = m.positions.length / 3;
-  const skinIndex = new Uint16Array(count * 4), skinWeight = new Float32Array(count * 4);
+  // Whole numbers, kept as floats: a shader built ahead expects floats (ANGLE, on Windows), and was built again for anything else.
+  const skinIndex = new Float32Array(count * 4), skinWeight = new Float32Array(count * 4);
   const scratch = new Float32Array(rig.skeleton.bones.length);
   for (let i = 0; i < count; i++) weigh(body, rig, m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2], skinIndex, skinWeight, i, scratch);
   const g = new BufferGeometry();

@@ -120,8 +120,9 @@ function garments(): GarmentSpec[] {
 function dress(rig: Rig, mats: Materials, fit: Brow): void {
   const head = rig.bone('head'), headAt = rig.rest('head');
   const hat = seat(head, headAt, fit, 0.004);
-  hat.rotation.set(0.1, 0, -0.1);
-  add(hat, worldUV(turned([[0.06, 0], [0.118, 0], [0.121, 0.006], [0.118, 0.012], [0.078, 0.014], [0.075, 0.06], [0.07, 0.068], [0, 0.068]], 36), 0.25), mats.straw);
+  // Cocked a little to one side; the tip forward is the head's own slope (perch).
+  hat.rotation.z = -0.06;
+  add(hat, worldUV(turned([[0.06, 0], [0.104, 0], [0.107, 0.006], [0.104, 0.012], [0.078, 0.014], [0.075, 0.06], [0.07, 0.068], [0, 0.068]], 36), 0.25), mats.straw);
   add(hat, new CylinderGeometry(0.0775, 0.0785, 0.024, 36, 1, true), mats.felt(0x6e1423), { y: 0.027 });
 
   const nose = new MeshPhysicalMaterial({ color: 0x120c0a, roughness: 0.25, clearcoat: 0.8, envMapIntensity: 5 });
@@ -143,13 +144,15 @@ function dress(rig: Rig, mats: Materials, fit: Brow): void {
 }
 
 export function fox(): CharacterSpec {
-  const prims = body(), fit = perch(prims, 0, 0.035, 0.078);
+  const prims = body(),
+    // Forward of the ears, whose roots are as wide as the brim, and tipped to lie along the brow.
+    fit = perch(prims, 0, 0.072, 0.078, 0.37);
   return {
     name: 'Fox',
     bones: bones(),
     body: prims,
     garments: garments(),
-    furMask: pressed(fit, 0.03, 0.004),
+    furMask: pressed(fit, 0.026, 0.004),
     furLength: 0.03,
     eyes: [
       { pos: [0.074, 1.335, 0.146], radius: 0.033, iris: 0xd9902a, yaw: 0.32 },
