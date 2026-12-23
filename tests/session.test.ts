@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeNet, FakePeer, type Browser, type FakeConn } from './fake-net';
+import { FakeNet, FakePeer, FakeStudio, FakeStudios, type Browser, type FakeConn } from './fake-net';
 import type { Session as SessionType, SessionEvents } from '../src/net/session';
 import { pickFree } from '../src/net/protocol';
 
@@ -32,23 +32,28 @@ interface Player {
   /** Pauses this browser's own timers, as a sleeping tab does. */
   asleep: boolean;
   browser: Browser;
+  studio: FakeStudio;
+  /** The screen this browser shows, sent by another, and the voices it plays. */
+  screen: unknown;
+  voices: Map<number, unknown>;
   x: number;
   peer(): FakePeer;
   link(): FakeConn;
 }
 
 let net: FakeNet;
+let studios: FakeStudios;
 let players: Player[];
 
 function player(name: string, want: number): Player {
-  const p = { name, log: [], closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, x: want } as unknown as Player;
+  const p = { name, log: [], closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, studio: new FakeStudio(studios), screen: null, voices: new Map(), x: want } as unknown as Player;
   const Peer = net.peerClass(p.browser);
   const ev: SessionEvents = {
     door: (taken, refused) => { p.log.push(`door ${taken.join(',')}${refused ? ' refused' : ''}`); p.s.pick(taken.includes(want) ? pickFree(taken, CAST) : want); },
     assigned: (i) => p.log.push(`assigned ${i}`),
     roster: (g) => { p.roster = [...g].sort((a, b) => a - b); p.log.push(`roster ${p.roster.join(',')}`); },
     state: (st) => p.seen.set(st.i, { at: Date.now(), x: st.x }),
-    screen: () => {}, voice: () => {}, show: () => {}, channel: () => {}, swapped: () => {}, chat: () => {}, unshare: () => {},
+    screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: () => {}, channel: () => {}, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: () => {}, unshare: () => {},
     changed: () => {},
     note: (t) => { if (t) p.log.push(`note ${t}`); },
     closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
@@ -56,7 +61,8 @@ function player(name: string, want: number): Player {
   // This browser's timers, paused while it sleeps.
   const real = globalThis.setInterval;
   globalThis.setInterval = ((f: () => void, ms: number) => real(() => { if (!p.asleep) f(); }, ms)) as typeof setInterval;
-  try { p.s = new Session(CAST, ev, () => Promise.resolve(Peer as never)); } finally { globalThis.setInterval = real; }
+  try { p.s = new Session(CAST, ev, () => Promise.resolve(Peer as never), p.studio); } finally { globalThis.setInterval = real; }
+  p.s.callMe(name);
   // Everyone reports where they stand fifteen times a second, as the game does.
   real(() => { if (!p.asleep && p.s.me >= 0) p.s.sendState({ i: p.s.me, x: p.x, z: 0, yaw: 0, seat: -1, speed: 0, gy: 0, gp: 0, y: 0 }); }, 66);
   const inner = p.s as unknown as { peer: FakePeer; links: Map<number, FakeConn> };
@@ -96,6 +102,7 @@ function hearing(list: Player[]): void {
 beforeEach(() => {
   vi.useFakeTimers();
   net = FakePeer.net = new FakeNet();
+  studios = new FakeStudios();
   players = [];
   Object.assign(globalThis, { window: globalThis, addEventListener: () => {}, document: { addEventListener: () => {}, visibilityState: 'visible' } });
 });
@@ -135,6 +142,167 @@ describe('a room', () => {
     await run(8000);
     expect(b.s.me).toBe(1);
     expect(b.s.brokerName).toBe('public');
+  });
+});
+
+describe('the studio', () => {
+  const stream = (name: string): MediaStream => ({ name }) as unknown as MediaStream;
+  /** Everyone sends a voice, named after them, both ways it can go. */
+  const speak = async (list: Player[]): Promise<void> => {
+    for (const p of list) { p.s.setVoice({ ...stream(`${p.name} direct`), getAudioTracks: () => [] } as never); p.s.swapVoice(stream(`${p.name} studio`) as never); }
+    await run(3000);
+  };
+  const heard = (p: Player): string[] => [...p.voices].sort(([a], [b]) => a - b).map(([, s]) => (s as { name: string }).name);
+  const shown = (p: Player): string | null => (p.screen as { name: string } | null)?.name ?? null;
+
+  it('carries every voice and the screen when everyone is in it, with no direct call at all', async () => {
+    const [a, b, c] = await room();
+    await speak([a, b, c]);
+    expect(heard(a)).toEqual(['B studio', 'C studio']);
+    expect(heard(b)).toEqual(['A studio', 'C studio']);
+    b.s.startShare(stream('film'));
+    await run(1000);
+    expect([shown(a), shown(b), shown(c)]).toEqual(['film', null, 'film']);
+    expect(net.calls.length).toBe(0);
+    b.s.stopShare();
+    await run(1000);
+    expect([shown(a), shown(c)]).toEqual([null, null]);
+  });
+  it('is done without when the site has none: everything goes over direct links', async () => {
+    studios.up = false;
+    const [a, b, c] = await room();
+    await speak([a, b, c]);
+    expect(heard(a)).toEqual(['B direct', 'C direct']);
+    expect(heard(c)).toEqual(['A direct', 'B direct']);
+    b.s.startShare(stream('film'));
+    await run(1000);
+    expect([shown(a), shown(c)]).toEqual(['film', 'film']);
+  });
+  it('is made up for with direct links to the one guest who cannot get in', async () => {
+    const a = player('A', 0), b = player('B', 1), c = player('C', 2);
+    c.studio.barred = true;
+    const code = await new Promise<string>((resolve) => { void a.s.host(0).then(resolve); void run(100); });
+    b.s.join(code); c.s.join(code);
+    await run(2000);
+    await speak([a, b, c]);
+    expect(heard(a)).toEqual(['B studio', 'C direct']);
+    expect(heard(c)).toEqual(['A direct', 'B direct']);
+    b.s.startShare(stream('film'));
+    await run(1000);
+    expect([shown(a), shown(c)]).toEqual(['film', 'film']);
+    b.s.stopShare();
+    await run(500);
+    c.s.startShare(stream('other film'));
+    await run(1000);
+    expect([shown(a), shown(b)]).toEqual(['other film', 'other film']);
+  });
+  it('falls back to direct links in the middle of a film when it lets someone go', async () => {
+    const [a, b, c] = await room();
+    await speak([a, b, c]);
+    a.s.startShare(stream('film'));
+    await run(1000);
+    expect(net.calls.length).toBe(0);
+    b.studio.drop();
+    await run(1000);
+    expect([shown(b), shown(c)]).toEqual(['film', 'film']);
+    expect(heard(b)).toEqual(['A direct', 'C direct']);
+    expect(heard(a)).toEqual(['B direct', 'C studio']);
+  });
+  it('gives a latecomer the film already playing', async () => {
+    const [a, , c] = await room();
+    a.s.startShare(stream('film'));
+    await run(500);
+    const d = player('D', 3);
+    d.s.join(a.s.code);
+    await run(2500);
+    expect([shown(c), shown(d)]).toEqual(['film', 'film']);
+  });
+  it('shows only the screen the host has named', async () => {
+    const [a, b, c] = await room();
+    a.s.setLock(true);
+    await run(200);
+    b.studio.sendFilm(stream('not invited'));
+    await run(1000);
+    expect([shown(a), shown(c)]).toEqual([null, null]);
+  });
+  it('passes the screen from one sharer to the next', async () => {
+    const [a, b, c] = await room();
+    a.s.startShare(stream('first'));
+    await run(1000);
+    b.s.startShare(stream('second'));
+    await run(1000);
+    expect([shown(a), shown(c)]).toEqual(['second', 'second']);
+    expect(a.studio.myFilm).toBe(null);
+    c.s.startShare(stream('third'));
+    await run(1000);
+    expect([shown(a), shown(b)]).toEqual(['third', 'third']);
+    expect(b.studio.myFilm).toBe(null);
+  });
+  it('is the same one after the room changes hands, and follows someone to another guest', async () => {
+    const [a, b, c] = await room(), den = a.studio.room;
+    await speak([a, b, c]);
+    a.s.giveHost(2);
+    await run(6000);
+    expect([a, b, c].map((p) => p.studio.room)).toEqual([den, den, den]);
+    b.s.change(7);
+    await run(500);
+    expect(heard(a)).toEqual(['C studio', 'B studio']);
+    expect(heard(c)).toEqual(['A studio', 'B studio']);
+  });
+  it('is gone back into by itself, and the film with it', async () => {
+    const [a, b, c] = await room();
+    await speak([a, b, c]);
+    a.s.startShare(stream('film'));
+    await run(1000);
+    a.studio.drop();
+    await run(1000);
+    expect([shown(b), shown(c)]).toEqual(['film', 'film']);
+    expect(heard(b)).toEqual(['A direct', 'C studio']);
+    await run(16000);
+    expect(a.studio.id).not.toBe('');
+    expect([shown(b), shown(c)]).toEqual(['film', 'film']);
+    expect(heard(b)).toEqual(['A studio', 'C studio']);
+    expect(b.studio.wantFilm).toBe(a.studio.id);
+  });
+  it('is asked for no more than is played', async () => {
+    const [a, b, c] = await room();
+    a.s.startShare(stream('film'));
+    await run(1000);
+    expect(b.studio.wantFilm).toBe(a.studio.id);
+    expect(a.studio.wantFilm).toBe(null);
+    a.s.stopShare(); c.s.close();
+    await run(1000);
+    expect(b.studio.wantFilm).toBe(null);
+    expect(b.studio.wantVoices).toEqual([a.studio.id]);
+  });
+  it('is left when the room is', async () => {
+    const [, b] = await room();
+    b.s.close();
+    expect(b.studio.id).toBe('');
+    expect(b.voices.size).toBe(0);
+  });
+});
+
+describe('names', () => {
+  /** What `p` calls each guest in the room. */
+  const called = (p: Player): string[] => p.roster.map((i) => p.s.nameOf(i));
+
+  it('are known to everyone, whoever came first', async () => {
+    const list = await room();
+    for (const p of list) expect(called(p), p.name).toEqual(['A', 'B', 'C']);
+  });
+  it('stay with the person when they change guest at the mirror', async () => {
+    const list = await room();
+    list[1].s.change(7);
+    await run(500);
+    for (const p of list) expect(p.s.nameOf(7), p.name).toBe('B');
+    for (const p of list) expect(p.s.nameOf(1), p.name).toBe('Guest');
+  });
+  it('are still right after the room changes hands', async () => {
+    const list = await room();
+    list[0].s.giveHost(2);
+    await run(6000);
+    for (const p of list) expect(called(p), p.name).toEqual(['A', 'B', 'C']);
   });
 });
 

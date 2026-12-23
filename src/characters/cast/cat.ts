@@ -1,101 +1,100 @@
-import { CylinderGeometry, SphereGeometry } from 'three';
+import { CylinderGeometry, type MeshPhysicalMaterial } from 'three';
 import { add } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { perch, pressed, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec, GarmentSpec } from '../spec';
-import { bipedBones, fingers, grow, limbs, nose, sleeves, trouserLegs, whiskers, type Build, type LimbLook, type Part } from './build';
+import type { CharacterSpec } from '../spec';
+import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } from './build';
+import { cheeks, mouth, muzzle, pointedEars, snub, sockets } from './heads';
+import { tailOf } from './tails';
+import { paws } from './paws';
+import { beret } from './fittings';
+import type { Wear } from '../tailoring/wear';
 
-/** The Cat: "the chanteuse". Slim, with a long tail. Beret, plum roll-neck, wide cream trousers. */
+/** The Cat: "the chanteuse". A woman, slim-waisted, with a long tail. Beret, white roll-neck, a long plum skirt, ropes of pearls. */
 const BLUE = 0x70757f, WHITE = 0xe9e4da, PINK = 0xd49a94;
-const PLUM = 0x5a2a4a, CREAM = 0xcfc2a6;
+const PLUM = 0x4a2238, CREAM = 0xe9e1d2;
 
-const TAIL: V3[] = [[0, 0.57, -0.09], [0, 0.56, -0.21], [0, 0.6, -0.33], [0, 0.7, -0.42], [0, 0.83, -0.46], [0, 0.96, -0.44], [0, 1.06, -0.38]];
+const TAIL: V3[] = [[0, 0.5, -0.075], [0, 0.435, -0.19], [0, 0.44, -0.32], [0, 0.53, -0.42], [0, 0.665, -0.455], [0, 0.8, -0.45], [0, 0.915, -0.5]];
+const TAILED = tailOf(TAIL, [0.027, 0.027, 0.026, 0.025, 0.024, 0.022, 0.013], { color: BLUE, fur: 0.75, rings: [...[1.6, 2.4, 3.2, 4].map((at) => ({ at, long: 0.04, color: 0x4c505a })), { at: 5.7, long: 0.13, color: WHITE }] });
 const B: Build = {
   hips: 0.55, spine: 0.66, chest: 0.8, neck: 0.93, head: [0, 1.01, 0.005],
-  shoulder: [0.135, 0.89, 0], upperArm: 0.2, foreArm: 0.185,
+  shoulder: [0.118, 0.89, 0], upperArm: 0.2, foreArm: 0.185,
   hipX: 0.08, hipY: 0.53, kneeY: 0.295, ankleY: 0.08,
-  ear: [0.1, 1.25, -0.02], tail: TAIL,
+  ear: [0.103, 1.246, -0.034], tail: TAIL, skirt: true,
 };
-const LOOK: LimbLook = { color: BLUE, hand: WHITE, foot: WHITE, arm: [0.045, 0.038, 0.032], leg: [0.064, 0.048, 0.036], handR: 0.037, footR: 0.04, footLen: 0.115, fur: 0.6, pawFur: 0.4 };
-const HIPS: Part = { c: [0, 0.56, 0], r: [0.12, 0.095, 0.1] };
-const BELLY: Part = { c: [0, 0.7, 0.005], r: [0.11, 0.12, 0.092] };
-const CHEST: Part = { c: [0, 0.84, 0], r: [0.125, 0.115, 0.098] };
+const LOOK: LimbLook = { color: BLUE, arm: [0.039, 0.033, 0.028], leg: [0.068, 0.047, 0.032], fur: 0.4 };
+const HIPS: Part = { c: [0, 0.565, 0], r: [0.134, 0.1, 0.106] };
+const BELLY: Part = { c: [0, 0.7, 0.002], r: [0.09, 0.12, 0.08] };
+const CHEST: Part = { c: [0, 0.84, 0], r: [0.112, 0.105, 0.088] };
+const EYE: V3 = [0.066, 1.17, 0.116];
+
+/** Where the beret sits and how it is cut (fittings.ts). */
+export const BERET = { z: 0.06, tip: 0.36, band: 0.062, r: 0.094, high: 0.054, low: 0.9, sink: 0.001 };
+
+const PAWS = paws(B, { hand: WHITE, foot: WHITE, wrist: LOOK.arm[2], handR: 0.037, footR: 0.04, footLen: 0.115, fur: 0.18, fingers: 3, long: 1.45, thick: 0.29, toes: 4, pad: PINK });
+
 
 function body(): Prim[] {
   const p: Prim[] = [
     ellipsoid('hips', 'hips', HIPS.c, HIPS.r, { color: BLUE, fur: 0.6, k: 0.05 }),
     ellipsoid('belly', 'spine', BELLY.c, BELLY.r, { color: BLUE, fur: 0.6, k: 0.06 }),
-    ellipsoid('chest', 'chest', CHEST.c, CHEST.r, { color: BLUE, fur: 0.7, k: 0.06 }),
-    capsule('neck', 'neck', [0, 0.92, 0], [0, 1.03, 0.01], 0.055, 0.052, { color: BLUE, fur: 0.8, k: 0.05 }),
-    ellipsoid('skull', 'head', [0, 1.15, 0.02], [0.155, 0.135, 0.145], { color: BLUE, fur: 0.45, k: 0.04 }),
-    ellipsoid('snout', 'head', [0, 1.112, 0.135], [0.066, 0.048, 0.06], { color: WHITE, fur: 0.2, k: 0.04 }),
-    ellipsoid('blaze', 'head', [0, 1.17, 0.15], [0.03, 0.07, 0.05], { color: WHITE, fur: 0.3, paint: true }),
+    ellipsoid('chest', 'chest', CHEST.c, CHEST.r, { color: BLUE, fur: 0.5, k: 0.06 }),
+    capsule('neck', 'neck', [0, 0.92, 0], [0, 1.03, 0.01], 0.047, 0.044, { color: BLUE, fur: 0.45, k: 0.05 }),
+    ellipsoid('skull', 'head', [0, 1.15, 0.015], [0.143, 0.128, 0.134], { color: BLUE, fur: 0.45, k: 0.04 }),
+    ...muzzle({ bridge: [[0, 1.152, 0.1], [0, 1.128, 0.156], 0.046, 0.025], pads: [[0.022, 1.108, 0.156], [0.031, 0.025, 0.03]], chin: [[0, 1.084, 0.08], [0, 1.082, 0.142], 0.034, 0.018], color: BLUE, under: WHITE, fur: 0.18 }),
+    ...cheeks({ at: [0.09, 1.108, 0.045], r: [0.068, 0.05, 0.065], color: WHITE, fur: 0.8, ruff: [[0.162, 1.07, 0], 0.034] }),
+    ...pointedEars({ root: [0.092, 1.234, -0.026], tip: [0.138, 1.374, -0.04], r: [0.057, 0.007], open: 0.32, back: BLUE, inside: PINK, fur: 0.3 }),
+    ...sockets({ eye: EYE, r: 0.036, dark: 0x2c2a32 }),
+    ellipsoid('blaze', 'head', [0, 1.165, 0.15], [0.014, 0.05, 0.05], { color: WHITE, fur: 0.25, paint: true }),
     ellipsoid('bib', 'head', [0, 1.02, 0.07], [0.08, 0.07, 0.07], { color: WHITE, fur: 0.9, paint: true }),
     ...limbs(B, LOOK),
+    ...PAWS.prims,
   ];
-  for (let i = 0; i < TAIL.length - 1; i++) {
-    p.push(capsule(`tail${i}`, `tail${i}`, TAIL[i], TAIL[i + 1], 0.036 - i * 0.001, 0.035 - i * 0.001, { color: i === TAIL.length - 2 ? WHITE : BLUE, fur: 0.8, k: 0.03 }));
-  }
-  for (const side of [1, -1] as const) {
-    const s = side === 1 ? 'L' : 'R';
-    p.push(
-      ellipsoid(`cheek${s}`, 'head', [side * 0.108, 1.1, 0.06], [0.07, 0.05, 0.065], { color: WHITE, fur: 1, k: 0.05, rot: [0, 0, side * -0.4] }),
-      capsule(`ear${s}`, `ear${s}`, [side * 0.1, 1.25, -0.02], [side * 0.14, 1.375, -0.035], 0.06, 0.016, { color: BLUE, fur: 0.3, k: 0.03 }),
-      ellipsoid(`earIn${s}`, `ear${s}`, [side * 0.112, 1.295, 0.02], [0.028, 0.05, 0.02], { color: PINK, fur: 0.1, paint: true, rot: [0, 0, side * -0.3] }),
-    );
-  }
+  p.push(...TAILED.prims);
   return p;
 }
 
-function garments(): GarmentSpec[] {
-  // Wide trousers: the legs are cut fuller than the Fox's.
-  const trousers: Prim[] = [ellipsoid('seat', 'hips', HIPS.c, grow(HIPS, 0.02), { k: 0.05 }), ...trouserLegs(B, LOOK, 0.034, B.ankleY)];
-  const sweater: Prim[] = [
-    ellipsoid('kChest', 'chest', CHEST.c, grow(CHEST, 0.02), { k: 0.06 }),
-    ellipsoid('kBelly', 'spine', BELLY.c, grow(BELLY, 0.022), { k: 0.06 }),
-    capsule('kRoll', 'neck', [0, 0.93, 0.004], [0, 0.985, 0.008], 0.08, 0.078, { k: 0.02 }),
-    ...sleeves(B, LOOK, 0.018, 0.95, 'k'),
-  ];
-  return [
-    { name: 'trousers', prims: trousers, color: CREAM, carve: (_x, y) => Math.min(y - 0.095, 0.69 - y) },
-    { name: 'sweater', drape: 0.16, prims: sweater, color: PLUM, carve: (_x, y) => y - 0.6 },
-  ];
-}
+/** A white ribbed roll-neck, a long flared skirt and ropes of pearls. */
+const WEAR: Wear = {
+  bust: 0.03,
+  skirt: { cloth: { weave: 'flannel', color: PLUM }, pleats: 0, long: true },
+  jersey: { cloth: { weave: 'knit', color: CREAM }, rib: { weave: 'rib', color: CREAM }, neck: 'roll', sleeves: true },
+  beads: 0xe3c9b4,
+};
 
-/** Beret, nose, whiskers and fingers. */
-function dress(rig: Rig, mats: Materials, fit: Brow): void {
+/** Beret, nose and whiskers. */
+function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   const head = rig.bone('head'), h = rig.rest('head');
-  const felt = mats.felt(0x17151a);
-  // The band sits on the head; the soft top spreads wider than the band and slouches to one side.
-  const beret = seat(head, h, fit, -0.021);
-  beret.rotation.set(0.08, 0, 0.2);
-  add(beret, new SphereGeometry(1, 28, 14), felt).scale.set(0.105, 0.03, 0.105);
-  add(beret, new CylinderGeometry(0.074, 0.078, 0.014, 28), felt, { y: -0.018 });
-  add(beret, new CylinderGeometry(0.003, 0.004, 0.02, 6), felt, { y: 0.036 });
-  nose(rig, [0, 1.128, 0.196], 0.012, 0xc98a8a, [1.3, 0.8, 0.8]);
-  whiskers(rig, [0.05, 1.105, 0.165], 0.11);
-  fingers(rig, B, LOOK.handR, 0xd8d2c8);
+  // A black beret pulled forward of the ears and down to one side, with its stalk.
+  const felt = mats.felt(0x17151a).clone() as MeshPhysicalMaterial, hat = seat(head, h, fit, BERET.sink);
+  // Black wool: the light pressed felt catches would turn it grey.
+  felt.sheen = 0.15;
+  add(hat, beret(fit.rx, BERET.r, BERET.high, BERET.low), felt);
+  add(hat, new CylinderGeometry(0.0022, 0.0032, 0.014, 10), felt, { y: BERET.high + 0.005, rz: 0.25 });
+  snub(rig, [0, 1.13, 0.185], 0.0125, 0xc98a8a, 1.35);
+  mouth(rig, prims, { from: [0, 1.106, 0.1], nose: -0.13, part: 0.12, sag: 0.07, lift: 0.24, round: 0.95, out: 0.003, thick: 0.0016 });
+  whiskers(rig, [0.042, 1.108, 0.164], 0.11);
 }
 
 export function cat(): CharacterSpec {
-  const prims = body(), fit = perch(prims, -0.03, 0.02, 0.078);
+  const prims = body(), fit = perch(prims, 0, BERET.z, BERET.band, BERET.tip);
   return {
     name: 'Cat',
     bones: bipedBones(B),
     body: prims,
-    garments: garments(),
-    furMask: pressed(fit, 0.02, 0.004),
+    wear: WEAR,
+    furMask: pressed(fit, 0.012, 0.006),
     furLength: 0.02,
     eyes: [
-      { pos: [0.068, 1.175, 0.137], radius: 0.031, iris: 0xb9c44a, yaw: 0.3 },
-      { pos: [-0.068, 1.175, 0.137], radius: 0.031, iris: 0xb9c44a, yaw: -0.3 },
+      { pos: EYE, radius: 0.036, iris: 0xb9c44a, yaw: 0.34 },
+      { pos: [-EYE[0], EYE[1], EYE[2]], radius: 0.036, iris: 0xb9c44a, yaw: -0.34 },
     ],
     lid: 0x595d66,
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.095,
     tailBones: TAIL.length - 1,
-    dress: (rig, mats) => dress(rig, mats, fit),
+    dress: (rig, mats) => dress(rig, mats, fit, prims),
   };
 }

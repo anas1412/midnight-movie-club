@@ -2,6 +2,7 @@
 // body and clothes from their shapes. The street stays smooth to look at while it runs.
 import { buildCharacter } from '../characters/body';
 import { CAST } from '../characters/cast';
+import { lighterReady } from '../characters/lighter';
 import { Rig } from '../characters/rig';
 import { packCharacter } from '../characters/transfer';
 import { TEXTURES } from '../render/textures';
@@ -37,6 +38,7 @@ async function made<T>(key: string, build: () => T): Promise<T> {
 }
 
 async function run(job: BuildJob | 'close'): Promise<void> {
+  await lighterReady;
   // Loading is done: stop once what is being kept is written.
   if (job === 'close') { await written(); scope.close(); return; }
   if (job.kind === 'texture') {

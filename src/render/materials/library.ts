@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type ColorRepresentation, type Material } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type ColorRepresentation, type Material, type Texture } from 'three';
 import { maps, type Baked, type PBRMaps } from '../textures/bake';
 import { TEXTURES, type TextureName } from '../textures';
 
@@ -21,6 +21,8 @@ export interface Materials {
   velvet(color: ColorRepresentation): Material;
   /** Matte pressed cloth: clothes, puppet felt. */
   felt(color: ColorRepresentation): Material;
+  /** A generated texture's own maps, for a material made elsewhere: the guests' clothes. */
+  maps(name: TextureName): PBRMaps;
   /** A surface that gives off light. Values above 1 bloom. */
   glow(color: ColorRepresentation, strength: number): MeshBasicMaterial;
   /**
@@ -30,7 +32,8 @@ export interface Materials {
   provide(name: TextureName, pixels: Baked): void;
 }
 
-export function createMaterials(): Materials {
+/** `papers.wall` is the wallpaper's photograph, handed over before the first wall is built. */
+export function createMaterials(papers: { wall?: Texture } = {}): Materials {
   const textures = new Map<TextureName, PBRMaps>();
   const pending = new Map<TextureName, Baked>();
   const tex = (name: TextureName): PBRMaps => {
@@ -51,7 +54,7 @@ export function createMaterials(): Materials {
 
   return {
     get floor() { return cached('floor', () => new MeshStandardMaterial({ ...tex('planks'), color: 0x9a6a44 })); },
-    get wallpaper() { return cached('wallpaper', () => new MeshStandardMaterial({ ...tex('damask') })); },
+    get wallpaper() { return cached('wallpaper', () => new MeshStandardMaterial({ map: papers.wall ?? null, color: 0xb9a596, roughness: 0.88 })); },
     get plaster() { return cached('plaster', () => new MeshStandardMaterial({ ...tex('plaster'), color: 0x9b8a72 })); },
     get brass() { return cached('brass', () => new MeshStandardMaterial({ color: 0xc9a24b, metalness: 1, roughness: 0.3, envMapIntensity: 4 })); },
     get iron() { return cached('iron', () => new MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5, envMapIntensity: 3 })); },
@@ -74,6 +77,7 @@ export function createMaterials(): Materials {
         const sheen = new Color(color).lerp(new Color(0xffffff), 0.3);
         return new MeshPhysicalMaterial({ ...tex('woven'), color, sheen: 0.6, sheenColor: sheen, sheenRoughness: 0.7 });
       }),
+    maps: tex,
     glow: (color, strength) => {
       const m = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(strength) });
       m.toneMapped = true;

@@ -1,5 +1,6 @@
-import { CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicNodeMaterial, Shape, ShapeGeometry, TorusGeometry, type Camera, type Object3D, type RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { color, context, reflector } from 'three/tsl';
+import { CylinderGeometry, DataTexture, ExtrudeGeometry, Group, Mesh, Matrix4, MeshBasicNodeMaterial, RedFormat, Shape, ShapeGeometry, TorusGeometry, Vector2, Vector3, Vector4, type Camera, type Object3D, type WebGPURenderer } from 'three/webgpu';
+import { builtinAOContext, color, context, reflector, screenUV, texture, uniform, vec2 } from 'three/tsl';
+import { cropAround, cropProjection } from '../../render/crop';
 import { skipOcclusion } from '../../render/layers';
 import { add, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
@@ -26,9 +27,9 @@ export interface MirrorProp {
  * A pier glass: a tall arched dressing mirror on a panelled plinth, in the same
  * walnut, mahogany and brass as the door beside it, with a candle arm on each side.
  * Origin on the floor at the wall face; faces +Z into the room.
- * `pixels` is the height of the reflected picture.
+ * `pixels` is the height of the reflected picture, `occlusion` whether the room is drawn with corner shading.
  */
-export function pierGlass(mats: Materials, pixels: number): MirrorProp {
+export function pierGlass(mats: Materials, pixels: number, occlusion: boolean): MirrorProp {
   const g = new Group();
   const walnut = mats.wood(PALETTE.walnut), mahogany = mats.wood(PALETTE.mahogany, 0.8);
   // The glass: 0.56 wide, straight sides from `foot` to `spring`, then a round arch.
@@ -87,30 +88,40 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
   const reflection = reflector({ resolutionScale: 0.5, bounces: false, generateMipmaps: false, samples: 0 });
   // The reflection is drawn from inside the room's pass, and would take that pass's corner shading
   // (render/post.ts), worked out for the room's camera, not the reflection's: its surfaces would be
-  // darkened by the wrong shadows. It is drawn with a plain context of its own instead, the one its
-  // compile (below) uses too, so the shaders built in the background are the ones it draws with.
-  const plain = context();
+  // darkened by the wrong shadows. It is drawn with a context of its own instead, the one its compile
+  // (below) uses too: corner shading read from one white pixel, which darkens nothing. (Red only, as
+  // the occlusion's own picture is: a shader reads each kind differently.) That makes its shaders the
+  // very ones the room is drawn with; with a plain context it had a copy of its own of nearly all.
+  const white = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat);
+  white.needsUpdate = true;
+  const plain = occlusion ? builtinAOContext(texture(white, screenUV).r) : context();
   const base = reflection.reflector;
-  /**
-   * The reflection's picture for the room's camera. Its colour texture is named as a pass's is,
-   * 'output': a material that lists its own outputs (render/window.ts) has them matched to the
-   * target's textures by name (three's MRTNode), and would otherwise find nothing to write to.
-   */
-  const pictureFor = (camera: Camera): RenderTarget => {
-    const target = base.getRenderTarget(base.getVirtualCamera(camera));
-    target.texture.name = 'output';
-    return target;
+  // The reflection is drawn only where the glass is in the picture. three's draws it for the whole
+  // window, and all of the house and guests in it, though the glass is a sliver of that from across the
+  // hall. Drawn through the crop round the glass, what the glass cannot show is out of view and left out;
+  // the picture is smaller by as much, so the reflection is just as sharp.
+  const crop = { x: 0, y: 0, w: 1, h: 1 }, part = uniform(new Vector4(0, 0, 1, 1)), size = new Vector2(), whole = new Matrix4();
+  const corners = [[-R, foot], [R, foot], [R, spring + R], [-R, spring + R]].map(([x, y]) => ({ x, y, at: new Vector3() }));
+  reflection.uvNode = vec2(part.x.add(part.z).sub(screenUV.x), screenUV.y.sub(part.y)).div(part.zw);
+  (base as unknown as { _updateResolution(target: { setSize(w: number, h: number): void }, renderer: WebGPURenderer): void })._updateResolution = (target, renderer) => {
+    renderer.getDrawingBufferSize(size).multiplyScalar(base.resolutionScale);
+    target.setSize(Math.max(1, Math.round(size.x * crop.w)), Math.max(1, Math.round(size.y * crop.h)));
   };
   const drawReflection = base.updateBefore.bind(base);
   base.updateBefore = (frame) => {
-    pictureFor(frame.camera as Camera);
     const renderer = frame.renderer as WebGPURenderer;
-    const was = renderer.contextNode;
+    const was = renderer.contextNode, camera = frame.camera!;
+    cropAround(corners.map((c) => glass.localToWorld(c.at.set(c.x, c.y, 0))), camera, crop);
+    part.value.set(crop.x, crop.y, crop.w, crop.h);
+    // The reflection takes its lens from the camera it is seen by.
+    whole.copy(camera.projectionMatrix);
+    cropProjection(camera.projectionMatrix, crop);
     renderer.contextNode = plain;
     try {
       return drawReflection(frame);
     } finally {
       renderer.contextNode = was;
+      camera.projectionMatrix.copy(whole);
     }
   };
   const glass = new Mesh(new ShapeGeometry(pane, 28), new MeshBasicNodeMaterial({ colorNode: reflection.mul(color(0x8f8a80)) }));
@@ -142,11 +153,10 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
     },
     setPixels,
     async compileAsync(renderer, scene, camera) {
-      // As the reflection draws (three's ReflectorNode.updateBefore): its camera and picture, no
-      // extra outputs, and the glass itself left out.
+      // As the reflection draws (above): its camera and picture, no extra outputs, and the glass itself left out.
       const view = reflection.reflector.getVirtualCamera(camera);
       view.layers.mask = camera.layers.mask;
-      const target = pictureFor(camera);
+      const target = base.getRenderTarget(view);
       const target0 = renderer.getRenderTarget(), mrt0 = renderer.getMRT(), context0 = renderer.contextNode, shown = glass.visible;
       glass.visible = false;
       renderer.setMRT(null);

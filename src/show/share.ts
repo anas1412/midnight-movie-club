@@ -11,10 +11,6 @@ export function contain(aspect: number, frame: number): { x: number; y: number }
 export class ScreenShare {
   readonly video = document.createElement('video');
   private stream: MediaStream | null = null;
-  private probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-  private nextProbe = 0;
-  /** Average colour of the picture, 0..1 per channel, for the light it throws into the room. */
-  readonly tint = { r: 1, g: 1, b: 1 };
   /** True while the picture is this browser's own capture, false for one received from the room. */
   own = false;
   /** Loudness of a screen received from the room; one's own capture is always silent here. */
@@ -29,7 +25,6 @@ export class ScreenShare {
 
   constructor() {
     this.video.playsInline = true;
-    this.probe.canvas.width = this.probe.canvas.height = 8;
   }
 
   static get supported(): boolean {
@@ -55,7 +50,12 @@ export class ScreenShare {
     if (!ScreenShare.supported) return { failed: 'this browser cannot share a screen' };
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        // No larger than full HD: a 4K desktop costs far more to send and looks no better on the big screen.
+        video: { frameRate: 30, width: { max: 1920 }, height: { max: 1080 } },
+        // The film's own sound, both sides of it, without the clean-up meant for a voice at a microphone.
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
+      });
     } catch (e) {
       const err = e as DOMException;
       console.warn('Screen share refused:', err.name, err.message);
@@ -104,17 +104,5 @@ export class ScreenShare {
     this.own = false;
     this.video.srcObject = null;
     this.onChange(false);
-  }
-
-  /** Refreshes `tint` a few times a second. */
-  update(time: number): void {
-    if (!this.stream || time < this.nextProbe || this.video.readyState < 2) return;
-    this.nextProbe = time + 0.2;
-    this.probe.drawImage(this.video, 0, 0, 8, 8);
-    const px = this.probe.getImageData(0, 0, 8, 8).data;
-    let r = 0, g = 0, b = 0;
-    for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
-    const n = (px.length / 4) * 255;
-    this.tint.r = r / n; this.tint.g = g / n; this.tint.b = b / n;
   }
 }

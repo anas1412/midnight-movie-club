@@ -1,5 +1,6 @@
 import { buildCharacter, type BuiltCharacter } from '../characters/body';
 import { CAST } from '../characters/cast';
+import { lighterReady } from '../characters/lighter';
 import { Rig } from '../characters/rig';
 import { unpackCharacter, type PackedCharacter } from '../characters/transfer';
 import type { Baked } from '../render/textures/bake';
@@ -51,7 +52,7 @@ export class Builder {
 
   /** Guest `index` of the cast, meshed at `cell` metres. */
   guest(index: number, cell: number): Promise<BuiltCharacter> {
-    if (!this.workers.length) return nextFrame(() => { const spec = CAST[index](); return buildCharacter(spec, new Rig(spec.bones), cell); });
+    if (!this.workers.length) return lighterReady.then(() => nextFrame(() => { const spec = CAST[index](); return buildCharacter(spec, new Rig(spec.bones), cell); }));
     return this.run({ id: this.next++, kind: 'guest', index, cell }).then((r) => unpackCharacter((r as Extract<BuildResult, { kind: 'guest' }>).built));
   }
 

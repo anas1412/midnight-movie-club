@@ -1,19 +1,19 @@
 import type { Node } from 'three/webgpu';
-import { mrt } from 'three/tsl';
+import { clamp, vec4 } from 'three/tsl';
 
-/**
- * The name of the scene's second output: how much of each pixel is a window onto the film
- * playing behind the canvas (0 solid, 1 open). Only the television's tube opens one; the post
- * chain leaves those pixels clear (render/post.ts).
- */
-export const WINDOW = 'window';
+// The window: how much of each pixel is open onto the film playing behind the canvas (0 solid, 1
+// open). Only the television's tube opens one; the post chain leaves those pixels clear.
+//
+// It travels in the scene picture's alpha, as a number below zero, which nothing else writes there:
+// solid things leave 1, and fur its strands' edges, between 0 and 1. As a second output of its own it
+// was written by every material in the house, and Windows' WebGL (ANGLE) builds a shader ahead for its
+// first output only: each one was then built again, the page stopped, when first drawn.
 
-/**
- * What a material sets as its `mrtNode` to open the window by `open` (0..1), its colour being
- * `colour`. The colour goes in too: a pass without the window output that draws into a target of
- * its own (the mirror's reflection, the light bake) takes the material's outputs alone (three's
- * NodeMaterial.setupOutput), and with only the window in them it would be left none at all.
- */
-export function opensWindow(colour: Node<'vec4'>, open: Node<'float'>): ReturnType<typeof mrt> {
-  return mrt({ output: colour, [WINDOW]: open });
-}
+/** How far below zero a pixel fully open is. Far enough that the 1 of what covers part of the pixel hardly counts. */
+const OPEN = 32;
+
+/** What a material sets as its `outputNode` to open the window by `open` (0..1), its colour being `colour`. It must not blend. */
+export const opensWindow = (colour: Node<'vec3'>, open: Node<'float'>): Node<'vec4'> => vec4(colour, open.mul(-OPEN));
+
+/** How open the window is at a pixel of the scene's picture. */
+export const windowIn = (picture: Node<'vec4'>): Node<'float'> => clamp(picture.a.div(-OPEN), 0, 1);

@@ -28,6 +28,12 @@ The set in the corner plays YouTube live streams. The list is in [`src/show/chan
 
 In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped.
 
+## Film and voices
+
+The shared screen and the voices go through [Cloudflare Realtime](https://developers.cloudflare.com/realtime/sfu/): whoever shares sends one copy, and Cloudflare passes it on. `api/studio.mjs` asks it on the players' behalf, and needs two environment variables on Vercel, from an app made in the Cloudflare dashboard under Realtime, Serverless SFU: `REALTIME_APP_ID` and `REALTIME_APP_SECRET`. The first 1,000 GB a month are free, shared with the relay (`api/turn.mjs`); after that Cloudflare charges by the gigabyte.
+
+Without them, or for anyone who cannot get in, browsers link to each other directly, as chat and movement always do. `src/net/session.ts` decides that pair by pair, and `src/net/studio.ts` is the browser's side of the studio.
+
 ## Visitors
 
 When someone enters or leaves a room, the page tells [`api/visit.mjs`](api/visit.mjs), which writes one line to Vercel's runtime log: an id, the room code, join or leave. The id is a keyed hash of IP address + User-Agent (the address itself is never logged), so it names a browser on a network, not a person; the same person on another network or browser is someone new. Needs a `VISITOR_SALT` environment variable on Vercel (any long random string; changing it resets everyone's ids).

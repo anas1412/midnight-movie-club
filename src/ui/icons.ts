@@ -10,10 +10,11 @@ import lock from 'lucide-static/icons/lock-keyhole.svg?raw';
 import muted from 'lucide-static/icons/volume-x.svg?raw';
 import chat from 'lucide-static/icons/message-circle.svg?raw';
 import mic from 'lucide-static/icons/mic.svg?raw';
+import pencil from 'lucide-static/icons/pencil.svg?raw';
 import walk from 'lucide-static/icons/footprints.svg?raw';
 
 /** Lucide icons (ISC), inlined so their strokes take the text colour. */
-const ICONS = { armchair, fullscreen, eye, reel, mouse, pause, walk, share, sound, muted, lock, chat, mic };
+const ICONS = { armchair, fullscreen, eye, reel, mouse, pause, walk, share, sound, muted, lock, chat, mic, pencil };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {

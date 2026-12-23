@@ -4,18 +4,25 @@ import { loadPeer } from './peer-loader';
 import { hasRelay, iceServers } from './relay';
 import { reportVisit } from './visits';
 import { Rejoin, type Outcome, type Step } from './rejoin';
-import { isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type GuestState, type Message } from './protocol';
+import { Studio, type StudioLike } from './studio';
+import { cleanName, isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type GuestState, type Message } from './protocol';
 
 const MISMATCH = 'This room is running a different version of the game. Everyone should refresh the page, the host first.';
 
 export const inviteLink = (code: string): string => `${location.origin}${location.pathname}?room=${code}`;
 
+/** What someone is called until their name is known. */
+const NOBODY = 'Guest';
 /** Names on the broker are shared by everyone who uses it, so ours carry a prefix. */
 const PREFIX = 'midnight-movie-club-';
 /** Milliseconds without a word before a link is taken for dead. */
 const SILENCE = 10000;
 /** How often links are checked, and the broker's line mended. */
 const WATCH = 2000;
+/** How long after losing the studio it is tried again, each time longer; after the last it is let be. */
+const RETURN = [15000, 45000, 120000];
+/** How long two guests wait to hear whether they can both be reached in the studio before they link directly. */
+const GRACE = 12000;
 /** How long a knock at a room may go unanswered. */
 const KNOCK = 12000;
 /** How long a broker may take to give this browser its name. */
@@ -62,6 +69,9 @@ export interface SessionEvents {
  * Browsers find each other through a PeerJS broker (ours, or the public one when
  * ours does not answer); after that they talk directly.
  *
+ * The shared screen and the voices go through the studio (`studio.ts`) between any two
+ * guests who are both in it, and over a direct link between any two who are not.
+ *
  * A browser that loses its link to the host knocks at the room again and walks back
  * in as the guest it was; if the host itself is gone, the guests reopen the room
  * under the same code in a fixed order (see `rejoin.ts`). A lost line to the broker
@@ -93,6 +103,10 @@ export class Session {
   private calls: MediaConnection[] = [];
   /** Everyone's address on the broker, by the guest they play. */
   private ids = new Map<number, string>();
+  /** What everyone in the room is called, by the guest they play. */
+  private names = new Map<number, string>();
+  /** What this browser's own person is called. */
+  private myName = NOBODY;
   /** Host: each guest's returning secret, by the guest they play. */
   private keys = new Map<number, string>();
   /** This browser's returning secret, for as long as the page is open. */
@@ -104,6 +118,24 @@ export class Session {
   /** The screen being shown in this room right now, ours or someone else's. */
   private stream: MediaStream | null = null;
   private sharer = -1;
+  /** Guest side: who the host says is sharing, or -1. Nobody else's screen is shown. */
+  private film = -1;
+  /** Whether `stream` came through the studio. */
+  private fromStudio = false;
+  /** Direct links this browser is sending the screen on, by address. */
+  private sentTo = new Map<string, MediaConnection>();
+  /** The secret name of this room's studio, made by whoever opened the room. */
+  private den = '';
+  /** How many times this browser has lost this room's studio. */
+  private lost = 0;
+  /** The studio this browser is on its way into, or ''. */
+  private entering = '';
+  /** What each guest is called in the studio, this browser's included: '' when they are not in it, nothing until they have said. */
+  private media = new Map<number, string>();
+  /** When each guest was first seen here. */
+  private met = new Map<number, number>();
+  /** Voices now playing that come through the studio. */
+  private playing = new Map<number, MediaStream>();
   private asked = false;
   /** The guest the host has named to take the room over, or -1. */
   private heir = -1;
@@ -116,7 +148,15 @@ export class Session {
   private timer = 0;
 
   /** `load` fetches PeerJS; tests pass a pretend one. */
-  constructor(private castSize: number, private on: SessionEvents, private load: () => Promise<typeof Peer> = loadPeer) {
+  constructor(private castSize: number, private on: SessionEvents, private load: () => Promise<typeof Peer> = loadPeer, private studio: StudioLike = new Studio()) {
+    studio.onChange = () => this.tune();
+    // Let go by the studio: say so, and the others link to this browser directly.
+    studio.onGone = () => {
+      if (this.me < 0) return;
+      this.tellMedia('');
+      const den = this.den, wait = RETURN[this.lost++];
+      if (wait) window.setTimeout(() => { if (den === this.den && this.me >= 0 && !this.studio.id) this.enterStudio(); }, wait);
+    };
     // Leaving the page says goodbye at once, so nobody is left standing in the room.
     addEventListener('pagehide', () => this.close());
     // A browser that crashed or lost its network says nothing. Everyone reports several
@@ -126,6 +166,16 @@ export class Session {
     addEventListener('online', () => this.watch());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.watch(); });
     document.addEventListener('resume', () => this.watch());
+  }
+
+  /** Says what this browser's person is called. Told to the room on the way in, so set it before hosting or joining. */
+  callMe(name: string): void {
+    this.myName = cleanName(name) || NOBODY;
+  }
+
+  /** What the person playing guest `i` is called. */
+  nameOf(i: number): string {
+    return i === this.me ? this.myName : this.names.get(i) ?? NOBODY;
   }
 
   get online(): boolean {
@@ -145,6 +195,7 @@ export class Session {
   /** Opens a room with this browser as host playing guest `me`. Resolves with the room code. */
   async host(me: number): Promise<string> {
     this.me = me;
+    this.den = newKey();
     const epoch = ++this.epoch;
     let why: unknown = 'held';
     for (let k = 0; k < CODE_TRIES && why === 'held'; k++) {
@@ -180,7 +231,7 @@ export class Session {
   /** Guest side: asks the host for guest `i`. The answer is `assigned`, or `door` again if it was just taken. */
   pick(i: number): void {
     this.asked = true;
-    this.send({ t: 'pick', v: PROTOCOL, i, k: this.key });
+    this.send({ t: 'pick', v: PROTOCOL, i, k: this.key, name: this.myName });
     // An answer always comes, yes or no. None at all means the two ends cannot understand each other.
     const epoch = this.epoch;
     // On the way back in, though, the host may simply have gone again.
@@ -234,12 +285,13 @@ export class Session {
     clearTimeout(this.timer);
     this.endCalls();
     this.endVoices();
-    this.ids.clear(); this.keys.clear();
+    this.studio.leave(); this.den = this.entering = ''; this.lost = 0;
+    this.ids.clear(); this.keys.clear(); this.names.clear(); this.media.clear(); this.met.clear();
     this.peer?.destroy();
     this.peer = null; this.broker = null;
     this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear();
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
-    this.stream = null; this.sharer = -1;
+    this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false;
     this.asked = false; this.returning = false; this.plan = null; this.heir = -1;
   }
@@ -252,11 +304,14 @@ export class Session {
   /** Gives the session this browser's voice. Links to the other guests open as soon as it has one. */
   setVoice(stream: MediaStream): void {
     this.mouth = stream;
+    const track = stream.getAudioTracks()[0];
+    if (track) this.studio.sendVoice(track);
     this.linkVoices();
   }
 
   /** The microphone was switched for another track: links already open send the new one. */
   swapVoice(track: MediaStreamTrack): void {
+    this.studio.sendVoice(track);
     for (const call of this.voices.values()) void call.peerConnection?.getSenders().find((x) => x.track?.kind === 'audio')?.replaceTrack(track);
   }
 
@@ -266,10 +321,10 @@ export class Session {
    */
   private linkVoices(): void {
     if (!this.peer || !this.mouth || this.me < 0) return;
-    // A link to someone who left, or who came back under a new address, is dead.
-    for (const [i, call] of this.voices) if (this.ids.get(i) !== call.peer) { call.close(); this.voices.delete(i); this.on.voice(i, null); }
+    // A link to someone who left, or who came back under a new address, is dead; one to someone in the studio is not needed.
+    for (const [i, call] of this.voices) if (this.ids.get(i) !== call.peer || this.way(this.me, i) === 'studio') { call.close(); this.voices.delete(i); this.on.voice(i, null); }
     for (const [i, id] of this.ids) {
-      if (i <= this.me || this.voices.has(i)) continue;
+      if (i <= this.me || this.voices.has(i) || this.way(this.me, i) !== 'direct') continue;
       const call = this.peer.call(id, this.mouth, { metadata: { kind: 'voice', from: this.me } });
       if (call) this.hear(i, call);
     }
@@ -281,7 +336,92 @@ export class Session {
     call.on('close', () => { if (this.voices.get(i) === call) { this.voices.delete(i); this.on.voice(i, null); } });
   }
 
+  // The studio.
+
+  /** How `a` and `b` reach each other with voices and screens: 'wait' until both have said whether they are in the studio. */
+  private way(a: number, b: number): 'studio' | 'direct' | 'wait' {
+    const x = this.media.get(a), y = this.media.get(b);
+    if (x && y) return 'studio';
+    if (x === '' || y === '') return 'direct';
+    const since = Math.max(this.met.get(a) ?? 0, this.met.get(b) ?? 0);
+    return Date.now() - since < GRACE ? 'wait' : 'direct';
+  }
+
+  /** Goes into the room's studio, or, already in it, says so again to whoever has just let this browser in. */
+  private enterStudio(): void {
+    const den = this.den;
+    if (this.studio.id) { this.tellMedia(this.studio.id); return; }
+    // Already on the way in: it says so itself when it gets there.
+    if (this.entering === den) return;
+    this.entering = den;
+    void this.studio.enter(den).then((ok) => {
+      if (this.entering !== den) return;
+      this.entering = '';
+      if (den !== this.den || this.me < 0) return;
+      // A screen shared while this browser was out of the studio goes there now.
+      if (ok && this.sharer === this.me) this.studio.sendFilm(this.stream);
+      this.tellMedia(ok ? this.studio.id : '');
+    });
+  }
+
+  private tellMedia(id: string): void {
+    this.media.set(this.me, id);
+    this.send({ t: 'media', by: this.me, id });
+    this.tune();
+  }
+
+  /** Brings what is heard and seen here into line with who is in the room and how each of them is reached. */
+  private tune(): void {
+    if (this.me < 0) return;
+    const now = Date.now();
+    for (const i of this.everyone) if (!this.met.has(i)) this.met.set(i, now);
+    for (const i of [...this.met.keys()]) if (!this.everyone.has(i)) this.met.delete(i);
+    // Asked for by name, so that nothing is received that is not played: above all no screen the host has not named.
+    const near = [...this.everyone].filter((i) => i !== this.me && this.way(this.me, i) === 'studio'), by = this.isHost ? this.sharer : this.film;
+    this.studio.want(near.map((i) => this.media.get(i)!), near.includes(by) ? this.media.get(by)! : null);
+    const heard = (i: number): MediaStream | null => (i !== this.me && this.everyone.has(i) && this.way(this.me, i) === 'studio' ? this.studio.voice(this.media.get(i)!) : null);
+    for (const [i, s] of this.playing) if (heard(i) !== s) { this.playing.delete(i); this.on.voice(i, null); }
+    this.linkVoices();
+    for (const i of this.everyone) {
+      const s = heard(i);
+      if (s && !this.playing.has(i)) { this.playing.set(i, s); this.on.voice(i, s); }
+    }
+    this.watchFilm();
+    this.sendFilm();
+  }
+
+  /** The screen the host says is being shared, as it arrives through the studio. */
+  private watchFilm(): void {
+    const by = this.isHost ? this.sharer : this.film;
+    if (by === this.me) return;
+    const s = by >= 0 && this.way(this.me, by) === 'studio' ? this.studio.film(this.media.get(by)!) : null;
+    if (s ? s === this.stream : !this.fromStudio) return;
+    this.stream = s; this.fromStudio = s !== null;
+    this.closeSent();
+    this.on.screen(s);
+  }
+
+  /** Sends the screen directly to whoever cannot get it from the studio: the host to its guests, a guest who shares to the host. */
+  private sendFilm(): void {
+    if (!this.peer || !this.stream) return;
+    const to: [number, string][] = this.isHost ? [...this.links].filter(([i]) => i !== this.sharer).map(([i, c]) => [i, c.peer])
+      : this.sharer === this.me ? [[this.hostIndex, PREFIX + this.code]] : [];
+    for (const [i, id] of to) {
+      const way = this.way(this.sharer, i), open = this.sentTo.get(id);
+      if (way === 'direct' && !open) { const call = this.peer.call(id, this.stream); if (call) this.sentTo.set(id, call); }
+      else if (way === 'studio' && open) { open.close(); this.sentTo.delete(id); }
+    }
+    for (const [id, call] of this.sentTo) if (!to.some(([, x]) => x === id)) { call.close(); this.sentTo.delete(id); }
+  }
+
+  private closeSent(): void {
+    for (const call of this.sentTo.values()) call.close();
+    this.sentTo.clear();
+  }
+
   private endVoices(): void {
+    for (const i of this.playing.keys()) this.on.voice(i, null);
+    this.playing.clear();
     for (const [i, call] of this.voices) { call.close(); this.on.voice(i, null); }
     this.voices.clear();
   }
@@ -295,17 +435,18 @@ export class Session {
   startShare(stream: MediaStream): void {
     if (!this.peer || !this.mayShare) return;
     this.endCalls();
-    this.stream = stream; this.sharer = this.me;
+    this.stream = stream; this.sharer = this.me; this.film = this.me; this.fromStudio = false;
     this.send({ t: 'share', on: true, by: this.me });
-    if (this.isHost) for (const conn of this.links.values()) this.call(conn.peer, stream);
-    else this.call(PREFIX + this.code, stream);
+    this.studio.sendFilm(stream);
+    this.sendFilm();
   }
 
   stopShare(): void {
     if (!this.peer || this.sharer !== this.me) return;
     this.send({ t: 'share', on: false, by: this.me });
     this.endCalls();
-    this.stream = null; this.sharer = -1;
+    this.studio.sendFilm(null);
+    this.stream = null; this.sharer = -1; this.film = -1;
   }
 
   // The broker.
@@ -348,6 +489,10 @@ export class Session {
         this.everyone = new Set([this.me]);
         this.ids = new Map([[this.me, peer.id]]);
         this.keys = new Map([[this.me, this.key]]);
+        this.names = new Map([[this.me, this.myName]]);
+        this.media.clear(); this.met.clear();
+        if (!this.den) this.den = newKey();
+        this.enterStudio();
         this.on.roster([...this.everyone]);
         this.on.changed();
         return;
@@ -431,6 +576,8 @@ export class Session {
       // At the door the host has nothing to say yet; silence there means nothing.
       else if (this.me >= 0 && !this.returning) this.hostLost();
     }
+    // Whoever has still not said whether they are in the studio is linked to directly.
+    this.tune();
   }
 
   // Host side.
@@ -459,6 +606,7 @@ export class Session {
         if (this.everyone.has(d.i) && !back) { void conn.send({ t: 'hello', v: PROTOCOL, taken: taken() } satisfies Message); return; }
         mine = d.i;
         this.atDoor.delete(conn);
+        this.names.set(mine, d.name);
         if (back) this.readmit(mine, conn); else this.seat(mine, conn, d.k);
       });
       conn.on('close', () => { this.atDoor.delete(conn); const now = this.guestOf(conn); if (now >= 0) this.dismiss(now); });
@@ -468,17 +616,17 @@ export class Session {
   /** A newcomer becomes guest `i`. */
   private seat(i: number, conn: DataConnection, key: string): void {
     const others = [...this.everyone];
+    this.media.delete(i); this.met.delete(i);
     this.links.set(i, conn);
     this.heard.set(i, Date.now());
     this.everyone.add(i);
     this.keys.set(i, key);
     this.welcome(i, conn, others);
     this.ids.set(i, conn.peer);
-    this.relay({ t: 'join', i, id: conn.peer }, i);
-    this.linkVoices();
+    this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
     this.on.roster([...this.everyone]);
     // A latecomer gets the screen that is already playing.
-    if (this.stream) this.call(conn.peer, this.stream);
+    this.tune();
   }
 
   /**
@@ -494,13 +642,12 @@ export class Session {
     if (this.sharer === i) this.shareEnded(i);
     this.welcome(i, conn, [...this.everyone].filter((g) => g !== i));
     this.ids.set(i, conn.peer);
-    this.relay({ t: 'join', i, id: conn.peer }, i);
-    this.linkVoices();
-    if (this.stream) this.call(conn.peer, this.stream);
+    this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
+    this.tune();
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i) } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
   }
 
   /** Which guest the browser on this link plays, or -1. */
@@ -535,9 +682,10 @@ export class Session {
       if (v === undefined) return;
       map.delete(from); map.set(to, v);
     };
-    move(this.links); move(this.heard); move(this.ids); move(this.voices); move(this.keys);
+    move(this.links); move(this.heard); move(this.ids); move(this.voices); move(this.keys); move(this.names); move(this.media); move(this.met); move(this.playing);
     if (this.everyone.delete(from)) this.everyone.add(to);
     if (this.sharer === from) this.sharer = to;
+    if (this.film === from) this.film = to;
     if (this.hostIndex === from) this.hostIndex = to;
     const wasMe = this.me === from;
     if (wasMe) this.me = to;
@@ -554,7 +702,8 @@ export class Session {
     this.everyone.delete(i);
     this.ids.delete(i);
     this.keys.delete(i);
-    this.linkVoices();
+    this.names.delete(i); this.media.delete(i);
+    this.tune();
     this.relay({ t: 'leave', i }, i);
     this.on.roster([...this.everyone]);
     if (this.sharer === i) this.shareEnded(i);
@@ -566,10 +715,18 @@ export class Session {
     if (data.t === 'state' && data.s.i === i) { this.on.state(data.s); this.relay(data, i); }
     else if (data.t === 'chat' && data.by === i) { this.on.chat(i, data.text); this.relay(data, i); }
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
+    else if (data.t === 'media' && data.by === i) { this.media.set(i, data.id); this.relay(data, i); this.tune(); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); this.relay(data, i); }
     else if (data.t === 'share' && data.by === i) {
       if (data.on && this.locked) void this.links.get(i)?.send({ t: 'share', on: false, by: i } satisfies Message);
-      else if (data.on) { this.sharer = i; this.relay(data, i); }
+      else if (data.on) {
+        // The new sharer takes the screen from whoever had it, this browser included.
+        if (this.sharer === this.me) this.studio.sendFilm(null);
+        this.closeSent();
+        this.sharer = i; this.stream = null; this.fromStudio = false;
+        this.relay(data, i);
+        this.tune();
+      }
       else if (this.sharer === i) this.shareEnded(i);
     }
   }
@@ -578,7 +735,8 @@ export class Session {
   private shareEnded(by: number): void {
     for (const conn of this.links.values()) if (conn.open) void conn.send({ t: 'share', on: false, by } satisfies Message);
     this.endCalls();
-    this.stream = null; this.sharer = -1;
+    if (by === this.me) this.studio.sendFilm(null);
+    this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.on.screen(null);
   }
 
@@ -617,6 +775,10 @@ export class Session {
       this.asked = false; this.returning = false; this.plan = null;
       this.everyone = new Set([...data.taken, data.you]);
       this.ids = new Map(data.ids);
+      this.names = new Map(data.names);
+      this.media = new Map(data.media); this.met.clear();
+      this.film = data.sharing;
+      if (this.den !== data.studio) { this.studio.leave(); this.entering = ''; this.den = data.studio; }
       this.on.note('');
       this.noteIn();
       this.on.assigned(data.you);
@@ -625,27 +787,35 @@ export class Session {
       this.on.channel(data.channel);
       this.on.roster([...this.everyone]);
       this.on.changed();
-      this.linkVoices();
+      this.enterStudio();
+      this.tune();
     } else if (data.t === 'full') this.fail('The house is full');
     else if (data.t === 'state') { if (data.s.i !== this.me) this.on.state(data.s); }
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'join' || data.t === 'leave') {
-      if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); } else { this.everyone.delete(data.i); this.ids.delete(data.i); }
-      this.linkVoices();
+      if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); }
+      this.tune();
       if (this.me >= 0) this.on.roster([...this.everyone]);
       else if (!this.returning) this.on.door([...this.everyone], false);
     } else if (data.t === 'swap') {
       if (data.to === data.from) this.on.swapped(data.from, data.from); else this.rename(data.from, data.to);
-    } else if (data.t === 'show') { this.on.show(data.on); }
+    } else if (data.t === 'media') { this.media.set(data.by, data.id); this.tune(); }
+    else if (data.t === 'show') { this.on.show(data.on); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); }
     else if (data.t === 'handover') {
       // Remembered, not acted on: the old host still holds the room's name for a moment.
       // When its link closes, this is who everyone turns to.
       this.heir = data.to;
     } else if (data.t === 'lock') { this.locked = data.on; this.on.changed(); }
-    else if (data.t === 'share' && !data.on) {
+    else if (data.t === 'share' && data.on) {
+      // Someone else has the screen now: what this browser was sending is finished.
+      if (this.sharer === this.me) { this.closeSent(); this.studio.sendFilm(null); this.sharer = -1; this.stream = null; }
+      this.film = data.by;
+      this.tune();
+    } else if (data.t === 'share') {
       this.endCalls();
-      this.stream = null; this.sharer = -1;
+      if (data.by === this.me) this.studio.sendFilm(null);
+      this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
       if (data.by === this.me) this.on.unshare(); else this.on.screen(null);
     }
   }
@@ -693,12 +863,14 @@ export class Session {
     clearTimeout(this.timer);
     this.endCalls();
     this.endVoices();
-    this.ids.clear(); this.keys.clear();
+    this.ids.clear(); this.keys.clear(); this.names.clear();
     this.peer?.destroy();
     this.peer = null;
     this.links.clear(); this.heard.clear();
     if (this.stream && !wasSharing) this.on.screen(null);
-    this.stream = null; this.sharer = -1;
+    if (wasSharing) this.studio.sendFilm(null);
+    this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
+    this.media.clear(); this.met.clear();
     if (wasSharing) this.on.unshare();
     this.everyone = new Set([me]);
     this.on.roster([me]);
@@ -733,11 +905,6 @@ export class Session {
     for (const conn of this.links.values()) if (conn.open) void conn.send(m);
   }
 
-  private call(id: string, stream: MediaStream): void {
-    const call = this.peer?.call(id, stream);
-    if (call) this.calls.push(call);
-  }
-
   /** A shared screen is arriving. */
   private receive(call: MediaConnection): void {
     const meta = call.metadata as { kind?: unknown; from?: unknown } | undefined;
@@ -749,16 +916,20 @@ export class Session {
     call.answer();
     call.on('stream', (stream) => {
       if (this.stream === stream) return;
+      // The studio already brings it.
+      if (this.fromStudio) { call.close(); return; }
       // Someone has taken over from us: our own share is finished, but this new link must stay.
       if (this.sharer === this.me) {
         for (const c of this.calls) if (c !== call) c.close();
         this.calls = [call];
+        this.closeSent();
+        this.studio.sendFilm(null);
         this.sharer = -1;
       }
       this.stream = stream;
       this.on.screen(stream);
       // The host passes a guest's screen on to everyone else.
-      if (this.isHost) for (const conn of this.links.values()) if (conn.peer !== call.peer) this.call(conn.peer, stream);
+      if (this.isHost) { this.closeSent(); this.sendFilm(); }
     });
   }
 
@@ -778,5 +949,6 @@ export class Session {
   private endCalls(): void {
     for (const call of this.calls) call.close();
     this.calls = [];
+    this.closeSent();
   }
 }

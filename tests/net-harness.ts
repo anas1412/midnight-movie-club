@@ -31,6 +31,8 @@ const session = new Session(CAST, {
   closed: (why) => note(`closed ${why}`),
 });
 
+session.callMe(new URLSearchParams(location.search).get('name') ?? `Tab ${want}`);
+
 // Each guest walks slowly along x, starting at its own number: a position others can check is live.
 const start = Date.now();
 setInterval(() => {
@@ -49,6 +51,7 @@ Object.assign(window, {
     /** Who this tab is, who it sees, and how fresh each other guest's position is. */
     status: () => ({
       me: session.me, isHost: session.isHost, host: session.hostIndex, code: session.code, broker: session.brokerName, roster,
+      names: Object.fromEntries(roster.map((i) => [i, session.nameOf(i)])),
       line: inner.peer ? (inner.peer.disconnected ? 'lost' : 'up') : 'none', peerId: inner.peer?.id ?? null,
       heard: Object.fromEntries([...heard].map(([i, h]) => [i, { x: Number(h.x.toFixed(3)), ageMs: Date.now() - h.at }])),
     }),

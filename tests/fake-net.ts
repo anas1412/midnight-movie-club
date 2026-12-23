@@ -51,7 +51,66 @@ export class FakeConn extends Emitter {
   }
 }
 
+/** One end of a call. What is sent on it is the same object at both ends, so a test can tell whose it is. */
+export class FakeCall extends Emitter {
+  other: FakeCall | null = null;
+  constructor(public peer: string, public sending: unknown, public metadata?: unknown) { super(); }
+  answer(stream?: unknown): void {
+    this.sending = stream;
+    const other = this.other;
+    if (!other) return;
+    setTimeout(() => { if (this.other !== other) return; this.emit('stream', other.sending); if (stream) other.emit('stream', stream); }, HOP);
+  }
+  close(): void {
+    const other = this.other;
+    this.other = null;
+    this.emit('close');
+    if (other) setTimeout(() => other.close(), HOP);
+  }
+}
+
+/** A pretend studio (src/net/studio.ts): rooms by name, and what each browser in them sends. `up` false is a site without it, or one whose free allowance is spent. */
+export class FakeStudios {
+  up = true;
+  inside = new Map<string, Set<FakeStudio>>();
+  private next = 0;
+  freshId(): string { return `session${String(++this.next).padStart(6, '0')}.${'x'.repeat(32)}`; }
+}
+export class FakeStudio {
+  id = '';
+  room = '';
+  barred = false;
+  onChange: () => void = () => {};
+  onGone: () => void = () => {};
+  myVoice: unknown = null;
+  myFilm: unknown = null;
+  constructor(private all: FakeStudios) {}
+  private stir(): void { for (const s of this.all.inside.get(this.room) ?? []) setTimeout(() => s.onChange(), HOP); }
+  async enter(room: string): Promise<boolean> {
+    this.leave();
+    await new Promise((r) => setTimeout(r, 300));
+    if (!this.all.up || this.barred) return false;
+    this.id = this.all.freshId(); this.room = room;
+    this.all.inside.set(room, (this.all.inside.get(room) ?? new Set()).add(this));
+    this.stir();
+    return true;
+  }
+  leave(): void { this.all.inside.get(this.room)?.delete(this); this.stir(); this.id = this.room = ''; this.myFilm = null; }
+  /** Let go by the server. */
+  drop(): void { this.leave(); this.onGone(); }
+  private find(id: string): FakeStudio | undefined { return [...(this.all.inside.get(this.room) ?? [])].find((s) => s.id === id); }
+  wantVoices: string[] = [];
+  wantFilm: string | null = null;
+  want(voices: string[], film: string | null): void { this.wantVoices = voices; this.wantFilm = film; }
+  voice(id: string): never { return ((this.wantVoices.includes(id) && this.find(id)?.myVoice) || null) as never; }
+  film(id: string): never { return ((this.wantFilm === id && this.find(id)?.myFilm) || null) as never; }
+  sendVoice(t: unknown): void { this.myVoice = t; this.stir(); }
+  sendFilm(s: unknown): void { this.myFilm = s; this.stir(); }
+}
+
 export class FakeNet {
+  /** Every call ever placed, for tests that count them. */
+  calls: FakeCall[] = [];
   /** Names held on each broker. */
   names = new Map<string, Map<string, FakePeer>>([['own', new Map()], ['public', new Map()]]);
   /** Brokers that answer. */
@@ -148,6 +207,19 @@ export class FakePeer extends Emitter {
     setTimeout(() => this.register(true), HOP);
   }
 
+  call(dst: string, stream: unknown, options?: { metadata?: unknown }): FakeCall {
+    const out = new FakeCall(dst, stream, options?.metadata);
+    FakePeer.net.calls.push(out);
+    setTimeout(() => {
+      const there = FakePeer.net.holder(this.broker, dst);
+      if (!there || there.crashed || there.offline || there.destroyed || this.destroyed) return;
+      const back = new FakeCall(this.id, null, options?.metadata);
+      out.other = back; back.other = out;
+      there.emit('call', back);
+    }, HOP);
+    return out;
+  }
+
   connect(dst: string): FakeConn {
     const conn = new FakeConn(this, dst);
     this.conns.push(conn);
@@ -169,7 +241,6 @@ export class FakePeer extends Emitter {
     return conn;
   }
 
-  call(): undefined { return undefined; }
 
   destroy(): void {
     if (this.destroyed) return;

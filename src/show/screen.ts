@@ -1,5 +1,7 @@
 import { CanvasTexture, CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, VideoTexture } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { contain, type ScreenShare } from './share';
+import { FilmColour } from './tint';
 import { add, rbox } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { mergeStatic } from '../render/merge';
@@ -23,7 +25,7 @@ export interface ShowScreen {
 }
 
 /** A roll-down projection screen with a built-in test reel. Origin on the floor at the wall face; faces +Z. */
-export function showScreen(mats: Materials): ShowScreen {
+export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScreen {
   const g = new Group();
   const { width: W, height: H, y: Y } = SCREEN;
   // The cloth hangs clear of the wall's panelling and rail, which stand up to 0.055 off the wall.
@@ -50,6 +52,7 @@ export function showScreen(mats: Materials): ShowScreen {
   // Added after the merge: this one changes shape to fit whatever is shared.
   const picture = add(g, new PlaneGeometry(W, H), film, { y: Y, z: 0.072, cast: false });
   let share: ScreenShare | null = null, live: VideoTexture | null = null;
+  const colour = new FilmColour(renderer);
 
   let lastFrame = -1;
   const draw = (time: number): void => {
@@ -89,11 +92,11 @@ export function showScreen(mats: Materials): ShowScreen {
     },
     update(time, level) {
       if (share) {
-        share.update(time);
+        if (live && share.aspect) colour.update(live, time);
         // The whole picture, uncropped; the dark felt behind shows as the bars.
         const fit = contain(share.aspect || W / H, W / H);
         picture.scale.set(fit.x, fit.y, 1);
-        const t = share.tint;
+        const t = colour.value;
         spill.color.setRGB(0.25 + t.r, 0.25 + t.g, 0.25 + t.b);
       } else if (level > 0.01) draw(time);
       // Only the reel flickers: a shared picture is shown steady.

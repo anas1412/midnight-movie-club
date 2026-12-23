@@ -1,6 +1,6 @@
 import {
   ClampToEdgeWrapping, Color, DataTexture, DoubleSide, FloatType, HalfFloatType, IrradianceNode, LinearFilter, MeshLambertNodeMaterial,
-  OrthographicCamera, RenderTarget, RGBAFormat, type Light, type Material, type Mesh, type Node, type NodeBuilder, type NodeMaterial, type Object3D, type Scene, type WebGPURenderer,
+  OrthographicCamera, RenderTarget, RGBAFormat, type Light, type Material, type Mesh, type Node, type NodeBuilder, type NodeMaterial, type Object3D, type Scene, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { lights, normalize, normalViewGeometry, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { DataUtils } from 'three';
@@ -71,7 +71,10 @@ class AtlasPaint extends MeshLambertNodeMaterial {
   override setupVertex(builder: NodeBuilder): Node {
     super.setupVertex(builder);
     const at = uv(1);
-    return vec4(at.x.mul(2).sub(1), at.y.mul(-2).add(1), 0, 1);
+    // The file's first row is the atlas's v = 0, and so must be the first row read back: the top one
+    // from WebGPU, the bottom one from WebGL. Drawn one way for both, one of them baked upside down.
+    const up = builder.renderer.coordinateSystem === WebGPUCoordinateSystem ? -1 : 1;
+    return vec4(at.x.mul(2).sub(1), at.y.mul(2).sub(1).mul(up), 0, 1);
   }
 }
 
@@ -160,9 +163,10 @@ async function nextFrame(renderer: WebGPURenderer): Promise<void> {
  * casting shadows. Returns the room's file (gzipped header and half-float texels).
  */
 export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: LightRoom, set: BakeLights): Promise<ArrayBuffer> {
-  const was = set.all.map((l) => ({ l, intensity: l.intensity, cast: l.castShadow }));
-  const environment = scene.environment;
-  scene.environment = null;
+  const shadowOf = (l: Light): { autoUpdate: boolean; camera: Object3D } | undefined => (l as Light & { shadow?: { autoUpdate: boolean; camera: Object3D } }).shadow;
+  const was = set.all.map((l) => ({ l, intensity: l.intensity, cast: l.castShadow, auto: shadowOf(l)?.autoUpdate, sees: shadowOf(l)?.camera.layers.mask }));
+  const { environment, environmentNode } = scene;
+  scene.environment = scene.environmentNode = null;
   // A light lights a drawing only when its camera sees the light's layer.
   for (const l of set.all) l.layers.enable(BAKE_LAYER);
   const pass = async (on: BakeLight[]): Promise<Float32Array | null> => {
@@ -172,8 +176,8 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
       light.intensity = intensity;
       light.castShadow = casts;
       // The shadow is cast by every solid thing in the house, whatever the bake's own camera sees.
-      const { shadow } = light as Light & { shadow?: { camera: Object3D } };
-      if (shadow) shadow.camera.layers.mask = 0b11;
+      const shadow = shadowOf(light);
+      if (shadow) { shadow.camera.layers.mask = 0b11; shadow.autoUpdate = true; }
     }
     await nextFrame(renderer);
     return drawAtlas(renderer, scene, room);
@@ -183,8 +187,13 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
     fixed = await pass(set.fixed);
     dimmable = await pass(set.dimmable);
   } finally {
-    for (const { l, intensity, cast } of was) { l.intensity = intensity; l.castShadow = cast; l.layers.disable(BAKE_LAYER); }
+    for (const { l, intensity, cast, auto, sees } of was) {
+      l.intensity = intensity; l.castShadow = cast; l.layers.disable(BAKE_LAYER);
+      const shadow = shadowOf(l);
+      if (shadow) { shadow.autoUpdate = auto!; shadow.camera.layers.mask = sees!; }
+    }
     scene.environment = environment;
+    scene.environmentNode = environmentNode;
   }
   const { width: w, height: h } = room.atlas;
   const tone = set.dimmable[0]?.light.color ?? new Color(1, 1, 1);
@@ -248,6 +257,10 @@ export async function useBakedLight(renderer: WebGPURenderer, room: LightRoom, u
       copy = renderer.library.fromMaterial(from.clone()) as NodeMaterial;
       copy.lightsNode = liveLights;
       copy.setupLightMap = () => new IrradianceNode(light);
+      // three shares one built shader, its textures included, between materials with the same key, and the
+      // key does not see inside setupLightMap: without the map in it the hall was lit by the street's light.
+      const key = copy.customProgramCacheKey.bind(copy);
+      copy.customProgramCacheKey = () => `${key()}:${map.uuid}`;
       copies.set(from, copy);
     }
     m.material = copy;

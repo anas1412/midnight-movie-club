@@ -10,20 +10,22 @@ export interface Settings {
   /** Loudness of the film's sound, 0..1. */
   volume: number;
   muted: boolean;
-  /** How loud each other person's voice is played here, by guest name. */
+  /** How loud each other person's voice is played here, by `person ` and what they are called. */
   voices: Record<string, { volume: number; muted: boolean }>;
   /** Animate characters at 12 poses a second, like stop motion. */
   stepped: boolean;
   /** The player has walked and looked around before, so the first-steps hints stay away. */
   taught: boolean;
-  /** The guest last chosen at the mirror, by name: who waits at the door next time. */
+  /** The guest last chosen, outside or at the mirror, by name: who waits at the door next time. */
   guest: string;
+  /** What the player is called, as they wrote it outside. */
+  name: string;
 }
 
 const KEY = 'midnight-movie-club.settings.v1';
 /** Where settings were kept before the game was renamed; read once, so nobody loses theirs. */
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { quality: 'medium', layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, taught: false, guest: '' };
+const DEFAULTS: Settings = { quality: 'medium', layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, taught: false, guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {

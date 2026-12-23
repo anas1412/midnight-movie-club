@@ -1,12 +1,12 @@
-import { Layers, MeshBasicNodeMaterial, RenderPipeline, type Node, PerspectiveCamera, type PassNode, type Scene, type WebGPURenderer } from 'three/webgpu';
-import { builtinAOContext, clamp, dot, float, floor, Fn, fract, mix, mrt, normalView, output, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Layers, MeshBasicNodeMaterial, RedFormat, RenderPipeline, UnsignedByteType, type Node, PerspectiveCamera, type PassNode, type RTTNode, type Scene, type TextureNode, type WebGPURenderer } from 'three/webgpu';
+import { abs, builtinAOContext, dot, float, floor, Fn, int, Loop, max, mix, normalView, pass, perspectiveDepthToViewZ, reference, rtt, screenUV, smoothstep, textureSize, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type BloomNode from 'three/addons/tsl/display/BloomNode.js';
-import { LAYER } from './layers';
+import { seeShapes } from './layers';
 import type { Quality } from './quality';
-import { WINDOW } from './window';
+import { windowIn } from './window';
 
 /**
  * The post-processing chain, as three's WebGPU renderer runs it: a node graph drawn by one
@@ -22,11 +22,10 @@ export class Post {
   private scenePass: PassNode;
   private prePass: PassNode | null = null;
   private occlusion: GTAONode | null = null;
+  private smoothed: RTTNode | null = null;
   private normals: MeshBasicNodeMaterial | null = null;
   private occlusionCamera: PerspectiveCamera | null = null;
   private readonly scene: Scene;
-  private readonly time = uniform(0);
-  private readonly aspect = uniform(1);
   private readonly amount = uniform(1);
   private readonly fade = uniform(1);
 
@@ -35,16 +34,13 @@ export class Post {
     this.pipeline = new RenderPipeline(renderer);
     // Only the scene itself is anti-aliased; every effect after it is one plain full-screen draw.
     const scenePass = pass(scene, camera, { samples: quality.msaa });
-    // A second output: where the scene leaves a window onto the film playing behind the canvas
-    // (the television's tube, render/window.ts). Everything writes 0 there unless it says otherwise;
-    // alpha is left to the materials, which use it for their own ends (fur's strand edges).
-    scenePass.setMRT(mrt({ output, [WINDOW]: float(0) }));
     this.scenePass = scenePass;
     if (quality.ambientOcclusion) {
       // Solid surfaces only: light beams, dust, fur and the sky have no surface and must not darken
       // what is behind them (render/layers.ts). Half size: occlusion is soft, and costs a quarter.
       const solid = new Layers();
-      solid.set(LAYER.SOLID);
+      solid.disableAll();
+      seeShapes(solid);
       // The pre-pass has a camera of its own, kept on the player's every frame. The occlusion is
       // first asked for by a material inside the scene pass, so the pre-pass runs nested in that
       // pass: with the same camera it would share (and empty) the list the pass is drawing from,
@@ -67,12 +63,15 @@ export class Post {
       occlusion.thickness.value = 1.2;
       occlusion.scale.value = 1.25;
       occlusion.samples.value = 8;
-      scenePass.contextNode = builtinAOContext(occlusion.getTextureNode().sample(screenUV).r);
+      const smoothed = smooth(occlusion.getTextureNode(), prePass.getTextureNode('depth'), view);
+      scenePass.contextNode = builtinAOContext(smoothed.sample(screenUV).r);
+      this.smoothed = smoothed;
       this.prePass = prePass;
       this.occlusion = occlusion;
     }
     const lit = scenePass.getTextureNode('output');
-    const window = scenePass.getTextureNode(WINDOW).r;
+    // Where the scene leaves a window onto the film playing behind the canvas: the television's tube.
+    const window = windowIn(lit);
     let colour: Node<'vec4'> = lit;
     if (quality.bloom) {
       this.bloom = bloom(lit, this.glowStrength, 0.7, 1.0);
@@ -83,15 +82,9 @@ export class Post {
     this.pipeline.outputNode = this.grade(colour, window);
   }
 
-  /** The film grade: warm highlights, cool shadows, a vignette and grain, as old print stock. */
+  /** The film grade: warm highlights, cool shadows and a vignette, as old print stock. No grain: it crawled over everything. */
   private grade(source: Node<'vec4'>, window: Node<'float'>): Node<'vec4'> {
-    const { time, aspect, amount, fade } = this;
-    // A hash of a 2D cell, 0..1: inlined into the graph wherever it is called.
-    const hash = (p: Node<'vec2'>): Node<'float'> => {
-      const q = fract(p.mul(vec2(123.34, 456.21))).toVar();
-      q.addAssign(dot(q, q.add(45.32)));
-      return fract(q.x.mul(q.y));
-    };
+    const { amount, fade } = this;
     return Fn(() => {
       const src = source.toVar();
       const col = src.rgb.toVar();
@@ -101,10 +94,8 @@ export class Post {
       col.assign(mix(col, col.mul(vec3(1.06, 1.0, 0.9)), smoothstep(0.1, 0.9, l).mul(0.6).mul(amount)));
       col.assign(mix(col, col.mul(vec3(0.94, 0.98, 1.06)), float(1).sub(smoothstep(0.0, 0.25, l)).mul(0.5).mul(amount)));
       col.mulAssign(float(1).sub(smoothstep(0.18, 0.8, r2).mul(0.42).mul(amount)));
-      const g = hash(floor(screenUV.mul(vec2(aspect, 1)).mul(720)).add(floor(time.mul(24))));
-      col.addAssign(g.sub(0.5).mul(0.028).mul(amount).mul(l.add(0.4)));
-      // Where the scene left a window (the television's screen) nothing is drawn, grain included.
-      const solid = float(1).sub(clamp(window, 0, 1));
+      // Where the scene left a window (the television's screen) nothing is drawn.
+      const solid = float(1).sub(window);
       return vec4(col.mul(fade).mul(solid), float(1).sub(float(1).sub(solid).mul(fade)));
     })();
   }
@@ -123,7 +114,8 @@ export class Post {
       const view = this.occlusionCamera, scene = this.scene;
       const override = scene.overrideMaterial, mask = view.layers.mask, transparent = renderer.transparent;
       scene.overrideMaterial = this.normals;
-      view.layers.set(LAYER.SOLID);
+      view.layers.disableAll();
+      seeShapes(view.layers);
       renderer.transparent = false;
       try {
         await this.prePass.compileAsync(renderer);
@@ -137,10 +129,12 @@ export class Post {
     // (GTAONode.updateBefore): a real draw of the scene through the occlusion's quad, mid-compile,
     // building shaders on the spot for a picture nobody sees. The compile needs only its shader.
     if (this.occlusion) this.occlusion.updateBeforeType = 'none';
+    if (this.smoothed) this.smoothed.updateBeforeType = 'none';
     try {
       await this.scenePass.compileAsync(renderer);
     } finally {
       if (this.occlusion) this.occlusion.updateBeforeType = 'frame';
+      if (this.smoothed) this.smoothed.updateBeforeType = 'frame';
     }
   }
 
@@ -151,16 +145,13 @@ export class Post {
     this.occlusionCamera.copy(this.camera, false);
   }
 
-  setSize(width: number, height: number): void {
-    this.aspect.value = width / height;
-  }
-
   /** Frees every buffer and shader the chain holds. */
   dispose(): void {
     this.pipeline.dispose();
     this.scenePass.dispose();
     this.prePass?.dispose();
     this.occlusion?.dispose();
+    this.smoothed?.renderTarget?.dispose();
     this.normals?.dispose();
     this.bloom?.dispose();
   }
@@ -170,12 +161,35 @@ export class Post {
     if (this.bloom) this.bloom.strength.value = on ? this.glowStrength : 0;
   }
 
-  /** `amount` scales grain, vignette and grade: 1 in the room, less while watching the film. */
-  render(time: number, amount: number, fade: number): void {
-    this.time.value = time;
+  /** `amount` scales vignette and grade: 1 in the room, less while watching the film. */
+  render(amount: number, fade: number): void {
     this.amount.value = amount;
     this.fade.value = fade;
     this.followCamera();
     this.pipeline.render();
   }
+}
+
+/**
+ * The occlusion, smoothed. It is worked out from a few rays a pixel, turned a different way in each
+ * pixel of a 5 by 5 tile (three's GTAONode): left as it comes, the tile shows as a weave over
+ * everything, crawling as the camera moves. The mean over one tile takes it out. Texels at another
+ * depth are left out of it, so a corner's shade does not spill onto what stands in front of it.
+ */
+function smooth(shade: TextureNode, depth: TextureNode, camera: PerspectiveCamera): RTTNode {
+  const near = reference('near', 'float', camera), far = reference('far', 'float', camera);
+  const away = (at: Node<'vec2'>): Node<'float'> => perspectiveDepthToViewZ(depth.sample(at).r, near, far).negate();
+  const mean = Fn(() => {
+    const at = uv(), texel = vec2(1).div(vec2(textureSize(shade, int(0)) as unknown as Node<'ivec2'>)), here = away(at).toVar();
+    const sum = float(0).toVar(), weight = float(0).toVar();
+    Loop({ start: int(0), end: int(25), type: 'int', condition: '<' }, ({ i }) => {
+      const n = float(i as Node<'int'>), row = floor(n.div(5));
+      const to = at.add(vec2(n.sub(row.mul(5)).sub(2), row.sub(2)).mul(texel)).toVar();
+      const w = max(0.0001, float(1).sub(abs(away(to).sub(here)).div(here.mul(0.04)))).toVar();
+      sum.addAssign(shade.sample(to).r.mul(w));
+      weight.addAssign(w);
+    });
+    return vec4(sum.div(weight), 0, 0, 1);
+  })();
+  return rtt(mean, null, null, { resolutionScale: 0.5, format: RedFormat, type: UnsignedByteType, depthBuffer: false });
 }

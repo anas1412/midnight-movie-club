@@ -1,7 +1,8 @@
 import type { Baked } from './bake';
 import { bricks } from './brick';
 import { cloth, straw } from './fabric';
-import { damask, plaster } from './wallpaper';
+import { plaster } from './wallpaper';
+import { fairisle, flannel, herringbone, knit, poplin, quilted, rib, satin, worsted } from './weave';
 import { grain, planks } from './wood';
 
 /**
@@ -11,12 +12,12 @@ import { grain, planks } from './wood';
 export const TEXTURES = {
   planks: () => planks(),
   grain: () => grain(),
-  damask: () => damask(),
   plaster: () => plaster(),
   pile: () => cloth(1, 61),
   woven: () => cloth(0.25, 67),
   straw: () => straw(),
   brick: () => bricks(),
+  worsted, herringbone, flannel, poplin, satin, quilted: () => quilted(), knit, fairisle, rib,
 } satisfies Record<string, () => Baked>;
 
 export type TextureName = keyof typeof TEXTURES;
