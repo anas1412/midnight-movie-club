@@ -4,10 +4,14 @@ export interface Seat {
   x: number; y: number; z: number;
   /** Direction the sitter faces. */
   yaw: number;
-  /** Which way a sitter's tail curls, and how tightly. */
-  tail: number;
+  /** Which side a sitter's tail goes: 1 to their left, -1 to their right. */
+  tail: 1 | -1;
   /** Half the clear width a sitter has here. */
   width: number;
+  /** From the sitter forward to the cushion's front edge. */
+  front: number;
+  /** How far the armrest on the tail's side stands above the cushion. */
+  arm: number;
   occupant: string | null;
 }
 

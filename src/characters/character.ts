@@ -1,18 +1,18 @@
-import { Box3, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3 } from 'three';
+import { Box3, Group, Mesh, MeshPhysicalMaterial, Vector3 } from 'three';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
 import { Animator, type Motion } from './animator';
 import { damp } from '../core/math';
 import { buildCharacter, type BuiltCharacter } from './body';
-import { bends, garmentMeshes, type Bend } from './clothes';
+import { bends, BUTTON, garmentMeshes, type Bend } from './clothes';
 import { buildFace } from './face';
 import { furMeshes, type Coat } from './fur';
 import { mergeRigid } from './merge';
 import { Rig } from './rig';
+import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
 
-/** One button: a small disc with a rounded edge, lying flat along +Y until it is turned to face out. */
-const BUTTON = new CylinderGeometry(0.0105, 0.0125, 0.006, 16), UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 1, 0);
 
 /** One guest: skeleton, skin, fur, clothes and the animation that drives them. */
 export class Character {
@@ -66,42 +66,32 @@ export class Character {
     this.coat = coat;
     this.creases = bends(this.rig);
     this.flex = { value: this.creases.map(() => 0) };
-    built.garments.forEach((geo, i) => this.group.add(...garmentMeshes(geo, spec.garments[i], this.rig.skeleton, this.creases, this.flex)));
-    // Collars and lapels ride on the chest. A lapel is a shade darker, as cloth turned back on itself.
-    for (const t of built.trims) {
-      const rest = this.rig.rest(t.bone), color = new Color(spec.garments[t.garment].color).multiplyScalar(t.collar ? 1 : 0.86);
-      const cloth = new MeshStandardMaterial({ color, roughness: 0.85, side: DoubleSide });
-      for (const flip of t.mirror ? [1, -1] : [1]) {
-        const piece = new Mesh(t.geometry, cloth);
-        piece.position.set(t.at[0] - rest.x, t.at[1] - rest.y, t.at[2] - rest.z);
-        piece.scale.x = flip;
-        piece.castShadow = piece.receiveShadow = true;
-        this.rig.bone(t.bone).add(piece);
-      }
-    }
+    built.garments.forEach((geo, i) => this.group.add(...garmentMeshes(geo, built.fabrics[i], mats, this.rig.skeleton, this.creases, this.flex)));
     // Buttons ride on whichever part of the body they sit over.
-    const buttonLook: MeshPhysicalMaterial[] = [];
+    const looks = new Map<number, MeshPhysicalMaterial>();
     for (const b of built.buttons) {
-      const bone = ['chest', 'spine', 'hips'].find((n) => b.at[1] >= this.rig.rest(n).y) ?? 'hips', rest = this.rig.rest(bone);
-      const button = new Mesh(BUTTON, (buttonLook[b.garment] ??= new MeshPhysicalMaterial({ color: spec.garments[b.garment].buttons!.color, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3 })));
+      let look = looks.get(b.color);
+      if (!look) looks.set(b.color, (look = new MeshPhysicalMaterial({ color: b.color, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3 })));
+      const rest = this.rig.rest(b.bone), button = new Mesh(BUTTON, look);
       button.position.set(b.at[0] - rest.x, b.at[1] - rest.y, b.at[2] - rest.z);
       button.quaternion.setFromUnitVectors(UP, new Vector3(...b.out));
-      button.castShadow = true;
-      this.rig.bone(bone).add(button);
+      button.scale.setScalar(b.size);
+      button.castShadow = button.receiveShadow = true;
+      this.rig.bone(b.bone).add(button);
     }
     spec.dress?.(this.rig, mats);
     mergeRigid(this.rig.skeleton.bones);
     // Measured now, in the pose the guest was built in, before anything has moved them.
     this.group.updateMatrixWorld(true);
     this.crown = new Box3().setFromObject(this.group).max.y - this.group.position.y - this.rig.rest('head').y;
-    this.animator = new Animator(this.rig, spec, buildFace(spec, this.rig));
+    this.animator = new Animator(this.rig, spec, buildFace(spec, this.rig), measureTail(spec, [built.skin, ...built.garments]));
     const tris = (g: { index: { count: number } | null }): number => (g.index ? g.index.count / 3 : 0);
     this.triangles = tris(built.skin) + tris(built.fur) * shells + built.garments.reduce((n, g) => n + tris(g), 0);
     this.buildTime = performance.now() - start;
   }
 
   update(dt: number, motion: Motion): void {
-    const lift = motion.seated ? motion.seatHeight + this.spec.seatRise - this.rig.rest('thighL').y : 0;
+    const lift = motion.seated && motion.seat ? motion.seat.y + this.spec.seatRise - this.rig.rest('thighL').y : 0;
     this.lift += (lift - this.lift) * damp(7, dt);
     if (!this.stepped) this.animator.update(dt, motion);
     else {

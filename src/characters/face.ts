@@ -41,7 +41,11 @@ export function buildFace(spec: CharacterSpec, rig: Rig): Face {
     ball.geometry.rotateY(-Math.PI / 2);
     const lid = new Mesh(new SphereGeometry(e.radius * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
     lid.castShadow = false;
-    socket.add(ball, lid);
+    // The lower lid does not move; the eye sits in it.
+    const under = new Mesh(new SphereGeometry(e.radius * 1.07, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), lidMat);
+    under.rotation.x = 0.62;
+    under.castShadow = false;
+    socket.add(ball, lid, under);
     head.add(socket);
     eyes.push({ ball, lid, yaw: e.yaw });
   }

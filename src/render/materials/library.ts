@@ -21,6 +21,8 @@ export interface Materials {
   velvet(color: ColorRepresentation): Material;
   /** Matte pressed cloth: clothes, puppet felt. */
   felt(color: ColorRepresentation): Material;
+  /** A generated texture's own maps, for a material made elsewhere: the guests' clothes. */
+  maps(name: TextureName): PBRMaps;
   /** A surface that gives off light. Values above 1 bloom. */
   glow(color: ColorRepresentation, strength: number): MeshBasicMaterial;
   /**
@@ -75,6 +77,7 @@ export function createMaterials(papers: { wall?: Texture } = {}): Materials {
         const sheen = new Color(color).lerp(new Color(0xffffff), 0.3);
         return new MeshPhysicalMaterial({ ...tex('woven'), color, sheen: 0.6, sheenColor: sheen, sheenRoughness: 0.7 });
       }),
+    maps: tex,
     glow: (color, strength) => {
       const m = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(strength) });
       m.toneMapped = true;

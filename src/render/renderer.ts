@@ -1,6 +1,7 @@
 import { ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator, Scene, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { placeEnvironment } from './ambience';
 import type { Quality } from './quality';
+import { houseReflections } from './reflections';
 
 /**
  * three's node renderer, drawing with WebGL 2: older and proven on more browsers and drivers than
@@ -24,8 +25,8 @@ export function createRenderer(canvas: HTMLCanvasElement, quality: Quality, webg
 /** Soft all-round light and reflections, so metal and glass have something to reflect. */
 export function applyEnvironment(renderer: WebGPURenderer, scene: Scene): void {
   const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.3;
+  scene.environment = pmrem.fromScene(houseReflections(), 0.04).texture;
+  placeEnvironment(scene);
   pmrem.dispose();
 }
 

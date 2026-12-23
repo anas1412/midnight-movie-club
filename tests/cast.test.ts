@@ -9,9 +9,8 @@ describe.each(CAST.map((make) => make()))('$name', (spec) => {
     for (const b of spec.bones) if (b.parent !== null) expect(bones.has(b.parent), `${b.name} -> ${b.parent}`).toBe(true);
   });
 
-  it('attaches every body and clothing shape to a bone that exists', () => {
-    const prims = [...spec.body, ...spec.garments.flatMap((g) => g.prims)];
-    for (const p of prims) expect(bones.has(p.bone), `${p.name} -> ${p.bone}`).toBe(true);
+  it('attaches every body shape to a bone that exists', () => {
+    for (const p of spec.body) expect(bones.has(p.bone), `${p.name} -> ${p.bone}`).toBe(true);
   });
 
   it('has the bones the animator drives', () => {

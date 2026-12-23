@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, type HemisphereLight } from 'three';
+import { BoxGeometry, Group, type AmbientLight } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -32,7 +32,7 @@ export interface Room {
   gramophone: GramophoneProp;
   tv: TvProp;
   projector: ProjectorProp;
-  fill: HemisphereLight;
+  fill: AmbientLight;
   /** The sconces, the chandelier and the picture lamps (props/fittings.ts). */
   fittings: Fittings;
   /** Shows or hides the room, all but its lights (see render/shown.ts). It is out of sight from the street. */
@@ -95,7 +95,7 @@ function place(prop: Prop, x: number, z: number, yaw: number, room: Room): void 
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for (const b of prop.boxes) room.boxes.push(boxAt(x + b.x * c + b.z * s, z - b.x * s + b.z * c, b.w, b.d, b.h, yaw));
   for (const seat of prop.seats) {
-    room.seats.push({ id: room.seats.length + 1, x: x + seat.x * c + seat.z * s, y: seat.y, z: z - seat.x * s + seat.z * c, yaw, tail: seat.tail, width: seat.width, occupant: null });
+    room.seats.push({ id: room.seats.length + 1, x: x + seat.x * c + seat.z * s, y: seat.y, z: z - seat.x * s + seat.z * c, yaw, tail: seat.tail, width: seat.width, front: seat.front, arm: seat.arm, occupant: null });
   }
 }
 

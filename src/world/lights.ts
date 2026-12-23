@@ -1,4 +1,5 @@
-import { DirectionalLight, HemisphereLight, PointLight, type Object3D, type SpotLight } from 'three';
+import { AmbientLight, DirectionalLight, PointLight, type Object3D, type SpotLight } from 'three';
+import { placeFill } from '../render/ambience';
 import { LAYOUT } from './layout';
 import { lampLight } from './props/lamp';
 
@@ -10,8 +11,8 @@ import { lampLight } from './props/lamp';
  * advance. The screen's spill (show/screen.ts) keeps to the same rule.
  */
 export interface HouseLights {
-  /** Soft light from all round: warm lamplight indoors, cool moonlight out. */
-  fill: HemisphereLight;
+  /** Soft light from all round: warm lamplight indoors, cool moonlight out (render/ambience.ts). */
+  fill: AmbientLight;
   /** The floor lamps' pools of light, in the order lampA, lampB of the layout. The lamps are built round them later. */
   lamps: SpotLight[];
   /** The lamp in the porch over the front door. */
@@ -23,7 +24,8 @@ export interface HouseLights {
 }
 
 export function houseLights(scene: Object3D, shadowSize: number): HouseLights {
-  const fill = new HemisphereLight(0xffe2bd, 0x3a261a, 0.8);
+  const fill = new AmbientLight(0xffffff, 1);
+  placeFill(fill);
   const lamps = ['lampA', 'lampB'].map((name) => {
     const at = LAYOUT.find((p) => p.prop === name)!;
     const pool = lampLight(shadowSize);

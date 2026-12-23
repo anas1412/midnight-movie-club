@@ -3,8 +3,9 @@ import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
 import type { Input } from '../core/input';
 import { angleDelta, clamp, damp, lerp } from '../core/math';
-import { pushApart, pushOut, type Bounds, type Box } from '../world/colliders';
+import { PANELLING, pushApart, pushOut, type Bounds, type Box } from '../world/colliders';
 import type { FollowCamera } from './camera';
+import { wayRound, type Spot } from './route';
 import { nearestFreeSeat, standPoint, type Seat } from './seats';
 
 const WALK = 1.15, RUN = 2.1;
@@ -45,10 +46,12 @@ export class Player {
   /** Whether this is the guest the player is controlling. */
   active = false;
   private speed = 0;
+  /** The seat they are on their way to, the spots still to pass on the way, and seconds until they give up. */
+  private going: { seat: Seat; way: Spot[]; left: number } | null = null;
   /** Seconds left of walking clear of a seat, when furniture is ignored. */
   private rising = 0;
   private riseTo = { x: 0, z: 0 };
-  private motion: Motion = { speed: 0, turn: 0, seated: false, seatHeight: 0, tailCurl: 1, gazeYaw: 0, gazePitch: 0, talking: 0 };
+  private motion: Motion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 
   constructor(
     readonly character: Character, private input: Input, private view: FollowCamera,
@@ -75,7 +78,7 @@ export class Player {
   /** Puts the guest on this spot at once, standing. */
   standAt(x: number, z: number, yaw: number): void {
     this.setSeat(null);
-    this.remote = null;
+    this.remote = null; this.going = null;
     this.speed = 0; this.rising = 0;
     this.x = x; this.z = z; this.yaw = yaw;
   }
@@ -85,6 +88,7 @@ export class Player {
 
   /** Moves the guest to another floor: its walls, furniture and seats, and its height. */
   setLevel(level: Level): void {
+    this.going = null;
     this.boxes = level.boxes; this.bounds = level.bounds; this.seats = level.seats;
     this.height = level.height ?? null;
     this.tailBoxes = level.tailBoxes ?? level.boxes;
@@ -133,11 +137,48 @@ export class Player {
 
   /** The seat the player could take right now. */
   seatInReach(): Seat | null {
-    return this.seat ? null : nearestFreeSeat(this.seats, this.x, this.z);
+    return this.seat || this.going ? null : nearestFreeSeat(this.seats, this.x, this.z);
   }
 
-  /** Sit down on the nearest seat, or stand up. */
+  /** The floor this guest takes up, as circles for others to keep clear of: body and tail standing, feet stuck out seated. */
+  private footprint(): { x: number; z: number; r: number }[] {
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), at = (d: number, r: number): { x: number; z: number; r: number } => ({ x: this.x + fx * d, z: this.z + fz * d, r });
+    if (this.seat) return [at(this.seat.front + 0.1, 0.16)];
+    const out = [at(0, this.character.radius)], tail = this.character.tailReach;
+    if (tail > this.character.radius + TIP) for (const f of [0.65, 1]) out.push(at(-(tail * f - TIP), TIP));
+    return out;
+  }
+
+  /** One step of the walk round to a seat; turned to face away from it once there, the guest sits. */
+  private walkToSeat(dt: number): void {
+    const g = this.going!, next = g.way[0];
+    g.left -= dt;
+    if (g.left < 0 || g.seat.occupant) { this.going = null; return; }
+    if (!next) {
+      const turn = angleDelta(this.yaw, g.seat.yaw);
+      this.yaw += turn * damp(11, dt);
+      this.speed = lerp(this.speed, 0, damp(12, dt));
+      if (Math.abs(turn) < 0.35) { this.setSeat(g.seat); this.going = null; }
+      return;
+    }
+    const dx = next.x - this.x, dz = next.z - this.z, d = Math.hypot(dx, dz);
+    if (d < 0.07) { g.way.shift(); return; }
+    this.yaw += angleDelta(this.yaw, Math.atan2(dx, dz)) * damp(11, dt);
+    this.speed = lerp(this.speed, WALK * 1.25, damp(8, dt));
+    const step = Math.min(d, this.speed * dt), p = { x: this.x + (dx / d) * step, z: this.z + (dz / d) * step };
+    pushApart(p, this.character.radius, this.around());
+    pushOut(p, this.character.radius, this.boxes, this.bounds);
+    this.x = p.x; this.z = p.z;
+  }
+
+  /** What everyone else on this floor takes up. */
+  private around(): { x: number; z: number; r: number }[] {
+    return this.others.filter((o) => o.present && Math.abs(o.floor - this.floor) < 1).flatMap((o) => o.footprint());
+  }
+
+  /** Sit down on the nearest seat, or stand up. A seat is only ever sat on from its front: from behind or beside it the guest walks round first. */
   interact(): void {
+    if (this.going) { this.going = null; return; }
     if (this.seat) {
       this.riseTo = standPoint(this.seat);
       this.rising = 0.45;
@@ -146,7 +187,11 @@ export class Player {
       return;
     }
     const seat = this.seatInReach();
-    if (seat) { seat.occupant = this.character.name; this.seat = seat; this.rising = 0; }
+    if (!seat) return;
+    const r = this.character.radius, b = this.bounds, w = b.halfWidth - r - PANELLING, d = b.halfDepth - r - PANELLING;
+    const way = wayRound(this, standPoint(seat, 0.95), r, this.boxes, (p) => Math.abs(p.x - (b.x ?? 0)) <= w && Math.abs(p.z - (b.z ?? 0)) <= d, 9);
+    this.rising = 0;
+    if (way) this.going = { seat, way, left: 9 };
   }
 
   /** `watch` is what a guest who is not being controlled looks at. */
@@ -176,7 +221,9 @@ export class Player {
       this.x = lerp(this.x, this.riseTo.x, k);
       this.z = lerp(this.z, this.riseTo.z, k);
       this.speed = 0.5;
-    } else {
+    } else if (this.going && !(this.active && !this.still && Object.values(this.input.axis()).some(Boolean))) this.walkToSeat(dt);
+    else {
+      this.going = null;
       const a = this.active && !this.still ? this.input.axis() : REST, len = Math.hypot(a.x, a.z);
       let goal = 0;
       if (len > 0) {
@@ -188,7 +235,8 @@ export class Player {
         const p = { x: this.x + wx * this.speed * dt, z: this.z + wz * this.speed * dt };
         const r = this.character.radius;
         // Other guests on their feet are solid too; furniture has the last word.
-        pushApart(p, r, this.others.filter((o) => o.present && !o.seat && Math.abs(o.floor - this.floor) < 1).map((o) => ({ x: o.x, z: o.z, r: o.character.radius })));
+        const around = this.around();
+        pushApart(p, r, around);
         this.crossing?.({ x: this.x, z: this.z }, p);
         pushOut(p, r, this.boxes, this.bounds);
         // What sticks out past the body is solid too, a tail behind and a snout or beak in front:
@@ -204,6 +252,7 @@ export class Player {
             for (const d of reaches) for (const f of [0.6, 1]) {
               const at = d * f - Math.sign(d) * TIP, t = { x: p.x + fx * at, z: p.z + fz * at }, tx = t.x, tz = t.z;
               pushOut(t, TIP, this.tailBoxes, this.bounds);
+              pushApart(t, TIP, around);
               p.x += t.x - tx; p.z += t.z - tz;
             }
           }
@@ -227,7 +276,8 @@ export class Player {
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));
     m.tailLift = this.tailLift;
-    if (this.seat) { m.seatHeight = this.seat.y; m.tailCurl = this.seat.tail; m.seatWidth = this.seat.width; }
+    // Kept while they get up again, for the pose they rise from.
+    if (this.seat) m.seat = this.seat;
     if (far) {
       m.gazeYaw = far.gazeYaw;
       m.gazePitch = far.gazePitch;

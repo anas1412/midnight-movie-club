@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Color, PerspectiveCamera, Quaternion, Scene, Vector3, type Mesh, type Object3D, type Texture } from 'three';
+import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Scene, Vector3, type Mesh, type Object3D, type Texture } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
 import { Builder } from './core/builder';
@@ -16,6 +16,7 @@ import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
 import { qualityFor } from './render/quality';
+import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { seeAll } from './render/layers';
 import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
@@ -83,7 +84,7 @@ applyEnvironment(renderer, scene);
 
 // The workers start on the guests and the room's textures at once, while the street is put up here.
 const builder = new Builder();
-const roomTextures = (['planks', 'pile', 'woven'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
+const roomTextures = (['planks', 'pile', 'woven', 'worsted', 'herringbone', 'flannel', 'poplin', 'satin', 'quilted', 'knit', 'fairisle', 'rib'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
 // The paintings on the walls come over the network meanwhile, decoded off this thread.
 const paintingImages = loadPaintings(import.meta.env.BASE_URL);
 const carpetImages = loadCarpets(import.meta.env.BASE_URL);
@@ -120,7 +121,6 @@ const resize = (): void => {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  post.setSize(innerWidth, innerHeight);
 };
 addEventListener('resize', resize);
 resize();
@@ -172,30 +172,29 @@ const streetCamera = (dt: number, time: number): void => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// The night and the house's light. Indoors the lamps and the warm fill; on the street the moon,
-// the porch lamp and a cool fill. Which one is showing goes by where the camera is.
+// The night and the house's light. Every place keeps its own light, wherever the camera is
+// (render/ambience.ts); the camera only decides what is worth drawing.
 // ---------------------------------------------------------------------------------------------
 
-const WARM_SKY = new Color(0xffe2bd), WARM_GROUND = new Color(0x3a261a), MOON_SKY = new Color(0x6f86b8), MOON_GROUND = new Color(0x10140f);
 /** 0 shut, 1 wide open; eased when drawn. */
 let doorOpen = 0, doorWanted = false;
 /** 0 with the camera out on the street, 1 with it indoors; and 0 with it down in the hall, 1 up in the cinema. */
 let indoors = 0, upstairs = 0;
 const ease = (t: number): number => t * t * (3 - 2 * t);
+/** How far up the cinema's lamps are, for how far a show has started: down to a glow to find a seat by, never out. */
+const houseLight = (show: number): number => 1 - show * 0.84;
+/** The lantern, the porch lamp and the moon, at the strength their light is baked at. */
+const LANTERN = 7, PORCH_LAMP = 3.2, MOON = 0.55;
+lights.hall.intensity = LANTERN;
+lights.porch.intensity = PORCH_LAMP;
+lights.moon.intensity = MOON;
 const lightTheNight = (dt: number, house: number): void => {
   doorOpen = clamp(doorOpen + (doorWanted ? dt / 1.1 : -dt / 1.3), 0, 1);
   door.setOpen(ease(doorOpen));
   indoors = smoothstep(FRONT + 0.4, INNER - 0.3, camera.position.z);
   upstairs = smoothstep(UP + 0.3, UP + 1.4, camera.position.y);
-  // The hall's lantern, seen from the hall and from the street through the open door; dimmer from up the stairs.
-  lights.hall.intensity = 7 * Math.max(indoors, ease(doorOpen)) * (1 - 0.7 * upstairs);
-  lights.fill.color.lerpColors(MOON_SKY, WARM_SKY, indoors);
-  lights.fill.groundColor.lerpColors(MOON_GROUND, WARM_GROUND, indoors);
-  lights.fill.intensity = lerp(0.32, 0.015 + 0.855 * house, indoors);
-  lights.moon.intensity = 0.55 * (1 - indoors);
-  lights.porch.intensity = 3.2 * (1 - indoors * 0.85);
-  // The soft light from all around goes down with the lamps, or the room never gets dark.
-  scene.environmentIntensity = lerp(0.14, lerp(0.3, 0.02 + 0.28 * house, upstairs), indoors);
+  // The light off the walls stays up a little more than the lamps do, as eyes used to the dark see it.
+  setAmbience({ house: Math.max(0, 0.3 + 0.7 * house), door: ease(doorOpen) });
   outside.show(indoors < 0.999 || doorOpen > 0.001);
 };
 
@@ -203,7 +202,7 @@ const lightTheNight = (dt: number, house: number): void => {
 const streetFrame = (dt: number, time: number): void => {
   lightTheNight(dt, 1);
   streetCamera(dt, time);
-  post.render(time, 1, Math.min(1, time * 0.9));
+  post.render(1, Math.min(1, time * 0.9));
 };
 let step: (dt: number, time: number) => void = streetFrame;
 const engine = new Engine((dt, time) => step(dt, time));
@@ -303,6 +302,7 @@ await nextFrame();
 const screen = showScreen(mats);
 screen.object.position.set(0, UP, -ROOM.halfDepth);
 scene.add(screen.object);
+placeLights({ ...lights, spill: screen.spill });
 scene.updateMatrixWorld();
 mark('room');
 
@@ -319,8 +319,8 @@ if (params.get('bakeLight') === '1') {
   const all = [lights.fill, ...lights.lamps, lights.porch, lights.moon, lights.hall, screen.spill, ...[...hall.fittings.bulbs, ...room.fittings.bulbs].map((b) => b.light)];
   // Each room by its own lights, at the strength they have there in play.
   const sets: Record<RoomName, BakeLights> = {
-    hall: { all, fixed: [{ light: lights.hall, intensity: 7 }, ...bulbs(hall.fittings)], dimmable: [] },
-    street: { all, fixed: [{ light: lights.moon, intensity: 0.55 }, { light: lights.porch, intensity: 3.2 }], dimmable: [] },
+    hall: { all, fixed: [{ light: lights.hall, intensity: LANTERN }, ...bulbs(hall.fittings)], dimmable: [] },
+    street: { all, fixed: [{ light: lights.moon, intensity: MOON }, { light: lights.porch, intensity: PORCH_LAMP }], dimmable: [] },
     // The fittings are as warm as the lamps and dim with them: one dimmable light.
     cinema: { all, fixed: [], dimmable: [...lights.lamps.map((light) => ({ light, intensity: LAMP_INTENSITY })), ...bulbs(room.fittings)] },
   };
@@ -649,7 +649,7 @@ const walkOn = (dt: number): void => {
   player.character.place(at.x, at.z, w.yaw, at.y);
   // As when walking by hand, the tail is lifted over the steps behind.
   const tailLift = tailLiftAt(at.x, at.z, w.yaw, at.y ?? 0, player.character.tailReach);
-  player.character.update(dt, { speed: w.speed, turn: 0, seated: false, seatHeight: 0, tailCurl: 1, gazeYaw: 0, gazePitch: 0, talking: voice.myLevel(), tailLift });
+  player.character.update(dt, { speed: w.speed, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: voice.myLevel(), tailLift });
   player.character.group.visible = true;
   player.character.anchor(headAt);
 
@@ -1223,11 +1223,11 @@ const countFrame = (): void => {
   hud.setFps((counted.frames * 1000) / span, counted.worst);
   counted.frames = 0; counted.since = now; counted.worst = 0;
 };
-const idleMotion = { speed: 0, turn: 0, seated: false, seatHeight: 0, tailCurl: 1, gazeYaw: 0, gazePitch: 0, talking: 0 };
+const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const frame = (dt: number, time: number): void => {
   countFrame();
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
-  const house = 1 - showLevel * 0.985;
+  const house = houseLight(showLevel);
   const street = state.current === 'title';
   // The door opens for you walking through; nobody else uses it, since each guest's hall is their own.
   if (!walk) doorWanted = false;
@@ -1239,13 +1239,11 @@ const frame = (dt: number, time: number): void => {
   const p = camera.position;
   if (doorOpen > 0 && p.z < INNER + 0.05 && Math.hypot(p.x - HINGE_X, p.z - INNER) < DOOR.w + 0.1) doorWanted = true;
   lightTheNight(dt, house);
-  // The cinema's lamps glow down the stairwell into the hall, and are fully lit once you are up there.
-  // From the street the cinema is out of sight, and the hall is too while the door is shut.
-  const lamps = indoors * (0.35 + 0.65 * upstairs);
-  room.lamps.forEach((l, i) => l.setLevel(lamps * house * (0.96 + 0.04 * Math.sin(time * 9 + i * 2))));
+  room.lamps.forEach((l, i) => l.setLevel(house * (0.96 + 0.04 * Math.sin(time * 9 + i * 2))));
   // The baked lamplight follows them (render/lightmap.ts): their mean, as the bake holds them as one.
   dimmer.value = lights.lamps.reduce((sum, l) => sum + l.intensity, 0) / (LAMP_INTENSITY * lights.lamps.length);
-  room.show(lamps > 0.001);
+  // From the street the cinema is out of sight, and the hall is too while the door is shut.
+  room.show(indoors > 0.001);
   hall.show(indoors > 0.001 || doorOpen > 0.001);
   // The set plays its channel while the big screen is dark, and plain snow once the film starts.
   // It is switched on only inside the room, after the click that let the player in: browsers keep a page silent until then.
@@ -1370,7 +1368,7 @@ const frame = (dt: number, time: number): void => {
   if (!wasBare) {
     // The mirror is only worth drawing from inside the room.
     hall.mirror.setActive(indoors > 0.01 && upstairs < 0.99, camera);
-    post.render(time, 1 - 0.5 * lean, fade);
+    post.render(1 - 0.5 * lean, fade);
   }
   if (readout) {
     const i = renderer.info;
@@ -1386,12 +1384,12 @@ const frame = (dt: number, time: number): void => {
 const warmLights = (): void => {
   const hide = revealAll();
   for (const level of [0, 0.5, 1]) {
-    room.lamps.forEach((l) => l.setLevel(1 - level * 0.985));
-    dimmer.value = 1 - level * 0.985;
+    room.lamps.forEach((l) => l.setLevel(houseLight(level)));
+    dimmer.value = houseLight(level);
     screen.update(0, level);
     room.projector.run(level, 0);
     hall.mirror.setActive(true, camera);
-    post.render(0, 1, 1);
+    post.render(1, 1);
   }
   screen.update(0, 0);
   room.projector.run(0, 0);
@@ -1411,7 +1409,6 @@ const setQuality = (level: QualityLevel): void => {
   renderer.setSize(innerWidth, innerHeight, false);
   post.dispose();
   post = new Post(renderer, scene, camera, quality);
-  post.setSize(innerWidth, innerHeight);
   post.setGlow(!wasBare);
   room.lamps.forEach((l) => l.setShadowSize(quality.shadowSize));
   hall.mirror.setPixels(quality.mirror, innerHeight * quality.pixelRatio);

@@ -9,11 +9,10 @@ interface PackedGeometry {
   attributes: Record<string, { array: TypedArray; itemSize: number; normalized: boolean }>;
 }
 
-export type PackedCharacter = Omit<BuiltCharacter, 'skin' | 'fur' | 'garments' | 'trims'> & {
+export type PackedCharacter = Omit<BuiltCharacter, 'skin' | 'fur' | 'garments'> & {
   skin: PackedGeometry;
   fur: PackedGeometry;
   garments: PackedGeometry[];
-  trims: (Omit<BuiltCharacter['trims'][number], 'geometry'> & { geometry: PackedGeometry })[];
 };
 
 function pack(g: BufferGeometry, buffers: Set<ArrayBufferLike>): PackedGeometry {
@@ -44,7 +43,6 @@ export function packCharacter(b: BuiltCharacter): { packed: PackedCharacter; tra
     skin: pack(b.skin, buffers),
     fur: pack(b.fur, buffers),
     garments: b.garments.map((g) => pack(g, buffers)),
-    trims: b.trims.map((t) => ({ ...t, geometry: pack(t.geometry, buffers) })),
   };
   return { packed, transfer: [...buffers] as ArrayBuffer[] };
 }
@@ -55,6 +53,5 @@ export function unpackCharacter(p: PackedCharacter): BuiltCharacter {
     skin: unpack(p.skin),
     fur: unpack(p.fur),
     garments: p.garments.map(unpack),
-    trims: p.trims.map((t) => ({ ...t, geometry: unpack(t.geometry) })),
   };
 }

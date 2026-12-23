@@ -4,6 +4,9 @@ import { skipOcclusion } from '../render/layers';
 import { TintedStandardMaterial } from '../render/materials/tinted';
 import { PELT, pelt } from './pelt';
 
+/** How long fur is, as a share of the longest, when its roots are fully in the dark. */
+const DEEP = 0.5;
+
 /** A hash of a 3D cell, 0..1. */
 const furHash = (cell: Node<'vec3'>): Node<'float'> => {
   const p = fract(cell.mul(vec3(0.1031, 0.103, 0.0973)));
@@ -47,11 +50,13 @@ function furMaterial(shells: number, stride: UniformNode<'float'>, furLength: nu
       const strand = texture(pelt(), at.add(tuft.mul(layer).mul(0.05))).grad(dx, dy).toVar();
       const edge = strand.r.sub(layer.mul(0.92)).toVar();
       If(edge.lessThan(0), () => { Discard(); });
-      const shade = mix(0.58, 1.12, layer).mul(strand.g.mul(0.24).add(0.88)).mul(tuft.x.mul(0.3).add(1));
+      const deep = smoothstep(0, DEEP, fur);
+      const shade = mix(mix(0.92, 0.58, deep), mix(1.02, 1.12, deep), layer).mul(strand.g.mul(0.24).add(0.88)).mul(tuft.x.mul(0.3).add(1));
       return vec4(vec3(shade), smoothstep(0, max(fwidth(strand.r), 0.04), edge));
     })();
   } else {
-    let shade: Node<'float'> = mix(1, 0.42, smoothstep(0, 0.12, fur));
+    // The deeper the coat, the less light reaches its roots; between short hairs the skin is nearly as bright as they are.
+    let shade: Node<'float'> = mix(1, 0.42, smoothstep(0, DEEP, fur));
     if (scales > 0) {
       // Bare hide: a grid of scales, each a slightly different shade, dark in the creases.
       // Each row is shifted half a scale, like roof tiles, and the corners are rounded.

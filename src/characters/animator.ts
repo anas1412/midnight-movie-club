@@ -2,9 +2,11 @@ import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp } from '../core/math';
 import type { Face } from './face';
 import { solveLeg } from './ik';
+import { HANG } from './pose';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
 import { Spring } from './springs';
+import { bendTail, layTail, tailPath, type SeatShape, type TailShape } from './tail';
 
 /** What the character is doing this frame. */
 export interface Motion {
@@ -13,12 +15,8 @@ export interface Motion {
   /** Turning rate, radians a second. */
   turn: number;
   seated: boolean;
-  /** Height of the cushion top, when seated. */
-  seatHeight: number;
-  /** Which way the tail curls on the seat: positive to the right. */
-  tailCurl: number;
-  /** Half the clear width of the seat; arms tuck in front of the body when it is narrower than the guest. */
-  seatWidth?: number;
+  /** The seat they are on, or were last. Arms tuck in front of the body when it is narrower than the guest. */
+  seat: SeatShape | null;
   /** Where to look, relative to the body: yaw and pitch in radians. */
   gazeYaw: number;
   gazePitch: number;
@@ -30,11 +28,11 @@ export interface Motion {
 
 const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
 const qUpper = new Quaternion(), qLower = new Quaternion(), qFoot = new Quaternion();
-const hip = new Vector3(), target = new Vector3(), pole = new Vector3(), v = new Vector3();
+const hip = new Vector3(), target = new Vector3(), pole = new Vector3(), v = new Vector3(), knee = new Vector3();
 const rot = (x: number, y: number, z: number, out: Quaternion): Quaternion => out.setFromEuler(e.set(x, y, z, 'XYZ'));
 const TAU = Math.PI * 2;
-/** A seated tail's sweep round to the side, in radians, for each unit of a seat's curl, and at most: about to the sitter's side, never round in front. */
-const CURL_EACH = 1.4, CURL_MOST = 1.9;
+/** How far the hips lean back on a seat, in radians. */
+const RECLINE = -0.14;
 
 /** Poses the skeleton every frame: idle, walk, sit, look, blink, tail and ears. */
 export class Animator {
@@ -52,8 +50,45 @@ export class Animator {
   private earLag = new Spring(120, 10);
   private bounce = new Spring(90, 8);
 
-  constructor(private rig: Rig, private spec: CharacterSpec, private face: Face) {
+  constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null) {
     this.halfWidth = rig.rest('armL').x * 1.42;
+    const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
+    if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin };
+  }
+
+  /** A skirt's back: how far behind the hip joint it hangs, and how thick the calf that pushes it is at each end. */
+  private skirt: { behind: number; calf: [number, number] } | null = null;
+
+  /** How far the leg just posed pushes the back of a skirt out, in radians about the hip: enough to clear it from the knee down, and no more. */
+  private push(s: { behind: number; calf: [number, number] }, thigh: number, shin: number): number {
+    let most = 0;
+    knee.set(0, -thigh, 0).applyQuaternion(qUpper);
+    for (let i = 0; i <= 4; i++) {
+      const k = i / 4, r = lerp(s.calf[0], s.calf[1], k) + 0.01;
+      v.set(0, -shin * k, 0).applyQuaternion(qLower).add(knee).applyQuaternion(q1.copy(qHips).invert());
+      most = Math.max(most, Math.atan2(r - v.z, -v.y) - Math.atan2(s.behind, -v.y));
+    }
+    return most;
+  }
+
+  /** The seat the tail was last laid along, and its bones' rotations there. */
+  private laidFor: SeatShape | null = null;
+  private laid: Quaternion[] = [];
+
+  /** Works out how the tail lies on `seat`, for hips resting at `hipsY`. */
+  private lay(seat: SeatShape, hipsY: number): void {
+    const { rig } = this, t = this.tail!;
+    this.laid = t.rest.map(() => new Quaternion());
+    rot(RECLINE, 0, 0, q1);
+    if (t.stiff) {
+      // All one piece, as a bird's: folded up between the back and the seat's.
+      this.laid[0].setFromUnitVectors(t.rest[0], v.set(0, 1, -0.06).normalize().applyQuaternion(q2.copy(q1).invert()));
+      return;
+    }
+    const base = rig.rest('tail0').clone().sub(rig.rest('hips')).applyQuaternion(q1);
+    base.y += hipsY;
+    const joints = layTail(tailPath(base, seat, t), t.lengths, Array.from({ length: t.lengths.length + 1 }, () => new Vector3()));
+    bendTail(joints, t.rest, q1, this.laid);
   }
 
   update(dt: number, m: Motion): void {
@@ -70,10 +105,10 @@ export class Animator {
     // Hips carry the whole body.
     const rest = rig.rest('hips');
     const standY = rest.y - walk * 0.025 + walk * 0.02 * Math.cos(2 * ph) + 0.003 * breath;
-    const sitY = m.seatHeight + spec.seatRise + (rest.y - rig.rest('thighL').y);
+    const sitY = (m.seat?.y ?? 0) + spec.seatRise + (rest.y - rig.rest('thighL').y);
     const hips = rig.bone('hips');
     hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit), 0);
-    rot(-0.14 * sit + walk * 0.07, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
+    rot(RECLINE * sit + walk * 0.07, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
     hips.quaternion.copy(qHips);
     rot(0.02 * breath + sit * 0.06, 0, 0, rig.bone('spine').quaternion);
     rot(0.015 * breath + sit * 0.06, -walk * 0.16 * Math.sin(ph), 0, rig.bone('chest').quaternion);
@@ -99,12 +134,12 @@ export class Animator {
       const s = side === 1 ? 'L' : 'R';
       // In a seat too narrow for the shoulders, the elbows come forward of the chair's sides and
       // the hands meet on the lap, so no arm passes through an armrest or a wing.
-      const tuck = sit * clamp((this.halfWidth - (m.seatWidth ?? 1) + 0.09) / 0.12, 0, 1);
+      const tuck = sit * clamp((this.halfWidth - (m.seat?.width ?? 1) + 0.09) / 0.12, 0, 1);
       const swing = side * 0.55 * Math.cos(ph) * walk + 0.02 * Math.sin(t * 1.7 + side) - sit * 0.2 - tuck * 0.28;
-      rot(swing, 0, -side * (0.99 - sit * 0.1 + tuck * 0.12), rig.bone(`arm${s}`).quaternion);
-      const bend = 0.22 + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + sit * 0.78 + tuck * 0.12;
+      rot(swing, 0, -side * (HANG.arm - sit * 0.1 + tuck * 0.12), rig.bone(`arm${s}`).quaternion);
+      const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + sit * 0.78 + tuck * 0.12;
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
-      rot(0, -side * 0.15, 0, rig.bone(`hand${s}`).quaternion);
+      rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
     }
 
     // Legs: place each foot, then solve the knee.
@@ -128,6 +163,11 @@ export class Animator {
       solveLeg(hip, target, pole, legs.thigh, legs.shin, qUpper, qLower);
       rig.bone(`thigh${s}`).quaternion.copy(q1.copy(qHips).invert()).multiply(qUpper);
       rig.bone(`shin${s}`).quaternion.copy(q1.copy(qUpper).invert()).multiply(qLower);
+      if (this.skirt) {
+        // On a seat it is tucked under the thigh and goes with the leg.
+        rot(this.push(this.skirt, legs.thigh, legs.shin), 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
+        rig.bone(`hem${s}`).quaternion.identity().slerp(rig.bone(`shin${s}`).quaternion, sit);
+      }
       rot(lerp(pitch * walk, -1.15, sit), 0, 0, qFoot);
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
     }
@@ -135,16 +175,26 @@ export class Animator {
     // Tail: sways on its own, trails behind a turn, and curls round to the side on a seat.
     this.sway += dt * (1.3 + walk * 5);
     const lag = this.tailLag.update(clamp(-m.turn * 0.16, -0.5, 0.5), dt);
-    // On a seat the tail sweeps round to the sitter's side, never further: the whole sweep is set by
-    // the seat, and shared out along however many bones the tail has, so a long tail curls more
-    // gently instead of further. Half of it at the root, the rest evenly along.
-    const sweep = Math.sign(m.tailCurl) * Math.min(CURL_MOST, CURL_EACH * Math.abs(m.tailCurl));
-    const along = spec.tailBones > 1 ? (sweep * 0.5) / (spec.tailBones - 1) : 0;
+    // On a seat it lies along the cushion or over the lap instead (tail.ts), with only its end stirring.
+    if (m.seated && m.seat && this.tail && this.laidFor !== m.seat) { this.laidFor = m.seat; this.lay(m.seat, sitY); }
     for (let i = 0; i < spec.tailBones; i++) {
-      const wave = (0.06 + walk * 0.07) * Math.sin(this.sway - i * 0.75) * (1 - sit * 0.6);
-      const curl = sit * (i === 0 ? (spec.tailBones > 1 ? sweep * 0.5 : sweep) : along);
-      rot(i === 0 ? sit * (spec.tailSeat ?? -0.1) + (m.tailLift ?? 0) : 0, wave + lag * 0.6 + curl, 0, q2);
+      const wave = (0.06 + walk * 0.07) * Math.sin(this.sway - i * 0.75);
+      rot(i === 0 ? (m.tailLift ?? 0) : 0, wave + lag * 0.6, 0, q2);
+      if (this.tail && this.laidFor && sit > 0) {
+        rot(i === spec.tailBones - 1 ? 0.07 * Math.max(0, Math.sin(this.sway * 0.8)) : 0, 0, 0, q1);
+        q2.slerp(q1.premultiply(this.laid[i]), sit);
+      }
       rig.bone(`tail${i}`).quaternion.copy(q2);
+    }
+
+    // Wings: held out a little standing, and shut flat against the back on a seat.
+    if (rig.has('wingL')) {
+      const shut = Math.max(sit, 0), stir = 0.05 * breath * (1 - shut);
+      for (const side of [1, -1] as const) {
+        const wing = rig.bone(side === 1 ? 'wingL' : 'wingR');
+        rot(0, side * ((1 - shut) * 1.0 + stir), side * 0.12 * (1 - shut), wing.quaternion);
+        wing.scale.set(1 - 0.62 * shut, 1, 1);
+      }
     }
 
     // Blink: a quick close and a slower open, at uneven intervals.

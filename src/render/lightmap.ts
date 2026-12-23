@@ -164,8 +164,8 @@ async function nextFrame(renderer: WebGPURenderer): Promise<void> {
  */
 export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: LightRoom, set: BakeLights): Promise<ArrayBuffer> {
   const was = set.all.map((l) => ({ l, intensity: l.intensity, cast: l.castShadow }));
-  const environment = scene.environment;
-  scene.environment = null;
+  const { environment, environmentNode } = scene;
+  scene.environment = scene.environmentNode = null;
   // A light lights a drawing only when its camera sees the light's layer.
   for (const l of set.all) l.layers.enable(BAKE_LAYER);
   const pass = async (on: BakeLight[]): Promise<Float32Array | null> => {
@@ -188,6 +188,7 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   } finally {
     for (const { l, intensity, cast } of was) { l.intensity = intensity; l.castShadow = cast; l.layers.disable(BAKE_LAYER); }
     scene.environment = environment;
+    scene.environmentNode = environmentNode;
   }
   const { width: w, height: h } = room.atlas;
   const tone = set.dimmable[0]?.light.color ?? new Color(1, 1, 1);

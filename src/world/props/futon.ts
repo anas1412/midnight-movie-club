@@ -19,11 +19,11 @@ export function futon(mats: Materials): Prop {
   }
   const bolster = worldUV(new CapsuleGeometry(0.1, 0.62, 6, 16));
   for (const x of [-0.96, 0.96]) add(g, bolster, cover, { x, y: 0.5, z: 0.02, rx: Math.PI / 2 });
-  // One throw pillow in the middle, clear of both sitters and their tails.
+  // One throw pillow in the middle, clear of both sitters, whose tails go to the outside.
   add(g, rbox(0.36, 0.34, 0.13, 0.06), mats.velvet(PALETTE.mustard), { x: 0, y: 0.6, z: -0.15, rx: -0.42, rz: 0.1 });
   return {
     object: g,
     boxes: [{ x: 0, z: 0, w: 2.16, d: 1.0, h: 0.9 }],
-    seats: [{ x: -0.5, y: 0.43, z: -0.02, tail: 1, width: 0.45 }, { x: 0.5, y: 0.43, z: -0.02, tail: -1, width: 0.45 }],
+    seats: [{ x: -0.5, y: 0.43, z: -0.02, tail: -1, width: 0.36, front: 0.47, arm: 0.17 }, { x: 0.5, y: 0.43, z: -0.02, tail: 1, width: 0.36, front: 0.47, arm: 0.17 }],
   };
 }

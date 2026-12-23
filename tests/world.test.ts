@@ -183,8 +183,8 @@ describe('colliders', () => {
 
 describe('seats', () => {
   const seats: Seat[] = [
-    { id: 1, x: 0, y: 0.43, z: 0, yaw: Math.PI, tail: 1, width: 0.45, occupant: null },
-    { id: 2, x: 1, y: 0.43, z: 0, yaw: Math.PI, tail: -1, width: 0.45, occupant: 'Bear' },
+    { id: 1, x: 0, y: 0.43, z: 0, yaw: Math.PI, tail: 1, width: 0.45, front: 0.45, arm: 0.2, occupant: null },
+    { id: 2, x: 1, y: 0.43, z: 0, yaw: Math.PI, tail: -1, width: 0.45, front: 0.45, arm: 0.2, occupant: 'Bear' },
   ];
   it('finds the nearest empty seat', () => {
     expect(nearestFreeSeat(seats, 0.8, 0.2)?.id).toBe(1);

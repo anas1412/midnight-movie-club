@@ -5,10 +5,14 @@ export interface LocalBox { x: number; z: number; w: number; d: number; h: numbe
 /** A seat in the prop's own space. The sitter faces the prop's +Z. */
 export interface LocalSeat {
   x: number; y: number; z: number;
-  /** Which way a sitter's tail curls: positive to their right, negative to their left. Larger curls tighter. */
-  tail: number;
+  /** Which side a sitter's tail goes: 1 to their left (+x), -1 to their right. */
+  tail: 1 | -1;
   /** Half the clear width a sitter has between armrests, wings or a neighbour. */
   width: number;
+  /** From the sitter forward to the front edge of the cushion. */
+  front: number;
+  /** How far the armrest on the tail's side stands above the cushion. */
+  arm: number;
 }
 
 /** A piece of furniture: what to draw, what to bump into, where to sit. */
