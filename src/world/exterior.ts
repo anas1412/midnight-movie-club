@@ -4,7 +4,7 @@ import {
   type Material,
   type PointLight,
 } from 'three';
-import { skipOcclusion } from '../render/layers';
+import { markNoSolid } from '../render/layers';
 import { seeded } from '../core/math';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -294,7 +294,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   night.wrapS = RepeatWrapping; night.wrapT = ClampToEdgeWrapping;
   night.repeat.set(1, 1.675);
   const sky = add(group, new SphereGeometry(48, 48, 16, 0.355, Math.PI * 2, 0, Math.PI / 2), new MeshBasicMaterial({ map: night, side: BackSide, depthWrite: false }), { y: GROUND - 0.12, z: 4, cast: false, receive: false });
-  skipOcclusion(sky);
+  markNoSolid(sky);
   sky.renderOrder = -1;
 
   mergeStatic(group);

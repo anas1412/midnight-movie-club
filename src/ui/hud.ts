@@ -1,6 +1,5 @@
 import { Vector3, type Camera } from 'three';
 import type { Action, Bindings } from '../core/bindings';
-import type { QualityLevel } from '../core/settings';
 import { labelFor, type Layout } from '../core/keyboard-layout';
 import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
@@ -70,8 +69,6 @@ export class Hud {
   private layout: Layout = 'qwerty';
 
   private inviteButton: HTMLButtonElement;
-  private pictureChoices: HTMLButtonElement[] = [];
-  private pictureNote: HTMLElement;
 
   /** Called when the paused screen is clicked anywhere but its controls: carry on. */
   onCarryOn: (() => void) | null = null;
@@ -84,7 +81,7 @@ export class Hud {
     return this.root;
   }
 
-  constructor(parent: HTMLElement, private bindings: Bindings, actions: MenuActions, onSound: (volume: number, muted: boolean) => void, onVoice: (i: number, volume: number, muted: boolean) => void, onQuality: (level: QualityLevel) => void) {
+  constructor(parent: HTMLElement, private bindings: Bindings, actions: MenuActions, onSound: (volume: number, muted: boolean) => void, onVoice: (i: number, volume: number, muted: boolean) => void) {
     this.root = el('div', 'hud', parent);
     this.corner = el('div', 'corner-talk', this.root);
 
@@ -95,8 +92,8 @@ export class Hud {
       if ((e.target as HTMLElement).closest('button, input, .paused-card')) return;
       this.onCarryOn?.();
     });
-    // Laid out as a page: a heading, what you can do, then two cards side by side (your own sound
-    // and picture; who is in the room), which stack in a narrow window.
+    // Laid out as a page: a heading, what you can do, then two cards side by side (your own sound;
+    // who is in the room), which stack in a narrow window.
     const head = el('div', 'paused-head', this.paused);
     const title = el('div', 'paused-title', head);
     title.append(icon('pause'));
@@ -119,7 +116,7 @@ export class Hud {
     leave.addEventListener('click', (e) => { e.stopPropagation(); actions.leave(); });
     const cards = el('div', 'paused-cards', this.paused);
     const mine = el('section', 'paused-card', cards);
-    el('div', 'card-title', mine).textContent = 'Sound and picture';
+    el('div', 'card-title', mine).textContent = 'Sound';
     // Sound is each person's own: set here, kept for next time.
     const sound = el('div', 'sound', mine);
     el('span', 'sound-what', sound).textContent = 'Film and music';
@@ -131,18 +128,6 @@ export class Hud {
     this.soundLabel = el('span', 'sound-value', sound);
     this.slider.addEventListener('input', () => onSound(Number(this.slider.value) / 100, false));
     this.muteButton.addEventListener('click', () => onSound(Number(this.slider.value) / 100, !this.isMuted));
-    // Picture quality is each person's own too: their machine, their choice.
-    const picture = el('div', 'sound picture', mine);
-    el('span', 'sound-what', picture).textContent = 'Picture';
-    for (const level of ['low', 'medium', 'high'] as const) {
-      const b = el('button', 'picture-choice', picture);
-      b.type = 'button';
-      b.textContent = level[0].toUpperCase() + level.slice(1);
-      b.dataset.level = level;
-      b.addEventListener('click', (e) => { e.stopPropagation(); onQuality(level); });
-      this.pictureChoices.push(b);
-    }
-    this.pictureNote = el('div', 'picture-note', mine);
     this.people = new People(cards, onVoice, (i) => actions.giveHost(i));
 
     // First steps: how to move and look. Shown until the player has done both, then never again.
@@ -311,12 +296,6 @@ export class Hud {
     this.dressConfirm.textContent = c.confirm;
     this.dressLeave.textContent = c.leave ?? '';
     this.dressBack.style.display = c.leave ? '' : 'none';
-  }
-
-  /** Marks the chosen picture quality; `later` says part of it comes with the next load. */
-  setQuality(level: QualityLevel, later: boolean): void {
-    for (const b of this.pictureChoices) b.classList.toggle('on', b.dataset.level === level);
-    this.pictureNote.textContent = later ? 'Fur and body detail change the next time the page loads' : '';
   }
 
   setMic(on: boolean): void {

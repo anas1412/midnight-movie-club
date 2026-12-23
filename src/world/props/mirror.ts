@@ -1,7 +1,6 @@
-import { CylinderGeometry, DataTexture, ExtrudeGeometry, Group, Mesh, Matrix4, MeshBasicNodeMaterial, RedFormat, Shape, ShapeGeometry, TorusGeometry, Vector2, Vector3, Vector4, type Camera, type Object3D, type WebGPURenderer } from 'three/webgpu';
-import { builtinAOContext, color, context, reflector, screenUV, texture, uniform, vec2 } from 'three/tsl';
+import { CylinderGeometry, ExtrudeGeometry, Group, Mesh, Matrix4, MeshBasicNodeMaterial, Shape, ShapeGeometry, TorusGeometry, Vector2, Vector3, Vector4, type Camera, type Object3D, type WebGPURenderer } from 'three/webgpu';
+import { color, reflector, screenUV, uniform, vec2 } from 'three/tsl';
 import { cropAround, cropProjection } from '../../render/crop';
-import { skipOcclusion } from '../../render/layers';
 import { add, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
@@ -27,9 +26,9 @@ export interface MirrorProp {
  * A pier glass: a tall arched dressing mirror on a panelled plinth, in the same
  * walnut, mahogany and brass as the door beside it, with a candle arm on each side.
  * Origin on the floor at the wall face; faces +Z into the room.
- * `pixels` is the height of the reflected picture, `occlusion` whether the room is drawn with corner shading.
+ * `pixels` is the height of the reflected picture.
  */
-export function pierGlass(mats: Materials, pixels: number, occlusion: boolean): MirrorProp {
+export function pierGlass(mats: Materials, pixels: number): MirrorProp {
   const g = new Group();
   const walnut = mats.wood(PALETTE.walnut), mahogany = mats.wood(PALETTE.mahogany, 0.8);
   // The glass: 0.56 wide, straight sides from `foot` to `spring`, then a round arch.
@@ -86,15 +85,6 @@ export function pierGlass(mats: Materials, pixels: number, occlusion: boolean): 
   // per-frame update, not one for every pass that draws the glass), and only while the glass is drawn.
   // Its size is a share of the window's (resolutionScale), set from the quality's height in pixels.
   const reflection = reflector({ resolutionScale: 0.5, bounces: false, generateMipmaps: false, samples: 0 });
-  // The reflection is drawn from inside the room's pass, and would take that pass's corner shading
-  // (render/post.ts), worked out for the room's camera, not the reflection's: its surfaces would be
-  // darkened by the wrong shadows. It is drawn with a context of its own instead, the one its compile
-  // (below) uses too: corner shading read from one white pixel, which darkens nothing. (Red only, as
-  // the occlusion's own picture is: a shader reads each kind differently.) That makes its shaders the
-  // very ones the room is drawn with; with a plain context it had a copy of its own of nearly all.
-  const white = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat);
-  white.needsUpdate = true;
-  const plain = occlusion ? builtinAOContext(texture(white, screenUV).r) : context();
   const base = reflection.reflector;
   // The reflection is drawn only where the glass is in the picture. three's draws it for the whole
   // window, and all of the house and guests in it, though the glass is a sliver of that from across the
@@ -109,18 +99,15 @@ export function pierGlass(mats: Materials, pixels: number, occlusion: boolean): 
   };
   const drawReflection = base.updateBefore.bind(base);
   base.updateBefore = (frame) => {
-    const renderer = frame.renderer as WebGPURenderer;
-    const was = renderer.contextNode, camera = frame.camera!;
+    const camera = frame.camera!;
     cropAround(corners.map((c) => glass.localToWorld(c.at.set(c.x, c.y, 0))), camera, crop);
     part.value.set(crop.x, crop.y, crop.w, crop.h);
     // The reflection takes its lens from the camera it is seen by.
     whole.copy(camera.projectionMatrix);
     cropProjection(camera.projectionMatrix, crop);
-    renderer.contextNode = plain;
     try {
       return drawReflection(frame);
     } finally {
-      renderer.contextNode = was;
       camera.projectionMatrix.copy(whole);
     }
   };
@@ -128,9 +115,8 @@ export function pierGlass(mats: Materials, pixels: number, occlusion: boolean): 
   glass.position.z = 0.121;
   // The glass's own plane is the mirror's: the reflector's target faces +Z with it.
   glass.add(reflection.target);
-  // It casts no shadow and sits out of the occlusion's pre-pass: no other pass draws it.
+  // It casts no shadow.
   glass.castShadow = false;
-  skipOcclusion(glass);
   // Dark until setActive says the hall is in view: a drawn glass draws the whole house again.
   glass.visible = false;
   glass.userData.drawsAScene = true;
@@ -157,17 +143,15 @@ export function pierGlass(mats: Materials, pixels: number, occlusion: boolean): 
       const view = reflection.reflector.getVirtualCamera(camera);
       view.layers.mask = camera.layers.mask;
       const target = base.getRenderTarget(view);
-      const target0 = renderer.getRenderTarget(), mrt0 = renderer.getMRT(), context0 = renderer.contextNode, shown = glass.visible;
+      const target0 = renderer.getRenderTarget(), mrt0 = renderer.getMRT(), shown = glass.visible;
       glass.visible = false;
       renderer.setMRT(null);
       renderer.setRenderTarget(target);
-      renderer.contextNode = plain;
       try {
         await renderer.compileAsync(scene, view);
       } finally {
         renderer.setRenderTarget(target0);
         renderer.setMRT(mrt0);
-        renderer.contextNode = context0;
         glass.visible = shown;
       }
     },

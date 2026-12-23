@@ -1,11 +1,11 @@
-import type { QualityLevel } from '../core/settings';
-
-/** Everything that scales with the quality setting, in one place. */
+/**
+ * The picture quality everything renders at. There is one level, the old Low: the house is built
+ * once at this detail, so nothing here changes while the game runs.
+ */
 export interface Quality {
   pixelRatio: number;
   shadowSize: number;
   msaa: number;
-  ambientOcclusion: boolean;
   bloom: boolean;
   furShells: number;
   bodyCell: number;
@@ -13,14 +13,12 @@ export interface Quality {
   mirror: number;
 }
 
-export function qualityFor(level: QualityLevel): Quality {
-  const dpr = globalThis.devicePixelRatio ?? 1;
-  switch (level) {
-    case 'low':
-      return { pixelRatio: Math.min(dpr, 1), shadowSize: 1024, msaa: 0, ambientOcclusion: false, bloom: true, furShells: 6, bodyCell: 0.03, mirror: 512 };
-    case 'high':
-      return { pixelRatio: Math.min(dpr, 2), shadowSize: 2048, msaa: 4, ambientOcclusion: true, bloom: true, furShells: 20, bodyCell: 0.02, mirror: 1024 };
-    default:
-      return { pixelRatio: Math.min(dpr, 1.25), shadowSize: 1024, msaa: 4, ambientOcclusion: true, bloom: true, furShells: 12, bodyCell: 0.024, mirror: 768 };
-  }
-}
+export const quality: Quality = {
+  pixelRatio: 1,
+  shadowSize: 1024,
+  msaa: 0,
+  bloom: true,
+  furShells: 6,
+  bodyCell: 0.03,
+  mirror: 512,
+};

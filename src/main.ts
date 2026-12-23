@@ -7,7 +7,7 @@ import { toggleFullscreen } from './core/fullscreen';
 import { Input } from './core/input';
 import { detectLayout, type Layout } from './core/keyboard-layout';
 import { angleDelta, clamp, damp, lerp, smoothstep } from './core/math';
-import { loadSettings, saveSettings, type QualityLevel } from './core/settings';
+import { loadSettings, saveSettings } from './core/settings';
 import { StateMachine } from './core/state';
 import { FollowCamera } from './player/camera';
 import { Player, type Level } from './player/controller';
@@ -15,10 +15,9 @@ import { along, pathLength, wayIn, type Point } from './player/doorway';
 import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
-import { qualityFor } from './render/quality';
+import { quality } from './render/quality';
 import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
-import { seeAll } from './render/layers';
 import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
 import type { Fittings } from './world/props/fittings';
 import { SCREEN, showScreen } from './show/screen';
@@ -57,11 +56,6 @@ import { buildRoom, ROOM } from './world/room';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const settings = loadSettings();
 const params = new URLSearchParams(location.search);
-const asked = params.get('quality');
-if (asked === 'low' || asked === 'medium' || asked === 'high') settings.quality = asked;
-let quality = qualityFor(settings.quality);
-/** The quality the guests were built at: their fur and body detail only change when the page loads again. */
-const builtAt = quality;
 const started = performance.now();
 // The loading screen, from index.html: it covers everything until the first frames run smoothly.
 const curtain = document.getElementById('loading');
@@ -79,7 +73,6 @@ const renderer = createRenderer(canvas, quality, params.get('gpu') === '1');
 await renderer.init();
 const scene = new Scene();
 const camera = new PerspectiveCamera(52, innerWidth / innerHeight, 0.08, 120);
-seeAll(camera);
 applyEnvironment(renderer, scene);
 
 // The workers start on the guests and the room's textures at once, while the street is put up here.
@@ -109,7 +102,7 @@ scene.add(outside.group);
 
 const input = new Input(canvas);
 const gpu = new GpuTimer(renderer);
-let post = new Post(renderer, scene, camera, quality);
+const post = new Post(renderer, scene, camera, quality);
 
 // What the hall's props and the pause screen do; filled in once the house is ready.
 const menuActions: MenuActions = {
@@ -909,7 +902,7 @@ const hud = new Hud(document.body, input.bindings, menuActions, (volume, muted) 
   settings.voices[voiceKey(i)] = setting;
   saveSettings(settings);
   voice.set(i, setting);
-}, (level) => setQuality(level));
+});
 // Voice chat. Links carry silence until the microphone is switched on.
 const voice = new Voice();
 voice.onTrack = (track) => session.swapVoice(track);
@@ -1409,11 +1402,11 @@ const frame = (dt: number, time: number): void => {
   }
   if (readout) {
     const i = renderer.info;
-    hud.setReadout(`${engine.frameMs.toFixed(1)} ms  ${(1000 / engine.frameMs).toFixed(0)} fps\n${i.render.drawCalls} calls  ${(i.render.triangles / 1000).toFixed(0)}k tris\n${settings.quality}  ${renderer.domElement.width}x${renderer.domElement.height}\n${gpuName(renderer)}\n${gpu.report()}`);
+    hud.setReadout(`${engine.frameMs.toFixed(1)} ms  ${(1000 / engine.frameMs).toFixed(0)} fps\n${i.render.drawCalls} calls  ${(i.render.triangles / 1000).toFixed(0)}k tris\n${renderer.domElement.width}x${renderer.domElement.height}\n${gpuName(renderer)}\n${gpu.report()}`);
   } else hud.setReadout(null);
 };
 
-// Each pass that redraws the scene its own way (shadows, occlusion, the mirror) needs its own
+// Each pass that redraws the scene its own way (shadows, the mirror) needs its own
 // shader for every material. A shader built
 // mid-game stops the frame for as long as it takes, which is the stutter when a show starts. Most
 // were built in the background above; this draws everything once for real, lit, mid-fade and dark
@@ -1434,27 +1427,6 @@ const warmLights = (): void => {
   hide();
 };
 
-/**
- * Changes the picture quality on the spot: the resolution, edge smoothing, shadows
- * in corners, shadow and mirror detail. The guests' fur and body detail were built
- * at load, so a level that changes those says they come with the next load.
- */
-const setQuality = (level: QualityLevel): void => {
-  settings.quality = level;
-  saveSettings(settings);
-  quality = qualityFor(level);
-  renderer.setPixelRatio(quality.pixelRatio);
-  renderer.setSize(innerWidth, innerHeight, false);
-  post.dispose();
-  post = new Post(renderer, scene, camera, quality);
-  post.setGlow(!wasBare);
-  room.lamps.forEach((l) => l.setShadowSize(quality.shadowSize));
-  hall.mirror.setPixels(quality.mirror, innerHeight * quality.pixelRatio);
-  // The new chain draws into different buffers, which want their own shaders: build them now, not when the show starts.
-  warmLights();
-  hud.setQuality(level, quality.furShells !== builtAt.furShells || quality.bodyCell !== builtAt.bodyCell);
-};
-hud.setQuality(settings.quality, false);
 // The last of the shaders, inside the frame, so the picture the warming drew is drawn over before it is seen.
 // Then frames are drawn behind the loading screen until they come steadily (the first few upload
 // textures and settle the driver), and only then does it fade, with the camera starting up the path.

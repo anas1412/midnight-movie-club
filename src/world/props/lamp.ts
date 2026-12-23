@@ -1,6 +1,6 @@
 import { BackSide, CylinderGeometry, Group, MeshBasicMaterial, MeshStandardMaterial, SpotLight, TorusGeometry } from 'three';
 import { add, turned } from '../../render/geometry';
-import { seeAll, seeShapes } from '../../render/layers';
+import { seeShapes } from '../../render/layers';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE, type Prop } from '../prop';
 
@@ -29,7 +29,6 @@ export function lampLight(shadowSize: number): SpotLight {
   pool.shadow.normalBias = 0.03;
   pool.shadow.camera.near = 0.2;
   // Everything the room's camera sees casts a shadow if it is marked to, and the guests' stand-ins for the guests.
-  seeAll(pool.shadow.camera);
   seeShapes(pool.shadow.camera.layers);
   // Drawn once a frame, when asked (HouseLights.castShadows). Left to itself, three draws a light's shadow
   // again for each camera that sees it: the mirror's reflection had both lamps' drawn a second time.

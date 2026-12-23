@@ -1,5 +1,7 @@
-import { CanvasTexture, CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, SpotLight, SRGBColorSpace, VideoTexture } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
+import { CanvasTexture, CylinderGeometry, Group, NoBlending, PlaneGeometry, SpotLight, SRGBColorSpace, VideoTexture } from 'three';
+import { MeshStandardNodeMaterial, type WebGPURenderer } from 'three/webgpu';
+import { float } from 'three/tsl';
+import { SCREEN_MARK } from '../render/window';
 import { contain, type ScreenShare } from './share';
 import { FilmColour } from './tint';
 import { add, rbox } from '../render/geometry';
@@ -40,7 +42,9 @@ export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScree
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   // A matte white screen: it shows the room's light when idle and the film when the projector runs.
-  const film = new MeshStandardMaterial({ color: 0xcfcabd, roughness: 0.95, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0 });
+  // Its alpha marks it so the post chain leaves its cloth out of the glow. It must not blend.
+  const film = new MeshStandardNodeMaterial({ color: 0xcfcabd, roughness: 0.95, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0, blending: NoBlending });
+  film.opacityNode = float(SCREEN_MARK);
 
   // The screen lights the room in front of it.
   const spill = new SpotLight(0xdfe6ff, 0, 9, 1.15, 1, 1.3);

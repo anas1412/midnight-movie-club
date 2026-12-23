@@ -77,7 +77,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   const boxes: Box[] = [];
   stairs(mats, group, boxes);
 
-  const mirror = pierGlass(mats, quality.mirror, quality.ambientOcclusion);
+  const mirror = pierGlass(mats, quality.mirror);
   mirror.object.position.set(MIRROR.x, 0, MIRROR.z);
   mirror.object.rotation.y = MIRROR.yaw;
   group.add(mirror.object);

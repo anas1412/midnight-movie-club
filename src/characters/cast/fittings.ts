@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type Bone, type Material, type Object3D } from 'three';
 import { add } from '../../render/geometry';
-import { skipOcclusion } from '../../render/layers';
+import { markNoSolid } from '../../render/layers';
 import type { SoftFit } from './hats';
 import type { V3 } from '../sdf';
 
@@ -172,7 +172,7 @@ export function spectacles(head: Bone, metal: Material, eye: V3, r: number, yaw:
     rim.position.set(side * eye[0], eye[1], eye[2]);
     rim.rotation.y = side * yaw;
     add(rim, new TorusGeometry(r, 0.0024, 8, 40), metal, { cast: false });
-    skipOcclusion(add(rim, new CircleGeometry(r, 32), lens, { cast: false, receive: false }));
+    markNoSolid(add(rim, new CircleGeometry(r, 32), lens, { cast: false, receive: false }));
     // The pad that rests on the nose, on its little stalk.
     add(rim, new SphereGeometry(0.004, 8, 6), metal, { x: -side * r * 0.98, y: -r * 0.3, z: -0.007, cast: false }).scale.set(0.5, 1.2, 0.8);
     add(rim, new CylinderGeometry(0.0022, 0.0022, 0.009, 6), metal, { x: side * (r + 0.002), y: r * 0.12, cast: false });
@@ -193,7 +193,7 @@ export function monocle(head: Bone, metal: Material, silk: Material, eye: V3, r:
   // The milled edge that grips the brow, and the ring for the cord.
   add(rim, new TorusGeometry(r, 0.0022, 6, 48), metal, { z: -0.005, cast: false });
   add(rim, new TorusGeometry(0.0048, 0.0013, 6, 14), metal, { x: r * 0.94 + 0.004, y: -r * 0.42, cast: false });
-  skipOcclusion(add(rim, new CircleGeometry(r, 36), glass(), { cast: false, receive: false }));
+  markNoSolid(add(rim, new CircleGeometry(r, 36), glass(), { cast: false, receive: false }));
   head.add(rim);
   add(head, wire(cord, 0.0016, 36), silk, { cast: false });
 }
@@ -203,7 +203,7 @@ export function eyeshade(hat: Group, rx: number, rz: number): void {
   const celluloid = new MeshPhysicalMaterial({ color: 0x15784a, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.78, side: DoubleSide, emissive: 0x07301c });
   const reach = 0.075, arc = 1.3, droop = 0.05;
   const shade = add(hat, peak(rx, rz, reach, arc, droop, 0.0014), celluloid, { cast: false });
-  skipOcclusion(shade);
+  markNoSolid(shade);
   const edge = line(28).map((r): V3 => { const a = (r * 2 - 1) * arc, wide = reach * max(0, cos((a / arc) * PI / 2)) ** 0.62; return [(rx + wide * 0.96) * sin(a), -droop * (wide / reach) ** 1.6 - 0.35 * droop * (a / arc) ** 2, (rz + wide) * cos(a)]; });
   add(hat, wire(edge, 0.0024, 56), new MeshStandardMaterial({ color: 0x0c2c1c, roughness: 0.5 }), { cast: false });
 }

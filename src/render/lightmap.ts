@@ -38,7 +38,7 @@ function bakeable(m: Mesh): boolean {
   const mat = m.material as Material & { isMeshStandardMaterial?: boolean };
   if (!m.isMesh || Array.isArray(m.material) || 'isSkinnedMesh' in m || 'isInstancedMesh' in m) return false;
   if (!mat.isMeshStandardMaterial || mat.transparent || m.geometry.index) return false;
-  for (let o: Object3D | null = m; o; o = o.parent) if (o.userData.dynamic || o.userData.noAO) return false;
+  for (let o: Object3D | null = m; o; o = o.parent) if (o.userData.dynamic || o.userData.noSolid) return false;
   return true;
 }
 

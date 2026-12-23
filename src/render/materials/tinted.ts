@@ -13,7 +13,7 @@ export const ownTexture = (name: string, at: Node<'vec2'>): Node<'vec4'> => cont
 
 // Opaque materials whose pattern is given as `tintNode`, multiplied into their colour, rather than
 // as `colorNode`. three works a `colorNode` out again in every pass that draws only depth, for the
-// alpha it might hold, so each pattern had shadow and occlusion shaders of its own, some of the
+// alpha it might hold, so each pattern had shadow shaders of its own, some of the
 // slowest to build, all drawing the same solid shape. With no `colorNode` they share one.
 // (A property ending in "Node" is part of the material's cache key: NodeMaterial.customProgramCacheKey.)
 

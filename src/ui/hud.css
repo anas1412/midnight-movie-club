@@ -103,15 +103,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .is-muted .sound-slider { opacity: .45; }
 .sound-value { min-width: 4em; text-align: left; color: var(--paper); text-transform: uppercase; }
 
-/* Picture quality: three choices under the sound, the chosen one filled. */
-.picture { gap: .5em; }
-.picture > .sound-what { min-width: 9em; margin-right: .4em; }
-.picture-choice { font: inherit; letter-spacing: .12em; text-transform: uppercase; color: var(--brass); background: none; border: 1px solid #c9a24b66; border-radius: 2em; padding: .4em 1em; cursor: pointer; }
-.picture-choice:hover, .picture-choice:focus-visible { color: var(--amber); border-color: var(--amber); outline: none; }
-.picture-choice.on { color: #1a1208; background: var(--brass); border-color: var(--brass); }
-.picture-note { font-size: .85em; font-style: italic; letter-spacing: .04em; color: var(--paper); opacity: .75; }
-.picture-note:empty { display: none; }
-
 /* Chat: recent lines in the corner, and a line to type in. */
 .corner-talk { position: absolute; left: 2vw; bottom: 3vh; width: min(30em, 36vw); display: flex; flex-direction: column; gap: .8em; font-size: clamp(13px, 1.05vw, 17px); }
 .chat { opacity: 0; transition: opacity .4s; }

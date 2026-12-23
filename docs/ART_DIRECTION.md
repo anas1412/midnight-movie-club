@@ -38,7 +38,7 @@ Oak planks, walnut, damask wallpaper, plaster, velvet, woven rug, brass, felt, f
 
 | Item | Budget |
 |---|---|
-| Frame time | 16.6 ms at 1080p, medium quality |
+| Frame time | 16.6 ms at 1080p, at the game's quality |
 | Draw calls | under 400 |
 | Shadow-casting lights | 3 |
 | Texture memory | under 256 MB |

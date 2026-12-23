@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Matrix3, Matrix4, Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, BackSide, SkinnedMesh, Sphere, Vector3, type Bone, type Material, type MeshPhysicalMaterial, type Object3D } from 'three/webgpu';
 import { attribute } from 'three/tsl';
-import { LAYER, skipOcclusion } from '../render/layers';
+import { LAYER } from '../render/layers';
 import type { Rig } from './rig';
 
 /**
  * A guest is dressed from dozens of small pieces, and every mesh costs the processor a draw in the
- * picture, one in the mirror, one in the occlusion's pre-pass and one in every shadow. Nine guests
+ * picture, one in the mirror and one in every shadow. Nine guests
  * made of their pieces were over a thousand draws a frame, most of the frame's time. So the pieces
  * are joined here: the plain ones into one mesh, the linings into one, and all that is solid
  * into one stand-in, which alone is drawn where only the shape matters.
@@ -140,8 +140,8 @@ export function mergeRigid(rig: Rig): { meshes: SkinnedMesh[]; solid: Piece[] } 
     for (const mesh of found) {
       const to = inverse.clone().premultiply(rest).multiply(mesh.matrixWorld), material = mesh.material as Material;
       const piece: Piece = { geometry: mesh.geometry, rides: { to, bone: i }, both: material.side === DoubleSide };
-      // What has no surface to speak of (a lens, a green visor) darkens nothing and casts nothing.
-      const surface = !mesh.userData.noAO, finish = surface ? finishOf(material) : null;
+      // What has no solid surface to speak of (a lens, a green visor) casts nothing.
+      const surface = !mesh.userData.noSolid, finish = surface ? finishOf(material) : null;
       if (surface) solid.push({ ...piece, both: false });
       if (finish) { plain.push({ ...piece, color: (material as MeshPhysicalMaterial).color, finish }); continue; }
       const key = `${material.uuid}|${mesh.receiveShadow}|${mesh.renderOrder}`, of = others.get(key);
@@ -164,9 +164,7 @@ export function mergeRigid(rig: Rig): { meshes: SkinnedMesh[]; solid: Piece[] } 
     mesh.receiveShadow = first.receiveShadow;
     mesh.renderOrder = first.renderOrder;
     Object.assign(mesh.userData, first.userData);
-    skipOcclusion(mesh);
   }
-  for (const mesh of meshes) skipOcclusion(mesh);
   return { meshes, solid };
 }
 
@@ -177,7 +175,7 @@ export function mergeRigid(rig: Rig): { meshes: SkinnedMesh[]; solid: Piece[] } 
  */
 const lining = new MeshStandardNodeMaterial({ side: BackSide, vertexColors: true, roughness: 0.95 });
 
-/** Never seen: it is drawn only as a shadow and in the occlusion's pre-pass, each with a material of its own. A shadow comes from both faces. */
+/** Never seen: it is drawn only as a shadow, with a material of its own. A shadow comes from both faces. */
 const shape = new MeshBasicNodeMaterial({ shadowSide: DoubleSide });
 
 /**
@@ -194,7 +192,6 @@ export function standIn(rig: Rig, lined: { geometry: BufferGeometry; color: Colo
   const linings = skinned(inside, lining, rig), whole = skinned(geometry, shape, rig);
   linings.receiveShadow = true;
   linings.renderOrder = 1;
-  skipOcclusion(linings);
   whole.castShadow = true;
   whole.layers.set(LAYER.STAND_IN);
   return { lining: linings, whole };

@@ -1,6 +1,6 @@
 import { InstancedBufferGeometry, SkinnedMesh, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
 import { abs, attribute, dFdx, dFdy, Discard, dot, float, floor, Fn, fract, fwidth, If, instanceIndex, length, max, mix, mod, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
-import { skipOcclusion } from '../render/layers';
+import { markNoSolid } from '../render/layers';
 import { own, TintedStandardMaterial } from '../render/materials/tinted';
 import { PELT, pelt } from './pelt';
 
@@ -107,8 +107,8 @@ export interface Coat {
 export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, farFur: BufferGeometry, skeleton: Skeleton, shells: number, length: number, scales = 0): Coat {
   const base = new SkinnedMesh(skin, furMaterial(0, length, scales));
   base.receiveShadow = true;
-  // Its shadow and its place in the occlusion come from the guest's stand-in (merge.ts).
-  skipOcclusion(base);
+  // Its shadow comes from the guest's stand-in (merge.ts).
+  markNoSolid(base);
   const meshes: SkinnedMesh[] = [base];
   const layersOf = (g: BufferGeometry, count: number): InstancedBufferGeometry => {
     const layers = new InstancedBufferGeometry();
@@ -123,7 +123,7 @@ export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, farFur: Buf
     coat = furMaterial(shells, length);
     mesh = new SkinnedMesh(full, coat);
     mesh.receiveShadow = true;
-    skipOcclusion(mesh);
+    markNoSolid(mesh);
     meshes.push(mesh);
   }
   for (const mesh of meshes) mesh.bind(skeleton);

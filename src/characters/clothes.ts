@@ -1,6 +1,6 @@
 import { Color, FrontSide, LatheGeometry, MeshPhysicalNodeMaterial, SkinnedMesh, Vector2, Vector3, type BufferGeometry, type Node, type Skeleton, type Texture } from 'three/webgpu';
 import { abs, atan, attribute, clamp, Continue, cross, dFdx, dFdy, dot, exp, float, Fn, fract, fwidth, If, length, Loop, max, mix, normalize, normalMap, positionGeometry, positionView, referenceBuffer, sign, sin, smoothstep, uv, vec2, vec3 } from 'three/tsl';
-import { skipOcclusion } from '../render/layers';
+import { markNoSolid } from '../render/layers';
 import type { Materials } from '../render/materials/library';
 import { own, ownTexture, TintedPhysicalMaterial } from '../render/materials/tinted';
 import type { TextureName } from '../render/textures';
@@ -147,7 +147,7 @@ export function garmentMesh(geometry: BufferGeometry, fabric: Fabric, mats: Mate
   mesh.userData.creases = creases;
   mesh.receiveShadow = true;
   mesh.bind(skeleton);
-  skipOcclusion(mesh);
+  markNoSolid(mesh);
   return mesh;
 }
 

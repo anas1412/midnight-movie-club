@@ -1,9 +1,6 @@
 import type { Layout } from './keyboard-layout';
 
-export type QualityLevel = 'low' | 'medium' | 'high';
-
 export interface Settings {
-  quality: QualityLevel;
   /** 'auto' follows the detected keyboard. */
   layout: 'auto' | Layout;
   music: boolean;
@@ -25,13 +22,15 @@ export interface Settings {
 const KEY = 'midnight-movie-club.settings.v1';
 /** Where settings were kept before the game was renamed; read once, so nobody loses theirs. */
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { quality: 'medium', layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, taught: false, guest: '', name: '' };
+const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, taught: false, guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
     if (!raw) return { ...DEFAULTS };
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+    const parsed = JSON.parse(raw) as Partial<Settings> & { quality?: unknown };
+    delete parsed.quality;
+    return { ...DEFAULTS, ...parsed };
   } catch {
     return { ...DEFAULTS };
   }
