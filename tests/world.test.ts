@@ -8,7 +8,7 @@ import { tidy } from '../src/ui/chat';
 import { usable } from '../src/net/relay';
 import { CHANNELS, readChannels, videoId } from '../src/show/channels';
 import { loudness } from '../src/net/voice';
-import { isMessage, pickFree, roomCode, successors, validCode } from '../src/net/protocol';
+import { cleanName, isMessage, NAME_LIMIT, pickFree, roomCode, successors, validCode } from '../src/net/protocol';
 import { FIXTURES, HALL, MIRROR, STAIR_PATH, STAIRS, STANDING, UP, WELL } from '../src/world/layout';
 import { along, pathLength } from '../src/player/doorway';
 
@@ -23,7 +23,8 @@ describe('room protocol', () => {
     expect(successors([4, 0, 2, 7], 0)).toEqual([2, 4, 7]);
     expect(successors([7, 2, 4, 0], 0)).toEqual([2, 4, 7]);
     expect(successors([3], 3)).toEqual([]);
-    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']] })).toBe(true);
+    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, 'Ana']] })).toBe(true);
+    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, '']] })).toBe(false);
     expect(isMessage({ t: 'lock', on: 'yes' })).toBe(false);
   });
   it('makes room codes that pass its own check', () => {
@@ -36,13 +37,16 @@ describe('room protocol', () => {
     expect(isMessage({ t: 'state', s: { ...s, x: Infinity } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, i: -1 } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, y: 99 } })).toBe(false);
-    expect(isMessage({ t: 'welcome', you: 1, taken: ['x'], sharing: -1, host: 0, lock: false, show: false, channel: 0, ids: [] })).toBe(false);
+    expect(isMessage({ t: 'welcome', you: 1, taken: ['x'], sharing: -1, host: 0, lock: false, show: false, channel: 0, ids: [], names: [] })).toBe(false);
     expect(isMessage({ t: 'hello', taken: [0, 3] })).toBe(true);
-    expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef' })).toBe(true);
-    expect(isMessage({ t: 'pick', i: -1, k: '0123456789abcdef' })).toBe(false);
+    expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: 'Ana' })).toBe(true);
+    expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef' })).toBe(false);
+    expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: ' Ana\n' })).toBe(false);
+    expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: 'x'.repeat(NAME_LIMIT + 1) })).toBe(false);
+    expect(isMessage({ t: 'pick', i: -1, k: '0123456789abcdef', name: 'Ana' })).toBe(false);
     // An older copy of the game sends no returning key.
-    expect(isMessage({ t: 'pick', i: 2 })).toBe(false);
-    expect(isMessage({ t: 'pick', i: 2, k: 'short' })).toBe(false);
+    expect(isMessage({ t: 'pick', i: 2, name: 'Ana' })).toBe(false);
+    expect(isMessage({ t: 'pick', i: 2, k: 'short', name: 'Ana' })).toBe(false);
     expect(isMessage({ t: 'nonsense' })).toBe(false);
     expect(isMessage(null)).toBe(false);
   });
@@ -60,8 +64,9 @@ describe('chat and music', () => {
   it('reads speech as loud and room hiss as silence', () => {
     expect(loudness(new Float32Array(256).fill(0.005))).toBe(0);
     expect(loudness(new Float32Array(256).fill(0.2))).toBe(1);
-    expect(isMessage({ t: 'join', i: 2, id: 'abc' })).toBe(true);
-    expect(isMessage({ t: 'join', i: 2 })).toBe(false);
+    expect(isMessage({ t: 'join', i: 2, id: 'abc', name: 'Ana' })).toBe(true);
+    expect(isMessage({ t: 'join', i: 2, id: 'abc' })).toBe(false);
+    expect(isMessage({ t: 'join', i: 2, name: 'Ana' })).toBe(false);
     expect(isMessage({ t: 'swap', from: 1, to: 4 })).toBe(true);
     expect(isMessage({ t: 'swap', from: 1 })).toBe(false);
     expect(isMessage({ t: 'swap', from: -1, to: 4 })).toBe(false);
@@ -276,5 +281,16 @@ describe('turned boxes', () => {
     // Into the corner of its bounds and no further: there is no chair there to hit, where its
     // square bounds would have stopped the arm at 0.71 m out.
     expect(castArm({ x: 0.6, y: 0.5, z: 2 }, { x: 0, y: 0, z: -1 }, 1.6, [chair], open, 0)).toBeCloseTo(1.6, 5);
+  });
+});
+
+describe('a name', () => {
+  it('is one clean line, in any script, and no longer than the limit', () => {
+    expect(cleanName('  Ana\t  Maria\n')).toBe('Ana Maria');
+    expect(cleanName('\u202eevil\u0000')).toBe('evil');
+    expect(cleanName('أنس')).toBe('أنس');
+    expect([...cleanName('🎬'.repeat(40))].length).toBe(NAME_LIMIT);
+    expect(cleanName('   ')).toBe('');
+    expect(cleanName(undefined)).toBe('');
   });
 });

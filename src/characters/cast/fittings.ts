@@ -207,16 +207,3 @@ export function eyeshade(hat: Group, rx: number, rz: number): void {
   const edge = line(28).map((r): V3 => { const a = (r * 2 - 1) * arc, wide = reach * max(0, cos((a / arc) * PI / 2)) ** 0.62; return [(rx + wide * 0.96) * sin(a), -droop * (wide / reach) ** 1.6 - 0.35 * droop * (a / arc) ** 2, (rz + wide) * cos(a)]; });
   add(hat, wire(edge, 0.0024, 56), new MeshStandardMaterial({ color: 0x0c2c1c, roughness: 0.5 }), { cast: false });
 }
-
-/** A bookmaker's pencil, sharpened, lying from `a` (the point) to `b`. */
-export function pencil(head: Bone, a: V3, b: V3): void {
-  const from = new Vector3(...a), way = new Vector3(...b).sub(from), len = way.length(), g = new Group(), r = 0.0042;
-  g.position.copy(from);
-  g.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), way.normalize());
-  const cut = 0.014;
-  add(g, new CylinderGeometry(r, r, len - cut - 0.012, 6), new MeshStandardMaterial({ color: 0xb8402c, roughness: 0.45 }), { y: cut + (len - cut - 0.012) / 2 });
-  add(g, new CylinderGeometry(r, 0.0012, cut * 0.75, 12), new MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.8 }), { y: cut * 0.625 });
-  add(g, new CylinderGeometry(0.0012, 0.0002, cut * 0.25, 8), new MeshStandardMaterial({ color: 0x24211f, roughness: 0.5 }), { y: cut * 0.125 });
-  add(g, new CylinderGeometry(r * 1.05, r * 1.05, 0.012, 12), new MeshStandardMaterial({ color: 0xc9a24b, metalness: 1, roughness: 0.35 }), { y: len - 0.006 });
-  head.add(g);
-}

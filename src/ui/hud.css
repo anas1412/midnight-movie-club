@@ -169,3 +169,16 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .dress-keys .legend-label { margin-right: 1.1em; }
 .dress-keys .legend-label:last-child { margin-right: 0; }
 .dress-note { min-height: 1.3em; font-style: italic; color: var(--amber); }
+
+/* Outside: who you come as, and your name, laid out as the mirror's chooser is. */
+.arrival { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); display: grid; justify-items: center; gap: .45em; padding: .9em 1.8em .5em; font-size: clamp(14px, 1.3vw, 20px); background: #120d0ad9; border: 1px solid #c9a24b66; border-radius: .5em; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.arrival.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.arrival .dress-name { font-size: 1.7em; }
+.arrival-turn { font: inherit; color: inherit; background: none; border: 0; padding: .2em; cursor: pointer; border-radius: .4em; }
+.arrival-turn:hover, .arrival-turn:focus-visible { outline: 1px solid var(--amber); }
+.arrival-line { display: flex; align-items: center; gap: .7em; cursor: text; border-bottom: 2px solid var(--brass); padding: .15em .2em; }
+.arrival.writing .arrival-line { border-bottom-color: var(--amber); }
+.arrival-what { font-style: italic; color: var(--amber); }
+.arrival-field { width: 12em; font: 700 1.15em Georgia, serif; color: var(--paper); background: none; border: 0; outline: none; padding: .15em 0; user-select: text; }
+.arrival-field::placeholder { color: var(--paper); opacity: .5; font-weight: 400; font-style: italic; }
+.arrival-line .icon { color: var(--brass); }

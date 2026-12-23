@@ -117,3 +117,67 @@ export function bendTail(joints: Vector3[], rest: Vector3[], parent: Quaternion,
     world.multiply(swing);
   }
 }
+
+/** How deep a ball at (x, y, z), `r` across its half, is into what stands around: metres, 0 when it is clear. In the guest's own space. */
+export type Touch = (x: number, y: number, z: number, r: number) => number;
+
+/** How far a tail is bent to give way, in radians: at its root, and at each joint after. A bird's stiff one only folds down, at the root. */
+export interface Bend { root: number; joint: number }
+/** The furthest a tail bends round altogether, and how close to its owner's middle it may come, in radians and metres. */
+const ROUND = 3, SELF = 0.12;
+/** How much of the bend the root may take, against one for each joint after it: a little if that will do, most of it with their back to a wall. */
+const ROOTS = [0.35, 1.2, 2.5];
+
+/** How deep a tail bent like this goes into what is around it, one figure for each spot tried along it. */
+export function tailDepths(t: TailShape, base: Vector3, reach: number, sway: number, touch: Touch, bend: Bend, out: number[] = []): number[] {
+  out.length = 0;
+  let { x, y, z } = base, turn = 0;
+  if (t.stiff) {
+    // One piece from the root to the tip of its longest feather, turned down about the root.
+    const d = t.rest[0], long = (reach + z) / -d.z, k = Math.cos(bend.root), s = Math.sin(bend.root), dy = d.y * k + d.z * s, dz = d.z * k - d.y * s;
+    for (const f of [0.6, 0.8, 1]) out.push(touch(x, y + dy * long * f, z + dz * long * f, 0.02));
+    return out;
+  }
+  const n = t.lengths.length;
+  for (let i = 0; i < n; i++) {
+    turn += sway + (i ? bend.joint : bend.root);
+    const d = t.rest[i], len = t.lengths[i], s = Math.sin(turn), k = Math.cos(turn), dx = d.x * k + d.z * s, dz = d.z * k - d.x * s;
+    // The first stretch is in its owner's clothes, and goes wherever they stand.
+    if (i > 0) for (const f of [0.5, 1]) {
+      const px = x + dx * len * f, pz = z + dz * len * f, r = i === n - 1 && f === 1 ? t.tip : t.thick * 0.8;
+      out.push(touch(px, y + d.y * len * f, pz, r) + Math.max(0, SELF + r - Math.hypot(px, pz)));
+    }
+    x += dx * len; y += d.y * len; z += dz * len;
+  }
+  return out;
+}
+
+const depths: number[] = [], tried: Bend = { root: 0, joint: 0 };
+/**
+ * How a standing guest's tail gets out of the way of what is behind and beside them. A tail is soft:
+ * it gives way to a wall, a chair or someone's legs, and never holds its owner back. Writes to `out`
+ * the least bend that clears everything, keeping to the side `out` is already on. `sway` is the bend
+ * each joint has anyway.
+ */
+export function giveWay(t: TailShape, base: Vector3, reach: number, sway: number, touch: Touch, out: Bend): Bend {
+  const was = t.stiff ? out.root : out.root + out.joint * (t.lengths.length - 1), joints = t.lengths.length - 1;
+  const total = (b: Bend): number => { let sum = 0; for (const d of tailDepths(t, base, reach, sway, touch, b, depths)) sum += d; return sum; };
+  let least = Infinity;
+  const attempt = (bend: number): void => {
+    const cost = total(tried) * 60 + Math.abs(bend) + Math.abs(tried.root) * 0.4 + Math.abs(bend - was) * 0.3;
+    if (cost < least) { least = cost; out.root = tried.root; out.joint = tried.joint; }
+  };
+  if (t.stiff) {
+    const fold = Math.atan2(-t.rest[0].z, Math.max(0.05, -t.rest[0].y)) * 0.9;
+    for (let k = 0; k <= 10; k++) { tried.root = (fold * k) / 10; tried.joint = 0; attempt(tried.root); }
+    return out;
+  }
+  tried.root = tried.joint = 0;
+  if (total(tried) === 0) { out.root = out.joint = 0; return out; }
+  for (const root of ROOTS) for (let k = -15; k <= 15; k++) {
+    const bend = (ROUND * k) / 15;
+    tried.joint = bend / (root + joints); tried.root = tried.joint * root;
+    attempt(bend);
+  }
+  return out;
+}

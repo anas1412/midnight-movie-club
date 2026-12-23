@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
+import type { Touch } from '../characters/tail';
 import type { Input } from '../core/input';
 import { angleDelta, clamp, damp, lerp } from '../core/math';
 import { PANELLING, pushApart, pushOut, type Bounds, type Box } from '../world/colliders';
@@ -9,7 +10,7 @@ import { wayRound, type Spot } from './route';
 import { nearestFreeSeat, standPoint, type Seat } from './seats';
 
 const WALK = 1.15, RUN = 2.1;
-/** How thick a tail's end or a snout is, as far as walls and furniture are concerned. */
+/** How thick a snout or beak is, as far as walls and furniture are concerned. */
 const TIP = 0.06;
 
 /** One floor of the house as a walker knows it. */
@@ -17,12 +18,13 @@ export interface Level {
   boxes: readonly Box[]; bounds: Bounds; seats: Seat[];
   /** How high the ground stands at a spot, where it is not one flat floor: on the stairs. */
   height?: (x: number, z: number) => number;
-  /** What a tail or snout runs into, where that is not what the body does: tails lie over low steps. */
+  /** What a tail gives way to, where that is not what the body does: tails lie over low steps. */
   tailBoxes?: readonly Box[];
   /** What the camera keeps inside and out of, where that is not what the walker does. */
   view?: { boxes: readonly Box[]; bounds: Bounds };
 }
 const eye = new Vector3();
+const one: Box[] = [];
 const REST = { x: 0, z: 0 };
 
 /**
@@ -140,13 +142,32 @@ export class Player {
     return this.seat || this.going ? null : nearestFreeSeat(this.seats, this.x, this.z);
   }
 
-  /** The floor this guest takes up, as circles for others to keep clear of: body and tail standing, feet stuck out seated. */
+  /** The floor this guest takes up, as circles for others to keep clear of: their body standing, feet stuck out seated. A tail is soft and stops nobody. */
   private footprint(): { x: number; z: number; r: number }[] {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), at = (d: number, r: number): { x: number; z: number; r: number } => ({ x: this.x + fx * d, z: this.z + fz * d, r });
     if (this.seat) return [at(this.seat.front + 0.1, 0.16)];
-    const out = [at(0, this.character.radius)], tail = this.character.tailReach;
-    if (tail > this.character.radius + TIP) for (const f of [0.65, 1]) out.push(at(-(tail * f - TIP), TIP));
-    return out;
+    return [at(0, this.character.radius)];
+  }
+
+  /** What is close enough to meet this guest's tail: furniture, and other people. */
+  private nearBoxes: Box[] = [];
+  private nearPeople: { x: number; z: number; r: number }[] = [];
+  private touching: Touch = (x, y, z, r) => {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), px = this.x + x * c + z * s, pz = this.z - x * s + z * c, p = { x: px, z: pz };
+    for (const b of this.nearBoxes) if (b.height > y - r) { one[0] = b; pushOut(p, r, one, this.bounds); }
+    if (!this.nearBoxes.length) pushOut(p, r, [], this.bounds);
+    pushApart(p, r, this.nearPeople);
+    return Math.hypot(p.x - px, p.z - pz);
+  };
+  /** Finds what the tail has to give way to here. Null when there is nothing, which is most of the time. */
+  private tailRoom(): Touch | null {
+    const { x, z, bounds: b } = this, far = this.character.tailReach + 0.1;
+    // Someone else's guest on the stairs: this browser has no plan of what is round them there.
+    if (this.seat || (!this.height && this.remote && Math.abs(this.floor - (b.floor ?? 0)) > 0.05)) return null;
+    this.nearBoxes = this.tailBoxes.filter((o) => o.maxX > x - far && o.minX < x + far && o.maxZ > z - far && o.minZ < z + far);
+    this.nearPeople = this.around().filter((o) => Math.hypot(o.x - x, o.z - z) < far + o.r);
+    const wall = Math.abs(x - (b.x ?? 0)) > b.halfWidth - far - PANELLING || Math.abs(z - (b.z ?? 0)) > b.halfDepth - far - PANELLING;
+    return wall || this.nearBoxes.length || this.nearPeople.length ? this.touching : null;
   }
 
   /** One step of the walk round to a seat; turned to face away from it once there, the guest sits. */
@@ -239,25 +260,16 @@ export class Player {
         pushApart(p, r, around);
         this.crossing?.({ x: this.x, z: this.z }, p);
         pushOut(p, r, this.boxes, this.bounds);
-        // What sticks out past the body is solid too, a tail behind and a snout or beak in front:
-        // wherever its middle or end would go into a wall or furniture, the whole guest is moved
-        // off by as much, then the body is put clear again.
-        const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-        // A sharp turn sweeps a long tail round fast; the guest is shouldered aside no faster than a
-        // walk, so a turn against a wall is a shuffle over a few frames, never a jump.
-        const reaches = [-this.character.tailReach, this.character.noseReach].filter((d) => Math.abs(d) > r + TIP);
-        if (reaches.length) {
-          const sx = p.x, sz = p.z;
-          for (let pass = 0; pass < 2; pass++) {
-            for (const d of reaches) for (const f of [0.6, 1]) {
-              const at = d * f - Math.sign(d) * TIP, t = { x: p.x + fx * at, z: p.z + fz * at }, tx = t.x, tz = t.z;
-              pushOut(t, TIP, this.tailBoxes, this.bounds);
-              pushApart(t, TIP, around);
-              p.x += t.x - tx; p.z += t.z - tz;
-            }
-          }
-          const shove = Math.hypot(p.x - sx, p.z - sz), most = WALK * dt;
-          if (shove > most) { p.x = sx + (p.x - sx) * (most / shove); p.z = sz + (p.z - sz) * (most / shove); }
+        // A snout or beak out past the body stops at walls, and at furniture as tall as it is. A sharp
+        // turn sweeps it round fast; the guest is moved off no faster than a walk, so that is a
+        // shuffle over a few frames, never a jump. The tail stops nothing: it bends (tail.ts).
+        const nose = this.character.noseReach;
+        if (nose > r + TIP) {
+          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), tall = this.boxes.filter((b) => b.height > this.character.height * 0.75);
+          const tx = p.x + fx * (nose - TIP), tz = p.z + fz * (nose - TIP), t = { x: tx, z: tz };
+          pushOut(t, TIP, tall, this.bounds);
+          const dx = t.x - tx, dz = t.z - tz, shove = Math.hypot(dx, dz), k = Math.min(1, (WALK * dt) / Math.max(shove, 1e-6));
+          p.x += dx * k; p.z += dz * k;
           pushOut(p, r, this.boxes, this.bounds);
         }
         // Speed is what was actually covered, so walking into a wall does not moonwalk.
@@ -276,6 +288,7 @@ export class Player {
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));
     m.tailLift = this.tailLift;
+    m.touch = this.tailRoom();
     // Kept while they get up again, for the pose they rise from.
     if (this.seat) m.seat = this.seat;
     if (far) {

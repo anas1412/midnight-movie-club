@@ -9,7 +9,7 @@ import { along, bipedBones, mirror, whiskers, type Build } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, teeth } from './heads';
 import { tailOf } from './tails';
 import { nails, paws } from './paws';
-import { pencil, softHat } from './fittings';
+import { softHat } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
 /** The Rat: "the bookie". Small and quick. Flat cap, waistcoat, rolled shirt sleeves. */
@@ -76,8 +76,6 @@ function dress(rig: Rig, mats: Materials, fit: SoftFit, prims: Prim[]): void {
   add(cap, made.peak!, tweed);
   add(cap, new SphereGeometry(0.0085, 14, 8), tweed, { x, y: y + 0.001, z }).scale.y = 0.55;
   head.add(cap);
-  // A bookmaker's pencil behind the ear.
-  pencil(head, [0.107, 1.075 - h.y, 0.098 - h.z], [0.124, 1.125 - h.y, -0.03 - h.z]);
 
   snub(rig, [0, 1.03, 0.26], 0.0155, 0xc97f80, 1.15);
   mouth(rig, prims, { from: [0, 1.008, 0.15], nose: -0.08, part: 0.12, sag: 0.04, lift: 0.2, round: 1.3, out: 0.0025 });

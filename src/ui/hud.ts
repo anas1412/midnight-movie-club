@@ -4,6 +4,7 @@ import type { QualityLevel } from '../core/settings';
 import { labelFor, type Layout } from '../core/keyboard-layout';
 import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
+import { Arrival, type ArrivalActions } from './arrival';
 import { People } from './people';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement): HTMLElementTagNameMap[K] => {
@@ -20,7 +21,7 @@ const projected = new Vector3();
  *   top centre    what just happened: short notices that fade
  *   bottom left   talk: the chat
  *   bottom right  what you can press: the key legend, grouped by purpose
- *   bottom centre what to do now: first-steps hints, and the dressing mirror
+ *   bottom centre what to do now: who you come as and your name, first-steps hints, and the dressing mirror
  * The middle, where the screen and the seats are, is kept clear. A prompt for
  * the thing in front of you (a seat, the mirror) floats over that thing.
  * Key labels follow the player's keyboard layout.
@@ -53,6 +54,8 @@ export class Hud {
   private micLabel: HTMLElement;
   private micItem: HTMLElement;
   readonly people: People;
+  /** Outside, before the door: who you come as, and your name. */
+  arrival!: Arrival;
   private net: HTMLElement;
   private netCode!: HTMLElement;
   private netDetail!: HTMLElement;
@@ -203,6 +206,12 @@ export class Hud {
     this.setSeated(false);
     this.setOnline(false);
     this.setHost(false, false);
+  }
+
+  /** Puts the arrival card on the street, with the name last used already on it. */
+  mountArrival(name: string, actions: ArrivalActions): void {
+    this.arrival = new Arrival(this.root, (side, on) => this.keycap(side, on), name, actions);
+    this.setLayout(this.layout);
   }
 
   private keycap(action: Action, parent: HTMLElement): HTMLElement {

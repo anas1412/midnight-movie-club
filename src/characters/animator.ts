@@ -6,7 +6,7 @@ import { HANG } from './pose';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
 import { Spring } from './springs';
-import { bendTail, layTail, tailPath, type SeatShape, type TailShape } from './tail';
+import { bendTail, giveWay, layTail, tailPath, type Bend, type SeatShape, type TailShape, type Touch } from './tail';
 
 /** What the character is doing this frame. */
 export interface Motion {
@@ -24,6 +24,8 @@ export interface Motion {
   talking: number;
   /** How much the ground behind rises, in radians: the tail is lifted by as much, to stay off the steps. */
   tailLift?: number;
+  /** What stands close enough for the tail to meet, if anything does: the tail gives way to it. */
+  touch?: Touch | null;
 }
 
 const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
@@ -50,7 +52,7 @@ export class Animator {
   private earLag = new Spring(120, 10);
   private bounce = new Spring(90, 8);
 
-  constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null) {
+  constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null, private tailReach = 0) {
     this.halfWidth = rig.rest('armL').x * 1.42;
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
     if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin };
@@ -70,6 +72,12 @@ export class Animator {
     }
     return most;
   }
+
+  /** How far the tail is bent round, or folded, to give way to what is near: where it is going, and where it has got to. */
+  private wayTo: Bend = { root: 0, joint: 0 };
+  private way: Bend = { root: 0, joint: 0 };
+  /** Seconds until that is worked out again: a few times a second is plenty, as the tail eases there. */
+  private rethink = 0;
 
   /** The seat the tail was last laid along, and its bones' rotations there. */
   private laidFor: SeatShape | null = null;
@@ -177,9 +185,16 @@ export class Animator {
     const lag = this.tailLag.update(clamp(-m.turn * 0.16, -0.5, 0.5), dt);
     // On a seat it lies along the cushion or over the lap instead (tail.ts), with only its end stirring.
     if (m.seated && m.seat && this.tail && this.laidFor !== m.seat) { this.laidFor = m.seat; this.lay(m.seat, sitY); }
+    const shape = this.tail;
+    if (!shape || !m.touch || m.seated) this.wayTo.root = this.wayTo.joint = 0;
+    else if ((this.rethink -= dt) <= 0) { this.rethink = 1 / 15; giveWay(shape, rig.rest('tail0'), this.tailReach, lag * 0.6, m.touch, this.wayTo); }
+    this.way.root = lerp(this.way.root, this.wayTo.root, damp(12, dt));
+    this.way.joint = lerp(this.way.joint, this.wayTo.joint, damp(12, dt));
     for (let i = 0; i < spec.tailBones; i++) {
       const wave = (0.06 + walk * 0.07) * Math.sin(this.sway - i * 0.75);
-      rot(i === 0 ? (m.tailLift ?? 0) : 0, wave + lag * 0.6, 0, q2);
+      const lift = i === 0 ? (m.tailLift ?? 0) : 0;
+      if (shape?.stiff) rot(lift - this.way.root, wave + lag * 0.6, 0, q2);
+      else rot(lift, wave + lag * 0.6 + (i ? this.way.joint : this.way.root), 0, q2);
       if (this.tail && this.laidFor && sit > 0) {
         rot(i === spec.tailBones - 1 ? 0.07 * Math.max(0, Math.sin(this.sway * 0.8)) : 0, 0, 0, q1);
         q2.slerp(q1.premultiply(this.laid[i]), sit);

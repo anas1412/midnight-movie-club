@@ -102,7 +102,7 @@ export class Character {
     const reach = reachOf(whole.geometry);
     for (const o of this.group.children) if (o instanceof SkinnedMesh) o.boundingSphere = reach;
     face.setBlink(0);
-    this.animator = new Animator(this.rig, spec, face, measureTail(spec, [built.skin, ...built.garments]));
+    this.animator = new Animator(this.rig, spec, face, measureTail(spec, [built.skin, ...built.garments]), this.tailReach);
     const tris = (g: { index: { count: number } | null }): number => (g.index ? g.index.count / 3 : 0);
     this.triangles = tris(built.skin) + tris(built.fur) * shells + built.garments.reduce((n, g) => n + tris(g), 0);
     this.buildTime = performance.now() - start;

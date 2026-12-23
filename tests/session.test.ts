@@ -57,6 +57,7 @@ function player(name: string, want: number): Player {
   const real = globalThis.setInterval;
   globalThis.setInterval = ((f: () => void, ms: number) => real(() => { if (!p.asleep) f(); }, ms)) as typeof setInterval;
   try { p.s = new Session(CAST, ev, () => Promise.resolve(Peer as never)); } finally { globalThis.setInterval = real; }
+  p.s.callMe(name);
   // Everyone reports where they stand fifteen times a second, as the game does.
   real(() => { if (!p.asleep && p.s.me >= 0) p.s.sendState({ i: p.s.me, x: p.x, z: 0, yaw: 0, seat: -1, speed: 0, gy: 0, gp: 0, y: 0 }); }, 66);
   const inner = p.s as unknown as { peer: FakePeer; links: Map<number, FakeConn> };
@@ -135,6 +136,29 @@ describe('a room', () => {
     await run(8000);
     expect(b.s.me).toBe(1);
     expect(b.s.brokerName).toBe('public');
+  });
+});
+
+describe('names', () => {
+  /** What `p` calls each guest in the room. */
+  const called = (p: Player): string[] => p.roster.map((i) => p.s.nameOf(i));
+
+  it('are known to everyone, whoever came first', async () => {
+    const list = await room();
+    for (const p of list) expect(called(p), p.name).toEqual(['A', 'B', 'C']);
+  });
+  it('stay with the person when they change guest at the mirror', async () => {
+    const list = await room();
+    list[1].s.change(7);
+    await run(500);
+    for (const p of list) expect(p.s.nameOf(7), p.name).toBe('B');
+    for (const p of list) expect(p.s.nameOf(1), p.name).toBe('Guest');
+  });
+  it('are still right after the room changes hands', async () => {
+    const list = await room();
+    list[0].s.giveHost(2);
+    await run(6000);
+    for (const p of list) expect(called(p), p.name).toEqual(['A', 'B', 'C']);
   });
 });
 

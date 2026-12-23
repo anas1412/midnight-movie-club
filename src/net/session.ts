@@ -4,12 +4,14 @@ import { loadPeer } from './peer-loader';
 import { hasRelay, iceServers } from './relay';
 import { reportVisit } from './visits';
 import { Rejoin, type Outcome, type Step } from './rejoin';
-import { isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type GuestState, type Message } from './protocol';
+import { cleanName, isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type GuestState, type Message } from './protocol';
 
 const MISMATCH = 'This room is running a different version of the game. Everyone should refresh the page, the host first.';
 
 export const inviteLink = (code: string): string => `${location.origin}${location.pathname}?room=${code}`;
 
+/** What someone is called until their name is known. */
+const NOBODY = 'Guest';
 /** Names on the broker are shared by everyone who uses it, so ours carry a prefix. */
 const PREFIX = 'midnight-movie-club-';
 /** Milliseconds without a word before a link is taken for dead. */
@@ -93,6 +95,10 @@ export class Session {
   private calls: MediaConnection[] = [];
   /** Everyone's address on the broker, by the guest they play. */
   private ids = new Map<number, string>();
+  /** What everyone in the room is called, by the guest they play. */
+  private names = new Map<number, string>();
+  /** What this browser's own person is called. */
+  private myName = NOBODY;
   /** Host: each guest's returning secret, by the guest they play. */
   private keys = new Map<number, string>();
   /** This browser's returning secret, for as long as the page is open. */
@@ -126,6 +132,16 @@ export class Session {
     addEventListener('online', () => this.watch());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.watch(); });
     document.addEventListener('resume', () => this.watch());
+  }
+
+  /** Says what this browser's person is called. Told to the room on the way in, so set it before hosting or joining. */
+  callMe(name: string): void {
+    this.myName = cleanName(name) || NOBODY;
+  }
+
+  /** What the person playing guest `i` is called. */
+  nameOf(i: number): string {
+    return i === this.me ? this.myName : this.names.get(i) ?? NOBODY;
   }
 
   get online(): boolean {
@@ -180,7 +196,7 @@ export class Session {
   /** Guest side: asks the host for guest `i`. The answer is `assigned`, or `door` again if it was just taken. */
   pick(i: number): void {
     this.asked = true;
-    this.send({ t: 'pick', v: PROTOCOL, i, k: this.key });
+    this.send({ t: 'pick', v: PROTOCOL, i, k: this.key, name: this.myName });
     // An answer always comes, yes or no. None at all means the two ends cannot understand each other.
     const epoch = this.epoch;
     // On the way back in, though, the host may simply have gone again.
@@ -234,7 +250,7 @@ export class Session {
     clearTimeout(this.timer);
     this.endCalls();
     this.endVoices();
-    this.ids.clear(); this.keys.clear();
+    this.ids.clear(); this.keys.clear(); this.names.clear();
     this.peer?.destroy();
     this.peer = null; this.broker = null;
     this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear();
@@ -348,6 +364,7 @@ export class Session {
         this.everyone = new Set([this.me]);
         this.ids = new Map([[this.me, peer.id]]);
         this.keys = new Map([[this.me, this.key]]);
+        this.names = new Map([[this.me, this.myName]]);
         this.on.roster([...this.everyone]);
         this.on.changed();
         return;
@@ -459,6 +476,7 @@ export class Session {
         if (this.everyone.has(d.i) && !back) { void conn.send({ t: 'hello', v: PROTOCOL, taken: taken() } satisfies Message); return; }
         mine = d.i;
         this.atDoor.delete(conn);
+        this.names.set(mine, d.name);
         if (back) this.readmit(mine, conn); else this.seat(mine, conn, d.k);
       });
       conn.on('close', () => { this.atDoor.delete(conn); const now = this.guestOf(conn); if (now >= 0) this.dismiss(now); });
@@ -474,7 +492,7 @@ export class Session {
     this.keys.set(i, key);
     this.welcome(i, conn, others);
     this.ids.set(i, conn.peer);
-    this.relay({ t: 'join', i, id: conn.peer }, i);
+    this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
     this.linkVoices();
     this.on.roster([...this.everyone]);
     // A latecomer gets the screen that is already playing.
@@ -494,13 +512,13 @@ export class Session {
     if (this.sharer === i) this.shareEnded(i);
     this.welcome(i, conn, [...this.everyone].filter((g) => g !== i));
     this.ids.set(i, conn.peer);
-    this.relay({ t: 'join', i, id: conn.peer }, i);
+    this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
     this.linkVoices();
     if (this.stream) this.call(conn.peer, this.stream);
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i) } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i) } satisfies Message);
   }
 
   /** Which guest the browser on this link plays, or -1. */
@@ -535,7 +553,7 @@ export class Session {
       if (v === undefined) return;
       map.delete(from); map.set(to, v);
     };
-    move(this.links); move(this.heard); move(this.ids); move(this.voices); move(this.keys);
+    move(this.links); move(this.heard); move(this.ids); move(this.voices); move(this.keys); move(this.names);
     if (this.everyone.delete(from)) this.everyone.add(to);
     if (this.sharer === from) this.sharer = to;
     if (this.hostIndex === from) this.hostIndex = to;
@@ -554,6 +572,7 @@ export class Session {
     this.everyone.delete(i);
     this.ids.delete(i);
     this.keys.delete(i);
+    this.names.delete(i);
     this.linkVoices();
     this.relay({ t: 'leave', i }, i);
     this.on.roster([...this.everyone]);
@@ -617,6 +636,7 @@ export class Session {
       this.asked = false; this.returning = false; this.plan = null;
       this.everyone = new Set([...data.taken, data.you]);
       this.ids = new Map(data.ids);
+      this.names = new Map(data.names);
       this.on.note('');
       this.noteIn();
       this.on.assigned(data.you);
@@ -630,7 +650,7 @@ export class Session {
     else if (data.t === 'state') { if (data.s.i !== this.me) this.on.state(data.s); }
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'join' || data.t === 'leave') {
-      if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); } else { this.everyone.delete(data.i); this.ids.delete(data.i); }
+      if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); }
       this.linkVoices();
       if (this.me >= 0) this.on.roster([...this.everyone]);
       else if (!this.returning) this.on.door([...this.everyone], false);
@@ -693,7 +713,7 @@ export class Session {
     clearTimeout(this.timer);
     this.endCalls();
     this.endVoices();
-    this.ids.clear(); this.keys.clear();
+    this.ids.clear(); this.keys.clear(); this.names.clear();
     this.peer?.destroy();
     this.peer = null;
     this.links.clear(); this.heard.clear();

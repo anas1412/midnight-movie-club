@@ -10,6 +10,8 @@ import { Rig } from '../src/characters/rig';
 import { measure } from '../src/characters/tailoring/form';
 import { dressUp } from '../src/characters/tailoring/outfit';
 
+/** Building and posing a guest takes a second or two, and several times that on a busy computer. Milliseconds. */
+const SLOW = 30000;
 const still = new Proxy({}, { get: () => () => 0 }) as Face;
 
 describe("a guest's joined pieces", () => {
@@ -60,7 +62,7 @@ describe.each(CAST.map((make) => make()))('the ball round the $name', (spec) => 
       }
     }
     expect(out).toBeLessThan(ball.radius);
-  });
+  }, SLOW);
 });
 
 describe('a guest from across the room', () => {
@@ -77,14 +79,16 @@ describe('a guest from across the room', () => {
     const posed = Array.from({ length: p.count }, (_, i) => { const at = new Vector3(); for (let k = 0; k < 4; k++) if (sw.getComponent(i, k)) at.addScaledVector(v.fromBufferAttribute(p, i).applyMatrix4(move[si.getComponent(i, k)]), sw.getComponent(i, k)); return at; });
     // Seated, no point of the full jacket is far from the light one's surface.
     const tri = new Triangle(), on = new Vector3();
+    // A ball round each triangle, so that only those that could be the nearest are measured.
+    const balls = Array.from({ length: light.length / 3 }, (_, t) => { const c = [0, 1, 2].map((k) => posed[light[t * 3 + k]]), at = new Vector3().add(c[0]).add(c[1]).add(c[2]).divideScalar(3); return { at, r: Math.max(...c.map((q) => q.distanceTo(at))) }; });
     const off: number[] = [];
     for (let i = 0; i < p.count; i += 31) {
       let near = 9;
-      for (let t = 0; t < light.length; t += 3) { tri.set(posed[light[t]], posed[light[t + 1]], posed[light[t + 2]]); near = Math.min(near, tri.closestPointToPoint(posed[i], on).distanceTo(posed[i])); }
+      for (let t = 0; t < light.length; t += 3) { const ball = balls[t / 3]; if (ball.at.distanceTo(posed[i]) - ball.r >= near) continue; tri.set(posed[light[t]], posed[light[t + 1]], posed[light[t + 2]]); near = Math.min(near, tri.closestPointToPoint(posed[i], on).distanceTo(posed[i])); }
       off.push(near);
     }
     off.sort((a, b) => a - b);
     expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.002);
     expect(off[off.length - 1]).toBeLessThan(0.01);
-  });
+  }, SLOW);
 });
