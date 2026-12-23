@@ -299,7 +299,7 @@ const room = buildRoom(mats, quality, lights, paintings, carpets);
 room.show(false);
 scene.add(room.group);
 await nextFrame();
-const screen = showScreen(mats);
+const screen = showScreen(mats, renderer);
 screen.object.position.set(0, UP, -ROOM.halfDepth);
 scene.add(screen.object);
 placeLights({ ...lights, spill: screen.spill });
