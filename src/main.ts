@@ -1368,6 +1368,7 @@ const frame = (dt: number, time: number): void => {
   if (!wasBare) {
     // The mirror is only worth drawing from inside the room.
     hall.mirror.setActive(indoors > 0.01 && upstairs < 0.99, camera);
+    if (players.some(({ character: c }) => c.group.visible && c.group.position.y + c.height > UP)) lights.castShadows();
     post.render(1 - 0.5 * lean, fade);
   }
   if (readout) {
@@ -1389,6 +1390,7 @@ const warmLights = (): void => {
     screen.update(0, level);
     room.projector.run(level, 0);
     hall.mirror.setActive(true, camera);
+    lights.castShadows();
     post.render(1, 1);
   }
   screen.update(0, 0);

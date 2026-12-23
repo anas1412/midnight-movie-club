@@ -21,6 +21,11 @@ export interface HouseLights {
   moon: DirectionalLight;
   /** The lantern hanging in the hall. It casts no shadow. */
   hall: PointLight;
+  /**
+   * Has the lamps' shadows drawn afresh in the next picture. Call once a frame while anyone is up in the
+   * cinema: nothing else there that casts a shadow moves, so with everyone downstairs the last ones still hold.
+   */
+  castShadows(): void;
 }
 
 export function houseLights(scene: Object3D, shadowSize: number): HouseLights {
@@ -51,5 +56,8 @@ export function houseLights(scene: Object3D, shadowSize: number): HouseLights {
   }
   scene.add(fill, porch, hall, moon, moon.target);
   for (const pool of lamps) scene.add(pool, pool.target);
-  return { fill, lamps, porch, moon, hall };
+  return {
+    fill, lamps, porch, moon, hall,
+    castShadows() { for (const pool of lamps) if (pool.intensity > 0) pool.shadow.needsUpdate = true; },
+  };
 }

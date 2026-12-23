@@ -1,5 +1,6 @@
-import { BackSide, Color, DoubleSide, FrontSide, LatheGeometry, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SkinnedMesh, Vector2, Vector3, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
+import { Color, FrontSide, LatheGeometry, MeshPhysicalNodeMaterial, SkinnedMesh, Vector2, Vector3, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
 import { abs, atan, attribute, clamp, Continue, cross, dFdx, dFdy, dot, exp, float, Fn, fract, fwidth, If, length, Loop, max, mix, normalize, normalMap, positionGeometry, positionView, sign, sin, smoothstep, texture, uniform, uniformArray, uv, vec2, vec3 } from 'three/tsl';
+import { skipOcclusion } from '../render/layers';
 import type { Materials } from '../render/materials/library';
 import { TintedPhysicalMaterial } from '../render/materials/tinted';
 import type { TextureName } from '../render/textures';
@@ -64,8 +65,8 @@ const WEAVES: Record<Exclude<Weave, 'gold' | 'pearl'>, { map: TextureName; tile:
 /** A garment's outside. Every cloth is the same shader, with its own weave, colour and stripe. */
 function clothMaterial(f: Fabric & { weave: keyof typeof WEAVES }, mats: Materials, creases: Bend[], flex: { value: number[] }): TintedPhysicalMaterial {
   const tint = new Color(f.color), look = WEAVES[f.weave], maps = mats.maps(look.map);
-  // Only the outside is drawn here; the inside is the lining, below. The shadow still comes from both faces.
-  const m = new TintedPhysicalMaterial({ side: FrontSide, shadowSide: DoubleSide, color: tint, sheen: look.sheen, sheenRoughness: 0.55, sheenColor: tint.clone().lerp(new Color(0xffffff), 0.3) });
+  // Only the outside is drawn here; the inside is the lining (merge.ts).
+  const m = new TintedPhysicalMaterial({ side: FrontSide, color: tint, sheen: look.sheen, sheenRoughness: 0.55, sheenColor: tint.clone().lerp(new Color(0xffffff), 0.3) });
   const at = uv(), st = at.div(uniform(look.tile)), sew = attribute<'vec3'>('sew', 'vec3');
   const crease = creased(positionGeometry, creases, flex);
 
@@ -97,38 +98,21 @@ function clothMaterial(f: Fabric & { weave: keyof typeof WEAVES }, mats: Materia
   return m;
 }
 
-/**
- * The inside of a garment: a plain, darker cloth. It shows only where a hem hangs free or a cuff opens,
- * so it is cheap to shade, and it is drawn after everything else: by then the outside of the cloth
- * hides nearly all of it, and the hidden part is skipped before it is shaded.
- */
-function liningMaterial(f: Fabric): MeshStandardNodeMaterial {
-  return new MeshStandardNodeMaterial({ side: BackSide, color: new Color(f.color).multiplyScalar(0.5), roughness: 0.95 });
-}
+/** The colour inside a garment: its own, darker. */
+export const liningColor = (f: Fabric): Color => new Color(f.color).multiplyScalar(0.5);
 
-/** A garment, as its outside and its lining, both moving with `skeleton`. */
-export function garmentMeshes(geometry: BufferGeometry, fabric: Fabric, mats: Materials, skeleton: Skeleton, creases: Bend[], flex: { value: number[] }): SkinnedMesh[] {
+/** Whether a fabric is cloth, which has an inside, and not a chain or a string of beads. */
+export const isCloth = (f: Fabric): boolean => f.weave !== 'gold' && f.weave !== 'pearl';
+
+/** The outside of a garment, moving with `skeleton`. Its inside and its shadow are joined with the guest's others (merge.ts). */
+export function garmentMesh(geometry: BufferGeometry, fabric: Fabric, mats: Materials, skeleton: Skeleton, creases: Bend[], flex: { value: number[] }): SkinnedMesh {
   const { weave } = fabric;
-  if (weave === 'gold' || weave === 'pearl') {
-    // Chains and beads: solid, so there is no inside to draw.
-    const look = weave === 'gold' ? { metalness: 1, roughness: 0.28, envMapIntensity: 4 } : { roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: 2 };
-    const m = new SkinnedMesh(geometry, new MeshPhysicalNodeMaterial({ color: fabric.color, ...look }));
-    m.receiveShadow = true;
-    m.frustumCulled = false;
-    m.bind(skeleton);
-    return [m];
-  }
-  const outside = new SkinnedMesh(geometry, clothMaterial({ ...fabric, weave }, mats, creases, flex));
-  outside.castShadow = true;
-  const lining = new SkinnedMesh(geometry, liningMaterial(fabric));
-  lining.castShadow = false;
-  lining.renderOrder = 1;
-  for (const mesh of [outside, lining]) {
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    mesh.bind(skeleton);
-  }
-  return [outside, lining];
+  const solid = weave === 'gold' ? { metalness: 1, roughness: 0.28 } : { roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.15 };
+  const mesh = new SkinnedMesh(geometry, weave === 'gold' || weave === 'pearl' ? new MeshPhysicalNodeMaterial({ color: fabric.color, ...solid }) : clothMaterial({ ...fabric, weave }, mats, creases, flex));
+  mesh.receiveShadow = true;
+  mesh.bind(skeleton);
+  skipOcclusion(mesh);
+  return mesh;
 }
 
 /** A button one unit across the middle of its radius, face up along +Y: a raised rim round a dished middle. */

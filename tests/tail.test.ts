@@ -2,11 +2,14 @@ import { MeshBasicMaterial, Quaternion, Triangle, Vector3, type Mesh, type Objec
 import { describe, expect, it } from 'vitest';
 import { buildCharacter } from '../src/characters/body';
 import { CAST } from '../src/characters/cast';
+import { lighterReady } from '../src/characters/lighter';
 import { Rig } from '../src/characters/rig';
 import { bendTail, layTail, measureTail, tailPath } from '../src/characters/tail';
 import type { Materials } from '../src/render/materials/library';
 import { armchair, wingback } from '../src/world/props/chairs';
 import { futon } from '../src/world/props/futon';
+
+await lighterReady;
 
 /** Furniture is only measured here, so any material will do. */
 const plain = new MeshBasicMaterial();

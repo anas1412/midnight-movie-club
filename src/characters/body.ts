@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { lighter } from './lighter';
 import { meshField, type SurfaceMesh } from './mesher';
 import type { Rig } from './rig';
 import { capsule, type Prim, type V3 } from './sdf';
@@ -15,6 +16,8 @@ export interface BuiltCharacter {
   /** The clothes, one mesh for each cloth, and the cloth of each. */
   garments: BufferGeometry[];
   fabrics: Fabric[];
+  /** Fewer triangles over the same points, to be seen from across the room (lighter.ts). */
+  far: { skin: Uint32Array; fur: Uint32Array; garments: Uint32Array[] };
   /** Each button: the bone it rides on, and where it sits and which way it faces in the rest pose. */
   buttons: Outfit['buttons'];
 }
@@ -169,5 +172,6 @@ export function buildCharacter(spec: CharacterSpec, rig: Rig, cell: number): Bui
   const furGeo = skin.clone();
   furGeo.setIndex(new BufferAttribute(new Uint32Array(furIdx), 1));
 
-  return { skin, fur: furGeo, garments: outfit.meshes.map((g) => g.geometry), fabrics: outfit.meshes.map((g) => g.fabric), buttons: outfit.buttons };
+  const garments = outfit.meshes.map((g) => g.geometry), far = { skin: lighter(skin), fur: lighter(furGeo), garments: garments.map(lighter) };
+  return { skin, fur: furGeo, garments, far, fabrics: outfit.meshes.map((g) => g.fabric), buttons: outfit.buttons };
 }

@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { Bone, CanvasTexture, Color, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
 
@@ -26,27 +26,31 @@ export interface Face {
   setGaze(yaw: number, pitch: number): void;
 }
 
-/** Glass eyes with lids, fixed to the head bone. */
+/** Glass eyes with lids, fixed to the head bone. Balls and lids turn on small bones of their own, so they can be joined to the rest (merge.ts). */
 export function buildFace(spec: CharacterSpec, rig: Rig): Face {
   const head = rig.bone('head'), origin = rig.rest('head');
   const lidMat = new MeshStandardMaterial({ color: spec.lid, roughness: 0.95 });
-  const eyes: { ball: Mesh; lid: Mesh; yaw: number }[] = [];
+  const eyes: { ball: Bone; lid: Bone; yaw: number }[] = [], irises = new Map<number, MeshPhysicalMaterial>();
   for (const e of spec.eyes) {
     const socket = new Group();
     socket.position.copy(new Vector3(...e.pos).sub(origin));
     socket.rotation.y = e.yaw;
-    const glass = new MeshPhysicalMaterial({ map: irisTexture(e.iris), roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 6 });
-    const ball = new Mesh(new SphereGeometry(e.radius, 24, 16), glass);
+    let glass = irises.get(e.iris);
+    if (!glass) irises.set(e.iris, (glass = new MeshPhysicalMaterial({ map: irisTexture(e.iris), roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 6 })));
+    const eye = new Mesh(new SphereGeometry(e.radius, 24, 16), glass);
     // SphereGeometry puts the texture's centre on +X... turn it to face +Z.
-    ball.geometry.rotateY(-Math.PI / 2);
-    const lid = new Mesh(new SphereGeometry(e.radius * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
-    lid.castShadow = false;
+    eye.geometry.rotateY(-Math.PI / 2);
+    const upper = new Mesh(new SphereGeometry(e.radius * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
     // The lower lid does not move; the eye sits in it.
     const under = new Mesh(new SphereGeometry(e.radius * 1.07, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), lidMat);
     under.rotation.x = 0.62;
-    under.castShadow = false;
+    const ball = new Bone(), lid = new Bone();
+    ball.add(eye);
+    lid.add(upper);
     socket.add(ball, lid, under);
     head.add(socket);
+    rig.graft(ball);
+    rig.graft(lid);
     eyes.push({ ball, lid, yaw: e.yaw });
   }
   const face: Face = {
@@ -58,6 +62,5 @@ export function buildFace(spec: CharacterSpec, rig: Rig): Face {
       for (const e of eyes) e.ball.rotation.set(pitch, yaw - e.yaw * 0.6, 0);
     },
   };
-  face.setBlink(0);
   return face;
 }

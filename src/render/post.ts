@@ -4,7 +4,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type BloomNode from 'three/addons/tsl/display/BloomNode.js';
-import { LAYER } from './layers';
+import { seeShapes } from './layers';
 import type { Quality } from './quality';
 import { windowIn } from './window';
 
@@ -39,7 +39,8 @@ export class Post {
       // Solid surfaces only: light beams, dust, fur and the sky have no surface and must not darken
       // what is behind them (render/layers.ts). Half size: occlusion is soft, and costs a quarter.
       const solid = new Layers();
-      solid.set(LAYER.SOLID);
+      solid.disableAll();
+      seeShapes(solid);
       // The pre-pass has a camera of its own, kept on the player's every frame. The occlusion is
       // first asked for by a material inside the scene pass, so the pre-pass runs nested in that
       // pass: with the same camera it would share (and empty) the list the pass is drawing from,
@@ -113,7 +114,8 @@ export class Post {
       const view = this.occlusionCamera, scene = this.scene;
       const override = scene.overrideMaterial, mask = view.layers.mask, transparent = renderer.transparent;
       scene.overrideMaterial = this.normals;
-      view.layers.set(LAYER.SOLID);
+      view.layers.disableAll();
+      seeShapes(view.layers);
       renderer.transparent = false;
       try {
         await this.prePass.compileAsync(renderer);

@@ -75,7 +75,7 @@ function furMaterial(shells: number, stride: UniformNode<'float'>, furLength: nu
 /** A guest's coat: the skin, and all the layers of fur over it as one mesh. */
 export interface Coat {
   meshes: SkinnedMesh[];
-  /** Draws every layer (`false`) or every other one (`true`): from across the room the coat looks the same at half the cost. */
+  /** Draws every layer on the full mesh (`false`), or every other one on the light mesh (`true`): from across the room the coat looks the same at a fraction of the cost. */
   thin(on: boolean): void;
 }
 
@@ -84,31 +84,36 @@ export interface Coat {
  * skin, each one showing only the strands tall enough to reach it. The layers
  * are copies of one mesh drawn together, so a coat costs one draw, not one for each layer.
  */
-export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, skeleton: Skeleton, shells: number, length: number, scales = 0): Coat {
+export function furMeshes(skin: BufferGeometry, fur: BufferGeometry, farFur: BufferGeometry, skeleton: Skeleton, shells: number, length: number, scales = 0): Coat {
   const none = uniform(1);
   const base = new SkinnedMesh(skin, furMaterial(0, none, length, scales));
-  base.castShadow = true;
   base.receiveShadow = true;
-  const meshes = [base];
+  // Its shadow and its place in the occlusion come from the guest's stand-in (merge.ts).
+  skipOcclusion(base);
+  const meshes: SkinnedMesh[] = [base];
   const stride = uniform(1);
-  let layers: InstancedBufferGeometry | null = null;
+  const layersOf = (g: BufferGeometry, count: number): InstancedBufferGeometry => {
+    const layers = new InstancedBufferGeometry();
+    layers.index = g.index;
+    for (const name of Object.keys(g.attributes)) layers.setAttribute(name, g.attributes[name]);
+    layers.instanceCount = count;
+    return layers;
+  };
+  let mesh: SkinnedMesh | null = null;
+  const full = layersOf(fur, shells), light = layersOf(farFur, Math.floor(shells / 2));
   if (shells > 0) {
-    layers = new InstancedBufferGeometry();
-    layers.index = fur.index;
-    for (const name of Object.keys(fur.attributes)) layers.setAttribute(name, fur.attributes[name]);
-    layers.instanceCount = shells;
-    const mesh = new SkinnedMesh(layers, furMaterial(shells, stride, length));
+    mesh = new SkinnedMesh(full, furMaterial(shells, stride, length));
     mesh.receiveShadow = true;
     skipOcclusion(mesh);
     meshes.push(mesh);
   }
-  for (const mesh of meshes) { mesh.bind(skeleton); mesh.frustumCulled = false; }
+  for (const mesh of meshes) mesh.bind(skeleton);
   return {
     meshes,
     thin(on) {
-      if (!layers) return;
+      if (!mesh) return;
       stride.value = on ? 2 : 1;
-      layers.instanceCount = on ? Math.floor(shells / 2) : shells;
+      mesh.geometry = on ? light : full;
     },
   };
 }

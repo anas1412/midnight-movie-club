@@ -5,7 +5,7 @@ import type { BoneSpec } from './spec';
  * Bones every skeleton has room for. The number is written into a skinned shader, so guests with
  * different numbers of bones would each need shaders of their own; padded to one size they share them.
  */
-const SLOTS = 32;
+const SLOTS = 36;
 
 /** A skeleton whose bones all have no rotation in the bind pose. */
 export class Rig {
@@ -35,6 +35,15 @@ export class Rig {
     if (bones.length > SLOTS) throw new Error(`${bones.length} bones, and room for ${SLOTS}`);
     // The spare bones hang from nothing, move nothing, and no vertex is bound to them.
     this.skeleton = new Skeleton([...bones, ...Array.from({ length: SLOTS - bones.length }, () => new Bone())]);
+  }
+
+  /** Takes `bone`, already hung where it belongs, into the skeleton as it stands now, in one of the spare places: an eye, a lid. */
+  graft(bone: Bone): void {
+    const at = this.skeleton.bones.findIndex((b, i) => i >= this.index.size && !b.parent);
+    if (at < 0) throw new Error(`No room for another bone among ${SLOTS}`);
+    bone.updateWorldMatrix(true, false);
+    this.skeleton.bones[at] = bone;
+    this.skeleton.boneInverses[at].copy(bone.matrixWorld).invert();
   }
 
   bone(name: string): Bone {

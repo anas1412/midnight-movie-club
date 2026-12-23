@@ -163,7 +163,8 @@ async function nextFrame(renderer: WebGPURenderer): Promise<void> {
  * casting shadows. Returns the room's file (gzipped header and half-float texels).
  */
 export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: LightRoom, set: BakeLights): Promise<ArrayBuffer> {
-  const was = set.all.map((l) => ({ l, intensity: l.intensity, cast: l.castShadow }));
+  const shadowOf = (l: Light): { autoUpdate: boolean; camera: Object3D } | undefined => (l as Light & { shadow?: { autoUpdate: boolean; camera: Object3D } }).shadow;
+  const was = set.all.map((l) => ({ l, intensity: l.intensity, cast: l.castShadow, auto: shadowOf(l)?.autoUpdate, sees: shadowOf(l)?.camera.layers.mask }));
   const { environment, environmentNode } = scene;
   scene.environment = scene.environmentNode = null;
   // A light lights a drawing only when its camera sees the light's layer.
@@ -175,8 +176,8 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
       light.intensity = intensity;
       light.castShadow = casts;
       // The shadow is cast by every solid thing in the house, whatever the bake's own camera sees.
-      const { shadow } = light as Light & { shadow?: { camera: Object3D } };
-      if (shadow) shadow.camera.layers.mask = 0b11;
+      const shadow = shadowOf(light);
+      if (shadow) { shadow.camera.layers.mask = 0b11; shadow.autoUpdate = true; }
     }
     await nextFrame(renderer);
     return drawAtlas(renderer, scene, room);
@@ -186,7 +187,11 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
     fixed = await pass(set.fixed);
     dimmable = await pass(set.dimmable);
   } finally {
-    for (const { l, intensity, cast } of was) { l.intensity = intensity; l.castShadow = cast; l.layers.disable(BAKE_LAYER); }
+    for (const { l, intensity, cast, auto, sees } of was) {
+      l.intensity = intensity; l.castShadow = cast; l.layers.disable(BAKE_LAYER);
+      const shadow = shadowOf(l);
+      if (shadow) { shadow.autoUpdate = auto!; shadow.camera.layers.mask = sees!; }
+    }
     scene.environment = environment;
     scene.environmentNode = environmentNode;
   }
