@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler, { slip } from '../api/studio.mjs';
 import { FakeCloud, FakePC, FakeStream } from './fake-cloud';
-import { filmLayers, Studio, tuneOpus } from '../src/net/studio';
+import { filmLayers, sharpFirst, startFast, Studio, tuneOpus } from '../src/net/studio';
 
 const ROOM = 'a'.repeat(32), OTHER = 'b'.repeat(32), SECRET = 'not a real one';
 let cloud: FakeCloud;
@@ -71,6 +71,9 @@ describe('the studio, by way of its server function', () => {
     expect(up.remote.at(-1)).toContain('stereo=1');
     // The voice keeps its own setting through every change the film makes.
     expect(up.remote.every((sdp) => sdp.includes('maxaveragebitrate=48000'))).toBe(true);
+    // It starts at full speed, and comes down in pictures a second before it comes down in size.
+    expect(up.remote.at(-1)).toContain('x-google-start-bitrate=8000');
+    expect(video.sender.getParameters().degradationPreference).toBe('maintain-resolution');
     expect(cloud.requests.find((r) => JSON.stringify(r.body).includes('"preferredRid":"a"'))).toBeDefined();
     a.sendFilm(null); b.want([a.id], null);
     await run(1000);
@@ -215,6 +218,18 @@ describe('the film', () => {
     expect([large.maxBitrate, smallOfLarge.scaleResolutionDownBy]).toEqual([12_000_000, 4]);
     // A browser that does not say how large the picture is.
     expect(filmLayers()[1].scaleResolutionDownBy).toBe(2);
+  });
+  it('is offered in H.264 first, and in everything else behind it', () => {
+    const names = ['VP8', 'rtx', 'H264', 'AV1', 'H264', 'VP9'].map((n, i) => ({ mimeType: `video/${n}`, i }));
+    expect(sharpFirst(names).map((f) => f.i)).toEqual([2, 4, 0, 1, 3, 5]);
+  });
+  it('starts fast in its own section only, whatever format is agreed', () => {
+    const video = (mid: string): string => `m=video 9 X 96 97 98\r\na=mid:${mid}\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1\r\na=rtpmap:97 rtx/90000\r\na=fmtp:97 apt=96\r\na=rtpmap:98 VP8/90000\r\n`;
+    const out = startFast(`v=0\r\n${video('1')}${video('2')}`, ['2'], 8000), [, one, two] = out.split(/(?=^m=)/m);
+    expect(one).toBe(video('1'));
+    expect(two).toContain('a=fmtp:96 packetization-mode=1;x-google-start-bitrate=8000\r\n');
+    expect(two).toContain('a=rtpmap:98 VP8/90000\r\na=fmtp:98 x-google-start-bitrate=8000\r\n');
+    expect(two).toContain('a=fmtp:97 apt=96\r\n');
   });
 });
 

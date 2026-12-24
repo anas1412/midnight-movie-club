@@ -43,6 +43,11 @@ export function filmLayers(width = 0, height = 0): RTCRtpEncodingParameters[] {
     { rid: 'b', scaleResolutionDownBy: Math.max(2, height / SMALL_HEIGHT), maxBitrate: SMALL, maxFramerate: 30 },
   ];
 }
+/** The browser's video formats in the order to offer them: H.264 first, the rest behind it for whoever lacks it. Left to itself Chrome sends VP8, slower to make at this size and softer for the same data. */
+export function sharpFirst<T extends { mimeType: string }>(formats: T[]): T[] {
+  const h264 = (f: T): boolean => /^video\/h264$/i.test(f.mimeType);
+  return [...formats.filter(h264), ...formats.filter((f) => !h264(f))];
+}
 /** How often the lines are looked at, and how long nothing may arrive before the studio is asked why. */
 const LOOK = 2000, FILM_STILL = 4000, VOICE_STILL = 12000;
 /** Cloudflare forgets a track that was silent for 30 s. One that starts again after this long is sent afresh. */
@@ -64,6 +69,22 @@ export function tuneOpus(sdp: string, mids: string[], how: string): string {
     if (had === undefined) return part.replace(new RegExp(`^(a=rtpmap:${type} [^\\r\\n]*)`, 'm'), `$1\r\na=fmtp:${type} ${how}`);
     const kept = had.split(';').map((x) => x.trim()).filter((x) => x && !names.includes(x.split('=')[0]));
     return part.replace(line, `a=fmtp:${type} ${[...kept, ...wanted].join(';')}`);
+  }).join('');
+}
+
+/**
+ * `sdp` with the films in the media sections named in `mids` started at `kbps`. A browser starts at 300 and
+ * feels its way up, slowest while the picture stands still: the first scroll or cut then found no room,
+ * and was shrunk to a third of its size. It still slows down by itself if the line is short.
+ */
+export function startFast(sdp: string, mids: string[], kbps: number): string {
+  return sdp.split(/(?=^m=)/m).map((part) => {
+    if (!part.startsWith('m=video') || !mids.includes(/^a=mid:(\S+)/m.exec(part)?.[1] ?? '')) return part;
+    const types = [...part.matchAll(/^a=rtpmap:(\d+) (?:H264|VP8|VP9|AV1|H265)\//gim)].map((m) => m[1]), how = `x-google-start-bitrate=${kbps}`;
+    return types.reduce((out, type) => {
+      const line = new RegExp(`^(a=fmtp:${type} [^\\r\\n]*)`, 'm');
+      return line.test(out) ? out.replace(line, `$1;${how}`) : out.replace(new RegExp(`^(a=rtpmap:${type} [^\\r\\n]*)`, 'm'), `$1\r\na=fmtp:${type} ${how}`);
+    }, part);
   }).join('');
 }
 
@@ -233,8 +254,10 @@ export class Studio implements StudioLike {
     });
   }
 
-  /** An answer from the studio, with the voice and the film's sound each set as it should be. Every answer covers both. */
-  private tuned(sdp: string, sounds: string[]): string { return tuneOpus(tuneOpus(sdp, [this.mouth!.mid!], SPEECH), sounds, MUSIC); }
+  /** An answer from the studio, with the voice, the film and its sound each set as it should be. Every answer covers them all. */
+  private tuned(sdp: string, sounds: string[], films: string[]): string {
+    return startFast(tuneOpus(tuneOpus(sdp, [this.mouth!.mid!], SPEECH), sounds, MUSIC), films, FILM / 1000);
+  }
 
   private async syncFilm(epoch: number): Promise<void> {
     this.check(epoch);
@@ -250,16 +273,18 @@ export class Studio implements StudioLike {
       const out = await this.ask<{ sdp: string | null }>('drop', { session: up.session, own: up.own, mids, sdp });
       this.check(epoch);
       if (!out.sdp) throw new Error('drop: no answer');
-      await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(out.sdp, []) });
+      await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(out.sdp, [], []) });
     }
     const tracks = film?.getTracks().filter((t) => t.readyState === 'live') ?? [];
     if (!film || this.sentFilm || !tracks.some((t) => t.kind === 'video')) return;
     const parts = tracks.map((track) => {
       if (track.kind === 'audio') return pc.addTransceiver(track, { direction: 'sendonly' });
-      // A film is motion: keep it smooth, and let the picture soften if the line is short.
+      // A film, not a page of slides, which is what a browser takes a shared screen for.
       track.contentHint = 'motion';
-      const { width, height } = track.getSettings();
-      return pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: filmLayers(width, height) });
+      const { width, height } = track.getSettings(), t = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: filmLayers(width, height) });
+      const formats = globalThis.RTCRtpSender?.getCapabilities?.('video')?.codecs;
+      if (formats) t.setCodecPreferences(sharpFirst(formats));
+      return t;
     });
     this.sentFilm = { stream: film, parts };
     await pc.setLocalDescription(await pc.createOffer());
@@ -271,10 +296,11 @@ export class Studio implements StudioLike {
       tracks: parts.map((t) => ({ mid: t.mid, name: named(sounds.includes(t.mid!) ? 'sound' : 'film') })),
     });
     this.check(epoch);
-    await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(out.sdp, sounds) });
+    await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(out.sdp, sounds, parts.map((t) => t.mid!).filter((m) => !sounds.includes(m))) });
     for (const t of parts) if (!sounds.includes(t.mid!)) {
       const how = t.sender.getParameters();
-      how.degradationPreference = 'maintain-framerate';
+      // Short of data or of time, it sends fewer pictures, never smaller ones: text and faces stay sharp.
+      how.degradationPreference = 'maintain-resolution';
       await t.sender.setParameters(how).catch(() => {});
     }
   }

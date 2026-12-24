@@ -99,10 +99,11 @@ class FakeTransceiver {
   stopped = false;
   packets = 0;
   receiver: { track: { kind: string; mid: string } };
-  sender: { track: unknown; replaceTrack: (t: unknown) => Promise<void>; getParameters: () => Record<string, unknown>; setParameters: () => Promise<void> };
+  sender: { track: unknown; replaceTrack: (t: unknown) => Promise<void>; getParameters: () => Record<string, unknown>; setParameters: (p: Record<string, unknown>) => Promise<void> };
   constructor(public kind: string, track: unknown, public init: { sendEncodings?: unknown[] } = {}) {
     this.receiver = { track: { kind, mid: '' } };
-    this.sender = { track, replaceTrack: (t) => { this.sender.track = t; return Promise.resolve(); }, getParameters: () => ({}), setParameters: () => Promise.resolve() };
+    let how: Record<string, unknown> = {};
+    this.sender = { track, replaceTrack: (t) => { this.sender.track = t; return Promise.resolve(); }, getParameters: () => ({ ...how }), setParameters: (p) => { how = p; return Promise.resolve(); } };
   }
   stop(): void { this.stopped = true; }
 }
