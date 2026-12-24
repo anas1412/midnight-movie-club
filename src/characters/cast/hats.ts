@@ -151,21 +151,6 @@ export function dome(r: number, y: number, h: number, steps = 8): [number, numbe
   return out;
 }
 
-/** The fur pressed flat under a band like that. Negative inside, for `CharacterSpec.furMask`. */
-export const banded = (front: number, back: number, wide: number) => (x: number, y: number, z: number): number => {
-  const c = (z - 0.01) / (Math.hypot(x, z - 0.01) || 1);
-  return Math.abs(y - back - (front - back) * (0.5 + 0.5 * c)) - wide / 2 + 0.001;
-};
-
-/** A band tied round the head, following it: `front` and `back` are its heights there, `wide` its width, `pad` how far it stands off the skin. */
-export function headband(body: Prim[], front: number, back: number, wide: number, pad: number): BufferGeometry {
-  const f = skull(body), z = 0.01;
-  return surface(6, 72, (r, c) => {
-    const a = c * Math.PI * 2, y = back + (front - back) * (0.5 + 0.5 * Math.cos(a)) + (r - 0.5) * wide, d = reach(f, 0, y, z, Math.sin(a), Math.cos(a)) + pad + 0.0012 * Math.sin(r * Math.PI);
-    return [Math.sin(a) * d, y, z + Math.cos(a) * d];
-  }, true);
-}
-
 /** A ribbon tied round one ear: the band, fitted to the ear all round, and the place in front where its bow goes. `up` runs along the ear and `front` out of its face. */
 export function earTie(body: Prim[], at: [number, number, number], up: Vector3, front: Vector3, tall: number, off: number): { band: BufferGeometry; bow: Vector3; turn: Quaternion } {
   const f: Field = { prims: body.filter((p) => /^(head|earL)$/.test(p.bone) && !p.paint && !p.carve) }, z = front.clone().addScaledVector(up, -front.dot(up)).normalize(), x = new Vector3().crossVectors(up, z), N = 48;

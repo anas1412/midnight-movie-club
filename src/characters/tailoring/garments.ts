@@ -14,18 +14,35 @@ export const LAYER = { shirt: 0.003, tie: 0.0082, waist: 0.0055, waistcoat: 0.01
 
 type Path = (q: number) => { s: number; th: number; e: number };
 
-/** A strip between two lines on the form, `bump` lifting it between them. */
-function strip(t: Cutter, rows: number, cols: number, a: Path, b: Path, bump: (q: number, u: number) => number, width: number, length: number): Pt[][] {
-  return line(rows).map((q) => line(cols).map((u) => {
+/** A strip between two lines on the form, `bump` lifting it between them. `rows` is how many it has, evenly spaced, or where they are. */
+function strip(t: Cutter, rows: number | number[], cols: number, a: Path, b: Path, bump: (q: number, u: number) => number, width: number, length: number): Pt[][] {
+  return (typeof rows === 'number' ? line(rows) : rows).map((q) => line(cols).map((u) => {
     const p = a(q), r = b(q);
     return t.lay(mix(p.s, r.s, u), mix(p.th, r.th, u), mix(p.e, r.e, u) + bump(q, u), [u * width, q * length]);
   }));
 }
 
+/** Where to put `n` rows along a path: closer together where it bends, so that none steps straight across a corner of the form, into what lies under it. */
+function paced(t: Cutter, n: number, path: Path): number[] {
+  const N = 240, far = [0];
+  let was: Pt | null = null;
+  for (const q of line(N)) {
+    const { s, th, e } = path(q), p = t.lay(s, th, e, [0, 0]);
+    if (was) far.push(far[far.length - 1] + hypot(p.p[0] - was.p[0], p.p[1] - was.p[1], p.p[2] - was.p[2]) + 0.05 * hypot(p.n[0] - was.n[0], p.n[1] - was.n[1], p.n[2] - was.n[2]));
+    was = p;
+  }
+  let i = 0;
+  return line(n).map((k) => {
+    const want = k * far[N];
+    while (i < N - 1 && far[i + 1] < want) i++;
+    return min(1, (i + (want - far[i]) / (far[i + 1] - far[i] || 1)) / N);
+  });
+}
+
 /** Folded cloth at a rolled edge: it stands off, rounds over and lies down again. */
 const roll = (u: number, w: number, h: number): number => h * sqrt(max(0, 1 - (1 - min(1, (u * w) / 0.009)) ** 2)) * exp(-(((u * w) / 0.03) ** 2));
 
-export function shirt(t: Cutter, w: NonNullable<Wear['shirt']>, cloth: Cloth, garter: Cloth | null, buttons: Button[], coat: number | null): { cut: TorsoCut; ends: number } {
+export function shirt(t: Cutter, w: NonNullable<Wear['shirt']>, cloth: Cloth, buttons: Button[], coat: number | null): { cut: TorsoCut; ends: number } {
   const { form, crotch, tip, under, neck, neckR } = t.fig, e = LAYER.shirt, L = t.armLength;
   const cut: TorsoCut = {
     e, hem: () => crotch + 0.03, scye: { front: 0.5, back: 0.42, tip, under }, armhole: 'seam', neckline: 'seam',
@@ -35,15 +52,14 @@ export function shirt(t: Cutter, w: NonNullable<Wear['shirt']>, cloth: Cloth, ga
   const hole = t.torso(cloth, cloth, cut);
   let ends = L;
   if (w.sleeves > 0) {
-    const end = L * w.sleeves - (w.cuffs === 'rolled' ? 0 : 0.004), band = 0.034, held = w.garters ? t.fig.arm.shoulder.distanceTo(t.fig.arm.elbow) * 0.74 : -1;
+    const end = L * w.sleeves - (w.cuffs === 'rolled' ? 0 : 0.004), band = 0.034;
     const cuffR = t.cuff(end);
     const full = (d: number, g: number): number => {
       const base = t.bare(d) + 0.013 + 0.007 * ramp(0.05, end - 0.05, d);
-      // Gathered into the cuff, and held up by the garter so it spills over it.
+      // Gathered into the cuff.
       const cuffed = w.cuffs === 'rolled' ? base : mix(base, cuffR - 0.003, ramp(end - band - 0.02, end - band + 0.002, d));
-      const pinch = held > 0 ? -0.012 * exp(-(((d - held) / 0.010) ** 2)) + 0.007 * exp(-(((d - held - 0.028) / 0.018) ** 2)) + 0.004 * exp(-(((d - held + 0.024) / 0.016) ** 2)) : 0;
       const pleats = w.cuffs === 'rolled' ? 0 : 0.0016 * cos(g * 11) * exp(-(((d - end + band + 0.012) / 0.016) ** 2));
-      return cuffed + pinch + pleats + t.crumple(d, g, end - band, 1.1) * ramp(end - band + 0.004, end - band - 0.02, d);
+      return cuffed + pleats + t.crumple(d, g, end - band, 1.1) * ramp(end - band + 0.004, end - band - 0.02, d);
     };
     t.sleeve(cloth, hole, e, w.cuffs === 'rolled' ? end - 0.01 : end - band + 0.006, full, 'none');
     if (w.cuffs === 'rolled') {
@@ -58,7 +74,6 @@ export function shirt(t: Cutter, w: NonNullable<Wear['shirt']>, cloth: Cloth, ga
       for (const b of both(q, 0.0075, 0xf3ecdc)) buttons.push(b);
       ends = end;
     }
-    if (garter && held > 0) t.band(garter, held - 0.006, held + 0.006, () => t.bare(held) + 0.0105, e + 0.001);
   } else {
     // Worn under a jacket, only the cuff is ever seen: a finger's width of it below the sleeve.
     ends = (coat ?? L) + 0.013;
@@ -133,7 +148,7 @@ export function waistcoat(t: Cutter, w: NonNullable<Wear['waistcoat']>, cloth: C
     t.patch(cloth, (u, v) => [x + (u - 0.5) * long, y + (v - 0.5) * 0.011 + (u - 0.5) * long * 0.16], () => e + 0.0026, [long, 0.011]);
   welt(a * 0.47, form.level(mix(low, waist, 0.75)).y, a * 0.4);
   if (yB < form.level(under).y + 0.03) welt(a * 0.5, form.level(mix(waist, under, 0.72)).y, a * 0.32);
-  if (facing) shawl(t, facing, cut.edge!, yB, e, a * 0.24, 0.0, false);
+  if (facing) shawl(t, facing, cut, yB, e, a * 0.24, 0.0, false);
 
   // The strap across the back that draws it in, and its buckle.
   const yS = form.level(mix(low, waist, 0.72)).y, strap = a * 0.62, gold: Fabric = { weave: 'gold', color: 0xc9a24a };
@@ -156,19 +171,17 @@ export function waistcoat(t: Cutter, w: NonNullable<Wear['waistcoat']>, cloth: C
     t.thread(metal, line(6).map((k) => t.front(0.004, mix(y0, yF + 0.008, k), e + 0.0056)), 0.0056, 0.0029, true);
     t.ring(metal, fob.p, new Vector3(0, 1, 0), new Vector3(1, 0, 0), fob.w, 0.006, 0.006, 0.0018, 16);
   }
-  if (w.card) {
-    // The ace of diamonds, showing out of the upper pocket.
-    const card = bolt({ weave: 'poplin', color: 0xf5efe2 }), pip = bolt({ weave: 'poplin', color: 0xb3202c }), wide = a * 0.2, x = a * 0.5, y = form.level(mix(waist, under, 0.72)).y, lean = 0.16;
-    const at = (u: number, v: number): [number, number] => [x + u * cos(lean) - v * sin(lean), y + v * cos(lean) + u * sin(lean)];
-    t.patch(card, (u, v) => at((u - 0.5) * wide, v * 0.034), (_, v) => e + 0.0012 + 0.004 * v, [wide, 0.034], { thick: 0.0008 }, false);
-    t.patch(pip, (u, v) => at((u - 0.5) * 0.013 * (1 - abs(2 * v - 1)), 0.0145 + v * 0.015), (_, v) => e + 0.0012 + 0.004 * (0.45 + v * 0.42) + 0.0009, [0.013, 0.015], { borders: ['none', 'none', 'none', 'none'] }, false);
-  }
   return cut;
 }
 
-/** A collar and lapels in one unbroken leaf, right round the neck. */
-function shawl(t: Cutter, c: Cloth, edge: (y: number) => number, yB: number, e: number, width: number, stand: number, behind: boolean): void {
-  const { form, neck } = t.fig, yN = form.level(neck).y, turn = behind ? 0.62 : 1;
+/** A collar and lapels in one unbroken leaf, right round the neck, on a garment cut like `cut`. */
+function shawl(t: Cutter, c: Cloth, cut: TorsoCut, yB: number, e: number, width: number, stand: number, behind: boolean, bloom: Cloth | null = null): void {
+  const { form, neck } = t.fig, yN = form.level(neck).y, turn = behind ? 0.62 : 1, edge = cut.edge!, { scye } = cut, CLEAR = 0.012;
+  // On narrow shoulders a full leaf would run over the armhole, and the sleeve come up through it: it stops short of that.
+  const least = min(neck, scye.tip + CLEAR), within = (s: number, th: number): number => {
+    const f = Math.acos(1 - 2 * min(1, max(0, (s - scye.under) / (least - scye.under))));
+    return min(th, Q - scye.front * sin(f) ** 0.8 - (CLEAR / form.level(s).a) * ramp(least, scye.tip - CLEAR, s));
+  };
   const inner: Path = (q) => {
     if (q <= turn) { const y = mix(yB - 0.004, yN, q / turn), s = form.at(y); return { s: s + stand * ramp(0.7, 1, q / turn), th: form.round(s, edge(y)), e: e + 0.001 }; }
     return { s: neck + stand, th: mix(Q, PI, (q - turn) / (1 - turn)), e: e + 0.001 };
@@ -178,12 +191,18 @@ function shawl(t: Cutter, c: Cloth, edge: (y: number) => number, yB: number, e: 
     // Fullest over the breast, tapering to nothing at the button.
     const wide = width * sin(min(1, k * 1.45) * Q) ** 0.85 * (1 - 0.32 * ramp(0.72, 1, k));
     const fx = edge(y) + (dy / l) * wide, fy = y - (dx / l) * wide, fs = form.at(fy), f = { s: fs, th: form.round(fs, min(fx, form.level(fs).a * 0.985)) };
-    const over = ramp(0.74, 1, k), side = { s: neck - width * 0.62, th: Q };
-    if (q > turn) return { s: neck - width * 0.62, th: mix(Q, PI, (q - turn) / (1 - turn)), e: e + 0.004 };
-    return { s: mix(f.s, side.s, over), th: mix(f.th, side.th, over), e: e + 0.004 };
+    const over = ramp(0.74, 1, k), side = { s: max(least, neck - width * 0.62), th: Q };
+    if (q > turn) return { s: side.s, th: mix(Q, PI, (q - turn) / (1 - turn)), e: e + 0.004 };
+    const s = mix(f.s, side.s, over);
+    return { s, th: within(s, mix(f.th, side.th, over)), e: e + 0.004 };
   };
-  const g = strip(t, t.steps(0.5, 24, t.cell * 0.85), 8, inner, outer, (q, u) => roll(u, width, 0.0055 * ramp(0, 0.15, q)), width, 0.45);
+  const g = strip(t, paced(t, t.steps(0.5, 24, t.cell * 0.85), outer), 8, inner, outer, (q, u) => roll(u, width, 0.0055 * ramp(0, 0.15, q)), width, 0.45);
   t.pair(c, g, { borders: ['none', behind ? 'none' : 'seam', 'none', 'free'], thick: 0.003 });
+  if (bloom) {
+    // Pinned in the middle of the left side, over the breast.
+    const y = mix(yB, yN, 0.66), s = form.at(y);
+    flower(t, bloom, edge(y) + width * 0.5, form.level(s).y, e + 0.0085);
+  }
 }
 
 export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, facing: Cloth, cuffs: Cloth | null, silk: Cloth | null, buttons: Button[], bolt: Bolt): { cut: TorsoCut; ends: number } {
@@ -220,7 +239,7 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
   }
 
   // Lapels and collar.
-  if (w.lapels === 'shawl') shawl(t, facing, cut.edge!, yB, e, a * 0.37, 0.016, true);
+  if (w.lapels === 'shawl') shawl(t, facing, cut, yB, e, a * 0.37, 0.016, true, w.flower ? bolt(w.flower) : null);
   else notched(t, w.lapels === 'peak', facing, cloth, cut.edge!, yB, e, a, w.flower ? bolt(w.flower) : null);
 
   // Buttons: only the ones a gentleman would show, the lowest left undone all the same.

@@ -9,6 +9,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
+- The Raccoon comes dressed for the party: ivory dinner jacket with a black satin collar, black tie and a red carnation. The eyeshade and sleeve garters are gone.
 - Running (Shift) is over half as fast again, and is a real run: both feet leave the floor, the body leans in and the arms pump.
 - The game draws with WebGPU, which loads sooner and runs a full room faster. Browsers without it get WebGL 2 by themselves; add `?gl=1` to the address to ask for it.
 - Films are shared at their own size and up to 60 frames a second, at twice the data rate or more; before, 1080p and 30 at most. Whoever shares needs about 10 Mbps of upload, or 13 above 1080p.

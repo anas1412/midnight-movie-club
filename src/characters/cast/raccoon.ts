@@ -1,6 +1,3 @@
-import { add } from '../../render/geometry';
-import type { Materials } from '../../render/materials/library';
-import { banded, brow, headband, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
 import type { CharacterSpec } from '../spec';
@@ -8,12 +5,11 @@ import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } fro
 import { cheeks, mouth, muzzle, roundEars, snub } from './heads';
 import { tailOf } from './tails';
 import { nails, paws } from './paws';
-import { eyeshade } from './fittings';
-import type { Wear } from '../tailoring/wear';
+import type { Fabric, Wear } from '../tailoring/wear';
 
-/** The Raccoon: "the card sharp". Stocky, masked, ringed tail. Dealer's eyeshade, striped shirt, black waistcoat, sleeve garters. */
+/** The Raccoon: "the card sharp". Stocky, masked, ringed tail. Ivory dinner jacket, black tie, a red carnation. */
 const GREY = 0x827c75, DARK = 0x2b2624, PALE = 0xe4dccf;
-const SHIRT = 0xece2cc, STRIPE = 0x6f88ad, BLACK = 0x1d1b1e, SLATE = 0x4a4a50, OXBLOOD = 0x6e1423;
+const IVORY = 0xe9dfc8, WHITE = 0xf4f0e8, BLACK = 0x17161a, RED = 0x9c1626;
 
 const TAIL: V3[] = [[0, 0.49, -0.06], [0, 0.41, -0.185], [0, 0.385, -0.315], [0, 0.42, -0.445], [0, 0.51, -0.545], [0, 0.625, -0.6]];
 const TAILED = tailOf(TAIL, [0.03, 0.052, 0.068, 0.072, 0.064, 0.026], { color: GREY, fur: 1.3, rings: [1.15, 1.95, 2.75, 3.55, 4.75].map((at, i) => ({ at, long: i === 4 ? 0.12 : 0.05, color: DARK })) });
@@ -29,9 +25,6 @@ const BELLY: Part = { c: [0, 0.67, 0.015], r: [0.16, 0.14, 0.135] };
 const CHEST: Part = { c: [0, 0.82, 0.005], r: [0.155, 0.125, 0.12] };
 
 const PAWS = paws(B, { hand: 0x3b3532, foot: 0x3b3532, wrist: LOOK.arm[2], handR: 0.042, footR: 0.048, footLen: 0.13, fur: 0.18, fingers: 4, long: 1.72, thick: 0.205, toes: 5, pad: 0x57494a, claws: 1.1 });
-
-/** The eyeshade's band: its height in front and behind, and how wide it is. */
-const BAND: [number, number, number] = [1.231, 1.193, 0.026];
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -60,36 +53,30 @@ function body(): Prim[] {
   return p;
 }
 
-/** A dealer's working clothes: striped shirt held up at the sleeves by garters, black waistcoat with a satin back. */
+/** Dressed for the casino: an ivory dinner jacket with a black satin shawl collar, as worn with black tie on warm evenings from the 1930s. */
+const SATIN: Fabric = { weave: 'satin', color: BLACK };
 const WEAR: Wear = {
-  trousers: { cloth: { weave: 'worsted', color: SLATE }, turnUps: true },
-  shirt: { cloth: { weave: 'poplin', color: SHIRT, stripe: { color: STRIPE, gap: 0.0125, width: 0.0022 } }, collar: 'turned', sleeves: 1, cuffs: 'buttoned', garters: { weave: 'satin', color: OXBLOOD } },
-  waistcoat: { cloth: { weave: 'worsted', color: BLACK }, back: { weave: 'satin', color: 0x26222a }, buttons: { count: 5, color: 0x8f8a84 }, closes: 0.42, card: true },
-  neck: { kind: 'bow', cloth: { weave: 'satin', color: 0x151316 } },
+  trousers: { cloth: { weave: 'worsted', color: BLACK }, braid: SATIN },
+  shirt: { cloth: { weave: 'poplin', color: WHITE }, collar: 'turned', sleeves: 0, links: 0xc9a24a },
+  jacket: { cloth: { weave: 'worsted', color: IVORY }, facing: SATIN, lapels: 'shawl', buttons: { count: 1, color: BLACK }, closes: 0.08, sleeves: 1, flower: { weave: 'poplin', color: RED } },
+  neck: { kind: 'bow', cloth: SATIN },
 };
 
-/** Green eyeshade, nose, whiskers and fingers. */
-function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
+/** Nose, whiskers and fingers. A gentleman takes his hat off indoors, and the mask is better seen without. */
+function dress(rig: Rig, prims: Prim[]): void {
   nails(rig, PAWS.claws, 0x14110f);
-  const head = rig.bone('head'), h = rig.rest('head');
-  // The band hugs the head all the way round; the brim stays clear of the eyes.
-  const shade = seat(head, h, fit);
-  shade.rotation.x = -0.13;
-  add(head, headband(prims, ...BAND, 0.0085), mats.felt(0x1a2a20), { x: -h.x, y: -h.y, z: -h.z });
-  eyeshade(shade, fit.rx * 1.02 + 0.005, fit.rz * 1.02 + 0.005);
   snub(rig, [0, 1.124, 0.248], 0.02, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.1, 0.145], nose: -0.06, part: 0.13, sag: 0.05, lift: 0.17, round: 1.3, out: 0.0035 });
   whiskers(rig, [0.036, 1.1, 0.202], 0.1);
 }
 
 export function raccoon(): CharacterSpec {
-  const prims = body(), fit = brow(prims, 1.212);
+  const prims = body();
   return {
     name: 'Raccoon',
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
-    furMask: banded(...BAND),
     furLength: 0.03,
     eyes: [
       { pos: [0.07, 1.16, 0.132], radius: 0.029, iris: 0x4a2f18, yaw: 0.36 },
@@ -99,6 +86,6 @@ export function raccoon(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.095,
     tailBones: TAIL.length - 1,
-    dress: (rig, mats) => dress(rig, mats, fit, prims),
+    dress: (rig) => dress(rig, prims),
   };
 }

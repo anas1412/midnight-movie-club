@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type Bone, type Material, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, MeshPhysicalMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type Bone, type Material, type Object3D } from 'three';
 import { add } from '../../render/geometry';
 import { markNoSolid } from '../../render/layers';
 import type { SoftFit } from './hats';
@@ -196,14 +196,4 @@ export function monocle(head: Bone, metal: Material, silk: Material, eye: V3, r:
   markNoSolid(add(rim, new CircleGeometry(r, 36), glass(), { cast: false, receive: false }));
   head.add(rim);
   add(head, wire(cord, 0.0016, 36), silk, { cast: false });
-}
-
-/** A dealer's eyeshade: a peak of tinted celluloid bound at its edge. */
-export function eyeshade(hat: Group, rx: number, rz: number): void {
-  const celluloid = new MeshPhysicalMaterial({ color: 0x15784a, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.78, side: DoubleSide, emissive: 0x07301c });
-  const reach = 0.075, arc = 1.3, droop = 0.05;
-  const shade = add(hat, peak(rx, rz, reach, arc, droop, 0.0014), celluloid, { cast: false });
-  markNoSolid(shade);
-  const edge = line(28).map((r): V3 => { const a = (r * 2 - 1) * arc, wide = reach * max(0, cos((a / arc) * PI / 2)) ** 0.62; return [(rx + wide * 0.96) * sin(a), -droop * (wide / reach) ** 1.6 - 0.35 * droop * (a / arc) ** 2, (rz + wide) * cos(a)]; });
-  add(hat, wire(edge, 0.0024, 56), new MeshStandardMaterial({ color: 0x0c2c1c, roughness: 0.5 }), { cast: false });
 }

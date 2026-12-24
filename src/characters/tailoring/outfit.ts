@@ -43,7 +43,7 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
   if (wear.trousers) lower(trousers(t, wear.trousers, legs(wear.trousers.cloth), wear.trousers.braid ? legs(wear.trousers.braid) : null));
   if (wear.skirt) lower(skirt(t, wear.skirt, legs(wear.skirt.cloth)));
   if (wear.shirt) {
-    const on = bolt(0), made = shirt(t, wear.shirt, on(wear.shirt.cloth), wear.shirt.garters ? on(wear.shirt.garters) : null, buttons, wear.jacket ? t.armLength * wear.jacket.sleeves - 0.008 : null);
+    const on = bolt(0), made = shirt(t, wear.shirt, on(wear.shirt.cloth), buttons, wear.jacket ? t.armLength * wear.jacket.sleeves - 0.008 : null);
     sleeve = made.ends;
   }
   // Shirt buttons that are under something else are never seen, and would only push through it.

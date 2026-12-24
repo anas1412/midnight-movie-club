@@ -194,7 +194,7 @@ export class Cutter {
     this.pair(c, grid, { tube: true, borders: ['seam', last, 'none', 'none'] });
   }
 
-  /** A band round the arm: a cuff, a roll, a garter. */
+  /** A band round the arm: a cuff or a roll. */
   band(c: Cloth, from: number, to: number, radius: (d: number, g: number) => number, e: number, borders: [Border, Border] = ['free', 'free']): void {
     const N = this.steps(to - from, 3, this.cell * 0.7), M = this.steps(0.36, 16);
     this.pair(c, line(N).map((k) => Array.from({ length: M }, (_, j) => { const g = (2 * PI * j) / M, d = mix(from, to, k); const q = this.round(d, g, radius(d, g), e); q.uv = [(g - PI) * radius(d, PI), -d]; return q; })), { tube: true, borders: [...borders, 'none', 'none'], thick: 0.0022 });

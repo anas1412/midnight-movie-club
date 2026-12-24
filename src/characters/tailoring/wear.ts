@@ -28,11 +28,10 @@ export interface Wear {
     cloth: Fabric; collar: 'turned' | 'wing';
     /** How far down the arm it goes, 1 being the wrist; 0 for one worn under a jacket, that only shows its cuffs. */
     sleeves: number; cuffs?: 'buttoned' | 'rolled';
-    garters?: Fabric;
     /** Cuff links, and their colour. */
     links?: number;
   };
-  waistcoat?: { cloth: Fabric; back: Fabric; buttons: { count: number; color: number }; lapels?: Fabric; /** A watch chain, from a buttonhole to one pocket or to both. */ chain?: 'single' | 'double'; /** A playing card up the pocket. */ card?: boolean; /** How high it closes: 0 at the waist, 1 at the collar bones. */ closes: number };
+  waistcoat?: { cloth: Fabric; back: Fabric; buttons: { count: number; color: number }; lapels?: Fabric; /** A watch chain, from a buttonhole to one pocket or to both. */ chain?: 'single' | 'double'; /** How high it closes: 0 at the waist, 1 at the collar bones. */ closes: number };
   jersey?: { cloth: Fabric; rib: Fabric; neck: 'roll' | 'v'; sleeves: boolean };
   jacket?: {
     cloth: Fabric; facing: Fabric; lapels: 'notch' | 'peak' | 'shawl';
