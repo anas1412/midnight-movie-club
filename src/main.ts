@@ -944,9 +944,9 @@ const voiceKey = (i: number): string => `person ${nameOf(i)}`;
 const voiceOf = (i: number): { volume: number; muted: boolean } => settings.voices[voiceKey(i)] ?? { volume: 1, muted: false };
 /** What a key for company says to somebody alone in the house. */
 const ALONE = { mic: 'The microphone works in a shared room. Open or join one in the hall', chat: 'Chat works in a shared room. Open or join one in the hall' };
-/** What the microphone's key says. On is plain from the bar. */
+/** What the microphone's key says. */
 const MIC_SAYS: Record<Mic, string> = {
-  on: '', off: 'Microphone is off', unarmed: ALONE.mic,
+  on: 'Microphone is on', off: 'Microphone is off', unarmed: ALONE.mic,
   blocked: 'Your browser is blocking the microphone. Allow it beside the address, then press B',
   missing: 'No microphone found. Plug one in, then press B',
   busy: 'The microphone did not start. Another app may be using it',
@@ -1204,7 +1204,11 @@ const toggleMouse = (): void => {
 };
 document.addEventListener('pointerlockchange', () => {
   hud.setMouse(!input.locked);
-  if (input.locked) { mouseFree = false; return; }
+  if (input.locked) {
+    if (mouseFree && state.current === 'room') hud.say('The mouse looks around again');
+    mouseFree = false;
+    return;
+  }
   // Letting the mouse go to use a prop, or with Alt, is not a pause.
   if (state.current !== 'room' || using || mouseFree) return;
   // The browser lets the mouse go for Escape, and also when another window or screen is used. Only
@@ -1266,7 +1270,7 @@ const act = (action: Action): void => {
     else void voice.toggleMic().then((mic) => { hud.setMic(voice.micOn); hud.say(MIC_SAYS[mic]); });
   }
   else if (action === 'chat') { if (session.online) chat.open(); else hud.say(ALONE.chat); }
-  else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); }
+  else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); hud.say(`The television is ${settings.music ? 'on' : 'off'}`); }
   else if (action === 'view') leanIn = !leanIn;
 };
 input.onAction(act);

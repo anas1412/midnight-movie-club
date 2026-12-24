@@ -34,6 +34,7 @@ Everyone in a room has to refresh the page after this update.
 - The frame counter is gone from the corner; F3 still shows it.
 - The Fox is a detective: a belted trench coat, a brown fedora and a red tie. The Crow is an undertaker: a charcoal frock coat, a black tie and a bowler with a mourning band. The Dragon is still purple, in a midnight-blue velvet jacket with gold cord and a ruby at the throat. The top hat is gone; there is a crest on the head, and the wings have a thickness.
 - Watching the film (V), full screen (F) and freeing the mouse (Alt) are in the bar at the bottom.
+- A notice when the microphone or the television comes on, not only when it goes off, and when Alt takes the mouse back.
 - The microphone and chat keys say why when they cannot work: nobody to talk to yet, or a microphone that is blocked, missing or in use.
 - The cinema's ceiling keeps its colour from the back of the room, and no branches of the street's trees come through its walls.
 - The Cat's and Rabbit's skirts, and the Fox's and Crow's coats, lie over the legs on a seat, with no flap folding up in the lap.
