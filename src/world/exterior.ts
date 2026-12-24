@@ -1,6 +1,6 @@
 import {
   BoxGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, MeshBasicMaterial, MeshStandardMaterial, Path, PlaneGeometry,
-  Shape, SphereGeometry, SpotLight, type BufferGeometry, type Material, type PointLight,
+  Shape, SphereGeometry, SpotLight, type BufferGeometry, type Material, type PointLight, Vector3,
 } from 'three';
 import { seeded } from '../core/math';
 import { add, rbox, turned, worldUV } from '../render/geometry';
@@ -177,7 +177,11 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
     }
   }
   // A white timber cornice under the eaves, on blocks, and the slates over it.
-  const eave = (out: number, y0: number, y1: number): void => { block(near, white, -HALF - out, HALF + out, y0, y1, -DEPTH - 0.2 - out, FRONT + out); };
+  // It goes round on top of the walls only: right across, it would lie under the cinema's ceiling.
+  const eave = (out: number, y0: number, y1: number): void => {
+    for (const [z0, z1] of [[BACK, FRONT + out], [-DEPTH - 0.2 - out, -DEPTH]]) block(near, white, -HALF - out, HALF + out, y0, y1, z0, z1);
+    for (const [x0, x1] of [[-HALF - out, -HALF + SIDE], [HALF - SIDE, HALF + out]]) block(near, white, x0, x1, y0, y1, -DEPTH, BACK);
+  };
   eave(0.05, EAVES - 0.22, EAVES); eave(0.16, EAVES, EAVES + 0.07); eave(0.42, EAVES + 0.17, EAVES + 0.3);
   for (let x = -HALF - 0.1; x <= HALF + 0.11; x += 0.36) block(near, white, x - 0.055, x + 0.055, EAVES + 0.07, EAVES + 0.17, FRONT, FRONT + 0.36, false);
   for (let z = -DEPTH; z < FRONT; z += 0.36) block(near, white, -HALF - 0.36, -HALF, EAVES + 0.07, EAVES + 0.17, z - 0.055, z + 0.055, false);
@@ -423,12 +427,18 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   for (const l of LAMPS) { const g = lampPost.clone(); g.position.set(l.x, GROUND + LAMP_HEIGHT - 3.45, l.z); far.add(g); }
 
   // Bare planes along the pavements and in the gardens: three trees' shapes, stood about.
-  const trees = [bareTree(4, 9), bareTree(9, 9), bareTree(23, 9)];
+  const SEEDS = [4, 9, 23], trees = SEEDS.map((seed) => bareTree(seed, 9));
+  /** Whether a point is in the house, or within a hand of it. */
+  const housed = (x: number, y: number, z: number): boolean => Math.abs(x) < HALF + 0.6 && z > -DEPTH - 0.8 && z < FRONT + 0.6 && y < roofY + RISE;
+  const at = new Vector3();
   for (const [kind, x, z, size, turn] of [
     [0, 6.1, 8.6, 0.8, 0.4], [1, -6.9, 8.3, 0.72, 2.2], [2, -17.4, -3.6, 0.95, 1], [0, -17.4, 11, 0.9, 3], [1, -17.4, -19, 1, 5], [2, 9.5, -2, 1.2, 0.3],
     [1, 6, 21.4, 0.95, 4], [2, -9.5, 21.4, 1, 2.6], [0, 17, 21.4, 1, 1.4], [0, 13.5, 9, 0.85, 5.2], [2, -9, -30, 1, 0], [1, -3, -12, 1.25, 1.9],
   ]) {
-    const t = add(group, trees[kind], bark, { x, y: GROUND, z, ry: turn });
+    // One that reaches the house has been cut back from it, and so has a shape of its own.
+    const c = Math.cos(turn) * size, s = Math.sin(turn) * size, cut = (p: Vector3): boolean => housed(x + p.x * c + p.z * s, GROUND + p.y * size, z - p.x * s + p.z * c);
+    const by = trees[kind].getAttribute('position'), reaches = Array.from({ length: by.count }, (_, i) => i).some((i) => cut(at.fromBufferAttribute(by, i)));
+    const t = add(group, reaches ? bareTree(SEEDS[kind], 9, cut) : trees[kind], bark, { x, y: GROUND, z, ry: turn });
     t.scale.setScalar(size);
     markNoSolid(t);
   }

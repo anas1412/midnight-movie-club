@@ -51,12 +51,27 @@ export function backed(b: Box, x: number, z: number): Box {
   return out;
 }
 
+/** The corners of a box's own footprint, turned as it is. */
+function corners(b: Box): [number, number][] {
+  const t = b.turn;
+  if (!t) return [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]];
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [t.x + i * t.hw * t.c + j * t.hd * t.s, t.z - i * t.hw * t.s + j * t.hd * t.c]);
+}
+/** Whether a line square to one of `a`'s sides runs clear between the two. */
+function parted(a: Box, b: Box): boolean {
+  const c = a.turn?.c ?? 1, s = a.turn?.s ?? 0, p = corners(a), q = corners(b);
+  return [[c, -s], [s, c]].some(([x, z]) => {
+    const along = (list: [number, number][]): number[] => list.map(([u, v]) => u * x + v * z), m = along(p), n = along(q);
+    return Math.max(...m) <= Math.min(...n) || Math.max(...n) <= Math.min(...m);
+  });
+}
+
 /** Pairs of boxes that stand inside one another, by index. A sound layout has none. */
 export function overlaps(boxes: readonly Box[]): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i], b = boxes[j];
-    if (a.minX < b.maxX && b.minX < a.maxX && a.minZ < b.maxZ && b.minZ < a.maxZ) out.push([i, j]);
+    if (!parted(a, b) && !parted(b, a)) out.push([i, j]);
   }
   return out;
 }

@@ -87,10 +87,10 @@ export function wingback(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.96, d: 0.92, h: 1.3 }], seats: [{ x: 0, y: 0.53, z: -0.08, tail: -1, width: 0.3, front: 0.44, arm: 0.205 }] };
 }
 
-/** A low tub chair in mustard velvet, fluted like a shell from arm to arm, on a polished plinth. Faces +Z. */
-export function armchair(mats: Materials): Prop {
+/** A low tub chair in velvet, mustard unless told otherwise, fluted like a shell from arm to arm, on a polished plinth. Faces +Z. */
+export function armchair(mats: Materials, colour: number = PALETTE.mustard): Prop {
   const g = new Group();
-  const cover = mats.velvet(PALETTE.mustard), wood = mats.wood(PALETTE.walnut, 0.9);
+  const cover = mats.velvet(colour), wood = mats.wood(PALETTE.walnut, 0.9);
   const FRONT = 0.33, BACK = -0.27, HALF = 0.325, HEM = 0.13;
   const outline = horseshoe(HALF, FRONT, BACK, 0.25), length = plan(outline, 0.05).at(-1)!.s;
   // As many flutes as fit whole; each as many steps wide.

@@ -289,7 +289,7 @@ function coatSkirt(t: Cutter, w: { hem: number; at: number; wide: number }, clot
   };
   // Closed down to the root of the tail, then open round it, and falling nearly shut again below.
   const gap = (y: number): number => { const above = ramp(w.at + w.wide * 1.5, w.at + w.wide * 0.35, y), below = ramp(w.at - w.wide * 0.9, w.at - w.wide * 2.6, y); return max(0.002, above * mix(w.wide, 0.024, below)); };
-  const spot = (y: number, th: number, up: number): Pt => hung(t, y, th, e + up, out(y, th), 0.11);
+  const spot = (y: number, th: number, up: number): Pt => hung(t, y, th, e + up, out(y, th));
   const across = (y: number, x: number): number => {
     let lo = 0, hi = Q;
     for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (spot(y, m, 0).p[0] < abs(x)) lo = m; else hi = m; }
@@ -577,22 +577,27 @@ export function trousers(t: Cutter, w: NonNullable<Wear['trousers']>, cloth: Clo
 
 /**
  * A place on cloth hanging from the hips, `a` round from the front and `d` further out than the body: which bones carry it, and how
- * it hangs below them. `sag` is how much of the front is carried by the lap: bones that go with the thighs, but on a seat stay
- * behind with the hips (animator.ts), so that it settles on the legs and between them, where it would stand off by all the room it hangs with.
+ * it hangs below them. The front is on bones that go with the legs,
+ * but on a seat press it down on them (animator.ts), where it would stand off by all the room it hangs with. The sides go with the legs only.
  */
-function hung(t: Cutter, y: number, a: number, e: number, d: number, sag = 0): Pt {
+function hung(t: Cutter, y: number, a: number, e: number, d: number): Pt {
   const { form, hip, leg } = t.fig, yHip = form.level(hip).y - 0.01, s = form.at(max(y, yHip));
   // Below the hips it falls straight, clear of the legs.
   const q = form.point(s, a, e), h = hypot(q.n[0], q.n[2]) || 1, p: V3 = [q.p[0] + (q.n[0] / h) * d, y > yHip ? q.p[1] : y, q.p[2] + (q.n[2] / h) * d];
   // In front it lies on the thighs and shins. Behind it hangs from the hips, on bones of its own that the legs only push (animator.ts).
   const back = ramp(0.35, -0.35, cos(a)), shin = ramp(leg.knee + 0.05, leg.knee - 0.08, y), left = ramp(-0.05, 0.05, p[0]), hangs = back * ramp(yHip + 0.05, yHip - 0.045, y), w: Pt['w'] = [];
-  const stays = sag * ramp(yHip, yHip - 0.16, y) * (2 - ramp(0.02, 0.075, abs(p[0]))), front = (1 - hangs) * (1 - stays);
+  const front = 1 - hangs, over = ramp(0.35, 0.75, cos(a)), mid = over * ramp(0.055, 0.005, abs(p[0])) * ramp(yHip, yHip - 0.06, y);
   for (const [side, k] of [['L', left], ['R', 1 - left]] as const) if (k > 0) {
     w.push([`skirt${side}`, k * hangs * (1 - shin)], [`hem${side}`, k * hangs * shin]);
-    if (shin > 0) w.push([`thigh${side}`, k * front * (1 - shin)], [`shin${side}`, k * front * shin]);
+    if (shin > 0) w.push([`thigh${side}`, k * front * (1 - shin) * (1 - over)], [`shin${side}`, k * front * shin * (1 - over)], [`lap${side}`, k * front * (1 - shin) * over], [`drape${side}`, k * front * shin * over]);
   }
-  if (shin <= 0) w.push(...t.body(p).map(([bone, k]) => [bone, k * front] as [string, number]));
-  if (stays > 0) w.push(['lapL', left * (1 - hangs) * stays], ['lapR', (1 - left) * (1 - hangs) * stays]);
+  if (shin <= 0) for (const [bone, k] of t.body(p)) {
+    const side = bone.startsWith('thigh') ? bone.slice(-1) : null;
+    w.push([bone, k * front * (side ? 1 - over : 1)]);
+    if (side) w.push([`lap${side}`, k * front * over]);
+  }
+  // Between the legs, on a bone of its own.
+  if (mid > 0) { for (const pull of w) pull[1] *= 1 - mid; w.push(['between', mid]); }
   return { p, n: [q.n[0], 0, q.n[2]], uv: [0, y], w, on: y > yHip ? [s, a] : undefined };
 }
 
@@ -602,7 +607,7 @@ function hanging(t: Cutter, cloth: Cloth, top: number, hem: (th: number) => numb
   const grid = line(R).map((k) => {
     let along = 0, was: V3 | null = null;
     return Array.from({ length: cols + 1 }, (_, j) => {
-      const th = (2 * PI * j) / cols, a = th > PI ? th - 2 * PI : th, y = mix(yTop, hem(a), k), q = hung(t, y, a, e, out(y, a), 0.11);
+      const th = (2 * PI * j) / cols, a = th > PI ? th - 2 * PI : th, y = mix(yTop, hem(a), k), q = hung(t, y, a, e, out(y, a));
       if (was) along += hypot(q.p[0] - was[0], q.p[2] - was[2]);
       was = q.p;
       return { ...q, p: [q.p[0], y, q.p[2]] as V3, uv: [along, y] as [number, number] };

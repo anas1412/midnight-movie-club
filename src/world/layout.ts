@@ -3,20 +3,29 @@ export interface Placement { prop: string; x: number; z: number; yaw: number }
 
 const toward = (x: number, z: number, tx: number, tz: number): number => Math.atan2(tx - x, tz - z);
 
-// Aisles: a metre down the middle between the futons, and at least 0.7 m between a futon and the chair beside it.
+// A room to talk in that also shows films. In the middle two sofas face each other over a low table, turned a little
+// toward the screen, and two chairs close the ring at the back, open at the corners to walk in. Down either side is a
+// place for two, half facing each other across a small table: at the window, and by the books. Every guest has somebody
+// to talk to in front of them, and the picture within a turn of the head.
 export const LAYOUT: Placement[] = [
-  { prop: 'futon', x: -1.6, z: 1.25, yaw: Math.PI },
-  { prop: 'futon', x: 1.6, z: 1.25, yaw: Math.PI },
-  { prop: 'wingback', x: -3.35, z: -0.75, yaw: toward(-3.35, -0.75, 0, -4) },
-  { prop: 'armchair', x: 3.3, z: -0.75, yaw: toward(3.3, -0.75, 0, -4) },
+  { prop: 'futon', x: -1.7, z: -1.26, yaw: 1.77 },
+  { prop: 'futon', x: 1.7, z: -1.26, yaw: -1.77 },
+  { prop: 'lowTable', x: 0, z: -1.35, yaw: 0 },
+  { prop: 'armchair', x: -0.98, z: 1.27, yaw: 2.95 },
+  { prop: 'armchair', x: 0.98, z: 1.27, yaw: -2.95 },
+  // At the window.
+  { prop: 'wingback', x: -3.66, z: -1, yaw: 1.8 },
+  { prop: 'tubGreen', x: -3.38, z: -3.12, yaw: 0.92 },
+  { prop: 'popcorn', x: -3.95, z: -2.08, yaw: 0.4 },
+  // By the books.
+  { prop: 'armchair', x: 3.29, z: 0.97, yaw: -2.54 },
+  { prop: 'tubGreen', x: 3.86, z: -0.42, yaw: -1.6 },
+  { prop: 'champagne', x: 4.1, z: 0.42, yaw: -0.4 },
+  { prop: 'bookshelf', x: 4.3, z: -1.95, yaw: -Math.PI / 2 },
   { prop: 'tv', x: 3.45, z: -3.3, yaw: toward(3.45, -3.3, 0.5, 0.5) },
-  { prop: 'lampA', x: -3.9, z: -3.2, yaw: 0 },
-  { prop: 'lampB', x: 3.85, z: 1.6, yaw: 0 },
+  { prop: 'lampA', x: -4.12, z: -3.62, yaw: 0 },
+  { prop: 'lampB', x: 4.1, z: 1.5, yaw: 0 },
   { prop: 'gramophone', x: -3.85, z: 3.2, yaw: toward(-3.85, 3.2, 0, 0) },
-  { prop: 'bookshelf', x: 4.3, z: -1.6, yaw: -Math.PI / 2 },
-  // Something to drink and something to eat at the sofas' outer arms.
-  { prop: 'popcorn', x: -2.92, z: 1.2, yaw: 0.4 },
-  { prop: 'champagne', x: 2.92, z: 1.2, yaw: -0.4 },
   { prop: 'palm', x: -4.08, z: 0.55, yaw: 0 },
 ];
 
@@ -39,11 +48,11 @@ export const FIXTURES = [
 
 /**
  * Where each guest of the cast stops after coming up the stairs, facing the screen: behind the
- * futons, on the side away from the stairwell.
+ * seats, on the side away from the stairwell.
  */
 export const STANDING = [
-  { x: 0, z: 2.7 }, { x: -1, z: 2.7 }, { x: -2, z: 2.7 }, { x: -3, z: 2.7 }, { x: 0.3, z: 1.95 },
-  { x: -0.4, z: 3.45 }, { x: -1.4, z: 3.45 }, { x: -2.4, z: 3.45 }, { x: -3.4, z: 1.95 },
+  { x: 0, z: 2.7 }, { x: -0.9, z: 3.06 }, { x: -1.94, z: 3.06 }, { x: -2.98, z: 3.06 }, { x: 0.1, z: 1.9 },
+  { x: -0.38, z: 3.57 }, { x: -1.42, z: 3.57 }, { x: -2.46, z: 3.57 }, { x: -3.4, z: 1.95 },
 ].map((p) => ({ ...p, yaw: Math.PI }));
 
 /** Where the player walks in. */

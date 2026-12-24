@@ -3,26 +3,56 @@ import { describe, expect, it } from 'vitest';
 import { clearLine, wayRound, type Spot } from '../src/player/route';
 import { standPoint, type Seat } from '../src/player/seats';
 import type { Materials } from '../src/render/materials/library';
-import { boxAt, type Box } from '../src/world/colliders';
-import { FIXTURES, LAYOUT } from '../src/world/layout';
+import { boxAt, overlaps, PANELLING, pushOut, type Box } from '../src/world/colliders';
+import { CAST } from '../src/characters/cast';
+import { FIXTURES, LAYOUT, STANDING } from '../src/world/layout';
 import type { Prop } from '../src/world/prop';
 import { armchair, wingback } from '../src/world/props/chairs';
+import { lowTable } from '../src/world/props/bar';
+import { bookshelf } from '../src/world/props/bookshelf';
+import { palm, sideTable } from '../src/world/props/comforts';
 import { futon } from '../src/world/props/futon';
 
 const plain = new MeshBasicMaterial();
-const mats = { wood: () => plain, velvet: () => plain, leather: () => plain, brass: plain } as unknown as Materials;
-const make: Record<string, (m: Materials) => Prop> = { futon, wingback, armchair };
+const mats = new Proxy({}, { get: (_, k) => (k === 'brass' ? plain : () => plain) }) as unknown as Materials;
+const make: Record<string, (m: Materials) => Prop> = { futon, wingback, armchair, tubGreen: armchair, lowTable, bookshelf, palm: (m) => palm(m, { seed: 2, tall: 1.1 }), popcorn: (m) => sideTable(m, 'popcorn'), champagne: (m) => sideTable(m, 'champagne') };
+
+/** What the props that need a browser to be made take up, as they say themselves. */
+const SOLID: Record<string, [w: number, d: number]> = { lampA: [0.4, 0.4], lampB: [0.4, 0.4], tv: [1.06, 0.56], gramophone: [0.76, 0.76] };
 
 /** The cinema's seats where they stand, as the game places them (world/room.ts). */
 const boxes: Box[] = FIXTURES.map((f) => boxAt(f.x, f.z, f.w, f.d, f.h)), seats: Seat[] = [];
 for (const at of LAYOUT) {
+  const [w, d] = SOLID[at.prop] ?? [];
+  if (w) boxes.push(boxAt(at.x, at.z, w, d, 1, at.yaw));
   const prop = make[at.prop]?.(mats);
   if (!prop) continue;
   const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
   for (const b of prop.boxes) boxes.push(boxAt(at.x + b.x * c + b.z * s, at.z - b.x * s + b.z * c, b.w, b.d, b.h, at.yaw));
-  for (const seat of prop.seats) seats.push({ ...seat, id: seats.length, x: at.x + seat.x * c + seat.z * s, z: at.z - seat.x * s + seat.z * c, yaw: at.yaw, occupant: null });
+  for (const seat of prop.seats) seats.push({ ...seat, id: seats.length, x: at.x + seat.x * c + seat.z * s, z: at.z - seat.x * s + seat.z * c, yaw: at.yaw, occupant: null,
+    ...(seat.from && { stand: { x: at.x + (seat.x + seat.from[0]) * c + (seat.z + seat.from[1]) * s, z: at.z - (seat.x + seat.from[0]) * s + (seat.z + seat.from[1]) * c } }) });
 }
 const inside = (r: number) => (p: Spot): boolean => Math.abs(p.x) <= 4.44 - r && Math.abs(p.z) <= 3.94 - r;
+
+describe("the cinema's seats", () => {
+  it('are enough for everyone, and none stands inside another', () => {
+    expect(seats.length).toBeGreaterThanOrEqual(CAST.length);
+    expect(overlaps(boxes)).toEqual([]);
+  });
+  it('are for talking: everybody has somebody else before them, near enough to talk to', () => {
+    for (const s of seats) expect(seats.some((o) => {
+      const dx = o.x - s.x, dz = o.z - s.z, far = Math.hypot(dx, dz), faces = (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / far, back = -(dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw)) / far;
+      return o !== s && far < 3.6 && faces > 0.35 && back > 0.35;
+    }), `seat ${s.id}`).toBe(true);
+  });
+  it('are for films too: the picture is within a turn of the head from every one', () => {
+    // A guest's head and eyes turn 1.1 radians to a side (characters/animator.ts).
+    for (const s of seats) { const dx = -s.x, dz = -3.93 - s.z; expect(Math.acos((dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / Math.hypot(dx, dz)), `seat ${s.id}`).toBeLessThan(1); }
+  });
+  it('leave room to stand for all who come up the stairs', () => {
+    for (const s of STANDING) { const p = { x: s.x, z: s.z }; pushOut(p, 0.3, boxes, { halfWidth: 4.44 + PANELLING, halfDepth: 3.94 + PANELLING, height: 3 }); expect(p).toEqual({ x: s.x, z: s.z }); }
+  });
+});
 
 describe('the way to a seat', () => {
   it('knows a clear line from a blocked one', () => {

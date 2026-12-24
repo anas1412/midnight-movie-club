@@ -46,7 +46,8 @@ export function bipedBones(b: Build): BoneSpec[] {
       { name: `foot${s}`, parent: `shin${s}`, pos: [side * b.hipX, b.ankleY, 0] },
     );
   }
-  if (b.skirt) for (const [s, side] of [['L', 1], ['R', -1]] as const) list.push({ name: `skirt${s}`, parent: 'hips', pos: [side * b.hipX, b.hipY, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [side * b.hipX, b.kneeY, 0] }, { name: `lap${s}`, parent: 'hips', pos: [side * b.hipX, b.hipY, 0] });
+  if (b.skirt) list.push({ name: 'between', parent: 'hips', pos: [0, b.hipY, 0] });
+  if (b.skirt) for (const [s, side] of [['L', 1], ['R', -1]] as const) list.push({ name: `skirt${s}`, parent: 'hips', pos: [side * b.hipX, b.hipY, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [side * b.hipX, b.kneeY, 0] }, { name: `lap${s}`, parent: `thigh${s}`, pos: [side * b.hipX, b.hipY, 0] }, { name: `drape${s}`, parent: `shin${s}`, pos: [side * b.hipX, b.kneeY, 0] });
   for (let i = 0; i < b.tail.length - 1; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: b.tail[i] });
   return list;
 }

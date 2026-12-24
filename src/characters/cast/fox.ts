@@ -44,7 +44,8 @@ function bones(): BoneSpec[] {
     );
   }
   // The skirts of the coat hang on bones of their own (build.ts).
-  for (const [s, side] of [['L', 1], ['R', -1]] as const) list.push({ name: `skirt${s}`, parent: 'hips', pos: [side * HIP_X, HIP_Y, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [side * HIP_X, KNEE_Y, 0] }, { name: `lap${s}`, parent: 'hips', pos: [side * HIP_X, HIP_Y, 0] });
+  list.push({ name: 'between', parent: 'hips', pos: [0, HIP_Y, 0] });
+  for (const [s, side] of [['L', 1], ['R', -1]] as const) list.push({ name: `skirt${s}`, parent: 'hips', pos: [side * HIP_X, HIP_Y, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [side * HIP_X, KNEE_Y, 0] }, { name: `lap${s}`, parent: `thigh${s}`, pos: [side * HIP_X, HIP_Y, 0] }, { name: `drape${s}`, parent: `shin${s}`, pos: [side * HIP_X, KNEE_Y, 0] });
   for (let i = 0; i < 5; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: TAIL[i] });
   return list;
 }

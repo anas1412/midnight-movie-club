@@ -40,6 +40,10 @@ const TAU = Math.PI * 2;
 /** How far the hips lean back on a seat, in radians. */
 const RECLINE = -0.14;
 /** How far the feet tip up onto their toes to push off into a jump, in radians. */
+/** How much of the room between a skirt's front and the leg is left once its wearer has sat down. */
+const SETTLED = 0.2;
+/** How far it dips between the legs there. Metres. */
+const DIP = 0.045;
 const TIPTOE = 0.6;
 
 /** Poses the skeleton every frame: idle, walk, sit, look, blink, tail and ears. */
@@ -70,7 +74,7 @@ export class Animator {
     this.halfWidth = rig.rest('armL').x * 1.42;
     this.foot = soleOf(spec);
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
-    if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin };
+    if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin, thigh: spec.body.find((p) => p.name === 'thighL')!.radii![0] };
   }
 
   /** What of a foot, or the shoe on it, can meet the floor, seen from the ankle. */
@@ -83,8 +87,8 @@ export class Animator {
     return low;
   }
 
-  /** A skirt's back: how far behind the hip joint it hangs, and how thick the calf that pushes it is at each end. */
-  private skirt: { behind: number; calf: [number, number] } | null = null;
+  /** A skirt's back: how far behind the hip joint it hangs, how thick the calf that pushes it is at each end, and the thigh at the hip. */
+  private skirt: { behind: number; calf: [number, number]; thigh: number } | null = null;
 
   /** How far the leg just posed pushes the back of a skirt out, in radians about the hip: enough to clear it from the knee down, and no more. */
   private push(s: { behind: number; calf: [number, number] }, thigh: number, shin: number): number {
@@ -222,13 +226,24 @@ export class Animator {
         // On a seat it is tucked under the thigh and goes with the leg.
         rot(this.push(this.skirt, legs.thigh, legs.shin) + Math.max(0, trail) * 0.4 + j.bend * 0.35, 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
         rig.bone(`hem${s}`).quaternion.identity().slerp(rig.bone(`shin${s}`).quaternion, sit);
-        // What lies in the lap settles there.
-        rig.bone(`lap${s}`).quaternion.copy(rig.bone(`thigh${s}`).quaternion).slerp(q1.identity(), sit);
+        // The front of it goes with the leg, and on a seat settles: what hung off the leg by a hand's breadth lies down on it.
+        for (const [name, r] of [['lap', this.skirt.thigh], ['drape', this.skirt.calf[0]]] as const) {
+          const bone = rig.bone(`${name}${s}`), flat = (1 - SETTLED) * sit;
+          bone.scale.z = 1 - flat; bone.position.z = (r + 0.018) * flat;
+        }
       }
       // Toes point down behind the push, and come up to meet the floor.
       const point = j.toes * TIPTOE * (1 - j.air) + j.air * (0.35 + 0.4 * j.drift + (front ? -0.15 : 0.35) * moving);
       rot(lerp(pitch * walk + point, -1.15, sit), 0, 0, qFoot);
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
+    }
+
+    if (this.skirt) {
+      // The cloth between the legs goes half with each, and on a seat dips between them.
+      const mid = rig.bone('between'), flat = (1 - SETTLED) * sit;
+      mid.quaternion.copy(rig.bone('thighL').quaternion).slerp(rig.bone('thighR').quaternion, 0.5);
+      mid.scale.z = 1 - flat;
+      mid.position.copy(rig.rest('between')).sub(rig.rest('hips')).add(v.set(0, 0, (this.skirt.thigh + 0.018) * flat - DIP * sit).applyQuaternion(mid.quaternion));
     }
 
     // Tail: sways on its own, trails behind a turn, and curls round to the side on a seat.

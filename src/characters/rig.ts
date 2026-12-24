@@ -5,7 +5,7 @@ import type { BoneSpec } from './spec';
  * Bones every skeleton has room for. The number is written into a skinned shader, so guests with
  * different numbers of bones would each need shaders of their own; padded to one size they share them.
  */
-const SLOTS = 36;
+const SLOTS = 40;
 
 /** A skeleton whose bones all have no rotation in the bind pose. */
 export class Rig {

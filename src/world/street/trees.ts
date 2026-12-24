@@ -4,8 +4,9 @@ import { seeded } from '../../core/math';
 /**
  * A plane tree in December, bare to the last twig: a trunk that forks, and each limb forking again.
  * Origin at its foot, about `height` metres tall. Every branch is a tapering tube, fewer-sided the thinner it is.
+ * A branch stops short of anywhere that is `cut`.
  */
-export function bareTree(seed: number, height: number): BufferGeometry {
+export function bareTree(seed: number, height: number, cut: (p: Vector3) => boolean = () => false): BufferGeometry {
   const r = seeded(seed), pos: number[] = [], nor: number[] = [], uv: number[] = [];
   const side = new Vector3(), up = new Vector3(), n = new Vector3();
   const tube = (a: Vector3, b: Vector3, ra: number, rb: number, sides: number): void => {
@@ -31,6 +32,7 @@ export function bareTree(seed: number, height: number): BufferGeometry {
       way.x += (r() - 0.5) * 0.22; way.z += (r() - 0.5) * 0.22; way.y += depth > 1 ? 0.07 : 0;
       way.normalize();
       const to = at.clone().addScaledVector(way, length / steps), next = rad * (depth === 0 ? 0.88 : 0.82);
+      if (cut(to)) return;
       tube(at, to, rad, next, sides);
       at = to; rad = next;
       if (depth > 0 && depth < 5 && i < steps - 1 && r() < 0.75) grow(at, turn(way, 0.7 + r() * 0.4), length * 0.55, rad * 0.5, depth + 2);

@@ -195,7 +195,8 @@ lights.moon.intensity = MOON;
 const lightTheNight = (dt: number, house: number): void => {
   doorOpen = clamp(doorOpen + (doorWanted ? dt / 1.1 : -dt / 1.3), 0, 1);
   door.setOpen(ease(doorOpen));
-  indoors = smoothstep(FRONT + 0.4, INNER - 0.3, camera.position.z);
+  // The way out is on the ground floor: whoever is upstairs is indoors right up to the wall.
+  indoors = camera.position.y > UP && camera.position.z < INNER ? 1 : smoothstep(FRONT + 0.4, INNER - 0.3, camera.position.z);
   upstairs = smoothstep(UP + 0.3, UP + 1.4, camera.position.y);
   // The light off the walls stays up a little more than the lamps do, as eyes used to the dark see it.
   setAmbience({ house: Math.max(0, 0.3 + 0.7 * house), door: ease(doorOpen) });
