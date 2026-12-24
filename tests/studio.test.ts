@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler, { slip } from '../api/studio.mjs';
 import { FakeCloud, FakePC, FakeStream } from './fake-cloud';
-import { Studio, tuneOpus } from '../src/net/studio';
+import { filmLayers, Studio, tuneOpus } from '../src/net/studio';
 
 const ROOM = 'a'.repeat(32), OTHER = 'b'.repeat(32), SECRET = 'not a real one';
 let cloud: FakeCloud;
@@ -14,7 +14,7 @@ async function serve(body: unknown, headers: Record<string, string> = { origin: 
   return out;
 }
 const run = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
-const track = (kind: string): MediaStreamTrack => ({ kind, readyState: 'live' }) as MediaStreamTrack;
+const track = (kind: string): MediaStreamTrack => ({ kind, readyState: 'live', getSettings: () => ({ width: 1920, height: 1080 }) }) as unknown as MediaStreamTrack;
 const film = (): MediaStream => new FakeStream([track('video'), track('audio')]) as unknown as MediaStream;
 
 class Watched extends Studio {
@@ -204,6 +204,17 @@ describe('what the server function lets through', () => {
     expect(no.code).toBe(502);
     expect(JSON.stringify(no)).not.toContain(SECRET);
     expect(cloud.requests[0].auth).toBe(`Bearer ${SECRET}`);
+  });
+});
+
+describe('the film', () => {
+  it('goes out at its own size and 60 pictures a second, with a small copy that stays small', () => {
+    const [full, small] = filmLayers(1920, 1080), [large, smallOfLarge] = filmLayers(3840, 2160);
+    expect([full.maxFramerate, full.scaleResolutionDownBy, full.maxBitrate]).toEqual([60, undefined, 8_000_000]);
+    expect([small.scaleResolutionDownBy, small.maxFramerate]).toEqual([2, 30]);
+    expect([large.maxBitrate, smallOfLarge.scaleResolutionDownBy]).toEqual([12_000_000, 4]);
+    // A browser that does not say how large the picture is.
+    expect(filmLayers()[1].scaleResolutionDownBy).toBe(2);
   });
 });
 

@@ -1,0 +1,82 @@
+# Changelog
+
+What changed in Midnight Movie Club, newest first. Every change goes live at https://midnight-movie-club.vercel.app, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
+
+## 2026-12-24
+
+### Changed
+- The game draws with WebGPU, which loads sooner and runs a full room faster. Browsers without it get WebGL 2 by themselves; add `?gl=1` to the address to ask for it.
+- Films are shared at their own size and up to 60 frames a second, at twice the data rate or more; before, 1080p and 30 at most. Whoever shares needs about 10 Mbps of upload, or 13 above 1080p.
+- One picture quality for everyone, the old Low, and no more Low / Medium / High choice on the pause page. The soft shadows in corners (ambient occlusion) went with it: they cost an extra drawing of the whole house every frame.
+- Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
+
+### Fixed
+- The projection screen no longer glows into the room around it.
+- Voices keep their quality when somebody starts or stops sharing a film.
+
+## 2026-12-23
+
+**Refresh needed.**
+
+### Added
+- Choose your guest and write your name on the card outside the front door. Your name is kept for next time and shows in the chat, the list of people and whoever is talking.
+- Films and voices go through Cloudflare Realtime: whoever shares sends one copy instead of one for each guest. Films go out at up to 1080p with stereo sound, and in a smaller size for slow connections. Anyone who loses Cloudflare is linked directly at once, and tries it again by themselves.
+- Real antique wallpaper in the hall, from a photograph.
+
+### Changed
+- All nine guests remade: tailored clothes with real weaves, seams and creases; new heads, ears, mouths, hands, feet and tails. The Cat and the Rabbit are women.
+- Fur is cut from a real pelt pattern and no longer shows rings.
+- A full room draws about twice as fast.
+- The front door opens with E only, not with a click, Enter or Space.
+- Tails bend round walls, furniture and people instead of stopping you.
+
+### Fixed
+- Sharing a film no longer slows down the game of whoever shares it.
+- The light in a room no longer changes when you look up or down, and the hall no longer goes dark.
+- The fox's hat sits on the brow instead of sinking into the head.
+- Seated tails lie along the seat instead of going through it.
+
+### Removed
+- The moving film grain over the picture.
+- The rat's pencil.
+
+## 2026-12-18
+
+### Added
+- Light baked into the rooms, with a chandelier, wall sconces and picture lamps.
+- Paintings on the walls, and real carpets from the Metropolitan Museum of Art.
+
+### Changed
+- The game is drawn by three.js's new renderer. It uses WebGL 2, with WebGPU to try.
+- One key starts and stops the show, and says which it will do.
+
+### Fixed
+- When the browser refuses to share a screen, the game says why.
+
+## 2026-12-14 to 2026-12-16
+
+### Added
+- Our own service for finding a room by its code, with the public one as backup. Guests and hosts find their way back after a lost connection.
+- See who is talking, and a page of your own when you pause.
+- A private list of visits, kept on our own computer (see the README).
+
+### Fixed
+- Invisible walls at the ends of the stairs, and the jump when stepping off them.
+- Turned furniture is as solid as it looks, and only where it looks.
+
+## 2026-12-13
+
+### Added
+- The street, the front door and the entrance hall, with a guest book, a telephone, a notice board and a mirror. The cinema is upstairs.
+- Voice and text chat, hosts who can hand over, and a television with YouTube channels.
+
+### Changed
+- The game is now called Midnight Movie Club.
+- Later visits load faster: built guests and textures are kept.
+
+### Removed
+- The public list of rooms.
+
+## 2026-12-12
+
+- First version: one room, nine guests, shared rooms and screen sharing.

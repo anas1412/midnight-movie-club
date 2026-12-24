@@ -31,10 +31,18 @@ export interface StudioLike {
 const LIMIT = 8000;
 /** How long a line may be down before it is given up. Short breaks mend by themselves. */
 const PATIENCE = 8000;
-/** The film: full HD, for motion rather than small print. What it costs is 1.8 GB an hour for each viewer. */
-const FILM = 4_000_000;
-/** The half-size copy, for a viewer whose line cannot carry the full one. */
-const SMALL = 900_000;
+/** The film at up to full HD, and above it: 3.6 and 5.4 GB an hour for each viewer. */
+const FILM = 8_000_000, LARGE = 12_000_000;
+/** The small copy, for a viewer whose line cannot carry the full one: half of full HD, whatever the film's size. */
+const SMALL = 900_000, SMALL_HEIGHT = 540;
+
+/** How a film of this size is sent: as it is, 60 pictures a second, and the small copy (`b`) beside it. */
+export function filmLayers(width = 0, height = 0): RTCRtpEncodingParameters[] {
+  return [
+    { rid: 'a', maxBitrate: width * height > 1920 * 1200 ? LARGE : FILM, maxFramerate: 60 },
+    { rid: 'b', scaleResolutionDownBy: Math.max(2, height / SMALL_HEIGHT), maxBitrate: SMALL, maxFramerate: 30 },
+  ];
+}
 /** How often the lines are looked at, and how long nothing may arrive before the studio is asked why. */
 const LOOK = 2000, FILM_STILL = 4000, VOICE_STILL = 12000;
 /** Cloudflare forgets a track that was silent for 30 s. One that starts again after this long is sent afresh. */
@@ -250,11 +258,8 @@ export class Studio implements StudioLike {
       if (track.kind === 'audio') return pc.addTransceiver(track, { direction: 'sendonly' });
       // A film is motion: keep it smooth, and let the picture soften if the line is short.
       track.contentHint = 'motion';
-      const t = pc.addTransceiver(track, {
-        direction: 'sendonly',
-        sendEncodings: [{ rid: 'a', maxBitrate: FILM, maxFramerate: 30 }, { rid: 'b', scaleResolutionDownBy: 2, maxBitrate: SMALL, maxFramerate: 30 }],
-      });
-      return t;
+      const { width, height } = track.getSettings();
+      return pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: filmLayers(width, height) });
     });
     this.sentFilm = { stream: film, parts };
     await pc.setLocalDescription(await pc.createOffer());

@@ -51,8 +51,8 @@ export class ScreenShare {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
-        // No larger than full HD: a 4K desktop costs far more to send and looks no better on the big screen.
-        video: { frameRate: 30, width: { max: 1920 }, height: { max: 1080 } },
+        // As large as it is, and up to 60 pictures a second. Unasked, browsers capture 30.
+        video: { frameRate: { ideal: 60 } },
         // The film's own sound, both sides of it, without the clean-up meant for a voice at a microphone.
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
       });
