@@ -17,6 +17,8 @@ Everyone in a room has to refresh the page after this update.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
+- Closing the browser's share window without picking anything leaves the screen as it was. It used to start a countdown film.
+- The loading screen is the icon's moon, and it fills as the game loads. The bar that used to show it had stopped appearing.
 - The television comes on at a random channel. Everyone in a room still watches the same one.
 - All the furniture is made again from pictures of real pieces: buttoned leather sofas, a wing chair and a tub chair, a library bookcase, a horn gramophone, a candlestick telephone, a film projector with its reels, a television in a walnut cabinet, fringed floor lamps, the guest book on its stand and the hall lantern.
 - The stairs have turned balusters, carved posts and a runner held by brass rods.

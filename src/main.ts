@@ -67,8 +67,8 @@ const started = performance.now();
 // The loading screen, from index.html: it covers everything until the first frames run smoothly.
 const curtain = document.getElementById('loading');
 const progress = (done: number, what: string): void => {
-  const fill = curtain?.querySelector<HTMLElement>('.fill'), text = curtain?.querySelector('.what');
-  if (fill) fill.style.transform = `scaleX(${Math.max(0.04, done)})`;
+  curtain?.style.setProperty('--p', String(done));
+  const text = curtain?.querySelector('.load-what');
   if (text) text.textContent = what;
 };
 /** How long loading took, in milliseconds from the script starting: for the console's `game.loaded`. */
@@ -363,7 +363,7 @@ if (baking) {
 // What casts the street's shadows has done so for good: in play it is left out of the lamps' own.
 outside.group.traverse((o) => { o.castShadow = false; });
 mark('light');
-progress(0.38, 'Waiting for the guests');
+progress(0.38, 'Getting the guests ready');
 
 /** The two floors: the hall, and the cinema over it. */
 const hallLevel: Level = { boxes: hall.boxes, bounds: GROUND_BOUNDS, seats: hall.seats };
@@ -472,7 +472,7 @@ for (let i = 0; i < guestCount; i++) {
   guest.group.visible = false;
   scene.add(guest.group);
   players.push(new Player(guest, input, view, room.boxes, ROOM, room.seats, OUTSIDE));
-  progress(0.38 + 0.45 * ((i + 1) / guestCount), `${guest.name} has arrived`);
+  progress(0.38 + 0.45 * ((i + 1) / guestCount), 'Getting the guests ready');
 }
 builder.close();
 mark('guests');
@@ -1260,14 +1260,13 @@ hud.onPress = act;
 /**
  * The show's one key. Running: sharing your screen, it stops the share and the show with it;
  * otherwise it stops the show. Not running: it asks for a screen to share, which starts the show;
- * if none is picked, the house reel plays. In a shared room starting and stopping the show is the
- * host's; anyone may share unless the host has locked sharing.
+ * closing the picker leaves everything as it was. In a shared room only the host stops the show;
+ * anyone may share unless the host has locked sharing.
  */
 const toggleShow = (): void => {
   if (share.own && share.active) { share.stop(); return; }
-  const mayRun = !session.online || session.isHost;
   if (showOn) {
-    if (!mayRun) { hud.say('Only the host stops the show'); return; }
+    if (session.online && !session.isHost) { hud.say('Only the host stops the show'); return; }
     showOn = false;
     session.setShow(false);
     return;
@@ -1275,12 +1274,7 @@ const toggleShow = (): void => {
   // Only a guest, never the host, can be kept from sharing: the host has locked it.
   if (!session.mayShare) { hud.say('The host has locked sharing in this room'); return; }
   void share.start().then((result) => {
-    if (result === 'shared' || showOn) return;
-    if (result !== 'cancelled') { hud.say(`The browser would not share the screen (${result.failed})`, true); return; }
-    if (!mayRun) { hud.say('Nothing picked to share'); return; }
-    hud.say('Nothing picked to share: the house reel plays');
-    showOn = true;
-    session.setShow(true);
+    if (typeof result === 'object') hud.say(`The browser would not share the screen (${result.failed})`, true);
   });
 };
 
@@ -1502,7 +1496,8 @@ step = (dt, time) => {
     step = frame;
     arrival = 0;
     curtain?.classList.add('gone');
-    curtain?.addEventListener('transitionend', () => curtain.remove(), { once: true });
+    // Its own fade, not the moon's last move inside it, which ends sooner.
+    curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) curtain.remove(); });
     loaded.shown = Math.round(performance.now() - started);
     console.info('Loaded (ms):', loaded);
   };
