@@ -3,9 +3,9 @@ import { loadPhotos } from '../../render/photos';
 import { add, drape, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { mergeStatic } from '../../render/merge';
-import { DOOR, DOORWAY } from '../layout';
+import { CINEMA_WINDOW, DOOR, DOORWAY } from '../layout';
 import { PALETTE } from '../prop';
-import { nightView } from './outside';
+import { streetView } from '../street/window';
 
 /** The front door, which opens into the room. */
 export interface FrontDoor {
@@ -56,14 +56,21 @@ export function frontDoor(mats: Materials): FrontDoor {
   hinge.userData.dynamic = true;
   g.add(hinge);
   add(hinge, rbox(W - 0.004, H - 0.004, T, 0.008), leaf, { x: -W / 2, y: H / 2, z: -T / 2 });
-  // Four raised panels on the room's side; on the street side, one smooth sunk board for the plates.
+  // The street side is painted, a green near black, and polished: six raised panels, a letter plate and a knocker.
+  const paint = mats.wood(0x16342a, 0.95);
+  add(hinge, rbox(W - 0.004, H - 0.004, 0.006, 0.002), paint, { x: -W / 2, y: H / 2, z: -T - 0.001 });
+  for (const s of [-1, 1]) for (const [y, h] of [[1.84, 0.28], [1.34, 0.56], [0.5, 0.62]] as const) {
+    add(hinge, rbox(0.36, h, 0.012, 0.005), paint, { x: -W / 2 + s * 0.215, y, z: -T - 0.007 });
+    add(hinge, rbox(0.3, h - 0.06, 0.02, 0.009), paint, { x: -W / 2 + s * 0.215, y, z: -T - 0.011 });
+  }
+  add(hinge, rbox(0.27, 0.075, 0.01, 0.004), mats.brass, { x: -W / 2, y: 0.925, z: -T - 0.009 });
+  add(hinge, rbox(0.19, 0.03, 0.006, 0.002), mats.brass, { x: -W / 2, y: 0.925, z: -T - 0.016 });
+  add(hinge, turned([[0, 0], [0.032, 0], [0.034, 0.008], [0.018, 0.02], [0, 0.026]], 20), mats.brass, { x: -W / 2, y: 1.72, z: -T - 0.004, rx: -Math.PI / 2 });
+  add(hinge, new TorusGeometry(0.046, 0.0075, 10, 28), mats.brass, { x: -W / 2, y: 1.672, z: -T - 0.024 });
+  // Four raised panels on the room's side.
   for (const [y, h] of [[1.5, 0.86], [0.56, 0.72]] as const) for (const s of [-1, 1]) {
     add(hinge, rbox(0.34, h, 0.02, 0.01), leaf, { x: -W / 2 + s * 0.22, y, z: 0.0055 });
     add(hinge, rbox(0.24, h - 0.1, 0.014, 0.008), leaf, { x: -W / 2 + s * 0.22, y, z: 0.0175 });
-  }
-  for (const s of [-1, 1]) {
-    add(hinge, rbox(0.03, 1.86, 0.016, 0.006), leaf, { x: -W / 2 + s * 0.385, y: 1.05, z: -T - 0.006 });
-    add(hinge, rbox(0.8, 0.03, 0.016, 0.006), leaf, { x: -W / 2, y: 1.05 + s * 0.915, z: -T - 0.006 });
   }
   // A knob each side, on the edge away from the hinges.
   for (const side of [1, -1]) {
@@ -87,12 +94,12 @@ export function frontDoor(mats: Materials): FrontDoor {
   };
 }
 
-/** A sash window at night with drawn-back curtains, looking out on the street. `yaw` is the way it will face once placed. Origin at the window's centre on the wall face. */
-export function nightWindow(mats: Materials, yaw: number): Group {
+/** The cinema's sash window with drawn-back curtains, looking out on the street as photographed from it (street/window.ts). Origin at the window's centre on the wall face. */
+export function nightWindow(mats: Materials, street: Texture): Group {
   const g = new Group();
   const frame = mats.wood(PALETTE.cream, 0.3);
-  const W = 1.3, H = 1.7;
-  add(g, new PlaneGeometry(W, H), nightView(W, H, yaw), { z: 0.004, cast: false, receive: false });
+  const { w: W, h: H } = CINEMA_WINDOW;
+  add(g, new PlaneGeometry(W, H), streetView(street), { z: 0.004, cast: false, receive: false });
   for (const s of [-1, 1]) {
     add(g, rbox(0.09, H + 0.18, 0.08, 0.012), frame, { x: s * (W / 2 + 0.045), z: 0.04 });
     add(g, rbox(W + 0.18, 0.09, 0.08, 0.012), frame, { y: s * (H / 2 + 0.045), z: 0.04 });

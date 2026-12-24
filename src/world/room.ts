@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, type AmbientLight } from 'three';
+import { BoxGeometry, Group, type AmbientLight, type Texture } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -6,7 +6,7 @@ import { mergeStatic } from '../render/merge';
 import { shower } from '../render/shown';
 import type { Quality } from '../render/quality';
 import { boxAt, overlaps, type Bounds, type Box } from './colliders';
-import { FIXTURES, LAYOUT, UP, WALL, WELL } from './layout';
+import { CINEMA_WINDOW, FIXTURES, LAYOUT, UP, WALL, WELL } from './layout';
 import { wallPieces } from './exterior';
 import { PALETTE, type Prop } from './prop';
 import { bookshelf } from './props/bookshelf';
@@ -51,9 +51,10 @@ function spans(length: number, gap: [number, number] | null): [number, number][]
 /**
  * One wall, built along +X with its face at z = 0 looking toward +Z. With an `opening`,
  * the wall stops round a doorway: the wallpaper is cut into pieces round it, and the
- * panelling, skirting and chair rail stop either side.
+ * panelling, skirting and chair rail stop either side. With a `window`, the rails that would cross its
+ * glass stop at its frame.
  */
-export function wall(mats: Materials, length: number, opening?: Opening, H = ROOM.height): Group {
+export function wall(mats: Materials, length: number, opening?: Opening, H = ROOM.height, window?: Opening & { y: number }): Group {
   const g = new Group();
   const dark = mats.wood(PALETTE.walnut), trim = mats.wood(PALETTE.mahogany);
   const gap: [number, number] | null = opening ? [opening.x - opening.w / 2, opening.x + opening.w / 2] : null;
@@ -68,8 +69,13 @@ export function wall(mats: Materials, length: number, opening?: Opening, H = ROO
   if (opening) piece(gap![0], gap![1], opening.h, H);
   // A run of trim below the doorway's head stops at the doorway's frame; above it, it runs right across.
   const cut: [number, number] | null = gap ? [gap[0] - 0.13, gap[1] + 0.13] : null;
+  const glass: [number, number] | null = window ? [window.x - window.w / 2, window.x + window.w / 2] : null;
   const run = (y: number, h: number, d: number, r: number, mat: typeof dark, z: number): void => {
-    for (const [a, b] of spans(length, cut && y - h / 2 < opening!.h ? cut : null)) add(g, rbox(b - a, h, d, r), mat, { x: (a + b) / 2, y, z, cast: false });
+    const across = glass && y + h / 2 > window!.y - window!.h / 2 && y - h / 2 < window!.y + window!.h / 2;
+    for (const [a, b] of spans(length, cut && y - h / 2 < opening!.h ? cut : across ? glass : null)) add(g, rbox(b - a, h, d, r), mat, { x: (a + b) / 2, y, z, cast: false });
+    // Under the window it goes on, up to the frame.
+    const low = y - h / 2, sill = across ? window!.y - window!.h / 2 : low;
+    if (sill - low > 0.02) add(g, rbox(glass![1] - glass![0], sill - low, d, r), mat, { x: (glass![0] + glass![1]) / 2, y: (low + sill) / 2, z, cast: false });
   };
   run(0.55, 0.82, 0.02, 0.004, dark, 0.01);
   run(0.08, 0.16, 0.04, 0.012, trim, 0.02);
@@ -82,7 +88,7 @@ export function wall(mats: Materials, length: number, opening?: Opening, H = ROO
     add(g, rbox(pw - 0.18, 0.56, 0.018, 0.012), dark, { x, y: 0.56, z: 0.029, cast: false });
     add(g, rbox(pw - 0.3, 0.44, 0.012, 0.01), dark, { x, y: 0.56, z: 0.044, cast: false });
   }
-  add(g, rbox(length, 0.035, 0.03, 0.01), trim, { y: 2.48, z: 0.015, cast: false });
+  run(2.48, 0.035, 0.03, 0.01, trim, 0.015);
   add(g, rbox(length, 0.16, 0.07, 0.02), mats.plaster, { y: H - 0.08, z: 0.035, cast: false });
   add(g, rbox(length, 0.07, 0.15, 0.02), mats.plaster, { y: H - 0.035, z: 0.075, cast: false });
   return g;
@@ -103,7 +109,7 @@ function place(prop: Prop, x: number, z: number, yaw: number, room: Room): void 
  * The cinema on the first floor, built at floor level and raised to `UP` as a whole. Its lamps are
  * built round the house's lights, made before it. The stairs from the hall come up through its floor.
  */
-export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLights, paintings: PaintingImages, carpets: CarpetImages): Room {
+export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLights, paintings: PaintingImages, carpets: CarpetImages, street: Texture): Room {
   const group = new Group();
   group.position.y = UP;
   const { halfWidth: W, halfDepth: D, height: H } = ROOM;
@@ -118,7 +124,8 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   // the room, and it has no flat top: a top lying in the ceiling's own plane flickers against it.
   add(group, turned([[0, -0.13], [0.16, -0.12], [0.2, -0.08], [0.36, -0.07], [0.4, -0.04], [0.52, -0.02], [0.5, 0.01]], 48), mats.plaster, { y: H, cast: false });
   for (const [length, x, z, yaw] of [[W * 2, 0, -D, 0], [W * 2, 0, D, Math.PI], [D * 2, -W, 0, Math.PI / 2], [D * 2, W, 0, -Math.PI / 2]] as const) {
-    const w = wall(mats, length);
+    // The window's wall: its frame and sill, 9 cm of wood round the glass, take the place of the rails.
+    const w = wall(mats, length, undefined, H, x < 0 ? { x: -CINEMA_WINDOW.z, y: CINEMA_WINDOW.y - UP, w: CINEMA_WINDOW.w + 0.18, h: CINEMA_WINDOW.h + 0.18 } : undefined);
     w.position.set(x, 0, z);
     w.rotation.y = yaw;
     group.add(w);
@@ -142,8 +149,8 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   for (const f of FIXTURES) room.boxes.push(boxAt(f.x, f.z, f.w, f.d, f.h));
   for (const clash of overlaps(room.boxes)) console.warn(`Room layout: colliders ${clash[0]} and ${clash[1]} overlap`);
 
-  const win = nightWindow(mats, Math.PI / 2);
-  win.position.set(-W, 1.75, -1.3); win.rotation.y = Math.PI / 2;
+  const win = nightWindow(mats, street);
+  win.position.set(-W, CINEMA_WINDOW.y - UP, CINEMA_WINDOW.z); win.rotation.y = Math.PI / 2;
   proj.object.position.set(0, 2.42, D); proj.object.rotation.y = Math.PI;
   group.add(win, proj.object);
 

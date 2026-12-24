@@ -106,13 +106,16 @@ export class Hud {
     leave.append(icon('leave'), 'Leave the room');
     leave.addEventListener('click', () => { leave.blur(); actions.leave(); });
 
-    // First steps: how to move and look. Shown until the player has done both, then never again.
+    // First steps: how to move, look, and let go of the mouse. Shown until the player has moved and looked, then never again.
     this.hints = el('div', 'hints', this.root);
     const move = el('div', 'item', this.hints);
     for (const a of ['forward', 'left', 'back', 'right'] as const) this.keycap(a, move);
     move.append('Move');
     const look = el('div', 'item', this.hints);
     look.append(icon('mouse'), 'Look around');
+    const free = el('div', 'item', this.hints);
+    this.keycap('mouse', free);
+    free.append('Free the mouse');
 
     this.bar = el('div', 'bar', this.root);
     this.stand = this.item('armchair', 'Stand up', 'interact');
@@ -150,7 +153,7 @@ export class Hud {
     this.setHost(false, false);
   }
 
-  /** Puts the arrival card on the street, with the name last used already on it. */
+  /** Puts the arrival's name, guest and way in on the street, with the name last used already on it. */
   mountArrival(name: string, actions: ArrivalActions): void {
     this.arrival = new Arrival(this.root, (action, on) => this.keycap(action, on), name, actions);
     this.setLayout(this.layout);

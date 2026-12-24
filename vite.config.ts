@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 /**
  * The light bake's way home: the dev server only, never the built site. `?bakeLight=1` draws each
- * room's light in the browser and posts it here; it is written to public/lightmaps/<room>.bin and
+ * room's light in the browser, and the street as the cinema's window sees it, and posts them here; they are written to public/lightmaps/ and
  * shipped with the game (render/lightmap.ts).
  */
 function lightBake(): Plugin {
@@ -13,12 +13,12 @@ function lightBake(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__bakeLight/', (req, res) => {
         const room = (req.url ?? '').replace(/^\//, '');
-        if (req.method !== 'POST' || !/^(hall|cinema|street)$/.test(room)) { res.statusCode = 400; res.end(); return; }
+        if (req.method !== 'POST' || !/^(hall|cinema|street|beyond|window)$/.test(room)) { res.statusCode = 400; res.end(); return; }
         const parts: Buffer[] = [];
         req.on('data', (b: Buffer) => parts.push(b));
         req.on('end', () => {
           mkdirSync('public/lightmaps', { recursive: true });
-          writeFileSync(`public/lightmaps/${room}.bin`, Buffer.concat(parts));
+          writeFileSync(`public/lightmaps/${room}.${room === 'window' ? 'webp' : 'bin'}`, Buffer.concat(parts));
           res.statusCode = 204;
           res.end();
         });

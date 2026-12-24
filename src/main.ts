@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Scene, Vector3, type Mesh, type Object3D, type Texture } from 'three';
+import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
 import { Builder } from './core/builder';
@@ -40,6 +40,9 @@ import type { PropName } from './world/hall';
 import '@fontsource-variable/cabin/index.css';
 import './ui/hud.css';
 import { buildExterior, STREET } from './world/exterior';
+import { layFog } from './world/street/weather';
+import { photographStreet } from './world/street/window';
+import { loadPhotos } from './render/photos';
 import { boxAt, PANELLING, type Box } from './world/colliders';
 import { buildHall, HALL_BOUNDS, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP } from './world/layout';
@@ -85,6 +88,9 @@ const roomTextures = (['planks', 'pile', 'woven', 'worsted', 'herringbone', 'fla
 const paintingImages = loadPaintings(import.meta.env.BASE_URL);
 const carpetImages = loadCarpets(import.meta.env.BASE_URL);
 const wallpaperImage = loadWallpaper(import.meta.env.BASE_URL);
+// What the cinema's window looks out on; while the light is being baked, there is no such picture yet.
+const baking = params.get('bakeLight') === '1';
+const streetPhoto = baking ? Promise.resolve({ street: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp' });
 // `?guests=6` limits how many are built, to measure a full house of six.
 const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
 const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, quality.bodyCell));
@@ -102,6 +108,7 @@ door.object.rotation.y = Math.PI;
 scene.add(door.object);
 const outside = buildExterior(mats, lights.porch);
 scene.add(outside.group);
+layFog(scene);
 
 const input = new Input(canvas);
 const gpu = new GpuTimer(renderer);
@@ -180,7 +187,7 @@ const ease = (t: number): number => t * t * (3 - 2 * t);
 /** How far up the cinema's lamps are, for how far a show has started: down to a glow to find a seat by, never out. */
 const houseLight = (show: number): number => 1 - show * 0.84;
 /** The lantern, the porch lamp and the moon, at the strength their light is baked at. */
-const LANTERN = 7, PORCH_LAMP = 3.2, MOON = 0.55;
+const LANTERN = 7, PORCH_LAMP = 3.2, MOON = 0.3;
 lights.hall.intensity = LANTERN;
 lights.porch.intensity = PORCH_LAMP;
 lights.moon.intensity = MOON;
@@ -269,10 +276,10 @@ const uploadTextures = (): void => {
   });
 };
 
-// The street's shaders are built before its first picture, so the picture does not wait on them frame by frame.
+// Its shaders are built with the house's, once its baked light is in: nothing is drawn before the loading
+// screen lifts, and built here as well they were built twice.
 lightTheNight(0, 1);
 streetCamera(0, 0);
-await prepareShaders();
 loaded.street = Math.round(performance.now() - started);
 progress(0.12, 'Unlocking the house');
 
@@ -288,14 +295,14 @@ for (const { name, b } of await Promise.all(roomTextures)) mats.provide(name, b)
 mark('textures');
 progress(0.2, 'Sweeping the hall');
 await nextFrame();
-const [paintings, carpets, wallpaper] = await Promise.all([paintingImages, carpetImages, wallpaperImage]);
+const [paintings, carpets, wallpaper, { street: seenOutside }] = await Promise.all([paintingImages, carpetImages, wallpaperImage, streetPhoto]);
 papers.wall = wallpaper;
 const hall = buildHall(mats, quality, lights.hall, paintings, carpets);
 scene.add(hall.group);
 mark('hall');
 progress(0.25, 'Dusting the cinema');
 await nextFrame();
-const room = buildRoom(mats, quality, lights, paintings, carpets);
+const room = buildRoom(mats, quality, lights, paintings, carpets, seenOutside);
 room.show(false);
 scene.add(room.group);
 await nextFrame();
@@ -308,35 +315,49 @@ mark('room');
 
 // The house's light, baked into each room's still surfaces (render/lightmap.ts): read from a
 // texture in play, not worked out frame after frame. `?bakeLight=1` on the dev server bakes it again.
-const lightRooms = [prepareRoom('hall', [hall.group]), prepareRoom('cinema', [room.group, screen.object]), prepareRoom('street', [outside.group])];
+const lightRooms = [prepareRoom('hall', [hall.group]), prepareRoom('cinema', [room.group, screen.object]), prepareRoom('street', [outside.near]), prepareRoom('beyond', [outside.far])];
 mark('unwrap');
-if (params.get('bakeLight') === '1') {
+if (baking) {
   // The fittings' bulbs are lights only for the bake (world/props/fittings.ts), shadowless as their shades shape them.
   hall.fittings.attachBulbs();
   room.fittings.attachBulbs();
+  const gas = outside.attachLamps();
   scene.updateMatrixWorld();
   const bulbs = (f: Fittings): BakeLight[] => f.bulbs.map((b) => ({ ...b, shadow: false }));
-  const all = [lights.fill, ...lights.lamps, lights.porch, lights.moon, lights.hall, screen.spill, ...[...hall.fittings.bulbs, ...room.fittings.bulbs].map((b) => b.light)];
+  const all = [lights.fill, ...lights.lamps, lights.porch, lights.moon, lights.hall, screen.spill, ...[...hall.fittings.bulbs, ...room.fittings.bulbs, ...gas].map((b) => b.light)];
   // Each room by its own lights, at the strength they have there in play.
   const sets: Record<RoomName, BakeLights> = {
     hall: { all, fixed: [{ light: lights.hall, intensity: LANTERN }, ...bulbs(hall.fittings)], dimmable: [] },
-    street: { all, fixed: [{ light: lights.moon, intensity: MOON }, { light: lights.porch, intensity: PORCH_LAMP }], dimmable: [] },
+    street: { all, fixed: [{ light: lights.moon, intensity: MOON }, { light: lights.porch, intensity: PORCH_LAMP }, ...gas], dimmable: [] },
+    beyond: { all, fixed: gas, dimmable: [] },
     // The fittings are as warm as the lamps and dim with them: one dimmable light.
     cinema: { all, fixed: [], dimmable: [...lights.lamps.map((light) => ({ light, intensity: LAMP_INTENSITY })), ...bulbs(room.fittings)] },
   };
   for (const show of [hall.show, room.show, outside.show]) show(true);
   for (const r of lightRooms) {
+    // The lit windows shine out from rooms that are not really there: the real ones stand aside.
+    const outdoors = r.name === 'street' || r.name === 'beyond';
+    hall.show(!outdoors); room.show(!outdoors); screen.object.visible = !outdoors;
     const file = await bakeRoom(renderer, scene, r, sets[r.name]);
     const res = await fetch(`/__bakeLight/${r.name}`, { method: 'POST', body: file });
     console.info('[bake]', r.name, `${r.atlas.width}x${r.atlas.height}`, `${Math.round(file.byteLength / 1024)} KB`, res.ok ? 'saved' : `not saved (${res.status})`);
   }
-  room.show(false);
+  for (const l of all) l.intensity = 0;
+  const url = (name: RoomName): string => `${import.meta.env.BASE_URL}lightmaps/${name}.bin?${Date.now()}`;
+  for (const r of lightRooms) if (r.name === 'street' || r.name === 'beyond') await useBakedLight(renderer, r, url(r.name), [lights.fill]);
+  lights.fill.intensity = 1;
+  const photo = await photographStreet(renderer, scene);
+  await fetch('/__bakeLight/window', { method: 'POST', body: photo });
+  console.info('[bake] window', `${Math.round(photo.size / 1024)} KB`);
+  hall.show(true); screen.object.visible = true;
   console.info('[bake] done: reload without ?bakeLight=1 to play by it');
 } else {
   const lit = await Promise.all(lightRooms.map((r) =>
     useBakedLight(renderer, r, `${import.meta.env.BASE_URL}lightmaps/${r.name}.bin`, r.name === 'cinema' ? [lights.fill, screen.spill] : [lights.fill])));
   console.info('Baked light:', lightRooms.map((r, i) => `${r.name} ${lit[i] ? 'baked' : 'live (no bake for this layout)'}`).join(', '));
 }
+// What casts the street's shadows has done so for good: in play it is left out of the lamps' own.
+outside.group.traverse((o) => { o.castShadow = false; });
 mark('light');
 progress(0.38, 'Waiting for the guests');
 
@@ -926,6 +947,7 @@ hud.setTaught(settings.taught);
 settings.name = cleanName(settings.name);
 hud.mountArrival(settings.name, {
   turn: (by) => turnArrival(by),
+  write: (name, caret) => outside.writeName(name, caret),
   name: (name) => { if (settings.name !== name) { settings.name = name; saveSettings(settings); } },
   done: () => canvas.focus(),
 });
@@ -1393,6 +1415,7 @@ const frame = (dt: number, time: number): void => {
   const propHere = idle ? atProp() : null;
   const atStep = street && !walk && step === frame;
   hud.arrival.show(atStep);
+  if (atStep) hud.arrival.place(camera, { line: STREET.nameLine, knob: STREET.knob, guest: { x: PORCH.x, y: 0, z: PORCH.z, height: player.character.height } });
   if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);

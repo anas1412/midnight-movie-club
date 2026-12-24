@@ -79,8 +79,8 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .slider::-moz-range-thumb { width: .95em; height: .95em; border-radius: 50%; border: 0; background: var(--paper); }
 .slider:hover, .slider:focus-visible { --paper: var(--lamp); outline: none; }
 
-/* Chat: recent lines in the corner, and a line to type in. */
-.corner-talk { position: absolute; left: 1.8em; bottom: 1.5em; width: min(24em, 28vw); }
+/* Chat: recent lines in the corner, and a line to type in. It ends above the bar's line, so the two never meet however narrow the window. */
+.corner-talk { position: absolute; left: 1.8em; bottom: 4.4em; width: min(24em, 28vw); }
 .chat { opacity: 0; transition: opacity .3s; font-weight: 500; }
 .hud.online[data-state='room'] .chat, .hud.online[data-state='paused'] .chat { opacity: 1; }
 .hud.watching .chat:not(.typing), .hud.using .chat { opacity: 0; }
@@ -89,7 +89,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .chat-line.old { opacity: 0; }
 .chat.typing .chat-line.old { opacity: .75; }
 .chat-field { display: none; width: 100%; box-sizing: border-box; margin-top: .6em; font: inherit; color: var(--paper); background: var(--dark); border: 0; border-radius: .5em; padding: .5em .8em; outline: none; user-select: text; }
-.chat-field::placeholder, .arrival-field::placeholder { color: var(--paper); opacity: .5; }
+.chat-field::placeholder { color: var(--paper); opacity: .5; }
 .chat.typing .chat-field { display: block; pointer-events: auto; }
 
 /* Over a guest's head: their name while they talk, or while you look at them. */
@@ -110,16 +110,18 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .dress-label { margin-top: .4em; }
 .dress-label:empty, .dress-note:empty { display: none; }
 
-/* Outside: your name, who you come as and the way in, beside the guest on the step. The street's
-   camera frames the house by the window's height, so the box keeps to the guest by the height too. */
-.arrival { position: absolute; left: calc(50% + 25.5vh); top: 53vh; width: 22.2em; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
-.arrival.on { opacity: 1; visibility: visible; pointer-events: auto; }
-.arrival-what { flex: none; width: 4.4em; }
-.arrival-field { flex: 1; min-width: 0; font: inherit; font-size: 1.22em; color: var(--paper); background: none; border: 0; border-bottom: 2px solid #f1e6cf55; border-radius: 0; outline: none; padding: .1em 0; user-select: text; }
-.arrival.writing .arrival-field { border-bottom-color: var(--lamp); }
-.arrival:not(.writing) .arrival-written, .arrival.writing .arrival-enter { display: none; }
-/* A window taller than it is wide has no room beside the guest: the box goes under them. */
-@media (max-aspect-ratio: 5/4) { .arrival { left: 50%; top: auto; bottom: 1.5em; transform: translateX(-50%); } }
+/* Outside: each thing where it belongs (ui/arrival.ts places them): the name is written on the
+   plate itself, under a field that cannot be seen, the guest's keys beside the guest, and E by the door. */
+.arrival { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.arrival.on { opacity: 1; visibility: visible; }
+.arrival > * { position: absolute; left: 0; top: 0; }
+.arrival-field { box-sizing: border-box; padding: 0; margin: 0; border: 0; outline: none; background: none; color: transparent; caret-color: transparent; text-align: center; font: 700 1em/1 Georgia, serif; text-shadow: none; pointer-events: auto; cursor: text; }
+.arrival-field::selection { background: none; color: transparent; }
+.arrival-guest { font-size: 1.22em; white-space: nowrap; }
+.arrival-turn { padding: .5em; }
+.arrival-turn .key { font-size: 1em; }
+.arrival-door { font-size: 1.1em; }
+.arrival.writing .arrival-door, .arrival.writing .arrival-turn { opacity: .35; }
 
 .readout { position: absolute; right: 12px; top: 10px; margin: 0; font: 12px/1.45 Consolas, monospace; color: #cfe8cf; background: #000a; padding: 6px 9px; display: none; }
 .readout.on { display: block; }

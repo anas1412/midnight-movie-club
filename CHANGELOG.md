@@ -4,7 +4,10 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-24
 
+Everyone in a room has to refresh the page after this update.
+
 ### Added
+- A street round the house: neighbours next door and across both roads, gas lamps going off into the fog, wet cobbles, bare trees and a misty moon.
 - Names over heads: a guest's name shows while they talk, in yellow with a speaker beside it, and while you look at them. It hides when a guest, furniture or anything else is in front of it.
 - Alt lets the mouse go without pausing: the room, the film and your keys carry on. Alt again, or a click in the room, takes it back.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
@@ -12,7 +15,11 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 ### Changed
 - New screen controls, larger and in plain words. Four things stay at the bottom: Mic, Share, Chat and Menu, yellow when on. The rest moved into the menu.
 - The menu (Escape) replaces the pause page: it opens beside the room, which carries on. It has the room's code and invite, a volume for the screens and for each person with their face, and the other keys. The host hands the room over with the crown.
-- Outside, your name, your guest and the way in are in one box beside your guest.
+- The house from outside is new: white sash windows, a white doorcase with columns and a fanlight, a green front door with a knocker, dormers and a planted garden behind railings.
+- The cinema's window looks out on that same street, and it moves as you walk past.
+- Outside, the box is gone. Your name is written on the plate by the door, the keys that change your guest are either side of them, and E is by the door handle.
+- Names are 14 letters at most, so they fit the plate.
+- The first hints on screen also say that Alt frees the mouse.
 - The frame counter is gone from the corner; F3 still shows it.
 - The Raccoon comes dressed for the party: ivory dinner jacket with a black satin collar, black tie and a red carnation. The eyeshade and sleeve garters are gone.
 - Running (Shift) is over half as fast again, and is a real run: both feet leave the floor, the body leans in and the arms pump.
@@ -23,6 +30,8 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- The chat box no longer runs under the buttons in a small window.
+- The wall's rails no longer cross the cinema window's glass.
 - No more dark patches on the clothes under the arms: shading painted in for hanging arms stayed behind when they moved.
 - The Dragon's head sits on its neck: no gap at the collar, a neck that widens into the skull, and horns that grow out of the hide.
 - The projection screen no longer glows into the room around it.

@@ -22,8 +22,8 @@ import { unwrap, PAD, type Atlas } from './lightmap-uv';
 /** How far up the dimmable lamps are now, 0..1 (1 = as baked). Set every frame. */
 export const dimmer = uniform(1);
 
-/** Texels per metre: indoors about 6 cm, finer than a lamp's soft pool; the street, seen from further off, 12 cm. */
-export const DENSITY = { hall: 16, cinema: 16, street: 8 } as const;
+/** Texels per metre: indoors about 6 cm, finer than a lamp's soft pool; the house's front and garden 10 cm, and the streets beyond, seen from further off, 33 cm. */
+export const DENSITY = { hall: 16, cinema: 16, street: 10, beyond: 3 } as const;
 export type RoomName = keyof typeof DENSITY;
 
 /** One room's still surfaces, laid out in one atlas. */
@@ -35,9 +35,9 @@ export interface LightRoom {
 
 /** A surface the bake can light: still, single lit material, opaque, unindexed (merged). */
 function bakeable(m: Mesh): boolean {
-  const mat = m.material as Material & { isMeshStandardMaterial?: boolean };
+  const mat = m.material as Material & { isMeshStandardMaterial?: boolean; isMeshStandardNodeMaterial?: boolean };
   if (!m.isMesh || Array.isArray(m.material) || 'isSkinnedMesh' in m || 'isInstancedMesh' in m) return false;
-  if (!mat.isMeshStandardMaterial || mat.transparent || m.geometry.index) return false;
+  if (!(mat.isMeshStandardMaterial || mat.isMeshStandardNodeMaterial) || mat.transparent || m.geometry.index) return false;
   for (let o: Object3D | null = m; o; o = o.parent) if (o.userData.dynamic || o.userData.noSolid) return false;
   return true;
 }
@@ -133,6 +133,9 @@ function dilate(px: Float32Array, covered: Uint8Array, w: number, h: number, ste
   }
 }
 
+/** How many lights with shadows one drawing of the bake takes. */
+const SHADOWS_AT_ONCE = 3;
+
 /** The lights a room is baked with: `fixed` in rgb, `dimmable` (all of one colour) in alpha. */
 export interface BakeLights {
   /** Every light in the house, each set back as it was after the bake. */
@@ -169,9 +172,21 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   scene.environment = scene.environmentNode = null;
   // A light lights a drawing only when its camera sees the light's layer.
   for (const l of set.all) l.layers.enable(BAKE_LAYER);
+  /** All of `on`, a few at a time: a shader can hold only so many shadow maps. */
   const pass = async (on: BakeLight[]): Promise<Float32Array | null> => {
-    if (on.length === 0) return null;
-    for (const l of set.all) l.intensity = 0;
+    let sum: Float32Array | null = null;
+    const casting = on.filter((l) => l.shadow !== false), plain = on.filter((l) => l.shadow === false);
+    const groups = plain.length ? [plain] : [];
+    for (let i = 0; i < casting.length; i += SHADOWS_AT_ONCE) groups.push(casting.slice(i, i + SHADOWS_AT_ONCE));
+    for (const some of groups) {
+      const lit = await draw(some);
+      // Light adds up; alpha only says where a surface is.
+      if (!sum) sum = lit; else for (let i = 0; i < lit.length; i++) if (i % 4 !== 3) sum[i] += lit[i];
+    }
+    return sum;
+  };
+  const draw = async (on: BakeLight[]): Promise<Float32Array> => {
+    for (const l of set.all) { l.intensity = 0; l.castShadow = false; }
     for (const { light, intensity, shadow: casts = true } of on) {
       light.intensity = intensity;
       light.castShadow = casts;
@@ -211,7 +226,8 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   console.info('[bake]', room.name, `${room.meshes.length} meshes, ${surfaces} of ${w * h} texels on a surface, brightest ${brightest.toFixed(3)}`);
   dilate(px, covered, w, h, PAD + 1);
   const half = new Uint16Array(px.length);
-  for (let i = 0; i < px.length; i++) half[i] = DataUtils.toHalfFloat(px[i]);
+  // Kept to one part in 64: finer than an eye can tell, and the files pack to a fraction of the size.
+  for (let i = 0; i < px.length; i++) half[i] = (DataUtils.toHalfFloat(px[i]) + 8) & 0xfff0;
   const head = new TextEncoder().encode(JSON.stringify({ version: 1, key: room.atlas.key, width: w, height: h, tone: [tone.r, tone.g, tone.b] }));
   const headBytes = Math.ceil((head.length + 4) / 8) * 8;
   const out = new Uint8Array(headBytes + half.byteLength);

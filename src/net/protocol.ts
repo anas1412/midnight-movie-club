@@ -18,10 +18,10 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 16;
+export const PROTOCOL = 17;
 
-/** The longest name a person may go by, in letters. */
-export const NAME_LIMIT = 20;
+/** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
+export const NAME_LIMIT = 14;
 
 /** What someone typed as their name, as one clean line: no control or direction-changing characters, no doubled spaces. '' when nothing is left. */
 export function cleanName(raw: unknown): string {

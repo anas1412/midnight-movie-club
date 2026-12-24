@@ -89,6 +89,9 @@ export const WALL = 0.14, FACADE = 0.16;
 /** The front door's leaf. */
 export const DOOR = { w: 0.98, h: 2.1 };
 
+/** The cinema's window, in its left wall (-x), looking over the side street: its middle, in the house, and the size of its glass. */
+export const CINEMA_WINDOW = { y: UP + 1.75, z: -1.3, w: 1.3, h: 1.7 };
+
 /**
  * The doorway through the door wall, on x = 0: the leaf's size and a lining board all round,
  * through the wall and the brick front both.
@@ -96,4 +99,4 @@ export const DOOR = { w: 0.98, h: 2.1 };
 export const DOORWAY = { w: DOOR.w + 0.05, h: DOOR.h + 0.025, depth: WALL + FACADE };
 
 /** Where a guest waits on the step outside, beside the door and clear of it. */
-export const PORCH = { x: 0.95, z: 4.85 };
+export const PORCH = { x: 1.12, z: 4.85 };

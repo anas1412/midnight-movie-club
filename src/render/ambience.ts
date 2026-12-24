@@ -20,6 +20,8 @@ const { x, y, z } = positionWorld;
 /** 0 inside the house, 1 outside it, turning within the thickness of its walls. */
 const outside = smoothstep(0.03, 0.28, max(max(x.abs().sub(HALF), z.sub(FRONT_WALL)), y.sub(CEILING)));
 const inside = outside.oneMinus();
+/** 1 out of doors, 0 in the house: where the fog lies (world/street/weather.ts). */
+export const outdoors = outside;
 /** 1 in and just over the stairwell, falling to 0 half a metre from its edge. */
 const well = smoothstep(-0.5, 0, x.sub(WELL.x0)).mul(smoothstep(-0.5, 0, z.sub(WELL.z0)));
 /**
@@ -53,7 +55,7 @@ const shine = (light: Light, where: Node<'float'>): void => {
  */
 export function placeFill(fill: AmbientLight): void {
   const over = normalWorld.y.mul(0.5).add(0.5);
-  const moon = mix(color(0x10140f), color(0x6f86b8), over).mul(0.32);
+  const moon = mix(color(0x15130f), color(0x7c86a0), over).mul(0.24);
   const warm = mix(color(0x3a261a), color(0xffe2bd), over).mul(0.87);
   (fill as AmbientLight & { colorNode?: Node }).colorNode = strength(fill).mul(mix(warm.mul(mix(float(1), house, upstairs)), moon, vec3(outside)));
 }
