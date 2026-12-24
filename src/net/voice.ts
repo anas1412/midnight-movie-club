@@ -9,6 +9,18 @@ export function loudness(samples: Float32Array): number {
   return Math.min(1, Math.max(0, (rms - 0.012) * 9));
 }
 
+/** What became of the microphone: on, off, or why it cannot come on. */
+export type Mic = 'on' | 'off' | 'blocked' | 'missing' | 'busy' | 'unarmed';
+
+/** Why the browser gave no microphone, from the error it gave instead. */
+export function refusal(error: unknown): Mic {
+  const name = (error as { name?: string } | null)?.name;
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing';
+  // It is allowed, and something else has hold of it or it does not start.
+  if (name === 'NotReadableError' || name === 'AbortError') return 'busy';
+  return 'blocked';
+}
+
 interface Heard { audio: HTMLAudioElement; meter: AnalyserNode; source: MediaStreamAudioSourceNode }
 
 /**
@@ -40,15 +52,15 @@ export class Voice {
     return this.ctx !== null;
   }
 
-  /** Turns the microphone on or off. The first time on, the browser asks for permission. Resolves to whether it is on. */
-  async toggleMic(): Promise<boolean> {
-    if (!this.ctx) return false;
+  /** Turns the microphone on or off. The first time on, the browser asks for permission. */
+  async toggleMic(): Promise<Mic> {
+    if (!this.ctx) return 'unarmed';
     if (!this.mic) {
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      } catch {
-        return false;
+      } catch (error) {
+        return refusal(error);
       }
       this.mic = stream.getAudioTracks()[0];
       for (const t of this.out.getTracks()) this.out.removeTrack(t);
@@ -57,11 +69,11 @@ export class Voice {
       this.ctx.createMediaStreamSource(stream).connect(this.micMeter);
       this.onTrack(this.mic);
       this.micOn = true;
-      return true;
+      return 'on';
     }
     this.micOn = !this.micOn;
     this.mic.enabled = this.micOn;
-    return this.micOn;
+    return this.micOn ? 'on' : 'off';
   }
 
   /** Starts playing guest `i`'s voice. */

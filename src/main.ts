@@ -31,7 +31,7 @@ import { warm } from './net/broker';
 import { loadPeer } from './net/peer-loader';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
-import { Voice } from './net/voice';
+import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
 import { cleanName, validCode, type GuestState } from './net/protocol';
 import { Plates } from './ui/plates';
@@ -942,6 +942,15 @@ voice.onTrack = (track) => session.swapVoice(track);
 const nameOf = (i: number): string => (players[i] === player ? settings.name || 'Guest' : session.nameOf(i));
 const voiceKey = (i: number): string => `person ${nameOf(i)}`;
 const voiceOf = (i: number): { volume: number; muted: boolean } => settings.voices[voiceKey(i)] ?? { volume: 1, muted: false };
+/** What a key for company says to somebody alone in the house. */
+const ALONE = { mic: 'The microphone works in a shared room. Open or join one in the hall', chat: 'Chat works in a shared room. Open or join one in the hall' };
+/** What the microphone's key says. On is plain from the bar. */
+const MIC_SAYS: Record<Mic, string> = {
+  on: '', off: 'Microphone is off', unarmed: ALONE.mic,
+  blocked: 'Your browser is blocking the microphone. Allow it beside the address, then press B',
+  missing: 'No microphone found. Plug one in, then press B',
+  busy: 'The microphone did not start. Another app may be using it',
+};
 /** Starts sound for a shared room. Called from the click that hosts or joins. */
 const armVoice = (): void => { voice.arm(); session.setVoice(voice.out); };
 const listPeople = (): void => hud.people.show(session.online && session.me >= 0 ? [...taken].sort((a, b) => a - b).map((i) => ({ i, name: nameOf(i), guest: players[i].character.name, host: i === session.hostIndex, you: players[i] === player, ...voiceOf(i) })) : [], session.isHost);
@@ -1194,6 +1203,7 @@ const toggleMouse = (): void => {
   hud.say('The mouse is free. Alt or a click takes it back');
 };
 document.addEventListener('pointerlockchange', () => {
+  hud.setMouse(!input.locked);
   if (input.locked) { mouseFree = false; return; }
   // Letting the mouse go to use a prop, or with Alt, is not a pause.
   if (state.current !== 'room' || using || mouseFree) return;
@@ -1251,8 +1261,11 @@ const act = (action: Action): void => {
   }
   else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
   else if (action === 'share') toggleShow(); else if (action === 'lock') session.setLock(!session.locked);
-  else if (action === 'mic') { if (session.online) void voice.toggleMic().then((on) => { hud.setMic(on); if (!on && !voice.micOn) hud.say(voice.armed ? 'Microphone is off' : 'Join a room to use the microphone'); }); }
-  else if (action === 'chat') { if (session.online) chat.open(); }
+  else if (action === 'mic') {
+    if (!session.online) hud.say(ALONE.mic);
+    else void voice.toggleMic().then((mic) => { hud.setMic(voice.micOn); hud.say(MIC_SAYS[mic]); });
+  }
+  else if (action === 'chat') { if (session.online) chat.open(); else hud.say(ALONE.chat); }
   else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); }
   else if (action === 'view') leanIn = !leanIn;
 };

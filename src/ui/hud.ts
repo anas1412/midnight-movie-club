@@ -1,5 +1,6 @@
 import { Vector3, type Camera } from 'three';
 import type { Action, Bindings } from '../core/bindings';
+import { isFullscreen } from '../core/fullscreen';
 import { labelFor, type Layout } from '../core/keyboard-layout';
 import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
@@ -34,6 +35,8 @@ export class Hud {
   private mic: Item;
   private share: Item;
   private chat: Item;
+  private full: Item;
+  private mouse: Item;
   private menuItem: Item;
   private hints: HTMLElement;
   private toast: HTMLElement;
@@ -96,33 +99,33 @@ export class Hud {
     this.lockRow = this.menuRow(keys, 'Who can share', 'lock');
     this.lockLabel = el('span', 'menu-value');
     this.lockRow.insertBefore(this.lockLabel, this.lockRow.lastChild);
-    this.menuRow(keys, 'Watch full screen', 'view');
-    this.menuRow(keys, 'Hide the browser', 'fullscreen');
-    // These two are for the room, not the menu: here only to say which key they are.
+    // This one is for the room, not the menu: here only to say which key it is.
     this.menuRow(keys, 'Jump', 'jump', false);
-    this.menuRow(keys, 'Free the mouse', 'mouse', false);
     const leave = el('button', 'row press', keys);
     leave.type = 'button';
     leave.append(icon('leave'), 'Leave the room');
     leave.addEventListener('click', () => { leave.blur(); actions.leave(); });
 
-    // First steps: how to move, look, and let go of the mouse. Shown until the player has moved and looked, then never again.
+    // First steps: how to move and look. Shown until the player has moved and looked, then never again.
     this.hints = el('div', 'hints', this.root);
     const move = el('div', 'item', this.hints);
     for (const a of ['forward', 'left', 'back', 'right'] as const) this.keycap(a, move);
     move.append('Move');
     const look = el('div', 'item', this.hints);
     look.append(icon('mouse'), 'Look around');
-    const free = el('div', 'item', this.hints);
-    this.keycap('mouse', free);
-    free.append('Free the mouse');
 
     this.bar = el('div', 'bar', this.root);
     this.stand = this.item('armchair', 'Stand up', 'interact');
     this.stand.root.classList.add('stand');
     this.mic = this.item('mic', 'Mic off', 'mic');
     this.share = this.item('share', 'Share', 'share');
+    this.item('watch', 'Watch', 'view');
     this.chat = this.item('chat', 'Chat', 'chat');
+    this.full = this.item('full', 'Full screen', 'fullscreen');
+    // It may be left by the browser's own key too.
+    document.addEventListener('fullscreenchange', () => { this.full.label.textContent = isFullscreen() ? 'Exit full screen' : 'Full screen'; });
+    this.mouse = this.item('mouse', 'Free mouse', 'mouse');
+    this.mouse.root.classList.add('mouse');
     this.menuItem = this.item('menu', 'Menu', 'pause');
 
     this.prompt = el('div', 'prompt', this.root);
@@ -265,6 +268,12 @@ export class Hud {
     this.dressConfirm.textContent = c.confirm;
     this.dressLeave.textContent = c.leave ?? '';
     this.dressBack.classList.toggle('off', !c.leave);
+  }
+
+  /** Whether the mouse has been let go of in the room: the same key takes hold of it again, to look around. */
+  setMouse(free: boolean): void {
+    this.mouse.label.textContent = free ? 'Look around' : 'Free mouse';
+    this.mouse.root.classList.toggle('lit', free);
   }
 
   setMic(on: boolean): void {

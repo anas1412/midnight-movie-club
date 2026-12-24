@@ -36,11 +36,11 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 /* The bar: bottom centre, what is pressed all evening, on a shade so that it reads over a pale floor. */
 .hud::before { content: ''; position: absolute; inset: auto 0 0; height: 16vh; background: linear-gradient(#0000, #000b); opacity: 0; transition: opacity .3s; }
 .hud[data-state='room']:not(.watching)::before, .hud[data-state='paused']::before { opacity: 1; }
-.bar { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; gap: 2.2em; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.bar { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 2em); gap: .5em 2em; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .hud[data-state='room'] .bar, .hud[data-state='paused'] .bar { opacity: 1; visibility: visible; }
 .hud.watching[data-state='room'] .bar, .hud.dressing .bar, .hud.using .bar { opacity: 0; visibility: hidden; }
-/* In the menu E goes back to the room, so it is not offered for standing up. */
-.hud[data-state='paused'] .stand { display: none; }
+/* In the menu E goes back to the room, so it is not offered for standing up; and the mouse is free as it is. */
+.hud[data-state='paused'] .stand, .hud[data-state='paused'] .mouse { display: none; }
 /* First steps: over the bar, until they have been done once. */
 .hints { position: absolute; left: 50%; bottom: 5em; transform: translateX(-50%); display: flex; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
