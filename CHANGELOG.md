@@ -16,6 +16,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- No more dark patches on the clothes under the arms: shading painted in for hanging arms stayed behind when they moved.
 - The Dragon's head sits on its neck: no gap at the collar, a neck that widens into the skull, and horns that grow out of the hide.
 - The projection screen no longer glows into the room around it.
 - Voices keep their quality when somebody starts or stops sharing a film.

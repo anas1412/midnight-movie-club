@@ -48,26 +48,6 @@ export const mirrored = (grid: Pt[][]): Pt[][] => grid.map((row) => row.map((q) 
 /** Whether a garment covers a place on the form with cloth to spare all round. */
 export type Cover = (s: number, th: number) => boolean;
 
-/** How much of the light a point of cloth gets where the arm hangs against the side: 1 in the open, less in the fold between them. */
-function openness(fig: Figure, p: V3, n: V3, arm: number): number {
-  const { shoulder: S, elbow: E, wrist: W, r } = fig.arm, x = Math.abs(p[0]), nx = p[0] < 0 ? -n[0] : n[0];
-  // How far a spot is from the sleeve, past the round of the shoulder.
-  const sleeve = (q: V3): number => {
-    let best = 1;
-    for (const [a, b, r0, r1, from] of [[S, E, r[0], r[1], 0.3], [E, W, r[1], r[2], 0]] as const) {
-      const d: V3 = [b.x - a.x, b.y - a.y, b.z - a.z], t = Math.max(from, Math.min(1, ((q[0] - a.x) * d[0] + (q[1] - a.y) * d[1] + (q[2] - a.z) * d[2]) / dot(d, d)));
-      best = Math.min(best, Math.hypot(q[0] - a.x - d[0] * t, q[1] - a.y - d[1] * t, q[2] - a.z - d[2] * t) - (r0 + (r1 - r0) * t) - 0.015);
-    }
-    return best;
-  };
-  let shut = 0;
-  for (const [d, k] of [[0.008, 0.45], [0.018, 0.33], [0.034, 0.22]]) {
-    const q: V3 = [x + nx * d, p[1] + n[1] * d, p[2] + n[2] * d], gap = arm > 0.5 ? fig.form.depth(q) - 0.012 : sleeve(q);
-    shut += k * Math.max(0, Math.min(1, 0.5 - gap / 0.012));
-  }
-  return 1 - 0.8 * shut;
-}
-
 /** All the pieces of a guest's clothes that are cut from one cloth, sewn into one mesh as they are added. */
 export class Cloth {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private sew: number[] = [];
@@ -188,7 +168,7 @@ export class Cloth {
     for (let t = 0; t < this.idx.length; t += 3) if (!(hidden[this.idx[t]] && hidden[this.idx[t + 1]] && hidden[this.idx[t + 2]])) kept.push(this.idx[t], this.idx[t + 1], this.idx[t + 2]);
     const remap = new Map<number, number>(), index = new Uint32Array(kept.map((i) => { let k = remap.get(i); if (k === undefined) remap.set(i, (k = remap.size)); return k; }));
 
-    const n = remap.size, position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2), sew = new Float32Array(n * 3);
+    const n = remap.size, position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2), sew = new Float32Array(n * 2);
     // Whole numbers, kept as floats: a shader built ahead expects floats (ANGLE, on Windows), and was built again for anything else.
     const skinIndex = new Float32Array(n * 4), skinWeight = new Float32Array(n * 4);
     const m = new Matrix4(), v = new Vector3(), still = new Matrix4();
@@ -206,12 +186,10 @@ export class Cloth {
       const e = m.elements;
       v.set(e[0] * v.x + e[4] * v.y + e[8] * v.z, e[1] * v.x + e[5] * v.y + e[9] * v.z, e[2] * v.x + e[6] * v.y + e[10] * v.z).normalize().toArray(normal, k * 3);
       uv[k * 2] = this.uv[i * 2]; uv[k * 2 + 1] = this.uv[i * 2 + 1];
-      const arms = this.pull[i].reduce((s, [b, x]) => s + (/^(arm|fore|hand)/.test(b) ? x : 0), 0);
-      sew[k * 3] = this.sew[i * 2]; sew[k * 3 + 1] = this.sew[i * 2 + 1];
-      sew[k * 3 + 2] = openness(fig, [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]], [nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]], arms);
+      sew[k * 2] = this.sew[i * 2]; sew[k * 2 + 1] = this.sew[i * 2 + 1];
     }
     const g = new BufferGeometry();
-    for (const [name, array, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['sew', sew, 3], ['skinIndex', skinIndex, 4], ['skinWeight', skinWeight, 4]] as const) g.setAttribute(name, new BufferAttribute(array, size));
+    for (const [name, array, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['sew', sew, 2], ['skinIndex', skinIndex, 4], ['skinWeight', skinWeight, 4]] as const) g.setAttribute(name, new BufferAttribute(array, size));
     g.setIndex(new BufferAttribute(index, 1));
     return g;
   }

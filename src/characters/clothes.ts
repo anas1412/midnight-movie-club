@@ -91,7 +91,7 @@ class ClothMaterial extends TintedPhysicalMaterial {
 let nodes: Pick<ClothMaterial, 'tintNode' | 'sheenNode' | 'roughnessNode' | 'normalNode'> | null = null;
 function clothNodes(): NonNullable<typeof nodes> {
   if (nodes) return nodes;
-  const look = own('weaveLook', 'vec3'), stripe = own('stripe', 'vec3'), at = uv(), st = at.div(look.x), sew = attribute<'vec3'>('sew', 'vec3');
+  const look = own('weaveLook', 'vec3'), stripe = own('stripe', 'vec3'), at = uv(), st = at.div(look.x), sew = attribute<'vec2'>('sew', 'vec2');
   const crease = creased(positionGeometry);
 
   // A stripe is woven in, so it runs with the grain; far off, where it is finer than a pixel, it fades to its average.
@@ -103,7 +103,7 @@ function clothNodes(): NonNullable<typeof nodes> {
   const near = (d: Node<'float'>, size: number): Node<'float'> => clamp(float(size).div(fwidth(d).max(1e-6)), 0, 1);
   const seam = float(1).sub(smoothstep(0.0006, 0.0022, abs(sew.x))).mul(near(sew.x, 0.0024)), stitch = float(1).sub(smoothstep(0.0004, 0.0012, abs(sew.y.sub(0.0055)))).mul(near(sew.y, 0.0012));
   const tintNode = ownTexture('weave', st).rgb.mul(mix(vec3(1), own('stripeShare', 'vec3'), line.mul(stripe.z)))
-    .mul(float(1).sub(seam.mul(0.42))).mul(float(1).sub(stitch.mul(0.14))).mul(sew.z);
+    .mul(float(1).sub(seam.mul(0.42))).mul(float(1).sub(stitch.mul(0.14)));
 
   // The surface: the weave, bumped by the creases of a bent joint, the groove of a seam and the pull of stitches.
   const weave = normalMap(ownTexture('weaveNormal', st), vec2(look.y));
@@ -114,8 +114,7 @@ function clothNodes(): NonNullable<typeof nodes> {
     const grad = sign(det).mul(dFdx(h).mul(r1).add(dFdy(h).mul(r2)));
     return normalize(max(abs(det), 1e-12).mul(n).sub(grad));
   })();
-  // The bloom on the nap is light from all round, and there is none of that down in a fold.
-  const sheenNode = own('sheenColor', 'color').mul(own('sheen', 'float')).mul(sew.z.mul(sew.z));
+  const sheenNode = own('sheenColor', 'color').mul(own('sheen', 'float'));
   nodes = { tintNode, sheenNode, roughnessNode: ownTexture('weaveRough', st).g.mul(look.z), normalNode };
   return nodes;
 }

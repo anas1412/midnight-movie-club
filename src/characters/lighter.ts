@@ -11,7 +11,7 @@ const OFF = 0.0015;
  * What the simplifier has to keep besides the shape, and what a difference of one is worth in metres:
  * a colour's edge, how long the fur is, where the weave lies (already in metres along the cloth), the seams, the shading in a fold.
  */
-const KEEP: Record<string, number[]> = { normal: [0.004, 0.004, 0.004], color: [0.01, 0.01, 0.01], fur: [0.01], uv: [0.6, 0.6], sew: [0.2, 0.2, 0.01] };
+const KEEP: Record<string, number[]> = { normal: [0.004, 0.004, 0.004], color: [0.01, 0.01, 0.01], fur: [0.01], uv: [0.6, 0.6], sew: [0.2, 0.2] };
 /**
  * What a whole bone's pull is worth, in metres. Cloth needs the most: a seated guest's trousers fold sharply
  * at the hip and knee, and with less the light ones came 2 cm away from the full ones there (tests/merge.test.ts).
