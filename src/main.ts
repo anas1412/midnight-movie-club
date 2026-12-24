@@ -595,6 +595,7 @@ const easeEntry = (): void => {
   ENTRY.z = (far + HALL.z0) / 2;
 };
 const startWalk = (way: Way, path: Point[], then?: () => void): void => {
+  player.land();
   walk = { way, t: 0, path, covered: 0, speed: 0, yaw: player.character.group.rotation.y, y: path[0].y ?? 0, cameraT: 0, arrived: 0, then };
 };
 const enterHouse = (): void => {
@@ -1041,7 +1042,7 @@ const session = new Session(players.length, {
   state: (s) => {
     const p = players[s.i];
     if (!p || p === player) return;
-    p.remote = { x: s.x, z: s.z, yaw: s.yaw, speed: s.speed, gazeYaw: s.gy, gazePitch: s.gp, y: s.y };
+    p.remote = { x: s.x, z: s.z, yaw: s.yaw, speed: s.speed, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j };
     p.setSeat(s.seat >= 0 ? room.seats[s.seat] ?? null : null);
   },
   screen: (stream) => { if (stream) share.watch(stream); else if (!share.own) share.stop(); },
@@ -1056,7 +1057,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze;
-  return { i: players.indexOf(player), x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? room.seats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor };
+  return { i: players.indexOf(player), x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? room.seats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // Nothing is sent while a guest is only being tried on: the room still knows you as who you were.
@@ -1184,7 +1185,8 @@ input.onAction((action) => {
     return;
   }
   if (action === 'interact') {
-    if (leanIn) return;
+    // Whatever E does begins with the feet on the floor.
+    if (leanIn || player.aloft) return;
     const prop = atProp();
     if (prop) startUsing(prop);
     else if (atMirror()) startDressing();
@@ -1192,6 +1194,7 @@ input.onAction((action) => {
     else if (atTv()) startTuning();
     else player.interact();
   }
+  else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
   else if (action === 'share') toggleShow(); else if (action === 'lock') session.setLock(!session.locked);
   else if (action === 'mic') { if (session.online) void voice.toggleMic().then((on) => { hud.setMic(on); if (!on && !voice.micOn) hud.say(voice.armed ? 'Microphone is off' : 'Join a room to use the microphone'); }); }
   else if (action === 'chat') { if (session.online) chat.open(); }

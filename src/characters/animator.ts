@@ -2,6 +2,7 @@ import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Face } from './face';
 import { solveLeg } from './ik';
+import { DOWN, leapAt, STILL, type Leap } from './jump';
 import { HANG } from './pose';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
@@ -26,6 +27,8 @@ export interface Motion {
   tailLift?: number;
   /** What stands close enough for the tail to meet, if anything does: the tail gives way to it. */
   touch?: Touch | null;
+  /** Seconds into a jump (jump.ts), or null. The guest is carried up by whoever places them; here are only their limbs. */
+  jump?: number | null;
 }
 
 const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
@@ -35,6 +38,8 @@ const rot = (x: number, y: number, z: number, out: Quaternion): Quaternion => ou
 const TAU = Math.PI * 2;
 /** How far the hips lean back on a seat, in radians. */
 const RECLINE = -0.14;
+/** How far the feet tip up onto their toes to push off into a jump, in radians. */
+const TIPTOE = 0.6;
 
 /** Poses the skeleton every frame: idle, walk, sit, look, blink, tail and ears. */
 export class Animator {
@@ -53,11 +58,28 @@ export class Animator {
   private tailLag = new Spring(60, 9);
   private earLag = new Spring(120, 10);
   private bounce = new Spring(90, 8);
+  /** What hangs loose trails behind a jump: down as the body goes up, up as it comes down. */
+  private trail = new Spring(110, 13);
+  private wingLag = new Spring(150, 15);
+  private leap: Leap = { ...STILL };
+  /** The foot in front when a jump leaves the floor, which stays in front and lands first: 1 the left, -1 the right. */
+  private lead: 1 | -1 = 1;
 
   constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null, private tailReach = 0) {
     this.halfWidth = rig.rest('armL').x * 1.42;
+    this.foot = spec.body.filter((p) => p.bone === 'footL' && p.ends && !p.paint).flatMap((p) => p.ends!.map((e, i) => ({ y: e[1] - spec.legs.ankle, z: e[2], r: p.radii![i] })));
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
     if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin };
+  }
+
+  /** The shapes of a foot by their ends, seen from the ankle. */
+  private foot: { y: number; z: number; r: number }[];
+
+  /** How far a foot tipped forward this much about the ankle would go into the floor: how high the heel has to come up with it. */
+  private toeDrop(tip: number): number {
+    let low = 0;
+    for (const p of this.foot) low = Math.max(low, p.r - (p.y * Math.cos(tip) - p.z * Math.sin(tip)) - this.spec.legs.ankle);
+    return low;
   }
 
   /** A skirt's back: how far behind the hip joint it hangs, and how thick the calf that pushes it is at each end. */
@@ -107,37 +129,49 @@ export class Animator {
     const t = this.time;
     this.walk = lerp(this.walk, clamp(m.speed / 0.9, 0, 1), damp(9, dt));
     this.sit = lerp(this.sit, m.seated ? 1 : 0, damp(7, dt));
-    const walk = this.walk * (1 - this.sit), sit = this.sit * this.sit * (3 - 2 * this.sit);
+    const jump = m.jump ?? null, j = jump === null || m.seated ? Object.assign(this.leap, STILL) : leapAt(jump, this.leap);
+    // In the air the round of steps gives way to the jump's own pose, and comes back for the landing.
+    const moving = this.walk * (1 - this.sit), walk = moving * (1 - j.air), sit = this.sit * this.sit * (3 - 2 * this.sit);
     this.run = lerp(this.run, smoothstep(1.5, 3, m.speed), damp(9, dt));
     const run = this.run * walk;
     // Each foot is on the floor for `duty` of its round, and moves back there exactly as fast as the
     // guest moves on, so it never slides. At a run the steps are short for the speed, and so quick.
     const stride = lerp(0.12 + 0.07 * m.speed, 0.15 + 0.2 * (spec.legs.thigh + spec.legs.shin), run), duty = lerp(0.5, 0.38, run);
-    this.phase = (this.phase + (dt * TAU * duty * m.speed) / (2 * stride)) % TAU;
+    const pace = (TAU * duty * m.speed) / (2 * stride);
+    this.phase = (this.phase + dt * pace) % TAU;
+    // The steps are timed, unseen, so that the front foot is just coming down when the floor does.
+    if (jump !== null && jump < DOWN) {
+      if (!j.air) this.lead = Math.cos(this.phase - Math.PI * (0.5 - duty)) >= 0 ? 1 : -1;
+      else if (j.drift < 0) this.phase = (((Math.PI * (0.5 - duty) - (this.lead === 1 ? 0 : Math.PI) - (DOWN - jump) * pace) % TAU) + TAU) % TAU;
+    }
     const ph = this.phase, breath = Math.sin(t * 1.7);
 
     // Hips carry the whole body.
     const rest = rig.rest('hips');
-    const standY = rest.y - walk * 0.025 + (walk * 0.02 + run * 0.02) * Math.cos(2 * ph) + 0.003 * breath;
+    const legs = spec.legs, long = legs.thigh + legs.shin, sink = (j.bend * (0.22 - moving * 0.08) - j.wind * moving * 0.07) * long, tiptoe = j.toes ? this.toeDrop(j.toes * TIPTOE) : 0;
+    const standY = rest.y - walk * 0.025 + (walk * 0.02 + run * 0.02) * Math.cos(2 * ph) + 0.003 * breath - sink + tiptoe;
     const sitY = (m.seat?.y ?? 0) + spec.seatRise + (rest.y - rig.rest('thighL').y);
     const hips = rig.bone('hips');
     hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit), 0);
-    rot(RECLINE * sit + walk * 0.07 + run * 0.13, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
+    // Folded forward over bent knees, and a little over the legs in the air.
+    const fold = j.bend * 0.3 + j.air * (0.08 + moving * 0.1);
+    rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
     hips.quaternion.copy(qHips);
-    rot(0.02 * breath + sit * 0.06, 0, 0, rig.bone('spine').quaternion);
+    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1, 0, 0, rig.bone('spine').quaternion);
     rot(0.015 * breath + sit * 0.06, -walk * 0.16 * Math.sin(ph), 0, rig.bone('chest').quaternion);
 
     // Head follows the gaze and nothing else: it does not look about on its own.
     this.gazeYaw = lerp(this.gazeYaw, clamp(m.gazeYaw, -1.1, 1.1), damp(5, dt));
     this.gazePitch = lerp(this.gazePitch, clamp(m.gazePitch, -0.45, 0.5), damp(5, dt));
     const nod = m.talking * 0.07 * Math.sin(t * 11) * Math.sin(t * 3.1);
-    rot(this.gazePitch * 0.35, this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
-    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1, this.gazeYaw * 0.45, 0, rig.bone('head').quaternion);
+    // The eyes stay on what they were on: the neck gives back what the body leans.
+    rot(this.gazePitch * 0.35 - fold * 0.5, this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
+    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1 - fold * 0.3, this.gazeYaw * 0.45, 0, rig.bone('head').quaternion);
     this.face.setGaze(this.gazeYaw * 0.15, this.gazePitch * 0.15);
 
     // Ears sweep back with speed and flick now and then.
     const flick = Math.max(0, Math.sin(t * 0.83 + 2)) ** 24 * 0.35;
-    const ear = this.earLag.update(-walk * 0.3 - this.bounce.update(walk * Math.cos(2 * ph), dt) * 0.08, dt);
+    const ear = this.earLag.update(-walk * 0.3 - this.bounce.update(walk * Math.cos(2 * ph), dt) * 0.08 - j.drift * (j.drift > 0 ? 0.45 : 0.25), dt);
     if (rig.has('earL')) {
       rot(ear, 0, -flick, rig.bone('earL').quaternion);
       rot(ear, 0, flick * 0.4, rig.bone('earR').quaternion);
@@ -149,15 +183,15 @@ export class Animator {
       // In a seat too narrow for the shoulders, the elbows come forward of the chair's sides and
       // the hands meet on the lap, so no arm passes through an armrest or a wing.
       const tuck = sit * clamp((this.halfWidth - (m.seat?.width ?? 1) + 0.09) / 0.12, 0, 1);
-      const swing = side * (0.55 * walk + 0.25 * run) * Math.cos(ph) + 0.02 * Math.sin(t * 1.7 + side) - sit * 0.2 - tuck * 0.28;
-      rot(swing, 0, -side * (HANG.arm - sit * 0.1 + tuck * 0.12), rig.bone(`arm${s}`).quaternion);
-      const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + run * 0.6 + sit * 0.78 + tuck * 0.12;
+      const swing = side * (0.55 * walk + 0.25 * run) * Math.cos(ph) + 0.02 * Math.sin(t * 1.7 + side) - sit * 0.2 - tuck * 0.28 + j.wind * 0.75 - j.arms * 0.35;
+      rot(swing, 0, -side * (HANG.arm - sit * 0.1 + tuck * 0.12 - j.arms * 1.05), rig.bone(`arm${s}`).quaternion);
+      const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + run * 0.6 + sit * 0.78 + tuck * 0.12 + j.arms * 0.3 + j.wind * 0.2;
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
       rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
     }
 
+    const trail = this.trail.update(-j.drift * 0.6, dt);
     // Legs: place each foot, then solve the knee.
-    const legs = spec.legs;
     for (const side of [1, -1] as const) {
       const s = side === 1 ? 'L' : 'R';
       hip.copy(rig.rest(`thigh${s}`)).sub(rest).applyQuaternion(qHips).add(hips.position);
@@ -170,7 +204,13 @@ export class Animator {
         lift = Math.sin(Math.PI * u) * (0.05 + 0.03 * m.speed);
         pitch = (0.45 + 0.35 * run) * Math.sin(TAU * u);
       }
-      target.set(side * legs.hipWidth, legs.ankle + lift * walk, z * walk);
+      target.set(side * legs.hipWidth, legs.ankle + lift * walk + tiptoe, z * walk);
+      const front = side === this.lead;
+      if (j.air) {
+        // Off the floor: from a stand both knees tuck up, feet behind; on the move one leg reaches ahead and the other trails.
+        v.set(side * legs.hipWidth, legs.ankle + long * lerp(front ? 0.27 : 0.21, front ? 0.24 : 0.26, moving), long * lerp(front ? -0.12 : -0.2, front ? 0.42 : -0.52, moving));
+        target.lerp(v, j.air);
+      }
       v.set(side * (legs.hipWidth + 0.015), hip.y - 0.045, hip.z + (legs.thigh + legs.shin) * 0.93);
       target.lerp(v, sit);
       pole.set(0, sit, 1);
@@ -179,10 +219,12 @@ export class Animator {
       rig.bone(`shin${s}`).quaternion.copy(q1.copy(qUpper).invert()).multiply(qLower);
       if (this.skirt) {
         // On a seat it is tucked under the thigh and goes with the leg.
-        rot(this.push(this.skirt, legs.thigh, legs.shin), 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
+        rot(this.push(this.skirt, legs.thigh, legs.shin) + Math.max(0, trail) * 0.4 + j.bend * 0.35, 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
         rig.bone(`hem${s}`).quaternion.identity().slerp(rig.bone(`shin${s}`).quaternion, sit);
       }
-      rot(lerp(pitch * walk, -1.15, sit), 0, 0, qFoot);
+      // Toes point down behind the push, and come up to meet the floor.
+      const point = j.toes * TIPTOE * (1 - j.air) + j.air * (0.35 + 0.4 * j.drift + (front ? -0.15 : 0.35) * moving);
+      rot(lerp(pitch * walk + point, -1.15, sit), 0, 0, qFoot);
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
     }
 
@@ -192,13 +234,15 @@ export class Animator {
     // On a seat it lies along the cushion or over the lap instead (tail.ts), with only its end stirring.
     if (m.seated && m.seat && this.tail && this.laidFor !== m.seat) { this.laidFor = m.seat; this.lay(m.seat, sitY); }
     const shape = this.tail;
+    // Over a jump it goes up and down about its root, never lower than the body's own height leaves room for.
+    const whip = Math.max(trail, (sink - j.rise) / Math.max(this.tailReach, 0.3));
     if (!shape || !m.touch || m.seated) this.wayTo.root = this.wayTo.joint = 0;
     else if ((this.rethink -= dt) <= 0) { this.rethink = 1 / 15; giveWay(shape, rig.rest('tail0'), this.tailReach, lag * 0.6, m.touch, this.wayTo); }
     this.way.root = lerp(this.way.root, this.wayTo.root, damp(12, dt));
     this.way.joint = lerp(this.way.joint, this.wayTo.joint, damp(12, dt));
     for (let i = 0; i < spec.tailBones; i++) {
       const wave = (0.06 + walk * 0.07) * Math.sin(this.sway - i * 0.75);
-      const lift = i === 0 ? (m.tailLift ?? 0) : 0;
+      const lift = i === 0 ? (m.tailLift ?? 0) + whip : (whip * 0.5) / spec.tailBones;
       if (shape?.stiff) rot(lift - this.way.root, wave + lag * 0.6, 0, q2);
       else rot(lift, wave + lag * 0.6 + (i ? this.way.joint : this.way.root), 0, q2);
       if (this.tail && this.laidFor && sit > 0) {
@@ -211,9 +255,11 @@ export class Animator {
     // Wings: held out a little standing, and shut flat against the back on a seat.
     if (rig.has('wingL')) {
       const shut = Math.max(sit, 0), stir = 0.05 * breath * (1 - shut);
+      // In a jump they open: raised for the push, beaten down with it, and held up and wide against the fall.
+      const beat = this.wingLag.update(j.wind * 0.5 - j.drift * 0.5, dt), wide = j.air * 0.45;
       for (const side of [1, -1] as const) {
         const wing = rig.bone(side === 1 ? 'wingL' : 'wingR');
-        rot(0, side * ((1 - shut) * 1.0 + stir), side * 0.12 * (1 - shut), wing.quaternion);
+        rot(0, side * ((1 - shut) * (1.0 - wide) + stir), side * (0.12 + beat) * (1 - shut), wing.quaternion);
         wing.scale.set(1 - 0.62 * shut, 1, 1);
       }
     }

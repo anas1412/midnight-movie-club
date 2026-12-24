@@ -6,6 +6,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ### Added
 - Everyone's name is over their head, with the speaker above it while they talk. A name hides when a guest, furniture or anything else is in front of it, and fades back while a film is on.
+- Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
 - Running (Shift) is over half as fast again, and is a real run: both feet leave the floor, the body leans in and the arms pump.

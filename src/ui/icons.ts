@@ -1,5 +1,6 @@
 import armchair from 'lucide-static/icons/armchair.svg?raw';
 import fullscreen from 'lucide-static/icons/maximize.svg?raw';
+import jump from 'lucide-static/icons/arrow-up-from-line.svg?raw';
 import eye from 'lucide-static/icons/eye.svg?raw';
 import reel from 'lucide-static/icons/film.svg?raw';
 import mouse from 'lucide-static/icons/mouse.svg?raw';
@@ -14,7 +15,7 @@ import pencil from 'lucide-static/icons/pencil.svg?raw';
 import walk from 'lucide-static/icons/footprints.svg?raw';
 
 /** Lucide icons (ISC), inlined so their strokes take the text colour. */
-const ICONS = { armchair, fullscreen, eye, reel, mouse, pause, walk, share, sound, muted, lock, chat, mic, pencil };
+const ICONS = { armchair, jump, fullscreen, eye, reel, mouse, pause, walk, share, sound, muted, lock, chat, mic, pencil };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {

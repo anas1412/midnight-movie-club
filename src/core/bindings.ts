@@ -1,6 +1,6 @@
 /** Game actions and the physical keys bound to them. */
 export type Action =
-  | 'forward' | 'back' | 'left' | 'right' | 'run'
+  | 'forward' | 'back' | 'left' | 'right' | 'run' | 'jump'
   | 'interact' | 'share' | 'lock' | 'chat' | 'mic' | 'view' | 'fullscreen' | 'pause' | 'music';
 
 export const DEFAULT_BINDINGS: Record<Action, string[]> = {
@@ -9,6 +9,7 @@ export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   run: ['ShiftLeft', 'ShiftRight'],
+  jump: ['Space'],
   interact: ['KeyE'],
   share: ['KeyT'],
   lock: ['KeyO'],

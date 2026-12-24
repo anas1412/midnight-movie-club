@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
+import { DOWN, JUMP, riseAt } from '../characters/jump';
 import type { Touch } from '../characters/tail';
 import type { Input } from '../core/input';
 import { angleDelta, clamp, damp, lerp } from '../core/math';
@@ -13,6 +14,10 @@ import { nearestFreeSeat, standPoint, type Seat } from './seats';
 export const WALK = 1.15, RUN = 3.4;
 /** How thick a snout or beak is, as far as walls and furniture are concerned. */
 const TIP = 0.06;
+/** How much of a jump the camera behind the guest goes up with. Seen through their own eyes, it is all of it. */
+const FOLLOW = 0.35;
+/** Someone else's jump is played this many seconds behind what their browser last said: the time between two of its messages, so it is seen from its start. */
+const BEHIND = 0.07;
 
 /** One floor of the house as a walker knows it. */
 export interface Level {
@@ -41,7 +46,7 @@ export class Player {
   /** Everyone else in the room. */
   others: Player[] = [];
   /** Set while someone in another browser plays this guest: where they last said they were. */
-  remote: { x: number; z: number; yaw: number; speed: number; gazeYaw: number; gazePitch: number; y: number } | null = null;
+  remote: { x: number; z: number; yaw: number; speed: number; gazeYaw: number; gazePitch: number; y: number; jump?: number } | null = null;
   /** How loudly this guest is speaking, 0..1. */
   talking = 0;
   /** Set while the player is watching the film full-window: the guest stays exactly where they are. */
@@ -54,6 +59,13 @@ export class Player {
   /** Seconds left of walking clear of a seat, when furniture is ignored. */
   private rising = 0;
   private riseTo = { x: 0, z: 0 };
+  /** Seconds since the jump began, or null with both feet on the floor. */
+  private leap: number | null = null;
+  /** The pace the jump was begun at, which carries on through the air, and the way last walked. */
+  private launch = 0;
+  private heading = { x: 0, z: 0 };
+  /** How far into a jump the other browser last said its guest was. */
+  private heard: number | undefined;
   private motion: Motion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 
   constructor(
@@ -73,7 +85,7 @@ export class Player {
     this.character.group.visible = present;
     if (present) return;
     this.setSeat(null);
-    this.remote = null;
+    this.remote = null; this.leap = null; this.heard = undefined;
     this.speed = 0; this.rising = 0;
     this.x = this.spawn.x; this.z = this.spawn.z; this.yaw = this.spawn.yaw;
   }
@@ -81,7 +93,7 @@ export class Player {
   /** Puts the guest on this spot at once, standing. */
   standAt(x: number, z: number, yaw: number): void {
     this.setSeat(null);
-    this.remote = null; this.going = null;
+    this.remote = null; this.going = null; this.leap = null;
     this.speed = 0; this.rising = 0;
     this.x = x; this.z = z; this.yaw = yaw;
   }
@@ -132,6 +144,33 @@ export class Player {
     return this.speed;
   }
 
+  /** Seconds into a jump, for telling other browsers; null when there is none. */
+  get jumping(): number | null {
+    return this.leap;
+  }
+
+  /** Whether a jump is under way and the feet are not back on the floor yet. */
+  get aloft(): boolean {
+    return this.leap !== null && this.leap < DOWN;
+  }
+
+  /**
+   * Jumps, from a stand, a walk or a run. One press is one jump, and the next has to wait for the end of it.
+   * Not from a seat or on the way to or from one, not while something else has the player's hands, and
+   * not on the stairs: the hall's ceiling is too low over the first flight. A jump that carries on from a
+   * floor onto the steps comes down on them, as its height is counted from the ground underfoot.
+   */
+  jump(): void {
+    if (!this.active || this.still || this.seat || this.going || this.rising > 0 || this.height || this.leap !== null) return;
+    this.leap = 0;
+    this.launch = this.speed;
+  }
+
+  /** Ends a jump at once, feet on the floor. */
+  land(): void {
+    this.leap = null;
+  }
+
   /** Puts the guest straight onto a seat. */
   sitOn(seat: Seat): void {
     this.setSeat(seat);
@@ -154,12 +193,14 @@ export class Player {
   private nearBoxes: Box[] = [];
   private nearPeople: { x: number; z: number; r: number }[] = [];
   private touching: Touch = (x, y, z, r) => {
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), px = this.x + x * c + z * s, pz = this.z - x * s + z * c, p = { x: px, z: pz };
-    for (const b of this.nearBoxes) if (b.height > y - r) { one[0] = b; pushOut(p, r, one, this.bounds); }
+    const up = y + this.off, s = Math.sin(this.yaw), c = Math.cos(this.yaw), px = this.x + x * c + z * s, pz = this.z - x * s + z * c, p = { x: px, z: pz };
+    for (const b of this.nearBoxes) if (b.height > up - r) { one[0] = b; pushOut(p, r, one, this.bounds); }
     if (!this.nearBoxes.length) pushOut(p, r, [], this.bounds);
     pushApart(p, r, this.nearPeople);
     return Math.hypot(p.x - px, p.z - pz);
   };
+  /** How high a jump has the guest off the floor. */
+  private off = 0;
   /** Finds what the tail has to give way to here. Null when there is nothing, which is most of the time. */
   private tailRoom(): Touch | null {
     const { x, z, bounds: b } = this, far = this.character.tailReach + 0.1;
@@ -221,6 +262,13 @@ export class Player {
     if (!this.present) return;
     const before = this.yaw;
     const far = this.remote;
+    if (this.leap !== null && ((this.leap += dt) >= JUMP || this.seat)) this.leap = null;
+    if (far) {
+      // Another jump has begun over there when they are in one and were not, or are less far into it than they were.
+      if (far.jump !== undefined && (this.heard === undefined || far.jump < this.heard) && !this.seat) this.leap = Math.max(0, far.jump - BEHIND);
+      this.heard = far.jump;
+    }
+    this.off = this.leap === null ? 0 : riseAt(this.leap);
     // Played elsewhere: at the height the other browser gives, stepping with them up the stairs
     // and straight there when they appear on another floor.
     if (far) this.floor = Math.abs(far.y - this.floor) > 1 ? far.y : lerp(this.floor, far.y, damp(12, dt));
@@ -248,11 +296,16 @@ export class Player {
       this.going = null;
       const a = this.active && !this.still ? this.input.axis() : REST, len = Math.hypot(a.x, a.z);
       let goal = 0;
-      if (len > 0) {
-        const sy = Math.sin(this.view.yaw), cy = Math.cos(this.view.yaw);
-        const wx = (-sy * a.z + cy * a.x) / len, wz = (-cy * a.z - sy * a.x) / len;
-        this.yaw += angleDelta(this.yaw, Math.atan2(wx, wz)) * damp(11, dt);
-        goal = this.input.isHeld('run') ? RUN : WALK;
+      // Nobody stops in mid air: a jump goes on the way it was going, keys or no keys.
+      if (len > 0 || (this.aloft && this.launch > 0.05)) {
+        if (len > 0) {
+          const sy = Math.sin(this.view.yaw), cy = Math.cos(this.view.yaw);
+          this.heading.x = (-sy * a.z + cy * a.x) / len; this.heading.z = (-cy * a.z - sy * a.x) / len;
+          this.yaw += angleDelta(this.yaw, Math.atan2(this.heading.x, this.heading.z)) * damp(11, dt);
+        }
+        const { x: wx, z: wz } = this.heading;
+        // Nor do they speed up or slow down there, but for a step's worth of steering in a jump from a stand.
+        goal = this.aloft ? Math.max(this.launch, len > 0 ? WALK : 0) : this.input.isHeld('run') ? RUN : WALK;
         this.speed = lerp(this.speed, goal, damp(8, dt));
         const p = { x: this.x + wx * this.speed * dt, z: this.z + wz * this.speed * dt };
         const r = this.character.radius;
@@ -285,6 +338,7 @@ export class Player {
     m.turn = clamp(angleDelta(before, this.yaw) / Math.max(dt, 1e-4), -6, 6);
     m.seated = this.seat !== null;
     m.talking = this.talking;
+    m.jump = this.leap;
     // The tail stays off the steps: lifted by the rise of the ground under it, behind the guest.
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));
@@ -309,10 +363,12 @@ export class Player {
       m.gazePitch = 0;
     }
     if (this.height && !far) this.floor = this.height(this.x, this.z);
-    this.character.place(this.x, this.z, this.yaw, this.floor);
+    this.character.place(this.x, this.z, this.yaw, this.floor + this.off);
     this.character.update(dt, m);
     if (!this.active) { this.character.group.visible = true; return; }
-    this.view.update(dt, this.character.anchor(eye));
+    this.character.anchor(eye);
+    if (!this.view.firstPerson) eye.y -= this.off * (1 - FOLLOW);
+    this.view.update(dt, eye);
     this.character.group.visible = !this.view.inside;
   }
 

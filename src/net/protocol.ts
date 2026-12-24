@@ -8,8 +8,10 @@ export interface GuestState {
   speed: number;
   /** Where the head is turned. */
   gy: number; gp: number;
-  /** How high the guest's feet stand: 0 in the hall, the cinema's floor upstairs, in between on the stairs. */
+  /** How high the guest's feet stand: 0 in the hall, the cinema's floor upstairs, in between on the stairs. A jump does not change it. */
   y: number;
+  /** Seconds into a jump; left out when there is none. A copy of the page from before there were jumps neither sends it nor minds it. */
+  j?: number;
 }
 
 /**
@@ -101,6 +103,7 @@ export function isMessage(v: unknown): v is Message {
       const s = m.s as Record<string, unknown> | null;
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)
         && num(s.x) && num(s.z) && num(s.yaw) && num(s.speed) && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
+        && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;
     }
     default: return false;

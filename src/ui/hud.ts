@@ -32,6 +32,7 @@ export class Hud {
   private section!: HTMLElement;
   private hints: HTMLElement;
   private sitItem: HTMLElement;
+  private jumpItem: HTMLElement;
   private showItem: HTMLElement;
   private showLabel: HTMLElement;
   private toast: HTMLElement;
@@ -145,6 +146,7 @@ export class Hud {
     this.group('You');
     this.sitLabel = this.item('armchair', 'Stand', 'interact');
     this.sitItem = this.sitLabel.parentElement!;
+    this.jumpItem = this.item('jump', 'Jump', 'jump').parentElement!;
     this.item('eye', 'Lean in', 'view');
     this.group('Talk');
     this.chatItem = this.item('chat', 'Chat', 'chat').parentElement!;
@@ -221,9 +223,10 @@ export class Hud {
     return text;
   }
 
-  /** Sitting down is offered by the prompt over the seat; once seated, the legend says how to get up. */
+  /** Sitting down is offered by the prompt over the seat; once seated, the legend says how to get up, in the place of how to jump. */
   setSeated(seated: boolean): void {
     this.sitItem.classList.toggle('off', !seated);
+    this.jumpItem.classList.toggle('off', seated);
   }
 
   /** Hides the first-steps hints once the player has moved and looked around. */
