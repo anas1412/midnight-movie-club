@@ -158,7 +158,7 @@ function glove(prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']>, arm: [n
   const at = (x: number, y: number, z: number): V3 => [u.x * x + v.x * y, u.y * x + v.y * y, z];
   const out: [BufferGeometry, Material][] = [[g, kid]];
   // The wrist of it, a little loose, with a hem.
-  out.push([surface(8, 24, (k, c) => { const i = Math.round(k * 8), a = c * 2 * PI, x = i < 6 ? (i ? mix(0.006, -CUFF, (i - 1) / 4) : 0.02) : [-CUFF - 0.002, -CUFF - 0.0005, -CUFF + 0.004][i - 6], r = mix(arm[1], arm[0], max(0, -x) / long) * (i ? 1 : 0.86) + [0, 0.0026, 0.0032, 0.0036, 0.004, 0.0052, 0.0042, 0.0018, 0.0012][i]; return at(x, sin(a) * r, cos(a) * r); }, true), kid]);
+  out.push([surface(8, 24, (k, c) => { const i = Math.round(k * 8), a = c * 2 * PI, x = i < 6 ? (i ? mix(0.006, -CUFF, (i - 1) / 4) : 0.02) : [-CUFF - 0.002, -CUFF - 0.0005, -CUFF + 0.004][i - 6], r = mix(arm[1], arm[0], max(0, -x) / long) * (i ? 1 : 0.86) + [0, 0.0014, 0.0016, 0.0018, 0.002, 0.0022, 0.0018, 0.0012, 0.0008][i]; return at(x, sin(a) * r, cos(a) * r); }, true), kid]);
   // Three lines of stitching down the back of the hand.
   const H = field.prims.find((p) => p.name === 'palmL')!.max[2] / 0.92;
   for (const t of [-0.42, 0, 0.42]) out.push([cord(Array.from({ length: 8 }, (_, i) => {

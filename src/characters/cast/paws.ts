@@ -45,6 +45,8 @@ export interface PawLook {
   toes: number;
   /** Colour of the pads. Without it the soles and palms are furred. */
   pad?: number;
+  /** How thick the hand is just past the wrist, where that is more than a paw's. */
+  fill?: number;
   /** Length of the claws as a share of a finger's thickness: none for a cat's, which are drawn in. */
   claws?: number;
 }
@@ -57,7 +59,7 @@ export function paws(b: Limbs, l: PawLook, horn = 0): Paws {
 
 /** The same hands with nothing on them to show through a glove. */
 function gloved(b: Limbs, l: Omit<PawLook, 'footR' | 'footLen' | 'toes' | 'foot' | 'hand' | 'fur'>): Prim[] {
-  return shaped(b, { ...l, hand: 0, foot: 0, fur: 0, footR: 0.04, footLen: 0.1, toes: 2, wrist: l.wrist + 0.0015, thick: l.thick * 1.05, pad: undefined, claws: undefined }).prims.filter((p) => p.bone.startsWith('hand'));
+  return shaped(b, { ...l, hand: 0, foot: 0, fur: 0, footR: 0.04, footLen: 0.1, toes: 2, wrist: l.wrist + 0.0015, fill: Math.max(l.handR * 0.6, l.wrist * 0.86), thick: l.thick * 1.05, pad: undefined, claws: undefined }).prims.filter((p) => p.bone.startsWith('hand'));
 }
 
 function shaped(b: Limbs, l: PawLook): Pick<Paws, 'prims' | 'claws'> {
@@ -65,7 +67,7 @@ function shaped(b: Limbs, l: PawLook): Pick<Paws, 'prims' | 'claws'> {
   for (const [s, side] of SIDES) {
     const h = hand(b, side), bone = `hand${s}`, skin = { color: l.hand, fur: l.fur, fine: true }, digit = { color: l.hand, fur: l.fur * 0.4, fine: true };
     prims.push(
-      capsule(bone, bone, h.at(-0.004, 0, 0), h.at(H * 0.7, 0, 0), l.wrist, H * 0.6, { ...skin, k: 0.02 }),
+      capsule(bone, bone, h.at(-0.004, 0, 0), h.at(H * 0.7, 0, 0), l.wrist, l.fill ?? H * 0.6, { ...skin, k: 0.02 }),
       ellipsoid(`palm${s}`, bone, h.at(H * 1.12, 0, 0), [H * 0.98, H * 0.5, H * 0.92], { ...skin, k: 0.018, axes: [h.u, h.v, [0, 0, 1]] }),
       ellipsoid(`heel${s}`, bone, h.at(H * 0.85, -H * 0.16, H * 0.5), [H * 0.55, H * 0.4, H * 0.42], { ...skin, k: 0.014, axes: [h.u, h.v, [0, 0, 1]] }),
     );

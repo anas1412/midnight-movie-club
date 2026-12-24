@@ -66,7 +66,7 @@ const WEAR: Wear = {
   gloves: { color: 0x38261a, shine: true },
   trousers: { cloth: { weave: 'flannel', color: UMBER }, turnUps: true },
   shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 0, links: 0x4a3320 },
-  jacket: { cloth: { weave: 'herringbone', color: TWEED }, facing: { weave: 'herringbone', color: TWEED }, lapels: 'notch', buttons: { count: 2, color: 0x4a3320 }, closes: 0.16, sleeves: 0.72, pockets: 'patch', elbows: { weave: 'flannel', color: 0x5a3d26 } },
+  jacket: { cloth: { weave: 'herringbone', color: TWEED }, facing: { weave: 'herringbone', color: TWEED }, lapels: 'notch', buttons: { count: 2, color: 0x4a3320 }, closes: 0.16, sleeves: 0.98, pockets: 'patch', elbows: { weave: 'flannel', color: 0x5a3d26 } },
   neck: { kind: 'bow', cloth: { weave: 'satin', color: MUSTARD } },
 };
 

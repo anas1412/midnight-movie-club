@@ -12,7 +12,7 @@ import { paws } from './paws';
 import { softHat } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
-/** The Rat: "the bookie". Small and quick. Flat cap, waistcoat, rolled shirt sleeves. */
+/** The Rat: "the bookie". Small and quick. Flat cap, waistcoat, shirt sleeves. */
 const GREY = 0x7d6c5f, CREAM = 0xdccfbb, PINK = 0xd7a096;
 const CHARCOAL = 0x2f3a33, SHIRT = 0xe8dcc3, OXBLOOD = 0x6e1423;
 
@@ -56,12 +56,12 @@ function body(): Prim[] {
   return p;
 }
 
-/** Shirtsleeves rolled for business, a waistcoat, and a tie tucked into it. */
+/** Shirtsleeves, a waistcoat, and a tie tucked into it. */
 const WEAR: Wear = {
   shoes: { kind: 'boot', color: 0x302118, sock: 0x4d4a42, sole: 0x17110d },
   gloves: { color: 0x3b2a1e, shine: true },
   trousers: { cloth: { weave: 'worsted', color: CHARCOAL }, turnUps: true },
-  shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 0.68, cuffs: 'rolled' },
+  shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 1, cuffs: 'buttoned' },
   waistcoat: { cloth: { weave: 'flannel', color: OXBLOOD }, back: { weave: 'satin', color: 0x2c1218 }, buttons: { count: 5, color: 0xc9a24a }, closes: 0.3, chain: 'single' },
   neck: { kind: 'tie', cloth: { weave: 'satin', color: 0x2b4a3c, stripe: { color: 0xc7a866, gap: 0.016, width: 0.002 } } },
 };

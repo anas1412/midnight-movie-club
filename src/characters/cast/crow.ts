@@ -70,7 +70,7 @@ const WEAR: Wear = {
   trousers: { cloth: { weave: 'worsted', color: STRIPE_GREY, stripe: { color: 0x9a9ba3, gap: 0.011, width: 0.0018 } } },
   shirt: { cloth: { weave: 'poplin', color: 0xe9e6de }, collar: 'wing', sleeves: 0, links: 0xd9d9de },
   waistcoat: { cloth: { weave: 'flannel', color: DOVE }, back: { weave: 'satin', color: 0x2a2a30 }, buttons: { count: 5, color: 0xe6e2d8 }, closes: 0.5 },
-  jacket: { cloth: { weave: 'worsted', color: CHARCOAL }, facing: SILK, lapels: 'peak', buttons: { count: 3, color: BLACK }, closes: 0.16, sleeves: 0.72, double: true, long: { hem: 0.25, at: 0.45, wide: 0.06 }, flower: { weave: 'poplin', color: 0xf3efe6 } },
+  jacket: { cloth: { weave: 'worsted', color: CHARCOAL }, facing: SILK, lapels: 'peak', buttons: { count: 3, color: BLACK }, closes: 0.16, sleeves: 0.98, double: true, long: { hem: 0.25, at: 0.45, wide: 0.06 }, flower: { weave: 'poplin', color: 0xf3efe6 } },
   neck: { kind: 'tie', cloth: SILK, pin: 0xf4ead6 },
 };
 
