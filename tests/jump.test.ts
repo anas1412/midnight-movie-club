@@ -190,7 +190,7 @@ describe('jumping', () => {
 const still = new Proxy({}, { get: () => () => 0 }) as Face;
 
 describe.each(CAST.map((make) => make()))('the $name in a jump', (spec) => {
-  const rig = new Rig(spec.bones), worn = dressUp(measure(spec, rig), spec.wear, 0.013).meshes, skirt = spec.wear.skirt ? worn.find((m) => m.fabric.weave === 'flannel')!.geometry : null;
+  const rig = new Rig(spec.bones), worn = dressUp(measure(spec, rig), spec.wear, 0.013).meshes, hangs = spec.wear.skirt?.cloth ?? (spec.wear.jacket?.long ? spec.wear.jacket.cloth : null), skirt = hangs ? worn.find((m) => JSON.stringify(m.fabric) === JSON.stringify(hangs))!.geometry : null;
   const ends = (which: RegExp) => spec.body.filter((q) => which.test(q.bone) && q.ends && !q.paint).map((q) => ({ bone: rig.indexOf(q.bone), a: new Vector3(...q.ends![0]), b: new Vector3(...q.ends![1]), r: q.radii! }));
   const feet = ends(/^(foot|shin)/), shins = ends(/^shin/), tail = ends(/^tail/);
   /** One jump at this speed: the lowest its feet, its tail and its skirt get, from the floor, and how deep a leg goes into the skirt. */

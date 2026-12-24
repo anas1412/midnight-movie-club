@@ -40,7 +40,7 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
 
   let hem = 0;
   const legs = bolt(1), lower = (made: { hem: number; cover: number }): void => { hem = made.hem; covers.push({ layer: 1, cover: (s) => s < made.cover - 0.012 }); };
-  if (wear.trousers) lower(trousers(t, wear.trousers, legs(wear.trousers.cloth), wear.trousers.braid ? legs(wear.trousers.braid) : null));
+  if (wear.trousers) lower(trousers(t, wear.shoes ? { ...wear.trousers, clear: true } : wear.trousers, legs(wear.trousers.cloth), wear.trousers.braid ? legs(wear.trousers.braid) : null));
   if (wear.skirt) lower(skirt(t, wear.skirt, legs(wear.skirt.cloth)));
   if (wear.shirt) {
     const on = bolt(0), made = shirt(t, wear.shirt, on(wear.shirt.cloth), buttons, wear.jacket ? t.armLength * wear.jacket.sleeves - 0.008 : null);
@@ -66,6 +66,8 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
   if (wear.jacket) {
     const on = bolt(3), w = wear.jacket, made = jacket(t, w, on(w.cloth), on(w.facing), w.cuffs ? on(w.cuffs) : null, w.handkerchief ? on(w.handkerchief) : null, buttons, bolt(4));
     covers.push({ layer: 3, cover: t.cover(made.cut) });
+    // A long coat's skirts hide what is under them as far down as they are never parted.
+    if (wear.jacket.long) covers.push({ layer: 3, cover: (s) => s > fig.hip && s < fig.waist });
     sleeve = Math.max(sleeve ?? 0, made.ends);
   }
 

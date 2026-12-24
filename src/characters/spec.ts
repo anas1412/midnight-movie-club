@@ -1,5 +1,6 @@
 import type { Materials } from '../render/materials/library';
 import type { Rig } from './rig';
+import type { Paws } from './cast/paws';
 import type { Prim, V3 } from './sdf';
 import type { Wear } from './tailoring/wear';
 
@@ -14,6 +15,8 @@ export interface CharacterSpec {
   body: Prim[];
   /** Their clothes, cut to fit them (tailoring/). */
   wear: Wear;
+  /** Their hands and feet, for when they wear nothing on them, and the shape of their hands in gloves. */
+  paws: Paws;
   /** Regions where fur is pressed flat, such as under a hat. Negative inside. */
   furMask?: (x: number, y: number, z: number) => number;
   /** Longest fur, in metres. */

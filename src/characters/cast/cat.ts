@@ -58,6 +58,8 @@ function body(): Prim[] {
 
 /** A white ribbed roll-neck, a long flared skirt and ropes of pearls. */
 const WEAR: Wear = {
+  shoes: { kind: 'strap', color: 0x3a1626, sock: 0xb5a88f, heel: 0.026, shine: true },
+  gloves: { color: 0x3a1626, shine: true },
   bust: 0.03,
   skirt: { cloth: { weave: 'flannel', color: PLUM }, pleats: 0, long: true },
   jersey: { cloth: { weave: 'knit', color: CREAM }, rib: { weave: 'rib', color: CREAM }, neck: 'roll', sleeves: true },
@@ -85,6 +87,7 @@ export function cat(): CharacterSpec {
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furMask: pressed(fit, 0.012, 0.006),
     furLength: 0.02,
     eyes: [

@@ -6,13 +6,13 @@ import { brow, dome, oval, pressed, seat, type Brow } from './hats';
 import { ARM_DROP, along, bipedBones, mirror, type Build } from './build';
 import { bill } from './heads';
 import { coverts, tailFan, type Fan } from './tails';
-import { birdLimbs, nails } from './paws';
+import { birdLimbs } from './paws';
 import { ribbonBow } from './fittings';
-import type { Wear } from '../tailoring/wear';
+import type { Fabric, Wear } from '../tailoring/wear';
 
-/** The Crow: "the impresario". Sleek black feathers, wings for arms. Bowler hat, mustard waistcoat, cravat. */
+/** The Crow: "the undertaker". Sleek black feathers, wings for arms. Black frock coat, dove-grey waistcoat, a bowler in mourning crape. */
 const INK = 0x2a2c3a, SLATE = 0x40455a, FACE = 0x5f6682, LEG = 0x4a4640;
-const STRIPE_GREY = 0x45464c, MUSTARD = 0xb98a2e, OXBLOOD = 0x6e1423;
+const CHARCOAL = 0x33343a, STRIPE_GREY = 0x4c4d54, DOVE = 0x9a9ba2, BLACK = 0x131317;
 
 /** Where the hat band sits, and the room it leaves for the feathers pressed under it. */
 const BAND = 1.3, PAD = 0.006;
@@ -23,10 +23,10 @@ const B: Build = {
   hips: 0.58, spine: 0.7, chest: 0.86, neck: 1.0, head: [0, 1.09, 0.005],
   shoulder: [0.16, 0.97, 0], upperArm: 0.22, foreArm: 0.2,
   hipX: 0.085, hipY: 0.56, kneeY: 0.32, ankleY: 0.085,
-  tail: TAIL,
+  tail: TAIL, skirt: true,
 };
 
-const PAWS = birdLimbs(B, { wing: INK, tip: SLATE, leg: LEG, wrist: 0.045, fur: 0.4, owl: false, toe: 0.115 });
+const PAWS = birdLimbs(B, { wing: INK, tip: SLATE, leg: LEG, wrist: 0.045, fur: 0.4, owl: false, toe: 0.115 }, 0x1c1b18);
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -47,13 +47,13 @@ function body(): Prim[] {
   for (const side of [1, -1] as const) {
     const s = side === 1 ? 'L' : 'R';
     const sh = mirror(B.shoulder, side), elbow = along(sh, side, B.upperArm), wrist = along(elbow, side, B.foreArm);
-    const mid = along(elbow, side, B.foreArm * 0.5);
+    const mid = along(elbow, side, B.foreArm * 0.36);
     p.push(
       ellipsoid(`face${s}`, 'head', [side * 0.085, 1.245, 0.11], [0.065, 0.055, 0.06], { color: FACE, fur: 0.5, paint: true }),
       capsule(`arm${s}`, `arm${s}`, sh, elbow, 0.055, 0.05, { color: INK, fur: 0.8, k: 0.05 }),
       capsule(`fore${s}`, `fore${s}`, elbow, wrist, 0.05, 0.045, { color: INK, fur: 0.9, k: 0.03 }),
       // Flight feathers hang under the forearm; the wing tip stands in for a hand.
-      ellipsoid(`quill${s}`, `fore${s}`, [mid[0], mid[1] - 0.045, mid[2] - 0.01], [0.115, 0.05, 0.032], { color: INK, fur: 1.2, k: 0.03, rot: [0, 0, -side * ARM_DROP] }),
+      ellipsoid(`quill${s}`, `fore${s}`, [mid[0], mid[1] - 0.045, mid[2] - 0.01], [0.08, 0.046, 0.032], { color: INK, fur: 1.2, k: 0.03, rot: [0, 0, -side * ARM_DROP] }),
       capsule(`thigh${s}`, `thigh${s}`, [side * B.hipX, B.hipY, 0], [side * B.hipX, B.kneeY, 0], 0.068, 0.045, { color: INK, fur: 0.8, k: 0.05 }),
       capsule(`shin${s}`, `shin${s}`, [side * B.hipX, B.kneeY, 0], [side * B.hipX, B.ankleY, 0], 0.045, 0.032, { color: LEG, fur: 0, k: 0.03 }),
     );
@@ -62,26 +62,30 @@ function body(): Prim[] {
   return p;
 }
 
-/** Morning dress gone to the theatre: striped trousers, a mustard waistcoat with lapels, and a silk tie with a pearl pin. Sleeves rolled clear of the feathers. */
+/** What an undertaker went on wearing when everyone else had given it up: a double-breasted frock coat faced with silk, striped trousers, a grey waistcoat and a black tie. A white flower, and a pearl pin. */
+const SILK: Fabric = { weave: 'satin', color: BLACK };
 const WEAR: Wear = {
-  trousers: { cloth: { weave: 'worsted', color: STRIPE_GREY, stripe: { color: 0x9a9ba3, gap: 0.011, width: 0.0018 } }, hem: 0.13 },
-  shirt: { cloth: { weave: 'poplin', color: 0xe9e2d2 }, collar: 'turned', sleeves: 0.56, cuffs: 'rolled' },
-  waistcoat: { cloth: { weave: 'flannel', color: MUSTARD }, back: { weave: 'satin', color: 0x3a2f1c }, buttons: { count: 4, color: 0x1a1a1e }, closes: 0.16, lapels: { weave: 'flannel', color: MUSTARD }, chain: 'double' },
-  neck: { kind: 'tie', cloth: { weave: 'satin', color: OXBLOOD, stripe: { color: 0xb9a98a, gap: 0.019, width: 0.0022 } }, pin: 0xf4ead6 },
+  shoes: { kind: 'laced', color: 0x121215, sock: 0x18181c, cap: true },
+  gloves: { color: 0x6d6e76 },
+  trousers: { cloth: { weave: 'worsted', color: STRIPE_GREY, stripe: { color: 0x9a9ba3, gap: 0.011, width: 0.0018 } } },
+  shirt: { cloth: { weave: 'poplin', color: 0xe9e6de }, collar: 'wing', sleeves: 0, links: 0xd9d9de },
+  waistcoat: { cloth: { weave: 'flannel', color: DOVE }, back: { weave: 'satin', color: 0x2a2a30 }, buttons: { count: 5, color: 0xe6e2d8 }, closes: 0.5 },
+  jacket: { cloth: { weave: 'worsted', color: CHARCOAL }, facing: SILK, lapels: 'peak', buttons: { count: 3, color: BLACK }, closes: 0.16, sleeves: 0.72, double: true, long: { hem: 0.25, at: 0.45, wide: 0.06 }, flower: { weave: 'poplin', color: 0xf3efe6 } },
+  neck: { kind: 'tie', cloth: SILK, pin: 0xf4ead6 },
 };
 
 /** Bowler hat and beak. */
 function dress(rig: Rig, mats: Materials, fit: Brow): void {
-  nails(rig, PAWS.claws, 0x1c1b18);
   const head = rig.bone('head'), h = rig.rest('head');
-  const felt = mats.felt(0x5b5854);
+  const felt = mats.felt(0x1d1d22);
   // A bowler the size of the head it sits on: curled brim, straight band, round crown.
   const hat = seat(head, h, fit);
   hat.rotation.set(-0.04, 0, 0.05);
   oval(hat, fit, [[1, 0], [1.34, -0.003], [1.42, 0.006], [1.4, 0.019], [1.33, 0.011], [1.02, 0.012], [1.02, 0.046], ...dome(1.02, 0.046, 0.068)], felt, PAD);
-  oval(hat, fit, [[1.028, 0.013], [1.028, 0.04]], mats.felt(OXBLOOD), PAD);
-  // The bow over the join of the ribbon goes on the left, as on a man's hat.
-  ribbonBow(hat, mats.felt(OXBLOOD), { x: fit.rx * 1.028 + PAD, y: 0.0265, z: 0, ry: Math.PI / 2 }, 0.026, 0.06);
+  // A deep band of crape for mourning, tied on the left. Matt, and paler than the felt, or it would not be seen at all.
+  const crape = mats.felt(0x4b4b55);
+  oval(hat, fit, [[1.03, 0.013], [1.034, 0.03], [1.028, 0.052]], crape, PAD);
+  ribbonBow(hat, crape, { x: fit.rx * 1.034 + PAD, y: 0.032, z: 0, ry: Math.PI / 2 }, 0.034, 0.066);
 
   tailFan(rig, FAN);
   bill(rig, { at: [0, 1.198, 0.142], long: 0.17, wide: 0.05, deep: 0.044, hook: 0.02, pitch: 0.03, color: 0x17171c, low: 0.027 });
@@ -94,6 +98,7 @@ export function crow(): CharacterSpec {
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furMask: pressed(fit, fit.rx * 0.42),
     furLength: 0.02,
     eyes: [

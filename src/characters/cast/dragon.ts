@@ -1,20 +1,18 @@
-import { CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, Shape, ShapeGeometry, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
+import { CatmullRomCurve3, ConeGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
 import { add } from '../../render/geometry';
-import type { Materials } from '../../render/materials/library';
-import { brow, oval, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, fieldAt, type Field, type Prim, type V3 } from '../sdf';
 import type { CharacterSpec } from '../spec';
 import { bipedBones, limbs, type Build, type LimbLook, type Part } from './build';
 import { fangs, mouth } from './heads';
 import { tailOf } from './tails';
-import { nails, paws } from './paws';
-import { ribbonBow } from './fittings';
+import { paws } from './paws';
+import { surface } from './fittings';
 import type { Fabric, Wear } from '../tailoring/wear';
 
-/** The Dragon: "the illusionist". Violet hide, ivory horns, small wings. Top hat, black tailcoat, white tie. */
+/** The Dragon: "the collector". Violet hide, ivory horns, wings. Midnight-blue velvet, gold silk, and the ruby. */
 const VIOLET = 0x6a3f9a, DEEP = 0x432767, LILAC = 0xcdb7e0;
-const BLACK = 0x1a1a22, WHITE = 0xf0ebe0, IVORY = 0xe9dfc8, PLUM = 0x8a4a86;
+const MIDNIGHT = 0x0b1440, BLACK = 0x1a1a22, WHITE = 0xf0ebe0, IVORY = 0xe9dfc8, MEMBRANE = 0x7f4a98;
 
 const TAIL: V3[] = [[0, 0.52, -0.06], [0, 0.41, -0.215], [0, 0.29, -0.395], [0, 0.215, -0.585], [0, 0.255, -0.775], [0, 0.385, -0.91]];
 const TAILED = tailOf(TAIL, [0.074, 0.066, 0.053, 0.039, 0.027, 0.014], { color: VIOLET, fur: 0 });
@@ -29,7 +27,7 @@ const HIPS: Part = { c: [0, 0.62, 0], r: [0.15, 0.11, 0.125] };
 const BELLY: Part = { c: [0, 0.77, 0.015], r: [0.145, 0.14, 0.12] };
 const CHEST: Part = { c: [0, 0.94, 0.005], r: [0.16, 0.135, 0.118] };
 
-const PAWS = paws(B, { hand: DEEP, foot: DEEP, wrist: LOOK.arm[2], handR: 0.044, footR: 0.05, footLen: 0.15, fur: 0, fingers: 3, long: 1.55, thick: 0.275, toes: 4, pad: 0x7d5aa8, claws: 2 });
+const PAWS = paws(B, { hand: DEEP, foot: DEEP, wrist: LOOK.arm[2], handR: 0.044, footR: 0.05, footLen: 0.15, fur: 0, fingers: 3, long: 1.55, thick: 0.275, toes: 4, pad: 0x7d5aa8, claws: 2 }, IVORY);
 
 function body(): Prim[] {
   const hide = { color: VIOLET, fur: 0 };
@@ -51,7 +49,7 @@ function body(): Prim[] {
   for (const side of [1, -1] as const) {
     const s = side === 1 ? 'L' : 'R';
     p.push(
-      ellipsoid(`brow${s}`, 'head', [side * 0.074, 1.336, 0.098], [0.05, 0.019, 0.05], { color: DEEP, fur: 0, k: 0.03 }),
+      ellipsoid(`brow${s}`, 'head', [side * 0.076, 1.349, 0.094], [0.05, 0.016, 0.046], { color: 0x553180, fur: 0, k: 0.03 }),
       // The hide swells round the root of each horn, which grows out of it.
       ellipsoid(`socket${s}`, 'head', [side * 0.12, 1.3, -0.052], [0.05, 0.046, 0.05], { ...hide, k: 0.035 }),
       ellipsoid(`nostril${s}`, 'head', [side * 0.034, 1.288, 0.3], [0.026, 0.024, 0.028], { color: DEEP, fur: 0, k: 0.025 }),
@@ -60,14 +58,16 @@ function body(): Prim[] {
   return p;
 }
 
-/** White tie: a tailcoat with peaked satin lapels, white waistcoat, wing collar, and braid down the trousers. */
-const SILK: Fabric = { weave: 'satin', color: 0x101015 };
+/** At home among the collection: a velvet smoking jacket with quilted collar and cuffs, fastened with cord, a gold waistcoat, and a silk cravat held by a ruby. */
+const QUILT: Fabric = { weave: 'quilted', color: 0x0f1838 }, GOLD: Fabric = { weave: 'satin', color: 0xb98d3a };
 const WEAR: Wear = {
-  trousers: { cloth: { weave: 'worsted', color: BLACK }, braid: SILK },
-  shirt: { cloth: { weave: 'poplin', color: WHITE }, collar: 'wing', sleeves: 0, links: 0xf6f1e6 },
-  waistcoat: { cloth: { weave: 'poplin', color: 0xeae4d6 }, back: { weave: 'poplin', color: 0xeae4d6 }, buttons: { count: 3, color: 0xf6f1e6 }, closes: 0.02, lapels: { weave: 'poplin', color: 0xeae4d6 } },
-  jacket: { cloth: { weave: 'worsted', color: BLACK }, facing: SILK, lapels: 'peak', buttons: { count: 2, color: 0x17171c }, closes: 0.04, sleeves: 1, tails: true, flower: { weave: 'poplin', color: 0xf3efe6 } },
-  neck: { kind: 'bow', cloth: { weave: 'poplin', color: 0xf0ebe0 } },
+  shoes: { kind: 'laced', color: 0x151a33, sock: 0x111426, shine: true },
+  gloves: { color: 0xc4b48e },
+  trousers: { cloth: { weave: 'worsted', color: BLACK }, braid: { weave: 'satin', color: 0x101015 } },
+  shirt: { cloth: { weave: 'poplin', color: WHITE }, collar: 'wing', sleeves: 0, links: 0xc9a24a },
+  waistcoat: { cloth: { ...GOLD, stripe: { color: 0x8a6524, gap: 0.012, width: 0.003 } }, back: { weave: 'satin', color: 0x101015 }, buttons: { count: 5, color: 0xe2c27a }, closes: 0.5 },
+  jacket: { cloth: { weave: 'velvet', color: MIDNIGHT }, facing: QUILT, cuffs: QUILT, lapels: 'shawl', buttons: { count: 3, color: 0xc9a24a }, closes: 0.16, sleeves: 0.98, frogs: { weave: 'satin', color: 0xc9a045 } },
+  neck: { kind: 'cravat', cloth: { weave: 'satin', color: 0xe9e0cc }, pin: 0xb3081f },
 };
 
 /** A horn: a tube that tapers to a point along a curve. */
@@ -85,9 +85,8 @@ function hornGeometry(points: V3[], radius: number): BufferGeometry {
   return geo;
 }
 
-/** Horns, top hat, wings, back spines, tail spade and fingers. */
-function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
-  nails(rig, PAWS.claws, IVORY);
+/** Horns, crest, wings, back spines, tail spade and claws. */
+function dress(rig: Rig, prims: Prim[]): void {
   const head = rig.bone('head'), h = rig.rest('head');
   const bone = new MeshPhysicalMaterial({ color: 0xa8946f, roughness: 0.55, clearcoat: 0.15, envMapIntensity: 0.6 });
   mouth(rig, prims, { from: [0, 1.225, 0.2], nose: null, part: 0.02, sag: 0.02, lift: 0.12, round: 1.75, out: 0.001, thick: 0.0024, color: 0x1e1230 });
@@ -95,45 +94,34 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   for (const side of [1, -1]) {
     add(head, hornGeometry([[side * 0.075, 1.282 - h.y, -0.018 - h.z], [side * 0.128, 1.306 - h.y, -0.06 - h.z], [side * 0.2, 1.35 - h.y, -0.11 - h.z], [side * 0.225, 1.45 - h.y, -0.2 - h.z], [side * 0.21, 1.51 - h.y, -0.29 - h.z]], 0.03), bone);
   }
-  // Silk plush, brushed until it shines.
-  const felt = new MeshPhysicalMaterial({ color: 0x0d0d11, roughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.45, sheen: 0.3, sheenRoughness: 0.4 });
-  // The horns grow from the sides of the head and sweep back, clear of the brim.
-  const hat = seat(head, h, fit);
-  hat.rotation.set(0.04, 0, -0.05);
-  oval(hat, fit, [[1, 0], [1.28, -0.003], [1.35, 0.006], [1.32, 0.017], [1.03, 0.012], [1, 0.17], [1.07, 0.182], [0, 0.182]], felt);
-  oval(hat, fit, [[1.045, 0.013], [1.036, 0.05]], mats.felt(PLUM));
-  ribbonBow(hat, mats.felt(PLUM), { x: fit.rx * 1.041, y: 0.032, z: 0, ry: Math.PI / 2 }, 0.034, 0.06);
   const dark = new MeshStandardMaterial({ color: 0x1e1230, roughness: 0.6 });
   for (const side of [1, -1]) add(head, new SphereGeometry(0.006, 8, 6), dark, { x: side * 0.036, y: 1.296 - h.y, z: 0.326 - h.z, cast: false });
 
-  // Small wings, folded against the back.
-  // Each wing is drawn for its own side, `s` = 1 or -1 across x. Mirroring one with a negative scale
-  // turns its faces inside out to the lights, and it shades black from behind.
-  const outlineFor = (s: number): Shape => {
-    const o = new Shape();
-    o.moveTo(0, 0);
-    o.lineTo(s * 0.1, 0.2);
-    o.lineTo(s * 0.34, 0.26);
-    o.quadraticCurveTo(s * 0.27, 0.12, s * 0.3, -0.02);
-    o.quadraticCurveTo(s * 0.21, 0.02, s * 0.2, -0.12);
-    o.quadraticCurveTo(s * 0.12, -0.06, s * 0.08, -0.2);
-    o.quadraticCurveTo(s * 0.05, -0.08, 0, 0);
-    return o;
-  };
-  const membrane = new MeshStandardMaterial({ color: PLUM, roughness: 0.75, side: DoubleSide });
-  const strut = new MeshStandardMaterial({ color: DEEP, roughness: 0.6 });
+  // Wings, folded against the back. Four fingers spread from a knuckle, and skin is stretched between them: it bellies
+  // out behind, is cut back in a curve between one tip and the next, and has a thickness.
+  const knuckle = new Vector3(0.1, 0.21, -0.02), tips = [[0.36, 0.25, -0.035], [0.33, -0.03, -0.03], [0.215, -0.15, -0.02], [0.09, -0.225, -0.005], [0, 0, 0]].map((p) => new Vector3(...p as V3));
+  /** A place along a finger, 0 at the knuckle to 1 at its tip. The fingers are arched, like the ribs of an umbrella; the last is the arm the wing grows from. */
+  const finger = (i: number, r: number): Vector3 => knuckle.clone().lerp(tips[i], r).add(new Vector3(0, i < 3 ? 0.022 * Math.sin(Math.PI * r) : 0, i < 4 ? -0.026 * Math.sin(Math.PI * r) : 0));
+  const membrane = new MeshStandardMaterial({ color: MEMBRANE, roughness: 0.7, side: DoubleSide }), strut = new MeshStandardMaterial({ color: DEEP, roughness: 0.6 });
   for (const side of [1, -1]) {
     // Rooted on the shoulder blades, each on a bone of its own: swept back and out standing, shut on a seat (animator.ts).
-    const wing = new Group();
-    wing.scale.setScalar(1.2);
-    add(wing, new ShapeGeometry(outlineFor(side), 10), membrane);
-    for (const [x, y] of [[0.34, 0.26], [0.3, -0.02], [0.2, -0.12], [0.08, -0.2]]) {
-      const from = new Vector3(side * 0.1, 0.2, 0), to = new Vector3(side * x, y, 0), len = from.distanceTo(to);
-      const rib = add(wing, new CylinderGeometry(0.004, 0.008, len, 6), strut, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
-      rib.rotation.z = Math.atan2(to.y - from.y, to.x - from.x) - Math.PI / 2;
+    // Each wing is drawn for its own side. Mirroring one with a negative scale turns its faces inside out to the lights.
+    const wing = new Group(), own = (p: Vector3): V3 => [p.x * side, p.y, p.z];
+    wing.scale.setScalar(1.15);
+    for (let i = 0; i < 4; i++) add(wing, surface(12, 28, (r, c) => {
+      // Out over the near face from one finger to the next, and back over the far one.
+      const near = c <= 0.5, t = near ? c * 2 : 2 - c * 2, belly = Math.sin(Math.PI * t), k = r * (1 - (i === 3 ? 0.42 : 0.24) * belly);
+      const p = finger(i, k).lerp(finger(i + 1, k), t);
+      p.z += -0.034 * belly * Math.sqrt(k) * (i === 3 ? 0.6 : 1) + (near ? 1 : -1) * 0.0028 * Math.sqrt(1 - r ** 6);
+      return own(p);
+    }, true), membrane);
+    for (let i = 0; i < 5; i++) {
+      const path = Array.from({ length: 7 }, (_, k) => own(finger(i, k / 6)));
+      add(wing, i < 4 ? hornGeometry(path, i ? 0.0095 : 0.012) : new TubeGeometry(new CatmullRomCurve3(path.map((p) => new Vector3(...p))), 8, 0.0125, 10), strut);
     }
-    const arm = add(wing, new CylinderGeometry(0.011, 0.008, 0.224, 6), strut, { x: side * 0.05, y: 0.1 });
-    arm.rotation.z = -side * Math.atan2(0.1, 0.2);
+    add(wing, new SphereGeometry(0.0145, 12, 10), strut, { x: knuckle.x * side, y: knuckle.y, z: knuckle.z });
+    // The thumb: a claw at the bend.
+    add(wing, hornGeometry([[0.1, 0.215, -0.02], [0.094, 0.238, -0.012], [0.1, 0.262, 0.004]].map(([x, y, z]) => [x * side, y, z]), 0.0085), bone);
     rig.bone(side === 1 ? 'wingL' : 'wingR').add(wing);
   }
 
@@ -141,6 +129,15 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   const spine = new MeshStandardMaterial({ color: DEEP, roughness: 0.7 });
   const neck = rig.bone('neck'), n = rig.rest('neck');
   const hide: Field = { prims: prims.filter((p) => !p.paint) };
+  // And a crest over the top of the head, tallest at the crown, down to where the neck's begin.
+  for (let i = 0; i < 6; i++) {
+    const a = 0.42 - i * 0.36, out = new Vector3(0, Math.cos(a), Math.sin(a)), at = new Vector3(0, 1.28, 0.02).addScaledVector(out, 0.2), tall = 0.05 * Math.sin(Math.PI * (0.22 + 0.62 * (i / 5)));
+    while (fieldAt(hide, 0, at.y, at.z) > 0) at.addScaledVector(out, -0.002);
+    const lean = out.clone().add(new Vector3(0, -Math.sin(a) * 0.55, -Math.cos(a) * 0.55)).normalize();
+    at.addScaledVector(lean, tall * 0.24).sub(h);
+    const spike = add(head, new ConeGeometry(tall * 0.36, tall, 4), spine, { x: 0, y: at.y, z: at.z });
+    spike.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), lean); spike.scale.x = 0.5;
+  }
   for (let i = 0; i < 3; i++) {
     // Clear of the collar, each standing on the hide.
     const y = 1.142 + i * 0.036;
@@ -169,12 +166,13 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
 }
 
 export function dragon(): CharacterSpec {
-  const prims = body(), fit = brow(prims, 1.358);
+  const prims = body();
   return {
     name: 'Dragon',
     bones: [...bipedBones(B), { name: 'wingL', parent: 'chest', pos: [0.055, 0.99, -0.14] }, { name: 'wingR', parent: 'chest', pos: [-0.055, 0.99, -0.14] }],
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furLength: 0,
     scales: 58,
     eyes: [
@@ -185,6 +183,6 @@ export function dragon(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.1,
     tailBones: TAIL.length - 1,
-    dress: (rig, mats) => dress(rig, mats, fit, prims),
+    dress: (rig) => dress(rig, prims),
   };
 }

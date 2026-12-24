@@ -6,7 +6,7 @@ import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
 import type { CharacterSpec } from '../spec';
 import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, sockets, teeth } from './heads';
-import { nails, paws } from './paws';
+import { paws } from './paws';
 import { earTie, temple } from './hats';
 import { softBow, spectacles } from './fittings';
 import type { Wear } from '../tailoring/wear';
@@ -27,7 +27,7 @@ const BELLY: Part = { c: [0, 0.71, 0.002], r: [0.1, 0.125, 0.088] };
 const CHEST: Part = { c: [0, 0.86, 0], r: [0.122, 0.112, 0.094] };
 const EYE: V3 = [0.07, 1.212, 0.116];
 
-const PAWS = paws(B, { hand: WHITE, foot: WHITE, wrist: LOOK.arm[2], handR: 0.039, footR: 0.044, footLen: 0.165, fur: 0.16, fingers: 3, long: 1.55, thick: 0.275, toes: 4, claws: 0.8 });
+const PAWS = paws(B, { hand: WHITE, foot: WHITE, wrist: LOOK.arm[2], handR: 0.039, footR: 0.044, footLen: 0.165, fur: 0.16, fingers: 3, long: 1.55, thick: 0.275, toes: 4, claws: 0.8 }, 0x9a8878);
 
 function body(): Prim[] {
   return [
@@ -49,6 +49,8 @@ function body(): Prim[] {
 
 /** A sleeveless pullover over a blouse, and a flannel skirt in knife pleats: a working woman's clothes of about 1925. */
 const WEAR: Wear = {
+  shoes: { kind: 'strap', color: 0x2c1a10, sock: 0xb9b2a4, heel: 0.012 },
+  gloves: { color: 0x263d5c },
   bust: 0.032,
   skirt: { cloth: { weave: 'flannel', color: BROWN }, pleats: 26 },
   shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 1, cuffs: 'buttoned' },
@@ -58,7 +60,6 @@ const WEAR: Wear = {
 
 /** Round spectacles, nose, whiskers, bow tie and fingers. */
 function dress(rig: Rig, mats: Materials, prims: Prim[]): void {
-  nails(rig, PAWS.claws, 0x9a8878);
   const h = rig.rest('head');
   // The arms lie along the sides of the head, in the fur, and hook down behind.
   spectacles(rig.bone('head'), mats.brass, [0.066, 1.21 - h.y, 0.176 - h.z], 0.041, 0.34, [[1.222, 0.11, 0.013], [1.227, 0.07, 0.011], [1.23, 0.03, 0.01], [1.226, -0.02, 0.009], [1.205, -0.055, 0.004], [1.18, -0.07, -0.006]].map(([y, z, off]): V3 => [temple(prims, y, z) + off, y - h.y, z - h.z]));
@@ -83,6 +84,7 @@ export function rabbit(): CharacterSpec {
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furLength: 0.03,
     eyes: [
       { pos: EYE, radius: 0.034, iris: 0x7a4428, yaw: 0.36 },

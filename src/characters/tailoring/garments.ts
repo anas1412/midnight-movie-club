@@ -1,5 +1,5 @@
 import type { V3 } from '../sdf';
-import { mirrored, type Cloth, type Pt } from './cloth';
+import { mirrored, type Cloth, type Pt, type SheetOptions } from './cloth';
 import { Vector3 } from 'three';
 import { line, mix, ramp, type Bolt, type Button, type Cutter, type TorsoCut } from './cutter';
 import type { Fabric, Wear } from './wear';
@@ -206,22 +206,23 @@ function shawl(t: Cutter, c: Cloth, cut: TorsoCut, yB: number, e: number, width:
 }
 
 export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, facing: Cloth, cuffs: Cloth | null, silk: Cloth | null, buttons: Button[], bolt: Bolt): { cut: TorsoCut; ends: number } {
-  const { form, crotch, waist, hip, under, tip } = t.fig, e = LAYER.jacket, lap = w.tails ? -0.012 : 0.014;
-  const bottom = max(0.004, crotch - (w.tails ? 0.11 : 0.012)), front = w.tails ? mix(hip, waist, 0.4) : bottom;
+  const { form, crotch, waist, hip, under, tip } = t.fig, e = LAYER.jacket, lap = w.tails ? -0.012 : w.double ? form.level(under).a * 0.32 : 0.014;
+  const seam = waist - 0.012, bottom = w.long ? seam : max(0.004, crotch - (w.tails ? 0.11 : 0.012)), front = w.tails ? mix(hip, waist, 0.4) : bottom;
   const yHem = form.level(front).y, yB = mix(form.level(waist).y, form.level(tip).y, w.closes), a = form.level(under).a;
   const drape = (s: number, th: number): number => {
     const yb = yB - 0.01, k = form.level(s), x = k.a * sin(th), y = k.y - yb, r = hypot(x, y), skirt = ramp(waist - 0.01, bottom, s);
     // Drawn in at the button, so faint creases run out from it; the skirt hangs free of the hips.
     const pull = th < Q && w.lapels !== 'peak' ? 0.0028 * exp(-(((r - 0.045) / 0.035) ** 2)) * cos(5 * Math.atan2(abs(y), x + 1e-4) + 0.6) : 0;
+    if (w.long) return pull * (w.double ? 0 : 1);
     return pull + skirt * (0.006 + 0.0025 * sin(th * 5 + 1.1)) + (th > Q ? 0.002 * sin(th * 7) * ramp(under, waist, s) : 0);
   };
   const cut: TorsoCut = {
     e, shape: drape,
     hem: (th) => (w.tails ? mix(front, bottom, ramp(1.12, 1.5, th)) : bottom + 0.006 * cos(th)),
-    edge: opening(t, yB, lap, yHem, w.tails ? 0.02 : 0.05, w.tails ? 0.012 : 0.05),
+    edge: w.long ? opening(t, yB, lap, yHem, 0, 1e-4) : opening(t, yB, lap, yHem, w.tails ? 0.02 : 0.05, w.tails ? 0.012 : 0.05), lapped: w.double ? lap : undefined,
     scye: { front: 0.52, back: 0.44, tip, under: under - 0.004 }, armhole: 'seam', neckline: 'seam', middle: 'seam',
   };
-  const hole = t.torso(cloth, cloth, cut);
+  const hole = t.torso(cloth, cloth, cut), skirts = w.long ? coatSkirt(t, w.long, cloth, seam, e, lap) : null;
 
   // Sleeves, a finger short of the shirt's.
   const L = t.armLength, end = L * w.sleeves - 0.008, r1 = max(t.bare(end) + 0.0165, t.cuff(end) + 0.0065), L1 = t.fig.arm.shoulder.distanceTo(t.fig.arm.elbow);
@@ -240,14 +241,23 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
 
   // Lapels and collar.
   if (w.lapels === 'shawl') shawl(t, facing, cut, yB, e, a * 0.37, 0.016, true, w.flower ? bolt(w.flower) : null);
-  else notched(t, w.lapels === 'peak', facing, cloth, cut.edge!, yB, e, a, w.flower ? bolt(w.flower) : null);
+  else notched(t, w.lapels === 'peak', facing, cloth, cut.edge!, yB, e, a, w.flower ? bolt(w.flower) : null, w.double ?? false);
+  if (w.trench) trench(t, cloth, bolt(w.trench.buckle), cut, e, end, r1, buttons, w.buttons.color);
 
   // Buttons: only the ones a gentleman would show, the lowest left undone all the same.
-  if (w.tails) for (const side of [1, -1]) { const q = t.behind(side * a * 0.26, form.level(waist).y - 0.004, e + 0.004); buttons.push({ at: q.p, out: q.n, w: q.w, size: 0.0105, color: w.buttons.color }); }
+  if (w.tails || (w.long && !w.trench)) for (const side of [1, -1]) { const q = t.behind(side * a * 0.26, form.level(waist).y - 0.004, e + 0.004); buttons.push({ at: q.p, out: q.n, w: q.w, size: 0.0105, color: w.buttons.color }); }
   if (w.tails) for (let i = 0; i < 3; i++) for (const side of [1, -1]) buttons.push(t.button(side * (0.045 + i * 0.006), yB - 0.012 - i * 0.026 + 0.03, e + 0.003, 0.0105, w.buttons.color));
+  else if (w.frogs) frogs(t, bolt(w.frogs), yB - 0.012, mix(yHem, yB, 0.34), w.buttons.count, a, e + 0.0052);
+  else if (w.double) for (let i = 0; i < w.buttons.count; i++) for (const side of [1, -1]) {
+    // Two columns, a little closer together at the waist, and one more pair below it on the skirt.
+    const last = i === w.buttons.count - 1 && w.trench, x = side * (lap - 0.014) * (1 - 0.12 * (i / max(1, w.buttons.count - 1)));
+    const low = form.level(waist).y + 0.022, y = last ? form.level(waist).y - 0.075 : mix(yB - 0.016, low, i / max(1, w.buttons.count - (w.trench ? 2 : 1)));
+    if (last && skirts) { const q = skirts(x, y, 0.0042); buttons.push({ at: q.p, out: q.n, w: q.w, size: 0.0115, color: w.buttons.color }); } else buttons.push(t.button(x, y, e + 0.0046, 0.0115, w.buttons.color));
+  }
   else for (let i = 0; i < w.buttons.count; i++) buttons.push(t.button(0.001, mix(yB - 0.01, mix(yHem, yB, 0.45), i / max(1, w.buttons.count - 1)), e + 0.0042, 0.0125, w.buttons.color));
 
-  // Pockets.
+  // Pockets. On a long coat, a welt cut on the slant in each skirt.
+  if (skirts) t.pair(cloth, line(8).map((v) => line(4).map((u) => { const x = a * 0.6 + v * 0.022 + (u - 0.5) * 0.02, y = form.level(waist).y - 0.075 - v * 0.085; return { ...skirts(x, y, 0.0034), uv: [x, y] as [number, number], on: undefined }; })), { borders: ['free', 'free', 'free', 'free'], thick: 0.0026 });
   const px = form.level(hip).a * 0.52, py = form.level(mix(bottom, waist, 0.62)).y, long = a * 0.54;
   if (w.pockets === 'flap') {
     t.patch(cloth, (u, v) => [px + (u - 0.5) * long, py - v * 0.036 * (1 - 0.12 * abs(2 * u - 1) ** 6) + (u - 0.5) * long * -0.06], (_, v) => e + 0.0062 + drapeAt(px, py) + 0.002 * v, [long, 0.036]);
@@ -258,6 +268,7 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
     if (cuffs) t.patch(cuffs, (u, v) => [px + (u - 0.5) * (long + 0.004), py + 0.014 - v * 0.02], () => e + 0.009 + drapeAt(px, py), [long, 0.02]);
   }
   function drapeAt(x: number, y: number): number { const s = form.at(y); return drape(s, form.round(s, x)); }
+  if (w.trench) return { cut, ends: end };
   const bx = a * 0.56, by = form.level(mix(under, tip, 0.12)).y, bw = a * 0.32;
   t.patch(w.lapels === 'shawl' && cuffs ? cuffs : cloth, (u, v) => [bx + (u - 0.5) * bw, by + (v - 0.5) * 0.014 + (u - 0.5) * bw * 0.2], () => e + 0.0032, [bw, 0.014], {}, false);
   if (silk) for (const [dx, h, lean] of [[-0.009, 0.036, -0.22], [0.009, 0.028, 0.28]]) {
@@ -266,9 +277,115 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
   return { cut, ends: end };
 }
 
+/**
+ * The skirts of a long coat, sewn on at the waist: two panels that lap in front as the fronts above them do, and
+ * part behind for the tail. Returns the way to lay something on them, given as seen from the front.
+ */
+function coatSkirt(t: Cutter, w: { hem: number; at: number; wide: number }, cloth: Cloth, seam: number, e: number, lap: number): (x: number, y: number, up: number) => Pt {
+  const { form, hip } = t.fig, yTop = form.level(seam).y + 0.004, yHip = form.level(hip).y - 0.01, COLS = t.steps(0.62, 26, t.cell * 1.3);
+  const out = (y: number, th: number): number => {
+    const down = ramp(yHip + 0.06, w.hem, y), behind = ramp(0.2, -0.8, cos(th));
+    return 0.030 * down + 0.016 * down * behind + 0.007 * down ** 1.2 * sin(abs(th) * 6.5 + 0.9) * ramp(0.35, 0.9, abs(th));
+  };
+  // Closed down to the root of the tail, then open round it, and falling nearly shut again below.
+  const gap = (y: number): number => { const above = ramp(w.at + w.wide * 1.5, w.at + w.wide * 0.35, y), below = ramp(w.at - w.wide * 0.9, w.at - w.wide * 2.6, y); return max(0.002, above * mix(w.wide, 0.024, below)); };
+  const spot = (y: number, th: number, up: number): Pt => hung(t, y, th, e + up, out(y, th), 0.11);
+  const across = (y: number, x: number): number => {
+    let lo = 0, hi = Q;
+    for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (spot(y, m, 0).p[0] < abs(x)) lo = m; else hi = m; }
+    return Math.sign(x) * lo;
+  };
+  const rows = line(t.steps(yTop - w.hem, 13, t.cell * 1.4));
+  for (const over of [0.0022, -0.0014]) {
+    const grid = rows.map((k) => {
+      const y = mix(yTop, w.hem, k), from = across(y, -lap * (1 - 0.35 * k)), to = PI - across(y, gap(y));
+      let along = 0, was: V3 | null = null;
+      return line(COLS).map((u) => {
+        const th = mix(from, to, u), q = spot(y, th, over * exp(-((max(0, abs(th) * 0.16 - lap) / 0.03) ** 2)));
+        if (was) along += hypot(q.p[0] - was[0], q.p[2] - was[2]);
+        was = q.p;
+        return { ...q, uv: [along, y] as [number, number] };
+      });
+    });
+    cloth.sheet(over > 0 ? grid : mirrored(grid), { borders: ['seam', 'free', 'free', 'free'], thick: 0.0028 });
+  }
+  return (x, y, up) => spot(y, across(y, x), up);
+}
+
+/** A trench coat's own pieces, laid over a coat cut like `cut`. */
+function trench(t: Cutter, cloth: Cloth, metal: Cloth, cut: TorsoCut, e: number, end: number, cuffR: number, buttons: Button[], color: number): void {
+  const { form, waist, under, tip, neck } = t.fig, { scye } = cut, CLEAR = 0.014;
+  /** How far round a piece may go at `s` before it meets the sleeve, on the front or the back. */
+  const reach = (s: number, back: boolean): number => {
+    const f = Math.acos(1 - 2 * min(1, max(0, (s - scye.under) / (scye.tip - scye.under))));
+    return (back ? scye.back : scye.front) * sin(f) ** 0.8 + (s > scye.under - 0.01 && s < scye.tip + CLEAR ? CLEAR / form.level(min(s, scye.tip)).a : 0);
+  };
+  const low = under - 0.012, high = neck - 0.02;
+  // The flap that keeps the rain out of the front, on the right shoulder only.
+  cloth.sheet(mirrored(line(t.steps(high - low, 7, t.cell * 1.3)).map((v) => { const s = mix(high, low + 0.02, v), y = form.level(s).y, to = Q - reach(s, false), from = min(to - 0.05, form.round(s, max(0.004, cut.edge!(y)) + 0.012)); return line(9).map((u) => {
+    // Its lower edge curves up to the armhole.
+    const s1 = s - 0.02 * v * sin(PI * min(1, u * 0.9 + 0.1)), th = mix(from, to, u);
+    return t.lay(s1, th, e + 0.0036, [u * 0.11, y]);
+  }); })), { borders: ['none', 'free', 'none', 'free'], thick: 0.003 });
+  // The cape across the back, hanging clear of it at its edge.
+  t.pair(cloth, line(t.steps(neck - low, 8, t.cell * 1.3)).map((v) => { const s = mix(neck - 0.012, low, v), to = Q + reach(s, true); return line(10).map((u) => {
+    const th = mix(PI, to, u);
+    return t.lay(s - 0.018 * v * cos(u * Q), th, e + 0.0034 + 0.0065 * v * v, [-u * 0.15, form.level(s).y]);
+  }); }), { borders: ['none', 'free', 'none', 'free'], thick: 0.003 });
+  // Shoulder straps, pointed at the neck and buttoned there.
+  const s0 = tip + 0.004, s1 = mix(tip, neck, 0.8), half = 0.0155;
+  t.pair(cloth, line(8).map((v) => line(4).map((u) => {
+    const s = mix(s0, s1, v), wide = half * (v > 0.86 ? 1 - 0.55 * ((v - 0.86) / 0.14) : 1), z = (2 * u - 1) * wide, k = form.level(s);
+    return t.lay(s, Q - Math.asin(max(-0.9, min(0.9, z / (z > 0 ? k.f : k.b)))), e + 0.0075, [z, s]);
+  })), { borders: ['seam', 'free', 'free', 'free'], thick: 0.0028 });
+  const q = t.lay(mix(s0, s1, 0.86), Q, e + 0.0105, [0, 0]);
+  buttons.push(...both(q, 0.0085, color));
+  // A strap round each cuff.
+  t.band(cloth, end - 0.052, end - 0.03, () => cuffR + 0.0042, e + 0.0042);
+  // The belt, its buckle, and the end hanging from it.
+  const belt = 0.021, on = e + 0.0085, mid = waist - 0.004;
+  t.pair(cloth, line(t.steps(0.5, 24)).map((u) => line(4).map((v) => { const s = mix(mid - belt, mid + belt, v); return t.lay(s, u * PI, on + 0.0012 * sin(PI * v) + 0.0008 * sin(u * 31), [s, u * 0.45]); })), { borders: ['none', 'none', 'free', 'free'], thick: 0.0032 });
+  const y0 = form.level(mid).y, tongue = line(9).map((k) => line(5).map((v) => { const x = 0.022 + k * 0.082, y = y0 + (v - 0.5) * belt * 1.8 * (k > 0.88 ? 1 - 0.6 * ((k - 0.88) / 0.12) : 1) - 0.016 * k * k; return t.front(x, y, on + 0.0052 + 0.002 * sin(PI * k), [y, x]); }));
+  cloth.sheet(tongue, { borders: ['none', 'free', 'free', 'free'], thick: 0.0028 });
+  const at = t.front(0.004, y0, on + 0.007), n = new Vector3(...at.n), up = new Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize(), side = new Vector3().crossVectors(up, n);
+  // Squared off: a ring whose corners are pushed out.
+  metal.sheet(line(28).map((k) => { const g = 2 * PI * k, c = cos(g), s = sin(g), f = (abs(c) ** 5 + abs(s) ** 5) ** -0.2; return Array.from({ length: 6 }, (_, j) => {
+    const r = (2 * PI * j) / 6, d = new Vector3().addScaledVector(up, c).addScaledVector(side, s), o = d.clone().multiplyScalar(cos(r)).addScaledVector(n, sin(r));
+    const p = new Vector3(...at.p).addScaledVector(up, c * f * 0.0245).addScaledVector(side, s * f * 0.019).addScaledVector(o, 0.0028);
+    return { p: p.toArray() as V3, n: o.toArray() as V3, uv: [0, 0] as [number, number], w: at.w };
+  }); }), { tube: true, faced: true });
+}
+
+/** Cord fastenings: a loop from one side caught over a knot on the other, each ending in a curl sewn to the coat. */
+function frogs(t: Cutter, cord: Cloth, yTop: number, yLow: number, count: number, a: number, e: number): void {
+  const tube = (path: [number, number][], r: number): void => {
+    const pts = path.map(([x, y]) => t.front(x, y, e));
+    cord.sheet(pts.map((q, i) => {
+      const b = pts[max(0, i - 1)].p, c = pts[min(pts.length - 1, i + 1)].p, n = new Vector3(...q.n), way = new Vector3(c[0] - b[0], c[1] - b[1], c[2] - b[2]).normalize(), side = new Vector3().crossVectors(way, n).normalize();
+      return Array.from({ length: 6 }, (_, j) => { const g = (2 * PI * j) / 6, o = side.clone().multiplyScalar(cos(g)).addScaledVector(n, sin(g)); return { p: [q.p[0] + o.x * r, q.p[1] + o.y * r, q.p[2] + o.z * r] as V3, n: o.toArray() as V3, uv: [g * r, i * 0.004] as [number, number], w: q.w }; });
+    }), { tube: true, faced: true });
+  };
+  for (let i = 0; i < count; i++) {
+    const y = mix(yTop, yLow, i / max(1, count - 1)), long = a * 0.36, R = 0.0105;
+    for (const side of [1, -1]) {
+      // Out along the coat, round a trefoil of three loops, and back beside itself.
+      const path: [number, number][] = [[side * 0.004, y + 0.0032], [side * (long - R * 1.6), y + 0.0032]];
+      const cx = long, loops = 42;
+      for (let k = 1; k < loops; k++) { const g = PI + (2 * PI * k) / loops, r = R * (1 + 0.62 * cos(3 * g)); path.push([side * (cx + r * cos(g) * 1.25), y - r * sin(g) * 1.25]); }
+      path.push([side * (long - R * 1.6), y - 0.0032], [side * 0.004, y - 0.0032]);
+      const fine: [number, number][] = [];
+      path.forEach((p, k) => { const n = path[k + 1]; if (!n) { fine.push(p); return; } const m = max(1, Math.round(hypot(n[0] - p[0], n[1] - p[1]) / 0.006)); for (let j = 0; j < m; j++) fine.push([mix(p[0], n[0], j / m), mix(p[1], n[1], j / m)]); });
+      tube(fine, 0.0024);
+    }
+    // The knot.
+    const q = t.front(0, y, e + 0.004), n = new Vector3(...q.n);
+    cord.sheet(line(7).map((v) => Array.from({ length: 10 }, (_, j) => { const g = (2 * PI * j) / 10, d = new Vector3(sin(PI * v) * cos(g), -cos(PI * v), sin(PI * v) * sin(g)); return { p: [q.p[0] + d.x * 0.0085, q.p[1] + d.y * 0.0075, q.p[2] + d.z * 0.0065] as V3, n: [d.x + n.x * 0.01, d.y, d.z] as V3, uv: [0, 0] as [number, number], w: q.w }; })), { tube: true, faced: true });
+  }
+}
+
 /** Lapels folded back from the opening, and a separate collar sewn to them along the gorge, with the notch between. */
-function notched(t: Cutter, peak: boolean, facing: Cloth, cloth: Cloth, edge: (y: number) => number, yB: number, e: number, chest: number, bloom: Cloth | null): void {
-  const { form, neck, tip } = t.fig, yN = form.level(neck).y, yG = min(form.level(tip).y + 0.004, mix(yB, yN, 0.8)), width = chest * 0.4;
+function notched(t: Cutter, peak: boolean, facing: Cloth, cloth: Cloth, edge: (y: number) => number, yB: number, e: number, chest: number, bloom: Cloth | null, double = false): void {
+  const { form, neck, tip } = t.fig, yN = form.level(neck).y, yG = min(form.level(tip).y + 0.004, mix(yB, yN, 0.8)), width = chest * (double ? 0.47 : 0.4);
   const dx = edge(yN) - edge(yB + 1e-4), dy = yN - yB, l = hypot(dx, dy), along: [number, number] = [dx / l, dy / l], out: [number, number] = [dy / l, -dx / l];
   const G: [number, number] = [edge(yG), yG];
   // The gorge runs out from the roll line, climbing a little; the lapel goes on past its end, the collar stops at it.
@@ -283,7 +400,10 @@ function notched(t: Cutter, peak: boolean, facing: Cloth, cloth: Cloth, edge: (y
   const stands = (u: number, w: number, q = 1): number => 0.0035 * u + roll(u, w, 0.0062 * ramp(0, 0.2, q));
   const rollX = (y: number): number => edge(y);
   // The rows close up towards the gorge, where the shape is.
-  const lapel: Pt[][] = line(R).map((r) => 1 - (1 - r) ** 1.4).map((q) => line(C).map((u) => {
+  // Where one front laps far over the other, the one underneath only turns back from where it comes out.
+  let yOut = yB;
+  if (double) while (yOut < yG && edge(yOut) < 0) yOut += 0.002;
+  const lapelFrom = (yB: number): Pt[][] => line(R).map((r) => 1 - (1 - r) ** 1.4).map((q) => line(C).map((u) => {
     const y = mix(yB - 0.004, yG, q), x = rollX(y);
     // The outer edge: a long, slightly full curve from the button to the notch.
     const ox = mix(edge(yB), tipAt[0], q) + out[0] * 0.012 * sin(PI * q ** 0.9), oy = mix(yB - 0.004, tipAt[1], q) + out[1] * 0.012 * sin(PI * q);
@@ -293,7 +413,8 @@ function notched(t: Cutter, peak: boolean, facing: Cloth, cloth: Cloth, edge: (y
     const w = max(0.004, hypot(ox - x, oy - y));
     return t.front(min(px, form.level(form.at(py)).a * 0.985), py, e + 0.0012 + stands(u, w, q), [u * width, q * 0.25]);
   }));
-  t.pair(facing, lapel, { borders: ['none', (j) => (j / C > 0.61 ? 'free' : 'seam'), 'none', 'free'], thick: 0.0032 });
+  const turned: SheetOptions = { borders: ['none', (j) => (j / C > 0.61 ? 'free' : 'seam'), 'none', 'free'], thick: 0.0032 };
+  if (double) { facing.sheet(lapelFrom(yB).map((row) => row.map((q) => ({ ...q, p: q.p.map((v, k) => v + q.n[k] * 0.0012) as V3 }))), turned); facing.sheet(mirrored(lapelFrom(yOut)), turned); } else t.pair(facing, lapelFrom(yB), turned);
 
   // In the left lapel, below the notch: a worked buttonhole, or the flower it is for.
   const hole = gorge(0.6), hx = hole[0] - along[0] * 0.03, hy = hole[1] - along[1] * 0.03;
@@ -382,7 +503,7 @@ export function jersey(t: Cutter, w: NonNullable<Wear['jersey']>, cloth: Cloth, 
 
 export function trousers(t: Cutter, w: NonNullable<Wear['trousers']>, cloth: Cloth, braid: Cloth | null): { hem: number; cover: number } {
   const { form, crotch, waist, leg } = t.fig, e = LAYER.waist, full = w.full ?? 0, top = mix(crotch, waist, 0.9), yc = form.level(crotch).y;
-  const F = 1.08, NO = 30, NI = 9, TOP = t.steps(top - crotch, 6), hem = w.hem ?? leg.ankle * 0.55;
+  const F = 1.08, NO = 30, NI = 9, TOP = t.steps(top - crotch, 6), hem = w.hem ?? leg.ankle * (w.clear ? 0.86 : 0.55);
   const bare = (y: number): number => (y > leg.knee ? mix(leg.r[1], leg.r[0], (y - leg.knee) / (leg.hip - leg.knee)) : mix(leg.r[2], leg.r[1], max(0, (y - leg.ankle) / (leg.knee - leg.ankle))));
   const wideAt = (y: number): number => {
     const hemR = max(leg.r[2] + 0.02, w.hem ? 0 : leg.foot + 0.013) + full, thigh = leg.r[0] + 0.014 + full * 0.5, knee = max(leg.r[1] + 0.017, (thigh + hemR) / 2 - 0.004) + full * 0.35;
@@ -454,25 +575,37 @@ export function trousers(t: Cutter, w: NonNullable<Wear['trousers']>, cloth: Clo
   return { hem: hem + (w.hem ? 0 : 0.03), cover: top };
 }
 
+/**
+ * A place on cloth hanging from the hips, `a` round from the front and `d` further out than the body: which bones carry it, and how
+ * it hangs below them. `sag` is how much of the front is carried by the lap: bones that go with the thighs, but on a seat stay
+ * behind with the hips (animator.ts), so that it settles on the legs and between them, where it would stand off by all the room it hangs with.
+ */
+function hung(t: Cutter, y: number, a: number, e: number, d: number, sag = 0): Pt {
+  const { form, hip, leg } = t.fig, yHip = form.level(hip).y - 0.01, s = form.at(max(y, yHip));
+  // Below the hips it falls straight, clear of the legs.
+  const q = form.point(s, a, e), h = hypot(q.n[0], q.n[2]) || 1, p: V3 = [q.p[0] + (q.n[0] / h) * d, y > yHip ? q.p[1] : y, q.p[2] + (q.n[2] / h) * d];
+  // In front it lies on the thighs and shins. Behind it hangs from the hips, on bones of its own that the legs only push (animator.ts).
+  const back = ramp(0.35, -0.35, cos(a)), shin = ramp(leg.knee + 0.05, leg.knee - 0.08, y), left = ramp(-0.05, 0.05, p[0]), hangs = back * ramp(yHip + 0.05, yHip - 0.045, y), w: Pt['w'] = [];
+  const stays = sag * ramp(yHip, yHip - 0.16, y) * (2 - ramp(0.02, 0.075, abs(p[0]))), front = (1 - hangs) * (1 - stays);
+  for (const [side, k] of [['L', left], ['R', 1 - left]] as const) if (k > 0) {
+    w.push([`skirt${side}`, k * hangs * (1 - shin)], [`hem${side}`, k * hangs * shin]);
+    if (shin > 0) w.push([`thigh${side}`, k * front * (1 - shin)], [`shin${side}`, k * front * shin]);
+  }
+  if (shin <= 0) w.push(...t.body(p).map(([bone, k]) => [bone, k * front] as [string, number]));
+  if (stays > 0) w.push(['lapL', left * (1 - hangs) * stays], ['lapR', (1 - left) * (1 - hangs) * stays]);
+  return { p, n: [q.n[0], 0, q.n[2]], uv: [0, y], w, on: y > yHip ? [s, a] : undefined };
+}
+
 /** Cloth hanging from the hips: how it hangs below them, `out` further from the body at each height and turn. */
 function hanging(t: Cutter, cloth: Cloth, top: number, hem: (th: number) => number, e: number, cols: number, out: (y: number, th: number) => number, borders: ['free' | 'none', 'free' | 'none']): void {
-  const { form, hip, leg } = t.fig, yHip = form.level(hip).y - 0.01, yTop = form.level(top).y, R = t.steps(yTop - hem(0), 16);
+  const yTop = t.fig.form.level(top).y, R = t.steps(yTop - hem(0), 16);
   const grid = line(R).map((k) => {
     let along = 0, was: V3 | null = null;
     return Array.from({ length: cols + 1 }, (_, j) => {
-      const th = (2 * PI * j) / cols, a = th > PI ? th - 2 * PI : th, y = mix(yTop, hem(a), k), s = form.at(max(y, yHip));
-      // Below the hips it falls straight, clear of the legs.
-      const q = form.point(s, a, e), h = hypot(q.n[0], q.n[2]) || 1, d = out(y, a), p: V3 = [q.p[0] + (q.n[0] / h) * d, y, q.p[2] + (q.n[2] / h) * d];
-      if (was) along += hypot(p[0] - was[0], p[2] - was[2]);
-      was = p;
-      // In front it lies on the thighs and shins. Behind it hangs from the hips, on bones of its own that the legs only push (animator.ts).
-      const back = ramp(0.35, -0.35, cos(a)), shin = ramp(leg.knee + 0.05, leg.knee - 0.08, y), left = ramp(-0.05, 0.05, p[0]), hung = back * ramp(yHip + 0.05, yHip - 0.045, y), w: Pt['w'] = [];
-      for (const [s, k] of [['L', left], ['R', 1 - left]] as const) if (k > 0) {
-        w.push([`skirt${s}`, k * hung * (1 - shin)], [`hem${s}`, k * hung * shin]);
-        if (shin > 0) w.push([`thigh${s}`, k * (1 - hung) * (1 - shin)], [`shin${s}`, k * (1 - hung) * shin]);
-      }
-      if (shin <= 0) w.push(...t.body(p).map(([bone, k]) => [bone, k * (1 - hung)] as [string, number]));
-      return { p, n: [q.n[0], 0, q.n[2]] as V3, uv: [along, y] as [number, number], w, on: y > yHip ? ([s, a] as [number, number]) : undefined };
+      const th = (2 * PI * j) / cols, a = th > PI ? th - 2 * PI : th, y = mix(yTop, hem(a), k), q = hung(t, y, a, e, out(y, a), 0.11);
+      if (was) along += hypot(q.p[0] - was[0], q.p[2] - was[2]);
+      was = q.p;
+      return { ...q, p: [q.p[0], y, q.p[2]] as V3, uv: [along, y] as [number, number] };
     });
   });
   cloth.sheet(grid, { borders: [...borders, 'none', 'none'], thick: 0.0024 });
@@ -528,6 +661,18 @@ export function neckwear(t: Cutter, w: NonNullable<Wear['neck']>, cloth: Cloth, 
       const y = scale * 0.0125 * (2 * k - 1), r = scale * 0.0088 * (1 - 0.18 * (2 * k - 1) ** 2 - 0.55 * max(0, abs(2 * k - 1) - 0.86) / 0.14);
       return [at[0] + r * sin(a) * 1.0, at[1] + y, at[2] + scale * 0.004 + r * cos(a) * 0.95 + 0.0007 * cos(a * 9)];
     }, 0.03), { tube: true });
+    return;
+  }
+  if (w.kind === 'cravat') {
+    // One wide fold of silk, full at the throat and tucked into the waistcoat, with the pin holding its pleats.
+    const yT = at[1] + 0.004, yL = form.level(mix(waist, neck, 0.3)).y, half = (k: number): number => scale * mix(0.03, 0.044, sin(PI * min(1, k * 0.8 + 0.1)));
+    cloth.sheet(line(t.steps(yT - yL, 20)).map((k) => line(22).map((u) => {
+      const x = 2 * u - 1, y = mix(yT, yL, k), pinned = exp(-(((k - 0.2) / 0.16) ** 2)), wide = half(k) * (1 - 0.34 * pinned);
+      const full = 0.013 * (1 - x * x) ** 0.6 * (1 - 0.35 * pinned) * ramp(1.05, 0.55, k), pleat = 0.0019 * cos(x * 13 + sin(k * 5)) * (1 - x * x) * exp(-(((k - 0.2) / 0.3) ** 2));
+      const flat = open ? ramp(-0.012, -0.002, abs(x) * wide - max(0, open(y))) : 0;
+      return t.front(x * wide, y, mix(LAYER.tie + full + pleat, LAYER.shirt + 0.0018, flat), [x * wide * 1.3, y]);
+    })), { borders: ['free', 'none', 'free', 'free'], thick: 0.003 });
+    if (w.pin !== undefined) buttons.push(t.button(0, mix(yT, yL, 0.2), LAYER.tie + 0.0115, 0.0185, 0xc9a24a), t.button(0, mix(yT, yL, 0.2), LAYER.tie + 0.0145, 0.0145, w.pin));
     return;
   }
   // A tie in a four-in-hand: the knot at the collar, a dimple under it, and the blade widening down the shirt and in under the waistcoat.

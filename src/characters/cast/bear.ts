@@ -7,7 +7,7 @@ import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
 import type { CharacterSpec } from '../spec';
 import { bipedBones, limbs, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, sockets } from './heads';
-import { nails, paws } from './paws';
+import { paws } from './paws';
 import { tassel } from './fittings';
 import type { Fabric, Wear } from '../tailoring/wear';
 
@@ -26,7 +26,7 @@ const HIPS: Part = { c: [0, 0.68, 0], r: [0.22, 0.15, 0.18] };
 const BELLY: Part = { c: [0, 0.86, 0.03], r: [0.24, 0.2, 0.2] };
 const CHEST: Part = { c: [0, 1.06, 0.01], r: [0.23, 0.17, 0.17] };
 
-const PAWS = paws(B, { hand: PAW, foot: PAW, wrist: LOOK.arm[2], handR: 0.066, footR: 0.07, footLen: 0.17, fur: 0.3, fingers: 4, long: 1.12, thick: 0.27, toes: 5, pad: 0x6a4a3c, claws: 1.5 });
+const PAWS = paws(B, { hand: PAW, foot: PAW, wrist: LOOK.arm[2], handR: 0.066, footR: 0.07, footLen: 0.17, fur: 0.3, fingers: 4, long: 1.12, thick: 0.27, toes: 5, pad: 0x6a4a3c, claws: 1.5 }, 0x1c1512);
 
 const EYE: V3 = [0.08, 1.45, 0.15];
 
@@ -54,6 +54,8 @@ function body(): Prim[] {
  */
 const SATIN: Fabric = { weave: 'quilted', color: 0x14281f };
 const WEAR: Wear = {
+  shoes: { kind: 'slipper', color: 0x4c1420, sock: 0x2b2420, trim: 0xc9a24a },
+  gloves: { color: 0x927448 },
   trousers: { cloth: { weave: 'flannel', color: TWEED }, turnUps: true },
   shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 0, links: 0xc9a24a },
   jacket: { cloth: { weave: 'velvet', color: GREEN }, facing: SATIN, cuffs: SATIN, lapels: 'shawl', buttons: { count: 1, color: 0x14281f }, closes: 0.08, sleeves: 0.98, pockets: 'patch' },
@@ -62,7 +64,6 @@ const WEAR: Wear = {
 
 /** Fez with a tassel, bow tie, nose and fingers. */
 function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
-  nails(rig, PAWS.claws, 0x1c1512);
   const head = rig.bone('head'), h = rig.rest('head');
   const fez = seat(head, h, fit, 0.004);
   fez.rotation.set(-0.05, 0, -0.08);
@@ -83,6 +84,7 @@ export function bear(): CharacterSpec {
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furMask: pressed(fit, 0.006, 0.004),
     furLength: 0.034,
     eyes: [

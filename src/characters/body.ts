@@ -7,6 +7,7 @@ import type { CharacterSpec } from './spec';
 import { measure } from './tailoring/form';
 import { dressUp, type Outfit } from './tailoring/outfit';
 import type { Fabric } from './tailoring/wear';
+import { bodyOf, CUFF, SOCK } from './worn';
 
 export interface BuiltCharacter {
   /** Skin without fur: everything not hidden under clothes. */
@@ -127,13 +128,14 @@ function surfaceOf(spec: CharacterSpec, cell: number, collar: number): SurfaceMe
 }
 
 /** Generates every mesh of a character from its description. */
-export function buildCharacter(spec: CharacterSpec, rig: Rig, cell: number): BuiltCharacter {
-  const outfit = dressUp(measure(spec, rig), spec.wear, cell * 0.55);
+export function buildCharacter(guest: CharacterSpec, rig: Rig, cell: number): BuiltCharacter {
+  const outfit = dressUp(measure(guest, rig), guest.wear, cell * 0.55), spec = { ...guest, body: bodyOf(guest) };
 
   const m = surfaceOf(spec, cell, outfit.bare.collar);
   const count = m.positions.length / 3;
   const skin = toGeometry(m, m.indices, spec.body, rig), bones = spec.bones.map((b) => b.name);
-  const nearest = skin.getAttribute('skinIndex'), shoulder = rig.rest('armL'), wrist = rig.rest('handL').clone().sub(shoulder).normalize();
+  const nearest = skin.getAttribute('skinIndex'), shoulder = rig.rest('armL'), wrist = rig.rest('handL').clone().sub(shoulder), reach = wrist.length();
+  wrist.normalize();
   /** How far a point of the body is past the edge of the clothes, in metres: negative under them. */
   const bare = (i: number, x: number, y: number, z: number): number => {
     const bone = bones[nearest.getX(i)], b = outfit.bare;
@@ -155,10 +157,13 @@ export function buildCharacter(spec: CharacterSpec, rig: Rig, cell: number): Bui
     });
     colors[i * 3] = r / total; colors[i * 3 + 1] = g / total; colors[i * 3 + 2] = b / total;
     const past = bare(i, x, y, z);
-    covered[i] = past < -0.012 ? 1 : 0;
+    // How far past the top of a sock or the end of a glove, for a leg or an arm that has one on.
+    const bone = bones[nearest.getX(i)];
+    const worn = spec.wear.shoes && /^(shin|foot)/.test(bone) ? y - spec.legs.ankle - SOCK : spec.wear.gloves && /^(fore|hand)/.test(bone) ? reach - CUFF - ((Math.abs(x) - shoulder.x) * wrist.x + (y - shoulder.y) * wrist.y + (z - shoulder.z) * wrist.z) : 1;
+    covered[i] = past < -0.012 || worn < -0.012 ? 1 : 0;
     const hat = spec.furMask ? spec.furMask(x, y, z) : 1;
-    // Fur lies flat where it comes out from under cloth.
-    fur[i] = (f / total) * smooth(-0.004, 0.022, past) * smooth(0.0, 0.015, hat);
+    // Fur lies flat where it comes out from under cloth, and inside a sock or a glove.
+    fur[i] = (f / total) * smooth(-0.004, 0.022, past) * smooth(0.0, 0.015, hat) * smooth(-0.004, 0.012, worn);
   }
 
   // Drop skin that is fully under clothing, so it can never poke through.

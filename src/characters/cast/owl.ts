@@ -5,7 +5,7 @@ import type { CharacterSpec } from '../spec';
 import { along, bipedBones, mirror, type Build, type LimbLook, type Part } from './build';
 import { bill } from './heads';
 import { coverts, tailFan, type Fan } from './tails';
-import { birdLimbs, nails } from './paws';
+import { birdLimbs } from './paws';
 import { monocle } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
@@ -26,7 +26,7 @@ const HIPS: Part = { c: [0, 0.52, 0], r: [0.16, 0.11, 0.13] };
 const BELLY: Part = { c: [0, 0.66, 0.02], r: [0.175, 0.15, 0.15] };
 const CHEST: Part = { c: [0, 0.82, 0.015], r: [0.17, 0.13, 0.135] };
 
-const PAWS = birdLimbs(B, { wing: TAWNY, tip: BARK, leg: CLAW, wrist: LOOK.arm[2], fur: 0.4, owl: true, toe: 0.11 });
+const PAWS = birdLimbs(B, { wing: TAWNY, tip: BARK, leg: CLAW, wrist: LOOK.arm[2], fur: 0.4, owl: true, toe: 0.11 }, 0x2a251d);
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -62,7 +62,9 @@ function body(): Prim[] {
 
 /** A critic's herringbone tweed, cut short in the sleeve for a wing. */
 const WEAR: Wear = {
-  trousers: { cloth: { weave: 'flannel', color: UMBER }, hem: 0.125, turnUps: true },
+  shoes: { kind: 'laced', color: 0x472a14, sock: 0x5b5a38, cap: true },
+  gloves: { color: 0x38261a, shine: true },
+  trousers: { cloth: { weave: 'flannel', color: UMBER }, turnUps: true },
   shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 0, links: 0x4a3320 },
   jacket: { cloth: { weave: 'herringbone', color: TWEED }, facing: { weave: 'herringbone', color: TWEED }, lapels: 'notch', buttons: { count: 2, color: 0x4a3320 }, closes: 0.16, sleeves: 0.72, pockets: 'patch', elbows: { weave: 'flannel', color: 0x5a3d26 } },
   neck: { kind: 'bow', cloth: { weave: 'satin', color: MUSTARD } },
@@ -70,7 +72,6 @@ const WEAR: Wear = {
 
 /** Hooked beak, monocle on a chain, bow tie and claws. */
 function dress(rig: Rig, mats: Materials): void {
-  nails(rig, PAWS.claws, 0x2a251d);
   const head = rig.bone('head'), h = rig.rest('head');
   tailFan(rig, FAN);
   bill(rig, { at: [0, 1.118, 0.15], long: 0.072, wide: 0.021, deep: 0.026, hook: 0.03, pitch: 0.85, color: 0x4b453e, low: 0.012 });
@@ -84,6 +85,7 @@ export function owl(): CharacterSpec {
     bones: bipedBones(B),
     body: body(),
     wear: WEAR,
+    paws: PAWS,
     furLength: 0.024,
     eyes: [
       { pos: [0.078, 1.145, 0.15], radius: 0.043, iris: 0xe0a020, yaw: 0.14 },

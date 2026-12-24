@@ -4,7 +4,7 @@ import type { CharacterSpec } from '../spec';
 import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub } from './heads';
 import { tailOf } from './tails';
-import { nails, paws } from './paws';
+import { paws } from './paws';
 import type { Fabric, Wear } from '../tailoring/wear';
 
 /** The Raccoon: "the card sharp". Stocky, masked, ringed tail. Ivory dinner jacket, black tie, a red carnation. */
@@ -24,7 +24,7 @@ const HIPS: Part = { c: [0, 0.54, 0], r: [0.155, 0.105, 0.125] };
 const BELLY: Part = { c: [0, 0.67, 0.015], r: [0.16, 0.14, 0.135] };
 const CHEST: Part = { c: [0, 0.82, 0.005], r: [0.155, 0.125, 0.12] };
 
-const PAWS = paws(B, { hand: 0x3b3532, foot: 0x3b3532, wrist: LOOK.arm[2], handR: 0.042, footR: 0.048, footLen: 0.13, fur: 0.18, fingers: 4, long: 1.72, thick: 0.205, toes: 5, pad: 0x57494a, claws: 1.1 });
+const PAWS = paws(B, { hand: 0x3b3532, foot: 0x3b3532, wrist: LOOK.arm[2], handR: 0.042, footR: 0.048, footLen: 0.13, fur: 0.18, fingers: 4, long: 1.72, thick: 0.205, toes: 5, pad: 0x57494a, claws: 1.1 }, 0x14110f);
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -56,6 +56,8 @@ function body(): Prim[] {
 /** Dressed for the casino: an ivory dinner jacket with a black satin shawl collar, as worn with black tie on warm evenings from the 1930s. */
 const SATIN: Fabric = { weave: 'satin', color: BLACK };
 const WEAR: Wear = {
+  shoes: { kind: 'laced', color: 0x0d0d10, sock: 0x131316, shine: true },
+  gloves: { color: 0xcfcabf },
   trousers: { cloth: { weave: 'worsted', color: BLACK }, braid: SATIN },
   shirt: { cloth: { weave: 'poplin', color: WHITE }, collar: 'turned', sleeves: 0, links: 0xc9a24a },
   jacket: { cloth: { weave: 'worsted', color: IVORY }, facing: SATIN, lapels: 'shawl', buttons: { count: 1, color: BLACK }, closes: 0.08, sleeves: 1, flower: { weave: 'poplin', color: RED } },
@@ -64,7 +66,6 @@ const WEAR: Wear = {
 
 /** Nose, whiskers and fingers. A gentleman takes his hat off indoors, and the mask is better seen without. */
 function dress(rig: Rig, prims: Prim[]): void {
-  nails(rig, PAWS.claws, 0x14110f);
   snub(rig, [0, 1.124, 0.248], 0.02, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.1, 0.145], nose: -0.06, part: 0.13, sag: 0.05, lift: 0.17, round: 1.3, out: 0.0035 });
   whiskers(rig, [0.036, 1.1, 0.202], 0.1);
@@ -77,6 +78,7 @@ export function raccoon(): CharacterSpec {
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furLength: 0.03,
     eyes: [
       { pos: [0.07, 1.16, 0.132], radius: 0.029, iris: 0x4a2f18, yaw: 0.36 },

@@ -12,6 +12,7 @@ import { mergeRigid, over, reachOf, standIn } from './merge';
 import { Rig } from './rig';
 import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
+import { putOn } from './worn';
 
 const UP = new Vector3(0, 1, 0);
 /** How far away, in metres, a guest is drawn with less detail. */
@@ -93,6 +94,7 @@ export class Character {
       this.rig.bone(b.bone).add(button);
     }
     spec.dress?.(this.rig, mats);
+    putOn(this.rig, spec);
     // Measured now, in the pose the guest was built in, before anything has moved them.
     this.group.updateMatrixWorld(true);
     this.crown = new Box3().setFromObject(this.group).max.y - this.group.position.y - this.rig.rest('head').y;

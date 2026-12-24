@@ -13,7 +13,13 @@ import { ARM_DROP, along, mirror, type Build } from './build';
 
 /** A claw or nail: the tip it grows from, which way it points and which way it curls. */
 export interface Claw { bone: string; at: V3; dir: V3; curl: V3; r: number; len: number }
-export interface Paws { prims: Prim[]; claws: Claw[] }
+export interface Paws {
+  prims: Prim[]; claws: Claw[];
+  /** Colour of the claws. */
+  horn: number;
+  /** The hands as they are in gloves, worn in place of these (worn.ts). */
+  glove: Prim[];
+}
 
 type Limbs = Pick<Build, 'shoulder' | 'upperArm' | 'foreArm' | 'hipX' | 'ankleY'>;
 const SIDES = [['L', 1], ['R', -1]] as const;
@@ -44,7 +50,17 @@ export interface PawLook {
 }
 
 /** Hands with fingers and a thumb, and feet with toes. */
-export function paws(b: Limbs, l: PawLook): Paws {
+export function paws(b: Limbs, l: PawLook, horn = 0): Paws {
+  const { prims, claws } = shaped(b, l);
+  return { prims, claws, horn, glove: gloved(b, l) };
+}
+
+/** The same hands with nothing on them to show through a glove. */
+function gloved(b: Limbs, l: Omit<PawLook, 'footR' | 'footLen' | 'toes' | 'foot' | 'hand' | 'fur'>): Prim[] {
+  return shaped(b, { ...l, hand: 0, foot: 0, fur: 0, footR: 0.04, footLen: 0.1, toes: 2, wrist: l.wrist + 0.0015, thick: l.thick * 1.05, pad: undefined, claws: undefined }).prims.filter((p) => p.bone.startsWith('hand'));
+}
+
+function shaped(b: Limbs, l: PawLook): Pick<Paws, 'prims' | 'claws'> {
   const prims: Prim[] = [], claws: Claw[] = [], H = l.handR, n = l.fingers;
   for (const [s, side] of SIDES) {
     const h = hand(b, side), bone = `hand${s}`, skin = { color: l.hand, fur: l.fur, fine: true }, digit = { color: l.hand, fur: l.fur * 0.4, fine: true };
@@ -86,7 +102,7 @@ export function paws(b: Limbs, l: PawLook): Paws {
 }
 
 /** A bird's: flight feathers for fingers, and long jointed toes. */
-export function birdLimbs(b: Limbs, l: { wing: number; tip: number; leg: number; wrist: number; fur: number; owl: boolean; toe: number }): Paws {
+export function birdLimbs(b: Limbs, l: { wing: number; tip: number; leg: number; wrist: number; fur: number; owl: boolean; toe: number }, horn: number): Paws {
   const prims: Prim[] = [], claws: Claw[] = [];
   for (const [s, side] of SIDES) {
     const h = hand(b, side), bone = `hand${s}`, feather = { fur: l.fur, fine: true };
@@ -117,7 +133,8 @@ export function birdLimbs(b: Limbs, l: { wing: number; tip: number; leg: number;
       claws.push({ bone: foot, at: [p3[0] + sin(yaw) * r * 0.5, 0.0145, p3[2] + cos(yaw) * r * 0.5], dir: unit([sin(yaw), 0.1, cos(yaw)]), curl: [0, -1, 0], r: r * 0.52, len: r * 2.3 });
     });
   }
-  return { prims, claws };
+  // In gloves the feathers are folded, and what fills the fingers is anyone's guess.
+  return { prims, claws, horn, glove: gloved(b, { wrist: l.wrist, handR: 0.042, fingers: 3, long: 1.5, thick: 0.275 }) };
 }
 
 const UP = new Vector3(0, 1, 0);

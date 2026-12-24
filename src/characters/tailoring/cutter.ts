@@ -32,6 +32,8 @@ export interface TorsoCut {
   /** Extra shape, out from the form. */
   shape?: (s: number, th: number) => number;
   middle?: Border;
+  /** How far past the middle the fronts lie over each other, where that is further than a buttonhole's worth. */
+  lapped?: number;
   /** Below this height the fronts are one piece, with no opening. */
   joined?: number;
 }
@@ -103,7 +105,7 @@ export class Cutter {
       const to = QUARTER + (isBack ? scye.back : -scye.front) * row.dip, start = arc(mid, isBack ? PI : 0, from);
       let u = start, last: V3 | null = null;
       return line(NU).map((t) => {
-        const th = mix(from, to, t), s = row.s(abs(th)), at = form.level(s), over = whole(at.y) ? 0 : lap * exp(-(((at.a * sin(th)) / 0.03) ** 2));
+        const th = mix(from, to, t), s = row.s(abs(th)), at = form.level(s), over = whole(at.y) ? 0 : lap * exp(-((max(0, abs(at.a * sin(th)) - (c.lapped ?? 0)) / 0.03) ** 2));
         const { p, n } = form.draped(s, th, (a, b) => c.e + over + shape(a, abs(b))), q: Pt = { p, n, uv: [0, s], w: this.body(p), on: [s, th] };
         if (last) u += hypot(q.p[0] - last[0], q.p[1] - last[1], q.p[2] - last[2]) * (isBack ? -1 : 1);
         last = q.p; q.uv = [u, s];
@@ -111,7 +113,7 @@ export class Cutter {
       });
     });
     const outer = (i: number): Border => (rows[i].arm ? c.armhole : 'seam');
-    const f = piece(false, c.edge ? 0.0016 : 0), b = piece(true, 0);
+    const f = piece(false, c.edge ? (c.lapped ? 0.0022 : 0.0016) : 0), b = piece(true, 0);
     const fo: SheetOptions = { faced: true, borders: ['free', c.edge ? 'none' : c.neckline, c.edge ? (i): Border => (whole(form.level(rows[i].s(0)).y) ? 'none' : 'free') : c.middle ?? 'none', outer] };
     front.sheet(f, fo);
     front.sheet(mirrored(c.edge ? piece(false, -0.0012) : f), fo);

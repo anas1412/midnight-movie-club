@@ -6,6 +6,7 @@ import { DOWN, leapAt, STILL, type Leap } from './jump';
 import { HANG } from './pose';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
+import { soleOf } from './worn';
 import { Spring } from './springs';
 import { bendTail, giveWay, layTail, tailPath, type Bend, type SeatShape, type TailShape, type Touch } from './tail';
 
@@ -67,12 +68,12 @@ export class Animator {
 
   constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null, private tailReach = 0) {
     this.halfWidth = rig.rest('armL').x * 1.42;
-    this.foot = spec.body.filter((p) => p.bone === 'footL' && p.ends && !p.paint).flatMap((p) => p.ends!.map((e, i) => ({ y: e[1] - spec.legs.ankle, z: e[2], r: p.radii![i] })));
+    this.foot = soleOf(spec);
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
     if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin };
   }
 
-  /** The shapes of a foot by their ends, seen from the ankle. */
+  /** What of a foot, or the shoe on it, can meet the floor, seen from the ankle. */
   private foot: { y: number; z: number; r: number }[];
 
   /** How far a foot tipped forward this much about the ankle would go into the floor: how high the heel has to come up with it. */
@@ -221,6 +222,8 @@ export class Animator {
         // On a seat it is tucked under the thigh and goes with the leg.
         rot(this.push(this.skirt, legs.thigh, legs.shin) + Math.max(0, trail) * 0.4 + j.bend * 0.35, 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
         rig.bone(`hem${s}`).quaternion.identity().slerp(rig.bone(`shin${s}`).quaternion, sit);
+        // What lies in the lap settles there.
+        rig.bone(`lap${s}`).quaternion.copy(rig.bone(`thigh${s}`).quaternion).slerp(q1.identity(), sit);
       }
       // Toes point down behind the push, and come up to meet the floor.
       const point = j.toes * TIPTOE * (1 - j.air) + j.air * (0.35 + 0.4 * j.drift + (front ? -0.15 : 0.35) * moving);

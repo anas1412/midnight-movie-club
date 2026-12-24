@@ -19,7 +19,7 @@ export interface Wear {
     /** How much fuller than usual the legs are cut, in metres. */
     full?: number;
     /** Height of the hem from the floor, for guests whose bare shanks show. */
-    hem?: number;
+    hem?: number; /** Cut to break on a shoe and not on a bare foot. */ clear?: boolean;
     turnUps?: boolean;
     /** A braid down the outside of the leg: evening dress. */
     braid?: Fabric;
@@ -41,8 +41,26 @@ export interface Wear {
     pockets?: 'flap' | 'patch'; tails?: boolean; cuffs?: Fabric; handkerchief?: Fabric;
     /** Patches on the elbows; a flower in the lapel. */
     elbows?: Fabric; flower?: Fabric;
+    /** Fastened with loops of cord across the front instead of buttons. */
+    frogs?: Fabric;
+    /** One front laps far over the other, with two columns of buttons. */
+    double?: boolean;
+    /** Long: sewn on at the waist and hanging to `hem` from the floor, split up the back where the tail comes through, `wide` to each side of the middle at the height `at`. Needs the bones of a skirt (cast/build.ts). */
+    long?: { hem: number; at: number; wide: number };
+    /** What makes a coat a trench coat: straps on the shoulders and cuffs, a flap over the chest, a cape over the shoulder blades and a belt with this buckle. */
+    trench?: { buckle: Fabric };
   };
-  neck?: { kind: 'bow' | 'tie'; cloth: Fabric; /** A pin stuck through it, with a head this colour. */ pin?: number };
+  /** Worn in place of the paws, not over them (worn.ts). Any guest can wear any of these. */
+  shoes?: {
+    kind: 'laced' | 'boot' | 'strap' | 'slipper'; color: number; sock: number;
+    /** Patent leather. */ shine?: boolean;
+    /** Height of the heel, in metres. */ heel?: number;
+    /** A seam across the toe. */ cap?: boolean;
+    sole?: number; lace?: number;
+    /** Gold piping and a crest. */ trim?: number;
+  };
+  gloves?: { color: number; /** Smooth leather rather than cotton or suede. */ shine?: boolean };
+  neck?: { kind: 'bow' | 'tie' | 'cravat'; cloth: Fabric; /** A pin stuck through it, with a head this colour. */ pin?: number };
   /** A long string of beads, and their colour. */
   beads?: number;
 }

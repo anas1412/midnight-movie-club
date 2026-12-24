@@ -36,9 +36,9 @@ function stroll(spec: ReturnType<(typeof CAST)[number]>, skirt: BufferGeometry, 
   return { through, rides };
 }
 
-describe.each(CAST.map((make) => make()).filter((s) => s.wear.skirt))("the $name's skirt", (spec) => {
-  const skirt = dressUp(measure(spec, new Rig(spec.bones)), spec.wear, 0.013).meshes.find((m) => m.fabric.weave === 'flannel')!.geometry;
-  it.each([0.6, 1.15, 2.1])('keeps her legs inside it and its hem down, at %f m/s', (speed) => {
+describe.each(CAST.map((make) => make()).filter((s) => s.wear.skirt || s.wear.jacket?.long))("the $name's skirt, or the skirts of their coat", (spec) => {
+  const skirt = dressUp(measure(spec, new Rig(spec.bones)), spec.wear, 0.013).meshes.find((m) => JSON.stringify(m.fabric) === JSON.stringify(spec.wear.skirt?.cloth ?? spec.wear.jacket!.cloth))!.geometry;
+  it.each([0.6, 1.15, 2.1])('keeps their legs inside it and its hem down, at %f m/s', (speed) => {
     const { through, rides } = stroll(spec, skirt, speed);
     expect(through).toBeLessThan(0.002);
     expect(rides).toBeLessThan(0.13);

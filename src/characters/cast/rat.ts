@@ -8,7 +8,7 @@ import type { CharacterSpec } from '../spec';
 import { along, bipedBones, mirror, whiskers, type Build } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, teeth } from './heads';
 import { tailOf } from './tails';
-import { nails, paws } from './paws';
+import { paws } from './paws';
 import { softHat } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
@@ -26,7 +26,7 @@ const B: Build = {
 };
 const BELLY: { c: V3; r: V3 } = { c: [0, 0.62, 0.01], r: [0.13, 0.125, 0.115] };
 
-const PAWS = paws(B, { hand: PINK, foot: PINK, wrist: 0.032, handR: 0.036, footR: 0.04, footLen: 0.118, fur: 0.05, fingers: 4, long: 1.75, thick: 0.205, toes: 5, pad: 0xe3b1a8, claws: 0.9 });
+const PAWS = paws(B, { hand: PINK, foot: PINK, wrist: 0.032, handR: 0.036, footR: 0.04, footLen: 0.118, fur: 0.05, fingers: 4, long: 1.75, thick: 0.205, toes: 5, pad: 0xe3b1a8, claws: 0.9 }, 0xb98f82);
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -58,6 +58,8 @@ function body(): Prim[] {
 
 /** Shirtsleeves rolled for business, a waistcoat, and a tie tucked into it. */
 const WEAR: Wear = {
+  shoes: { kind: 'boot', color: 0x302118, sock: 0x4d4a42, sole: 0x17110d },
+  gloves: { color: 0x3b2a1e, shine: true },
   trousers: { cloth: { weave: 'worsted', color: CHARCOAL }, turnUps: true },
   shirt: { cloth: { weave: 'poplin', color: SHIRT }, collar: 'turned', sleeves: 0.68, cuffs: 'rolled' },
   waistcoat: { cloth: { weave: 'flannel', color: OXBLOOD }, back: { weave: 'satin', color: 0x2c1218 }, buttons: { count: 5, color: 0xc9a24a }, closes: 0.3, chain: 'single' },
@@ -66,7 +68,6 @@ const WEAR: Wear = {
 
 /** Flat cap, nose, teeth and whiskers. */
 function dress(rig: Rig, mats: Materials, fit: SoftFit, prims: Prim[]): void {
-  nails(rig, PAWS.claws, 0xb98f82);
   const head = rig.bone('head'), h = rig.rest('head');
   // Herringbone tweed in eight wedges, gathered to a button, its front sewn down to a stiff peak.
   const weave = mats.maps('herringbone'), tweed = new MeshStandardMaterial({ color: 0x8a7550, map: weave.map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap });
@@ -90,6 +91,7 @@ export function rat(): CharacterSpec {
     bones: bipedBones(B),
     body: prims,
     wear: WEAR,
+    paws: PAWS,
     furMask: flattened(fit),
     furLength: 0.022,
     eyes: [

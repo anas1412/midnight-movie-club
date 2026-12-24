@@ -49,13 +49,17 @@ function look(spec: CharacterSpec): { hat: Group; at(a: number, r: number, ears?
 
 const ROUND = Array.from({ length: 48 }, (_, i) => ((i + 0.3) / 48) * Math.PI * 2);
 
-describe("the Fox's boater", () => {
+/** The fedora is longer than it is wide: a place `out` from its crown, as an angle and a distance from its middle. */
+const CROWN = { x: 0.075, z: 0.088 };
+const from = (a: number, out: number): [number, number] => { const x = Math.cos(a) * (CROWN.x + out), z = Math.sin(a) * (CROWN.z + out); return [Math.atan2(z, x), Math.hypot(x, z)]; };
+
+describe("the Fox's fedora", () => {
   const spec = CAST.map((make) => make()).find((s) => s.name === 'Fox')!, { hat, at, into } = look(spec);
 
   it('lies on the brow: no skin, lid, ear or hair is as high as the underside of the brim, anywhere round it', () => {
     let skin = Infinity, hair = Infinity;
-    for (const a of ROUND) for (const r of [0.08, 0.086, 0.092, 0.098, 0.103]) {
-      const c = at(a, r, true), under = c.hat[c.hat.length - 1];
+    for (const a of ROUND) for (const out of [0.004, 0.009, 0.014, 0.019, 0.024]) {
+      const c = at(...from(a, out), true), under = c.hat[c.hat.length - 1];
       skin = Math.min(skin, under - c.head); hair = Math.min(hair, under - c.hair);
     }
     expect(skin).toBeGreaterThan(0.0005);
@@ -63,13 +67,23 @@ describe("the Fox's boater", () => {
   });
 
   it('sits down on the head: its sweatband reaches the skin all the way round, so no light shows under it', () => {
-    for (const a of ROUND) { const c = at(a, 0.0728); expect(c.head, `${Math.round((a * 180) / Math.PI)} degrees`).toBeGreaterThan(c.hat[c.hat.length - 1]); }
+    // The lower edge of the sweatband, every point of it, is inside the head.
+    const p = new Vector3();
+    let seen = 0;
+    hat.traverse((m) => {
+      const pos = (m as Mesh).geometry?.getAttribute('position');
+      for (let i = 0; pos && i < pos.count; i++) if (p.fromBufferAttribute(pos, i).applyMatrix4(m.matrix).y < -0.02) { const a = Math.atan2(p.z, p.x); seen++; expect(at(a, Math.hypot(p.x, p.z)).head, `${Math.round((a * 180) / Math.PI)} degrees`).toBeGreaterThan(p.y); }
+    });
+    expect(seen).toBeGreaterThan(30);
   });
 
   it('stands clear of the ears', () => {
     let deep = -Infinity;
     const p = new Vector3();
-    for (const a of ROUND) for (const [r, y] of [[0.107, 0.006], [0.104, 0.012], [0.079, 0.03], [0.079, 0.05], [0.072, 0.068]]) deep = Math.max(deep, into(hat.localToWorld(p.set(Math.cos(a) * r, y, Math.sin(a) * r))));
-    expect(deep).toBeLessThan(-0.002);
+    hat.traverse((m) => {
+      const pos = (m as Mesh).geometry?.getAttribute('position');
+      for (let i = 0; pos && i < pos.count; i++) if (p.fromBufferAttribute(pos, i).applyMatrix4(m.matrix).y > 0) deep = Math.max(deep, into(hat.localToWorld(p)));
+    });
+    expect(deep).toBeLessThan(-0.001);
   });
 });
