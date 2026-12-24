@@ -7,12 +7,19 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A bar on the ground floor, through the arch at the back of the hall. A home bar with two stools, a fire that burns with a wing chair beside it, a piano, a bookcase, and a card table for two at the front window. Every chair and stool can be sat on.
+- Guests see each other on the ground floor too, not only upstairs.
+- A longcase clock in the hall that tells the real time, and a hat stand by the front door. In the cinema: curtained front windows, a palm, and side tables with popcorn and champagne.
 - A street round the house: neighbours next door and across both roads, gas lamps going off into the fog, wet cobbles, bare trees and a misty moon.
 - Names over heads: a guest's name shows while they talk, in yellow with a speaker beside it, and while you look at them. It hides when a guest, furniture or anything else is in front of it.
 - Alt lets the mouse go without pausing: the room, the film and your keys carry on. Alt again, or a click in the room, takes it back.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
+- All the furniture is made again from pictures of real pieces: buttoned leather sofas, a wing chair and a tub chair, a library bookcase, a horn gramophone, a candlestick telephone, a film projector with its reels, a television in a walnut cabinet, fringed floor lamps, the guest book on its stand and the hall lantern.
+- The stairs have turned balusters, carved posts and a runner held by brass rods.
+- From the street, the windows show what is behind them: drawn curtains in the bar and the cinema.
+- The ground floor is no longer drawn while you watch the film, which makes up for the new furniture.
 - New screen controls, larger and in plain words. Four things stay at the bottom: Mic, Share, Chat and Menu, yellow when on. The rest moved into the menu.
 - The menu (Escape) replaces the pause page: it opens beside the room, which carries on. It has the room's code and invite, a volume for the screens and for each person with their face, and the other keys. The host hands the room over with the crown.
 - The house from outside is new: white sash windows, a white doorcase with columns and a fanlight, a green front door with a knocker, dormers and a planted garden behind railings.

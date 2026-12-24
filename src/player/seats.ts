@@ -12,7 +12,11 @@ export interface Seat {
   front: number;
   /** How far the armrest on the tail's side stands above the cushion. */
   arm: number;
+  /** A stool or a small chair: how far out its cushion ends. A sitter's tail hangs down past it. */
+  open?: number;
   occupant: string | null;
+  /** Where a sitter comes to it from, and gets up to, if not from in front of it. */
+  stand?: { x: number; z: number };
 }
 
 /** The closest empty seat within `maxDist` of a point on the floor, if any. */
@@ -26,7 +30,8 @@ export function nearestFreeSeat(seats: readonly Seat[], x: number, z: number, ma
   return best;
 }
 
-/** Where to stand after getting up: just in front of the seat. */
+/** Where to stand after getting up: just in front of the seat, or where it says. */
 export function standPoint(seat: Seat, clearance = 0.95): { x: number; z: number } {
+  if (seat.stand) return { ...seat.stand };
   return { x: seat.x + Math.sin(seat.yaw) * clearance, z: seat.z + Math.cos(seat.yaw) * clearance };
 }

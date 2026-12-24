@@ -1,9 +1,13 @@
-import { CanvasTexture, CylinderGeometry, Group, MeshBasicMaterial, MeshBasicNodeMaterial, Mesh, NearestFilter, NoBlending, ShapeGeometry, Shape, SRGBColorSpace, Vector3 } from 'three/webgpu';
+import { CanvasTexture, Group, MeshBasicMaterial, MeshBasicNodeMaterial, Mesh, NearestFilter, NoBlending, ShapeGeometry, Shape, SRGBColorSpace, Vector3 } from 'three/webgpu';
 import { abs, clamp, float, Fn, length, max, mix, sin, smoothstep, step, uniform, uv as screenUv, vec2, vec3, vec4 } from 'three/tsl';
-import { add, rbox, turned } from '../../render/geometry';
+import { add, frame, rbox, turned } from '../../render/geometry';
+import { pad } from '../../render/upholstery';
 import { opensWindow } from '../../render/window';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE, type Prop } from '../prop';
+
+/** The middle of the picture, above the floor. */
+const SCREEN_Y = 0.755;
 
 export interface TvProp extends Prop {
   /** Redraws the static. `level` 0..1 is the tube's brightness. */
@@ -12,20 +16,29 @@ export interface TvProp extends Prop {
   setPower(power: number, time: number): void;
   /** The screen's corners in the world: top-left, top-right, bottom-right, bottom-left as a viewer sees them. */
   corners(): Vector3[];
-  /** Turns a channel knob one stop: 0 is the top knob (forward), 1 the bottom (back). */
+  /** Turns a channel knob one stop: 0 is the right knob (forward), 1 the left (back). */
   turnKnob(which: 0 | 1): void;
   /** Shows the music programme: bars that bounce with the tune. `pulse` 0..1 is how fresh the beat is. */
   programme(level: number, time: number, pulse: number): void;
 }
 
-/** A 1960s wood-cabinet television on splayed legs. Faces +Z. */
+/**
+ * A console television of the kind first sold in the 1930s: a walnut cabinet with round shoulders, the
+ * tube in a brass surround, two knobs under it, and the loudspeaker behind wooden fins. Faces +Z.
+ */
 export function tv(mats: Materials): TvProp {
   const g = new Group();
-  const wood = mats.wood(PALETTE.oak, 0.8);
-  const leg = new CylinderGeometry(0.03, 0.016, 0.34, 10);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) add(g, leg, mats.wood(PALETTE.walnut), { x: x * 0.48, y: 0.16, z: z * 0.16, rz: x * -0.16, rx: z * 0.16 });
-  add(g, rbox(1.2, 0.62, 0.46, 0.04), wood, { y: 0.64 });
-  add(g, rbox(0.7, 0.54, 0.03, 0.02), mats.bakelite, { x: -0.2, y: 0.64, z: 0.232 });
+  const wood = mats.wood(PALETTE.oak, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), brass = mats.brass;
+  // The cabinet, its shoulders rounded, between two darker cheeks; the plinth is set back under it.
+  add(g, rbox(0.94, 0.07, 0.4, 0.01), mats.wood(PALETTE.soot, 0.6), { y: 0.035 });
+  add(g, pad(0.96, 1.0, 0.46, 0.07, 0, undefined, 1, 0.4), wood, { y: 0.565 });
+  for (const s of [-1, 1]) {
+    add(g, pad(0.075, 0.95, 0.5, 0.034, 0, undefined, 1, 0.4), dark, { x: s * 0.462, y: 0.54 });
+    // Three brass lines run up each cheek.
+    for (const i of [-1, 0, 1]) add(g, rbox(0.004, 0.8, 0.003, 0.001), brass, { x: s * 0.462 + i * 0.013, y: 0.53, z: 0.2505, cast: false });
+  }
+  add(g, rbox(0.7, 0.55, 0.03, 0.02), mats.bakelite, { y: SCREEN_Y, z: 0.222 });
+  add(g, frame(0.665, 0.515, [[0.024, 0.0], [0.022, 0.012], [0.012, 0.018], [0.002, 0.012], [0, 0.0]]), brass, { y: SCREEN_Y, z: 0.232, cast: false });
 
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 48;
@@ -45,7 +58,7 @@ export function tv(mats: Materials): TvProp {
   // Stretch the picture over the whole face, corner to corner.
   const at = glass.getAttribute('position'), uv = glass.getAttribute('uv');
   for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / SW + 0.5, at.getY(i) / SH + 0.5);
-  add(g, glass, tube, { x: -0.2, y: 0.64, z: 0.249, cast: false });
+  add(g, glass, tube, { y: SCREEN_Y, z: 0.239, cast: false });
   // The live picture is not drawn by the game: this pane leaves the canvas empty where the
   // picture should be, and the player behind the canvas shows through. Anything nearer the
   // camera still covers it. What the pane does draw is the tube itself: scan lines, dark
@@ -72,28 +85,30 @@ export function tv(mats: Materials): TvProp {
   // Where the tube does not cover it, the film behind the canvas shows through.
   paneMat.outputNode = opensWindow(phosphor.rgb, float(1).sub(phosphor.a));
   const pane = new Mesh(glass, paneMat);
-  pane.position.set(-0.2, 0.64, 0.2505);
+  pane.position.set(0, SCREEN_Y, 0.2405);
   // Kept out of the merge of still meshes.
   pane.userData.dynamic = true;
   g.add(pane);
 
-  add(g, rbox(0.3, 0.5, 0.02, 0.01), mats.felt(PALETTE.cream), { x: 0.4, y: 0.64, z: 0.236 });
+  // The loudspeaker: gold cloth behind five fins, and a rail across the middle of the front.
+  add(g, rbox(0.7, 0.27, 0.01, 0.004), mats.felt(PALETTE.mustard), { y: 0.235, z: 0.227, cast: false });
+  for (let i = -3; i <= 3; i++) add(g, pad(0.03, 0.3, 0.036, 0.0145, 0, undefined, 1, 0.3), dark, { x: i * 0.098, y: 0.235, z: 0.236 });
+  for (const y of [0.09, 0.38]) add(g, rbox(0.75, 0.022, 0.03, 0.008), dark, { y, z: 0.238 });
+  add(g, rbox(0.11, 0.022, 0.004, 0.001), brass, { y: 0.44, z: 0.232, cast: false });
   const knob = turned([[0, 0], [0.04, 0], [0.042, 0.012], [0.03, 0.03], [0, 0.032]], 16);
-  // The two knobs change channel: the top one forward, the bottom one back. They turn, so they stay out of the merge.
-  const knobs = [0.76, 0.62].map((y) => {
-    const k = add(g, knob, mats.brass, { x: 0.4, y, z: 0.246, rx: Math.PI / 2 });
+  // The two knobs change channel: the right one forward, the left one back. They turn, so they stay out of the merge.
+  const knobs = [0.24, -0.24].map((x) => {
+    const k = add(g, knob, mats.brass, { x, y: 0.44, z: 0.232, rx: Math.PI / 2 });
     k.userData.dynamic = true;
     // A pointer line across the face, so a turn can be seen on a round knob.
     add(k, rbox(0.008, 0.004, 0.05, 0.002), mats.bakelite, { y: 0.033, cast: false });
     return k;
   });
-  add(g, turned([[0, 0], [0.05, 0], [0.04, 0.02], [0, 0.025]], 14), mats.bakelite, { y: 0.95 });
-  for (const s of [-1, 1]) add(g, new CylinderGeometry(0.004, 0.004, 0.5, 6), mats.brass, { x: s * 0.11, y: 1.18, rz: s * -0.42 });
 
   const image = ctx.createImageData(64, 48);
   return {
     object: g,
-    boxes: [{ x: 0, z: 0, w: 1.3, d: 0.6, h: 1.0 }],
+    boxes: [{ x: 0, z: 0, w: 1.06, d: 0.56, h: 1.07 }],
     seats: [],
     turnKnob(which: 0 | 1) {
       // A click round to the next stop, an eighth of a turn.

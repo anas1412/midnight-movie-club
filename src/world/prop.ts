@@ -13,6 +13,10 @@ export interface LocalSeat {
   front: number;
   /** How far the armrest on the tail's side stands above the cushion. */
   arm: number;
+  /** A stool or a small chair, with no room for a tail beside the sitter: how far out its cushion ends, for the tail to hang down past. */
+  open?: number;
+  /** Where a sitter comes to it from and gets up to, off its middle (x, z), if not from in front: a table or a piano is there. */
+  from?: [x: number, z: number];
 }
 
 /** A piece of furniture: what to draw, what to bump into, where to sit. */

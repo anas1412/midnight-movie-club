@@ -18,7 +18,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 17;
+export const PROTOCOL = 18;
 
 /** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
 export const NAME_LIMIT = 14;

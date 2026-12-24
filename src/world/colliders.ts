@@ -8,6 +8,8 @@ export interface Box {
   minZ: number; maxZ: number;
   /** Top of the box above the floor. */
   height: number;
+  /** A wall between two rooms: what is on one side of it never comes out on the other (`backed`). */
+  wall?: boolean;
   /** For a box turned off square: its centre, half sizes, and the cosine and sine of its turn. */
   turn?: Turn;
 }
@@ -35,6 +37,18 @@ export function boxAt(x: number, z: number, w: number, d: number, height: number
   // Square to the room, or a quarter turn from it: the bounds are the box.
   if (Math.min(c, s) > 1e-3) box.turn = { x, z, hw: w / 2, hd: d / 2, c: Math.cos(yaw), s: Math.sin(yaw) };
   return box;
+}
+
+/**
+ * A wall between two rooms as someone at (x, z) meets it: solid on past its far side. What reaches out from them, a snout
+ * or a tail, may get further into a wall than half way, and must come back out on their side of it.
+ */
+export function backed(b: Box, x: number, z: number): Box {
+  if (!b.wall) return b;
+  const FAR = 2, out = { ...b };
+  if (z >= b.maxZ) out.minZ -= FAR; else if (z <= b.minZ) out.maxZ += FAR;
+  if (x >= b.maxX) out.minX -= FAR; else if (x <= b.minX) out.maxX += FAR;
+  return out;
 }
 
 /** Pairs of boxes that stand inside one another, by index. A sound layout has none. */

@@ -1,4 +1,4 @@
-import { BackSide, CylinderGeometry, Group, MeshBasicMaterial, MeshStandardMaterial, SpotLight, TorusGeometry } from 'three';
+import { BackSide, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, Group, MeshBasicMaterial, MeshStandardMaterial, SpotLight, TubeGeometry, Vector3 } from 'three';
 import { add, turned } from '../../render/geometry';
 import { seeShapes } from '../../render/layers';
 import type { Materials } from '../../render/materials/library';
@@ -37,28 +37,50 @@ export function lampLight(shadowSize: number): SpotLight {
   return pool;
 }
 
-/** A brass floor lamp with a fringed fabric shade, round the light `pool` from lampLight(). */
+/** The shade's silk panels. */
+const PANELS = 8;
+/** A place on the shade: round it, from its lower edge (0) to its upper (1), and how far off the silk. Panels sag between their wires, and dip at the hem. */
+function onBell(a: number, v: number, off: number): Vector3 {
+  const p = Math.abs(Math.sin((a * PANELS) / 2)), r = (0.135 + 0.2 * (1 - v) ** 1.75 + 0.012 * v) * (1 - 0.045 * p) + off;
+  return new Vector3(Math.cos(a) * r, 1.375 + 0.35 * v - 0.028 * p * (1 - v) ** 3, Math.sin(a) * r);
+}
+function bell(): BufferGeometry {
+  const round = PANELS * 6, up = 10, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= up; j++) for (let i = 0; i <= round; i++) { const p = onBell((i / round) * Math.PI * 2, j / up, 0); pos.push(p.x, p.y, p.z); uv.push(i / round, j / up); }
+  for (let j = 0; j < up; j++) for (let i = 0; i < round; i++) { const a = j * (round + 1) + i, b = a + 1, c = a + round + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+/** A brass floor lamp with a fringed silk shade, round the light `pool` from lampLight(). */
 export function lamp(mats: Materials, pool: SpotLight): LampProp {
   const g = new Group();
   // Dull, aged brass. Polished brass threw the lamp's own light straight back off the foot as a white spot.
   const stand = new MeshStandardMaterial({ color: 0xb08a3c, metalness: 1, roughness: 0.62, envMapIntensity: 2 });
-  add(g, turned([[0, 0], [0.17, 0], [0.18, 0.02], [0.12, 0.04], [0.035, 0.07], [0.02, 0.1], [0.03, 0.14], [0.016, 0.18],
-    [0.016, 0.8], [0.026, 0.82], [0.016, 0.85], [0.016, 1.34], [0.03, 1.36], [0.012, 1.4], [0, 1.4]], 20), stand);
+  // A stepped foot on three claws, and a column turned with two knops, reeded between them.
+  add(g, turned([[0, 0.03], [0.15, 0.03], [0.158, 0.036], [0.158, 0.046], [0.146, 0.052], [0.118, 0.056], [0.108, 0.066], [0.07, 0.076], [0.042, 0.1], [0.03, 0.13], [0.034, 0.14], [0.034, 0.15], [0.02, 0.158],
+    [0.018, 0.2], [0.032, 0.235], [0.036, 0.262], [0.026, 0.295], [0.019, 0.31], [0.0145, 0.32], [0.0145, 0.8], [0.02, 0.81], [0.03, 0.835], [0.03, 0.85], [0.02, 0.875], [0.0125, 0.885], [0.0125, 1.3], [0.024, 1.31], [0.028, 1.33], [0.02, 1.352], [0.012, 1.365], [0.012, 1.42], [0, 1.42]], 24), stand);
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.4; add(g, turned([[0, 0], [0.018, 0.002], [0.026, 0.014], [0.022, 0.03], [0, 0.036]], 12), stand, { x: Math.cos(a) * 0.132, z: Math.sin(a) * 0.132 }); }
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(g, new CylinderGeometry(0.0034, 0.0034, 0.48, 5), stand, { x: Math.cos(a) * 0.0145, y: 0.56, z: Math.sin(a) * 0.0145, cast: false }); }
 
   const shadeMat = new MeshStandardMaterial({ color: 0xe9cf9a, roughness: 0.9, emissive: AMBER, emissiveIntensity: 1 });
-  const shade = new CylinderGeometry(0.17, 0.32, 0.36, 28, 1, true);
-  add(g, shade, shadeMat, { y: 1.55, cast: false });
+  const shade = bell();
+  add(g, shade, shadeMat, { cast: false });
   // The inside of the shade is a hand's width from the bulb. Lit like everything else it burned
   // to a white disc seen from above, so its brightness is set directly: warm cloth, never white.
   const lining = new MeshBasicMaterial({ color: 0xe9cf9a, side: BackSide });
-  add(g, shade, lining, { y: 1.55, cast: false });
-  add(g, new TorusGeometry(0.32, 0.012, 8, 28), mats.velvet(PALETTE.oxblood), { y: 1.37, rx: Math.PI / 2, cast: false });
-  add(g, new TorusGeometry(0.17, 0.01, 8, 28), mats.velvet(PALETTE.oxblood), { y: 1.73, rx: Math.PI / 2, cast: false });
-  const tassel = new CylinderGeometry(0.007, 0.011, 0.075, 5);
-  for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * Math.PI * 2;
-    add(g, tassel, mats.velvet(PALETTE.oxblood), { x: Math.cos(a) * 0.32, y: 1.33, z: Math.sin(a) * 0.32, cast: false });
-  }
+  add(g, shade, lining, { cast: false });
+  // Braid along both edges and down every seam, and a long silk fringe that follows the scallops.
+  const braid = mats.felt(PALETTE.oxblood), loop = (v: number, n: number): Vector3[] => Array.from({ length: n }, (_, i) => onBell((i / n) * Math.PI * 2, v, 0.003));
+  for (const [v, r] of [[0, 0.007], [1, 0.0055]]) add(g, new TubeGeometry(new CatmullRomCurve3(loop(v, 48), true), 96, r, 5, true), braid, { cast: false });
+  for (let i = 0; i < PANELS; i++) add(g, new TubeGeometry(new CatmullRomCurve3([0, 0.25, 0.5, 0.75, 1].map((v) => onBell((i / PANELS) * Math.PI * 2, v, 0.002))), 10, 0.0035, 4), braid, { cast: false });
+  const strand = new CylinderGeometry(0.0036, 0.0022, 0.085, 3, 1, true).translate(0, -0.0425, 0);
+  for (let i = 0; i < 120; i++) { const p = onBell((i / 120) * Math.PI * 2, 0, 0); add(g, strand, braid, { x: p.x, y: p.y, z: p.z, cast: false }); }
+  // The pull chain, and the finial the shade is held by.
+  add(g, new CylinderGeometry(0.0014, 0.0014, 0.17, 4), stand, { x: 0.05, y: 1.36, z: 0.02, cast: false });
+  add(g, turned([[0, 0], [0.006, 0.004], [0.007, 0.014], [0, 0.022]], 8), stand, { x: 0.05, y: 1.258, z: 0.02, cast: false });
   const bulb = mats.glow(AMBER, 1.3);
   add(g, turned([[0, 0], [0.03, 0.01], [0.045, 0.05], [0.03, 0.1], [0, 0.11]], 12), bulb, { y: 1.44, cast: false });
 

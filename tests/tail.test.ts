@@ -7,13 +7,15 @@ import { Rig } from '../src/characters/rig';
 import { bendTail, layTail, measureTail, tailPath } from '../src/characters/tail';
 import type { Materials } from '../src/render/materials/library';
 import { armchair, wingback } from '../src/world/props/chairs';
+import { bentwood, stool } from '../src/world/props/bar';
+import { pianoStool } from '../src/world/props/piano';
 import { futon } from '../src/world/props/futon';
 
 await lighterReady;
 
 /** Furniture is only measured here, so any material will do. */
 const plain = new MeshBasicMaterial();
-const mats = { wood: () => plain, velvet: () => plain } as unknown as Materials;
+const mats = { wood: () => plain, velvet: () => plain, leather: () => plain, felt: () => plain, brass: plain, iron: plain } as unknown as Materials;
 
 /** The solid pieces of a prop, as triangles in the prop's own space. */
 function solids(o: Object3D): Triangle[][] {
@@ -43,7 +45,7 @@ function depth(p: Vector3, solid: Triangle[]): number {
   return Math.abs(angle) > Math.PI * 2 ? -near : near;
 }
 
-const PROPS = { futon: futon(mats), wingback: wingback(mats), armchair: armchair(mats) };
+const PROPS = { futon: futon(mats), wingback: wingback(mats), armchair: armchair(mats), stool: stool(mats), 'café chair': bentwood(mats, 1), 'piano stool': pianoStool(mats) };
 
 describe.each(CAST.map((make) => make()).filter((s) => s.tailBones > 1))('the $name, seated', (spec) => {
   const rig = new Rig(spec.bones), built = buildCharacter(spec, rig, 0.03), t = measureTail(spec, [built.skin, ...built.garments])!;

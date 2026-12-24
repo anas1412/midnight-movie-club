@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
+import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
 import { Builder } from './core/builder';
@@ -21,6 +21,7 @@ import { quality } from './render/quality';
 import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
+import { castAsOne } from './render/merge';
 import type { Fittings } from './world/props/fittings';
 import { SCREEN, showScreen } from './show/screen';
 import { ScreenShare } from './show/share';
@@ -44,8 +45,8 @@ import { layFog } from './world/street/weather';
 import { photographStreet } from './world/street/window';
 import { loadPhotos } from './render/photos';
 import { boxAt, PANELLING, type Box } from './world/colliders';
-import { buildHall, HALL_BOUNDS, PROPS } from './world/hall';
-import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP } from './world/layout';
+import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, PROPS } from './world/hall';
+import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
 import { loadCarpets } from './world/props/carpets';
@@ -83,7 +84,7 @@ applyEnvironment(renderer, scene);
 
 // The workers start on the guests and the room's textures at once, while the street is put up here.
 const builder = new Builder();
-const roomTextures = (['planks', 'pile', 'woven', 'worsted', 'herringbone', 'flannel', 'poplin', 'satin', 'quilted', 'knit', 'fairisle', 'rib'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
+const roomTextures = (['planks', 'pile', 'hide', 'woven', 'worsted', 'herringbone', 'flannel', 'poplin', 'satin', 'quilted', 'knit', 'fairisle', 'rib'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
 // The paintings on the walls come over the network meanwhile, decoded off this thread.
 const paintingImages = loadPaintings(import.meta.env.BASE_URL);
 const carpetImages = loadCarpets(import.meta.env.BASE_URL);
@@ -354,6 +355,9 @@ if (baking) {
 } else {
   const lit = await Promise.all(lightRooms.map((r) =>
     useBakedLight(renderer, r, `${import.meta.env.BASE_URL}lightmaps/${r.name}.bin`, r.name === 'cinema' ? [lights.fill, screen.spill] : [lights.fill])));
+  // In play only the cinema's lamps cast shadows: its furniture does so in one piece, and the hall below not at all.
+  castAsOne(room.group);
+  hall.group.traverse((o) => { o.castShadow = false; });
   console.info('Baked light:', lightRooms.map((r, i) => `${r.name} ${lit[i] ? 'baked' : 'live (no bake for this layout)'}`).join(', '));
 }
 // What casts the street's shadows has done so for good: in play it is left out of the lamps' own.
@@ -362,7 +366,7 @@ mark('light');
 progress(0.38, 'Waiting for the guests');
 
 /** The two floors: the hall, and the cinema over it. */
-const hallLevel: Level = { boxes: hall.boxes, bounds: HALL_BOUNDS, seats: [] };
+const hallLevel: Level = { boxes: hall.boxes, bounds: GROUND_BOUNDS, seats: hall.seats };
 const roomLevel: Level = { boxes: room.boxes, bounds: ROOM, seats: room.seats };
 // (Both are opened up where the stairs meet them, below, once the stairs are laid out.)
 /**
@@ -434,8 +438,8 @@ const stairsLevel: Level = {
   // The camera has the whole stairwell to move in, from the hall's floor to the cinema's ceiling.
   view: { boxes: [], bounds: { ...HALL_BOUNDS, height: UP + ROOM.height } },
 };
-const view = new FollowCamera(camera, hall.boxes, HALL_BOUNDS);
-/** The floor the player is on. Everyone else is upstairs, or not seen. */
+const view = new FollowCamera(camera, hall.boxes, GROUND_BOUNDS);
+/** The floor the player is on. Whoever is on the other one is not seen (`seen`). */
 let level = hallLevel;
 const goLevel = (to: Level): void => { level = to; player.setLevel(to); view.setLevel(to.view?.boxes ?? to.boxes, to.view?.bounds ?? to.bounds); };
 /**
@@ -972,11 +976,25 @@ share.onChange = (active) => {
 
 // A room shared with other browsers. Each person plays one guest; the rest stand as they are.
 const taken = new Set<number>();
+// From the cinema the ground floor shows only down the stairwell: with that out of the picture none of it is drawn.
+// The box reaches up past the stairs' rail, which stands out of the well.
+const wellBox = new Box3(new Vector3(WELL.x0, UP - 0.4, WELL.z0), new Vector3(WELL.x1, UP + 1.3, WELL.z1));
+const frustum = new Frustum(), sightMatrix = new Matrix4();
+const groundInView = (): boolean => {
+  if (camera.position.y < UP + 0.1) return true;
+  return frustum.setFromProjectionMatrix(sightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth).intersectsBox(wellBox);
+};
+
+/** Every seat in the house, as the room's messages number them: the cinema's first, then the bar's. */
+const allSeats = [...room.seats, ...hall.seats];
 /**
- * Whether another guest is seen from here. The hall is each player's own, so nobody is seen in it,
- * and nobody is seen from it: the others are upstairs, or on the top half of the stairs.
+ * Whether another guest is seen from here: whoever is on the same floor, or on the half of the stairs
+ * next to it; and everyone, from the stairs. Nobody is seen who is still out on the step.
  */
-const seen = (other: Player): boolean => other.present && level !== hallLevel && !!other.remote && other.remote.y > UP / 2;
+const seen = (other: Player): boolean => {
+  if (!other.present || !other.remote || other.remote.z > INNER) return false;
+  return level === stairsLevel || (level === hallLevel) === other.remote.y < UP / 2;
+};
 const session = new Session(players.length, {
   door: (now, refused) => {
     // The room answered: ask for the guest you are wearing, or, if someone there plays them, choose another.
@@ -1014,7 +1032,7 @@ const session = new Session(players.length, {
       calling = null;
       plates[was].say('');
       if (using === was) plates[was].show({ step: 'inside', code: session.code });
-      else { plates[was].show(RESTING[was]); hud.say(`You are in room ${session.code}. ${cameAs}The others are upstairs: take the stairs in the corner.`); }
+      else { plates[was].show(RESTING[was]); hud.say(`You are in room ${session.code}. ${cameAs}The film is upstairs: take the stairs in the corner. The bar is through the arch.`); }
       cameAs = '';
     }
   },
@@ -1067,7 +1085,7 @@ const session = new Session(players.length, {
     const p = players[s.i];
     if (!p || p === player) return;
     p.remote = { x: s.x, z: s.z, yaw: s.yaw, speed: s.speed, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j };
-    p.setSeat(s.seat >= 0 ? room.seats[s.seat] ?? null : null);
+    p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
   screen: (stream) => { if (stream) share.watch(stream); else if (!share.own) share.stop(); },
   note: (text) => { hud.say(text, true); netLine(); },
@@ -1080,7 +1098,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze;
-  return { i: players.indexOf(player), x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? room.seats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
+  return { i: players.indexOf(player), x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // Nothing is sent while a guest is only being tried on: the room still knows you as who you were.
@@ -1095,17 +1113,18 @@ const tube = new Tube(document.body, canvas, CHANNELS[0]?.id ?? '');
 const tvCorners = room.tv.corners();
 
 // The television's channels: the list in show/channels.json. Anyone in the room may turn the set,
-// and it turns for everyone. Stand before it and use the knobs: top forward, bottom back.
+// and it turns for everyone. Stand before it and use the knobs: right forward, left back.
 let channel = 0;
 /** Channels found off the air in a row; once every one has been, the set stops looking. */
 let offAir = 0;
-// Where to stand to turn the knobs: in front of the set and off to the knobs' side, so the picture is not hidden behind you.
+// Where to stand to turn the knobs: in front of the set and off to one side, so the picture is not hidden behind you.
 const TV_SIDE = 0.75, TV_FRONT = 0.85;
 const TV_STAND = {
   x: tvAt.x + Math.cos(tvAt.yaw) * TV_SIDE + Math.sin(tvAt.yaw) * TV_FRONT,
   z: tvAt.z - Math.sin(tvAt.yaw) * TV_SIDE + Math.cos(tvAt.yaw) * TV_FRONT,
-  reach: 0.9,
 };
+/** Anywhere near this spot before the set, its knobs are in reach. */
+const TV_NEAR = { x: tvAt.x + Math.sin(tvAt.yaw) * TV_FRONT, z: tvAt.z + Math.cos(tvAt.yaw) * TV_FRONT, reach: 1.1 };
 const tuneTo = (i: number, tell: boolean): void => {
   if (!CHANNELS.length) return;
   channel = ((i % CHANNELS.length) + CHANNELS.length) % CHANNELS.length;
@@ -1120,7 +1139,7 @@ tube.onDead = () => {
   tuneTo(channel + 1, !session.online || session.isHost);
 };
 let tuning = false;
-const atTv = (): boolean => CHANNELS.length > 0 && level === roomLevel && !player.seat && Math.hypot(player.x - TV_STAND.x, player.z - TV_STAND.z) < TV_STAND.reach;
+const atTv = (): boolean => CHANNELS.length > 0 && level === roomLevel && !player.seat && Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) < TV_NEAR.reach;
 const showTuning = (): void => hud.setChooser({ label: `Channel ${channel + 1} of ${CHANNELS.length}`, name: CHANNELS[channel].name, confirm: 'Done' });
 const startTuning = (): void => {
   tuning = true;
@@ -1306,9 +1325,9 @@ const frame = (dt: number, time: number): void => {
   room.lamps.forEach((l, i) => l.setLevel(house * (0.96 + 0.04 * Math.sin(time * 9 + i * 2))));
   // The baked lamplight follows them (render/lightmap.ts): their mean, as the bake holds them as one.
   dimmer.value = lights.lamps.reduce((sum, l) => sum + l.intensity, 0) / (LAMP_INTENSITY * lights.lamps.length);
-  // From the street the cinema is out of sight, and the hall is too while the door is shut.
+  // From the street the cinema is out of sight.
   room.show(indoors > 0.001);
-  hall.show(indoors > 0.001 || doorOpen > 0.001);
+  hall.tick(time);
   // The set plays its channel while the big screen is dark, and plain snow once the film starts.
   // It is switched on only inside the room, after the click that let the player in: browsers keep a page silent until then.
   const inRoom = state.current === 'room' || state.current === 'paused';
@@ -1326,7 +1345,7 @@ const frame = (dt: number, time: number): void => {
     walkOn(dt);
     for (const other of players) if (other !== player) {
       other.character.group.visible = seen(other);
-      other.update(dt, focus.set(player.x, UP + 1.4, player.z));
+      other.update(dt, focus.set(player.x, player.floor + 1.4, player.z));
     }
   } else if (street) {
     streetCamera(dt, time);
@@ -1419,11 +1438,13 @@ const frame = (dt: number, time: number): void => {
   if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
-  else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.4 + Math.sin(tvAt.yaw) * 0.25, UP + 0.8, tvAt.z - Math.sin(tvAt.yaw) * 0.4 + Math.cos(tvAt.yaw) * 0.25), camera);
-  else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, UP + seat.y + 0.55, seat.z), camera);
+  else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.24 + Math.sin(tvAt.yaw) * 0.3, UP + 0.12, tvAt.z - Math.sin(tvAt.yaw) * 0.24 + Math.cos(tvAt.yaw) * 0.3), camera);
+  else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
-  // Who is talking, and whom you are looking at: their name over their head.
   camera.updateMatrixWorld();
+  // The ground floor is out of sight from the street while the door is shut, and from most of the cinema.
+  hall.show((indoors > 0.001 || doorOpen > 0.001) && groundInView());
+  // Who is talking, and whom you are looking at: their name over their head.
   talkers.update(session.online ? players.filter((p) => p === player || p.present).map((p) => (p === player
     ? { i: players.indexOf(p), name: `${nameOf(players.indexOf(p))} (you)`, level: voice.myLevel(), character: null, visible: false }
     : { i: players.indexOf(p), name: nameOf(players.indexOf(p)), level: voice.level(players.indexOf(p)), character: p.character, visible: p.character.group.visible })) : [], camera, performance.now());
@@ -1495,6 +1516,9 @@ const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTim
 // Our broker is asked whether it is up at the same time, so opening a room does not wait for the answer.
 whenIdle(() => { warm(); void loadPeer().catch(() => { /* fetched again when a room is opened or joined */ }); });
 
+/** Resolves when the graphics card has drawn all it was given; at once with WebGL, which cannot say. */
+const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
+
 // Handles for testing from the console.
 Object.assign(window, {
   game: {
@@ -1513,10 +1537,10 @@ Object.assign(window, {
     /** Renders `n` frames back to back and resolves the average milliseconds each took, GPU included (waits for the card to finish). */
     bench: async (n = 30) => {
       frame(1 / 60, engine.time);
-      await renderer.waitForGPU();
+      await cardDone();
       const start = performance.now();
       for (let i = 0; i < n; i++) frame(1 / 60, engine.time + i / 60);
-      await renderer.waitForGPU();
+      await cardDone();
       return (performance.now() - start) / n;
     },
     /** Fixes the camera for screenshots; pass null to release it. */

@@ -5,7 +5,7 @@ import { DOWN, JUMP, riseAt } from '../characters/jump';
 import type { Touch } from '../characters/tail';
 import type { Input } from '../core/input';
 import { angleDelta, clamp, damp, lerp } from '../core/math';
-import { PANELLING, pushApart, pushOut, type Bounds, type Box } from '../world/colliders';
+import { backed, PANELLING, pushApart, pushOut, type Bounds, type Box } from '../world/colliders';
 import type { FollowCamera } from './camera';
 import { wayRound, type Spot } from './route';
 import { nearestFreeSeat, standPoint, type Seat } from './seats';
@@ -206,7 +206,7 @@ export class Player {
     const { x, z, bounds: b } = this, far = this.character.tailReach + 0.1;
     // Someone else's guest on the stairs: this browser has no plan of what is round them there.
     if (this.seat || (!this.height && this.remote && Math.abs(this.floor - (b.floor ?? 0)) > 0.05)) return null;
-    this.nearBoxes = this.tailBoxes.filter((o) => o.maxX > x - far && o.minX < x + far && o.maxZ > z - far && o.minZ < z + far);
+    this.nearBoxes = this.tailBoxes.filter((o) => o.maxX > x - far && o.minX < x + far && o.maxZ > z - far && o.minZ < z + far).map((o) => backed(o, x, z));
     this.nearPeople = this.around().filter((o) => Math.hypot(o.x - x, o.z - z) < far + o.r);
     const wall = Math.abs(x - (b.x ?? 0)) > b.halfWidth - far - PANELLING || Math.abs(z - (b.z ?? 0)) > b.halfDepth - far - PANELLING;
     return wall || this.nearBoxes.length || this.nearPeople.length ? this.touching : null;
@@ -319,7 +319,7 @@ export class Player {
         // shuffle over a few frames, never a jump. The tail stops nothing: it bends (tail.ts).
         const nose = this.character.noseReach;
         if (nose > r + TIP) {
-          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), tall = this.boxes.filter((b) => b.height > this.character.height * 0.75);
+          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), tall = this.boxes.filter((b) => b.height > this.character.height * 0.75).map((b) => backed(b, p.x, p.z));
           const tx = p.x + fx * (nose - TIP), tz = p.z + fz * (nose - TIP), t = { x: tx, z: tz };
           pushOut(t, TIP, tall, this.bounds);
           const dx = t.x - tx, dz = t.z - tz, shove = Math.hypot(dx, dz), k = Math.min(1, (WALK * dt) / Math.max(shove, 1e-6));

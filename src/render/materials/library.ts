@@ -19,6 +19,8 @@ export interface Materials {
   wood(color: ColorRepresentation, gloss?: number): Material;
   /** Deep-pile cloth: sofas, curtains, cushions. */
   velvet(color: ColorRepresentation): Material;
+  /** Polished upholstery hide. */
+  leather(color: ColorRepresentation): Material;
   /** Matte pressed cloth: clothes, puppet felt. */
   felt(color: ColorRepresentation): Material;
   /** A generated texture's own maps, for a material made elsewhere: the guests' clothes. */
@@ -72,6 +74,8 @@ export function createMaterials(papers: { wall?: Texture } = {}): Materials {
         const sheen = new Color(color).lerp(new Color(0xffffff), 0.45);
         return new MeshPhysicalMaterial({ ...tex('pile'), color, sheen: 1, sheenColor: sheen, sheenRoughness: 0.45, side: DoubleSide });
       }),
+    leather: (color) =>
+      cached(`leather:${hex(color)}`, () => new MeshStandardMaterial({ ...tex('hide'), color, roughness: 1, envMapIntensity: 1.6 })),
     felt: (color) =>
       cached(`felt:${hex(color)}`, () => {
         const sheen = new Color(color).lerp(new Color(0xffffff), 0.3);

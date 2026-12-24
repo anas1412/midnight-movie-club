@@ -12,8 +12,12 @@ export const LAYOUT: Placement[] = [
   { prop: 'tv', x: 3.45, z: -3.3, yaw: toward(3.45, -3.3, 0.5, 0.5) },
   { prop: 'lampA', x: -3.9, z: -3.2, yaw: 0 },
   { prop: 'lampB', x: 3.85, z: 1.6, yaw: 0 },
-  { prop: 'gramophone', x: -3.85, z: 3.3, yaw: toward(-3.85, 3.3, 0, 0) },
+  { prop: 'gramophone', x: -3.85, z: 3.2, yaw: toward(-3.85, 3.2, 0, 0) },
   { prop: 'bookshelf', x: 4.3, z: -1.6, yaw: -Math.PI / 2 },
+  // Something to drink and something to eat at the sofas' outer arms.
+  { prop: 'popcorn', x: -2.92, z: 1.2, yaw: 0.4 },
+  { prop: 'champagne', x: 2.92, z: 1.2, yaw: -0.4 },
+  { prop: 'palm', x: -4.08, z: 0.55, yaw: 0 },
 ];
 
 /** How high the cinema's floor is, on the first floor of the house. Metres above the hall's floor. */
@@ -50,6 +54,13 @@ export const SPAWN = { x: 0, z: 2.7, yaw: Math.PI };
  * wall (with the door, on x = 0) back into the house. The cinema is over it.
  */
 export const HALL = { x0: -2.6, x1: 4.5, z0: -1.6, z1: 4.0, height: 3.1 };
+
+/** The ground floor inside its outer walls: the hall, and the bar in an L behind it and down its left side (parlour.ts). */
+export const GROUND_FLOOR = { x0: -4.5, x1: 4.5, z0: -4, z1: 4 };
+/** How thick the walls between the hall and the bar are, with the paper on both sides. */
+export const PARTITION = 0.16;
+/** The arch from the hall to the bar, in the hall's back wall: its middle, and its size. */
+export const ARCH = { x: 2.55, w: 1.3, h: 2.42 };
 
 /**
  * The stairs up from the hall: a flight along the right wall toward the front, a landing in the

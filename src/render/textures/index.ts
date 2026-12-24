@@ -1,6 +1,6 @@
 import type { Baked } from './bake';
 import { bricks } from './brick';
-import { cloth, straw } from './fabric';
+import { cloth, hide, straw } from './fabric';
 import { flags, leaves, setts, slates } from './street';
 import { plaster } from './wallpaper';
 import { fairisle, flannel, herringbone, knit, poplin, quilted, rib, satin, worsted } from './weave';
@@ -16,6 +16,7 @@ export const TEXTURES = {
   plaster: () => plaster(),
   pile: () => cloth(1, 61),
   woven: () => cloth(0.25, 67),
+  hide: () => hide(),
   straw: () => straw(),
   brick: () => bricks(),
   setts: () => setts(),

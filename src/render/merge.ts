@@ -1,5 +1,6 @@
-import { BufferGeometry, Mesh, type Material, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LAYER } from './layers';
 
 const EMPTY = new BufferGeometry();
 
@@ -46,3 +47,28 @@ export function mergeStatic(root: Object3D): void {
   }
 }
 
+/**
+ * Has everything still under `root` (merged already) cast its shadow as one shape, whatever it is made of: a
+ * shadow has no colours, and the lamps draw theirs anew every frame. The shape is on the layer only lamps see.
+ */
+export function castAsOne(root: Object3D): void {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert(), parts: BufferGeometry[] = [];
+  const visit = (o: Object3D): void => {
+    if (o.userData.dynamic) return;
+    const m = o as Mesh;
+    if (m.isMesh && m.castShadow && !('isSkinnedMesh' in m)) {
+      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+      const part = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(src.getAttribute('position').array), 3));
+      parts.push(part.applyMatrix4(m.matrixWorld.clone().premultiply(toRoot)));
+      m.castShadow = false;
+    }
+    for (const child of o.children) visit(child);
+  };
+  visit(root);
+  if (!parts.length) return;
+  const whole = new Mesh(mergeGeometries(parts), new MeshBasicMaterial({ side: DoubleSide }));
+  whole.castShadow = true;
+  whole.layers.set(LAYER.STAND_IN);
+  root.add(whole);
+}

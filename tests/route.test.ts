@@ -10,7 +10,7 @@ import { armchair, wingback } from '../src/world/props/chairs';
 import { futon } from '../src/world/props/futon';
 
 const plain = new MeshBasicMaterial();
-const mats = { wood: () => plain, velvet: () => plain } as unknown as Materials;
+const mats = { wood: () => plain, velvet: () => plain, leather: () => plain, brass: plain } as unknown as Materials;
 const make: Record<string, (m: Materials) => Prop> = { futon, wingback, armchair };
 
 /** The cinema's seats where they stand, as the game places them (world/room.ts). */

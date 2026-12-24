@@ -1,6 +1,6 @@
-import { CircleGeometry, CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, type Mesh, type Texture } from 'three';
+import { CatmullRomCurve3, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Group, MeshStandardMaterial, Path, PlaneGeometry, Shape, TorusGeometry, TubeGeometry, Vector3, type Mesh, type Texture } from 'three';
 import { loadPhotos } from '../../render/photos';
-import { add, drape, rbox, turned } from '../../render/geometry';
+import { add, drape, mould, rbox, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { mergeStatic } from '../../render/merge';
 import { CINEMA_WINDOW, DOOR, DOORWAY } from '../layout';
@@ -179,26 +179,73 @@ export interface ProjectorProp {
   run(level: number, dt: number): void;
 }
 
-/** A film projector on a bracketed shelf. Origin at the shelf's wall edge; faces +Z. */
+/** One side of a film reel: a disc with five round windows. */
+function reelSide(r: number): ExtrudeGeometry {
+  const s = new Shape();
+  s.absarc(0, 0, r, 0, Math.PI * 2, false);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2, hole = new Path();
+    hole.absarc(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6, r * 0.235, 0, Math.PI * 2, true);
+    s.holes.push(hole);
+  }
+  return new ExtrudeGeometry(s, { depth: 0.0025, bevelEnabled: false, curveSegments: 14 });
+}
+
+/** A black enamelled film projector with nickel and brass fittings, on a shelf with scrolled brackets. Origin at the shelf's wall edge; faces +Z. */
 export function projector(mats: Materials): ProjectorProp {
   const g = new Group();
-  const wood = mats.wood(PALETTE.walnut);
-  add(g, rbox(0.9, 0.04, 0.46, 0.012), wood, { z: 0.23 });
-  for (const s of [-1, 1]) add(g, rbox(0.04, 0.26, 0.3, 0.012), wood, { x: s * 0.36, y: -0.14, z: 0.16 });
-  add(g, rbox(0.3, 0.26, 0.36, 0.03), mats.iron, { y: 0.17, z: 0.22 });
-  add(g, rbox(0.2, 0.1, 0.2, 0.02), mats.iron, { y: 0.35, z: 0.16 });
-  add(g, turned([[0.05, 0], [0.058, 0.02], [0.05, 0.1], [0.062, 0.12], [0.062, 0.15]], 20), mats.brass, { y: 0.17, z: 0.4, rx: Math.PI / 2 });
+  const wood = mats.wood(PALETTE.walnut, 0.8), brass = mats.brass, black = mats.bakelite;
+  const nickel = new MeshStandardMaterial({ color: 0x9a948a, metalness: 1, roughness: 0.38, envMapIntensity: 3 });
+  // The shelf, moulded under its edge, on two brackets cut in an S.
+  add(g, rbox(0.86, 0.028, 0.5, 0.01), wood, { y: 0.006, z: 0.25 });
+  add(g, mould(0.8, 0.44, [[-0.01, -0.05], [0.004, -0.044], [0.008, -0.026], [0.02, -0.018], [0.024, -0.008]]), wood, { z: 0.225 });
+  const s = new Shape();
+  s.moveTo(0, -0.01); s.lineTo(0.38, -0.01); s.lineTo(0.38, -0.045); s.bezierCurveTo(0.3, -0.05, 0.3, -0.12, 0.21, -0.12); s.bezierCurveTo(0.13, -0.12, 0.14, -0.27, 0.04, -0.29); s.lineTo(0, -0.31); s.closePath();
+  for (const x of [-0.3, 0.3]) add(g, worldUV(new ExtrudeGeometry(s, { depth: 0.036, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1, curveSegments: 8 }).translate(0, 0, -0.018).rotateY(-Math.PI / 2)), wood, { x });
+
+  // The base and the works: a flat case standing on edge, the film's gate and lens on its front.
+  add(g, rbox(0.3, 0.045, 0.4, 0.014), black, { y: 0.045, z: 0.25 });
+  for (const x of [-0.12, 0.12]) for (const z of [0.09, 0.41]) add(g, new CylinderGeometry(0.014, 0.017, 0.012, 14), nickel, { x, y: 0.022, z, cast: false });
+  add(g, rbox(0.085, 0.27, 0.27, 0.022), black, { x: 0.055, y: 0.2, z: 0.24 });
+  add(g, rbox(0.006, 0.21, 0.21, 0.003), nickel, { x: 0.099, y: 0.2, z: 0.24, cast: false });
+  for (const [y, z] of [[0.265, 0.175], [0.265, 0.305], [0.13, 0.305], [0.2, 0.155]]) {
+    add(g, new CylinderGeometry(0.018, 0.018, 0.022, 16), brass, { x: 0.112, y, z, rz: Math.PI / 2, cast: false });
+    add(g, new CylinderGeometry(0.006, 0.006, 0.008, 8), black, { x: 0.126, y, z, rz: Math.PI / 2, cast: false });
+  }
+
+  // The lamphouse: an upright drum with fins round it and a cowled chimney, a peep of light in its side.
+  const drum = turned([[0, 0.06], [0.082, 0.06], [0.086, 0.068], [0.086, 0.255], [0.078, 0.268], [0.052, 0.276], [0.05, 0.3], [0.07, 0.306], [0.074, 0.318], [0.04, 0.336], [0, 0.34]], 28);
+  add(g, drum, black, { x: -0.06, z: 0.2 });
+  for (let i = 0; i < 6; i++) add(g, turned([[0.086, 0], [0.095, 0.003], [0.095, 0.006], [0.086, 0.009]], 28), black, { x: -0.06, y: 0.095 + i * 0.024, z: 0.2, cast: false });
+  add(g, turned([[0.0865, 0.066], [0.09, 0.069], [0.09, 0.076], [0.0865, 0.079]], 28), nickel, { x: -0.06, z: 0.2, cast: false });
+  add(g, rbox(0.1, 0.09, 0.1, 0.01), black, { x: -0.03, y: 0.17, z: 0.31 });
+
+  // The lens in its ribbed barrel.
+  add(g, turned([[0.038, 0], [0.05, 0], [0.05, 0.02], [0.043, 0.024], [0.043, 0.07], [0.047, 0.074], [0.047, 0.082], [0.044, 0.086], [0.047, 0.09], [0.047, 0.098], [0.044, 0.102], [0.044, 0.14], [0.056, 0.15], [0.058, 0.192], [0.052, 0.196], [0.05, 0.17]], 28), brass, { y: 0.17, z: 0.358, rx: Math.PI / 2 });
   const lensMat = mats.glow(0xfff1d6, 0);
-  add(g, new CircleGeometry(0.048, 20), lensMat, { y: 0.17, z: 0.552, cast: false, receive: false });
+  add(g, new CircleGeometry(0.05, 24), lensMat, { y: 0.17, z: 0.535, cast: false, receive: false });
+  add(g, new CylinderGeometry(0.007, 0.007, 0.03, 10), nickel, { x: 0.055, y: 0.17, z: 0.45, rz: Math.PI / 2, cast: false });
+
+  // Two arms carry the reels: the full one high in front, the one it winds onto behind.
+  const REELS = [[0.52, 0.4, 0.105], [0.42, 0.055, 0.08]];
   const reels: Mesh[] = [];
-  for (const z of [0.08, 0.36]) {
-    const reel = add(g, new TorusGeometry(0.15, 0.012, 8, 32), mats.iron, { x: 0.165, y: 0.45, z, ry: Math.PI / 2 });
+  for (const [y, z, film] of REELS) {
+    const from = new Vector3(0.06, 0.31, z > 0.2 ? 0.31 : 0.16), to = new Vector3(0.06, y, z), mid = from.clone().add(to).multiplyScalar(0.5), arm = add(g, rbox(0.018, from.distanceTo(to) + 0.03, 0.026, 0.006), black);
+    arm.position.copy(mid);
+    arm.rotation.x = Math.atan2(to.z - from.z, to.y - from.y);
+    add(g, new CylinderGeometry(0.009, 0.009, 0.1, 10), nickel, { x: 0.105, y, z, rz: Math.PI / 2, cast: false });
+    const reel = add(g, new CylinderGeometry(film, film, 0.017, 36), black, { x: 0.13, y, z, ry: Math.PI / 2 });
+    reel.geometry.rotateX(Math.PI / 2);
     reel.userData.dynamic = true;
-    add(reel, new CylinderGeometry(0.035, 0.035, 0.03, 14), mats.iron, { rx: Math.PI / 2 });
-    for (let i = 0; i < 3; i++) add(reel, rbox(0.29, 0.02, 0.008, 0.003), mats.iron, { rz: (i * Math.PI) / 3 });
-    add(reel, new CylinderGeometry(0.11, 0.11, 0.018, 24), mats.bakelite, { rx: Math.PI / 2 });
+    for (const side of [-1, 1]) add(reel, reelSide(0.132), nickel, { z: side * 0.0105 - 0.00125 });
+    add(reel, new CylinderGeometry(0.02, 0.02, 0.03, 14), brass, { rx: Math.PI / 2, cast: false });
     reels.push(reel);
   }
+  // The film itself, from reel to sprocket to reel.
+  const film = (pts: [number, number][]): void => { add(g, new TubeGeometry(new CatmullRomCurve3(pts.map(([y, z]) => new Vector3(0, y, z))), 14, 0.008, 4).scale(0.5, 1, 1).translate(0.116, 0, 0), black, { cast: false }); };
+  film([[0.45, 0.32], [0.35, 0.29], [0.284, 0.305], [0.2, 0.335], [0.12, 0.325]]);
+  film([[0.115, 0.3], [0.13, 0.2], [0.2, 0.138], [0.3, 0.08], [0.36, 0.07]]);
+
   return {
     object: g,
     lens: [0, 0.17, 0.56],

@@ -144,9 +144,10 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   const lead = new MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.6, metalness: 0.3 });
 
   // ---- The house ----------------------------------------------------------------------------
+  // What shows in each is what is behind it: curtains drawn in the bar and the cinema, the stairs, and the projector's wall in the middle upstairs.
   const windows: { x: number; y0: number; w: number; h: number; inside: Inside }[] = [
-    { x: -3.25, y0: 0.55, w: 1.3, h: 2.1, inside: 'open' }, { x: 3.25, y0: 0.55, w: 1.3, h: 2.1, inside: 'nets' },
-    { x: -3.25, y0: 4.15, w: 1.2, h: 1.7, inside: 'dark' }, { x: 0, y0: 4.15, w: 1.2, h: 1.7, inside: 'drawn' }, { x: 3.25, y0: 4.15, w: 1.2, h: 1.7, inside: 'open' },
+    { x: -3.25, y0: 0.55, w: 1.3, h: 2.1, inside: 'drawn' }, { x: 3.25, y0: 0.55, w: 1.3, h: 2.1, inside: 'nets' },
+    { x: -3.25, y0: 4.15, w: 1.2, h: 1.7, inside: 'drawn' }, { x: 0, y0: 4.15, w: 1.2, h: 1.7, inside: 'dark' }, { x: 3.25, y0: 4.15, w: 1.2, h: 1.7, inside: 'drawn' },
   ];
   const holes: Rect[] = [
     { x0: -DOORWAY.w / 2, x1: DOORWAY.w / 2, y0: GROUND, y1: DOORWAY.h },
@@ -154,7 +155,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   ];
   for (const p of wallPieces({ x0: -HALF, x1: HALF, y0: GROUND, y1: EAVES }, holes)) block(near, brick, p.x0, p.x1, p.y0, p.y1, BACK, FRONT);
   // The sides and back. The left side has the cinema's window in it, and one like it below.
-  const cw = CINEMA_WINDOW, sideWindows = [{ y: cw.y, inside: 'open' as Inside }, { y: 1.6, inside: 'dark' as Inside }];
+  const cw = CINEMA_WINDOW, sideWindows = [{ y: cw.y, inside: 'open' as Inside }, { y: 1.6, inside: 'drawn' as Inside }];
   for (const p of wallPieces({ x0: -DEPTH, x1: BACK, y0: GROUND, y1: EAVES }, sideWindows.map(({ y }) => ({ x0: cw.z - cw.w / 2, x1: cw.z + cw.w / 2, y0: y - cw.h / 2, y1: y + cw.h / 2 })))) {
     block(near, brick, -HALF, -HALF + SIDE, p.y0, p.y1, p.x0, p.x1);
   }

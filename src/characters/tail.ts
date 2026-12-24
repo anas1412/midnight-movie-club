@@ -19,6 +19,8 @@ export interface SeatShape {
   width: number;
   /** How far the armrest beside them stands above the cushion. */
   arm: number;
+  /** On a stool or a small chair: how far out the cushion ends. The tail hangs down past it. */
+  open?: number;
   /** Which side the tail goes: 1 to the sitter's left (+x), -1 to their right. */
   tail: 1 | -1;
 }
@@ -64,6 +66,14 @@ export function tailPath(base: Vector3, seat: SeatShape, t: Omit<TailShape, 'res
   const { tail: s, y: c, front } = seat, gap = Math.max(0.02, seat.width - t.hips);
   const r = t.thick * GIVE, beside = r <= gap / 2;
   const p = (x: number, y: number, z: number): Vector3 => new Vector3(s * x, y, z);
+  if (seat.open) {
+    // Over the side of a stool too small to share, straight down, and what is left along the floor behind.
+    const x = Math.max(seat.open, t.hips * 0.9) + t.thick + 0.02, floor = t.thick + 0.012;
+    return new CatmullRomCurve3([
+      base.clone(), p(x * 0.7, Math.max(c + t.thick, base.y - 0.03), base.z + 0.02), p(x, c - 0.03, base.z + 0.05), p(x + 0.01, c - 0.2, base.z + 0.05),
+      p(x + 0.03, Math.min(c - 0.26, floor + 0.13), base.z + 0.02), p(x + 0.08, floor, base.z - 0.12), p(x + 0.1, floor, base.z - 0.75),
+    ], false, 'centripetal');
+  }
   if (beside) {
     // Down round the hip onto the cushion, along it against the thigh, and over the edge.
     const x = t.hips + r, lie = c + t.thick, e = front + t.tip + 0.035;

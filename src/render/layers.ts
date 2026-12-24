@@ -4,6 +4,7 @@ import type { Layers, Object3D } from 'three';
  * The camera layers the house is drawn in. Everything the room's camera draws is on SOLID, the
  * default layer. A guest's stand-in (characters/merge.ts), its whole solid shape in one mesh, is on
  * STAND_IN, which only the lamps' shadows see; the guest as drawn is on SOLID, so no view draws both.
+ * The cinema's furniture has one there too (castAsOne in merge.ts).
  * SIGHT holds the unseen dots of sightlines.ts, for the player's own camera alone.
  */
 export const LAYER = { SOLID: 0, STAND_IN: 2, SIGHT: 3 } as const;
