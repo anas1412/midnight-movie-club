@@ -33,6 +33,8 @@ Everyone in a room has to refresh the page after this update.
 - The first hints on screen also say that Alt frees the mouse.
 - The frame counter is gone from the corner; F3 still shows it.
 - The Fox is a detective: a belted trench coat, a brown fedora and a red tie. The Crow is an undertaker: a charcoal frock coat, a black tie and a bowler with a mourning band. The Dragon is still purple, in a midnight-blue velvet jacket with gold cord and a ruby at the throat. The top hat is gone; there is a crest on the head, and the wings have a thickness.
+- Edges are smooth instead of stepped (SMAA). The film on the big screen is left exactly as it is, subtitles included.
+- The Dragon's wings grow out of its back, through openings in the jacket, instead of floating behind it.
 - Everyone wears shoes and gloves, in place of their paws and claws. The skirts lie on the lap when a guest sits down.
 - The Raccoon comes dressed for the party: ivory dinner jacket with a black satin collar, black tie and a red carnation. The eyeshade and sleeve garters are gone.
 - Running (Shift) is over half as fast again, and is a real run: both feet leave the floor, the body leans in and the arms pump.

@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, ConeGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
+import { CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
 import { add } from '../../render/geometry';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, fieldAt, type Field, type Prim, type V3 } from '../sdf';
@@ -85,6 +85,11 @@ function hornGeometry(points: V3[], radius: number): BufferGeometry {
   return geo;
 }
 
+/** Where each wing comes through the back of the jacket: the middle of the opening, and half its size, with how far the shoulder stands out of it. */
+export const OPENING = { x: 0.055, y: 0.976, wide: 0.035, high: 0.054, deep: 0.024 };
+/** How far back the jacket lies there. */
+export const backAt = (x: number, y: number): number => -0.1405 + 2.1 * (x - 0.02) ** 2 + 0.2 * Math.max(0, y - 1.01);
+
 /** Horns, crest, wings, back spines, tail spade and claws. */
 function dress(rig: Rig, prims: Prim[]): void {
   const head = rig.bone('head'), h = rig.rest('head');
@@ -99,30 +104,42 @@ function dress(rig: Rig, prims: Prim[]): void {
 
   // Wings, folded against the back. Four fingers spread from a knuckle, and skin is stretched between them: it bellies
   // out behind, is cut back in a curve between one tip and the next, and has a thickness.
-  const knuckle = new Vector3(0.1, 0.21, -0.02), tips = [[0.36, 0.25, -0.035], [0.33, -0.03, -0.03], [0.215, -0.15, -0.02], [0.09, -0.225, -0.005], [0, 0, 0]].map((p) => new Vector3(...p as V3));
-  /** A place along a finger, 0 at the knuckle to 1 at its tip. The fingers are arched, like the ribs of an umbrella; the last is the arm the wing grows from. */
+  const knuckle = new Vector3(0.1, 0.21, -0.02), tips = [[0.36, 0.25, -0.035], [0.33, -0.03, -0.03], [0.215, -0.15, -0.02], [0.09, -0.225, -0.005], [0, -0.036, 0.004], [0, 0, 0]].map((p) => new Vector3(...p as V3));
+  /** A place along a finger, 0 at the knuckle to 1 at its tip. The fingers are arched, like the ribs of an umbrella; the last two run in through the jacket: the lower edge of the skin, and the arm the wing grows from. */
   const finger = (i: number, r: number): Vector3 => knuckle.clone().lerp(tips[i], r).add(new Vector3(0, i < 3 ? 0.022 * Math.sin(Math.PI * r) : 0, i < 4 ? -0.026 * Math.sin(Math.PI * r) : 0));
   const membrane = new MeshStandardMaterial({ color: MEMBRANE, roughness: 0.7, side: DoubleSide }), strut = new MeshStandardMaterial({ color: DEEP, roughness: 0.6 });
+  const welt = new MeshPhysicalMaterial({ color: MIDNIGHT, roughness: 0.6 });
   for (const side of [1, -1]) {
     // Rooted on the shoulder blades, each on a bone of its own: swept back and out standing, shut on a seat (animator.ts).
     // Each wing is drawn for its own side. Mirroring one with a negative scale turns its faces inside out to the lights.
     const wing = new Group(), own = (p: Vector3): V3 => [p.x * side, p.y, p.z];
     wing.scale.setScalar(1.15);
-    for (let i = 0; i < 4; i++) add(wing, surface(12, 28, (r, c) => {
+    for (let i = 0; i < 5; i++) add(wing, surface(12, 28, (r, c) => {
       // Out over the near face from one finger to the next, and back over the far one.
-      const near = c <= 0.5, t = near ? c * 2 : 2 - c * 2, belly = Math.sin(Math.PI * t), k = r * (1 - (i === 3 ? 0.42 : 0.24) * belly);
+      const near = c <= 0.5, t = near ? c * 2 : 2 - c * 2, belly = Math.sin(Math.PI * t), k = r * (1 - (i === 4 ? 0 : i === 3 ? 0.36 : 0.24) * belly);
       const p = finger(i, k).lerp(finger(i + 1, k), t);
-      p.z += -0.034 * belly * Math.sqrt(k) * (i === 3 ? 0.6 : 1) + (near ? 1 : -1) * 0.0028 * Math.sqrt(1 - r ** 6);
+      p.z += -0.034 * belly * Math.sqrt(k) * (i === 4 ? 0 : i === 3 ? 0.6 : 1) + (near ? 1 : -1) * 0.0028 * Math.sqrt(1 - r ** 6);
       return own(p);
     }, true), membrane);
-    for (let i = 0; i < 5; i++) {
-      const path = Array.from({ length: 7 }, (_, k) => own(finger(i, k / 6)));
-      add(wing, i < 4 ? hornGeometry(path, i ? 0.0095 : 0.012) : new TubeGeometry(new CatmullRomCurve3(path.map((p) => new Vector3(...p))), 8, 0.0125, 10), strut);
-    }
+    for (let i = 0; i < 4; i++) add(wing, hornGeometry(Array.from({ length: 7 }, (_, k) => own(finger(i, k / 6))), i ? 0.0095 : 0.012), strut);
+    // The arm, thickest where it comes out of the shoulder.
+    const from = new Vector3(...own(tips[5])), to = new Vector3(...own(knuckle)), arm = new CylinderGeometry(0.0125, 0.024, from.distanceTo(to), 16, 6);
+    arm.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize())).translate(...from.add(to).multiplyScalar(0.5).toArray());
+    add(wing, arm, strut);
+    add(wing, new SphereGeometry(0.024, 16, 12), strut);
     add(wing, new SphereGeometry(0.0145, 12, 10), strut, { x: knuckle.x * side, y: knuckle.y, z: knuckle.z });
     // The thumb: a claw at the bend.
     add(wing, hornGeometry([[0.1, 0.215, -0.02], [0.094, 0.238, -0.012], [0.1, 0.262, 0.004]].map(([x, y, z]) => [x * side, y, z]), 0.0085), bone);
     rig.bone(side === 1 ? 'wingL' : 'wingR').add(wing);
+    // The shoulder it turns on stays with the back, and comes out through an opening tailored in the jacket, with a corded hem.
+    const chest = rig.bone('chest'), c = rig.rest('chest'), { x, y } = OPENING;
+    const shoulder = new SphereGeometry(1, 20, 14); shoulder.scale(OPENING.wide, OPENING.high, OPENING.deep);
+    add(chest, shoulder, strut, { x: side * x - c.x, y: y - c.y, z: backAt(x, y) - c.z });
+    const hem = new CatmullRomCurve3(Array.from({ length: 20 }, (_, i) => {
+      const a = (i / 20) * Math.PI * 2, px = x + OPENING.wide * Math.cos(a), py = y + OPENING.high * Math.sin(a);
+      return new Vector3(side * px - c.x, py - c.y, backAt(px, py) - 0.001 - c.z);
+    }), true);
+    add(chest, new TubeGeometry(hem, 48, 0.005, 8, true), welt);
   }
 
   // Spines down the back of the neck and along the tail, and a spade at the tip.

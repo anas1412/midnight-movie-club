@@ -5,7 +5,8 @@
 export interface Quality {
   pixelRatio: number;
   shadowSize: number;
-  msaa: number;
+  /** Smooth the stair-steps on edges (SMAA, render/post.ts). */
+  smaa: boolean;
   bloom: boolean;
   furShells: number;
   bodyCell: number;
@@ -16,7 +17,7 @@ export interface Quality {
 export const quality: Quality = {
   pixelRatio: 1,
   shadowSize: 1024,
-  msaa: 0,
+  smaa: true,
   bloom: true,
   furShells: 6,
   bodyCell: 0.03,
