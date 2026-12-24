@@ -1,7 +1,7 @@
 import { Group, Vector3 } from 'three';
 import { add, rbox } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { facing, horseshoe, nails, pad, piping, plan, rim, rolled, shell } from '../../render/upholstery';
+import { facing, nails, pad, piping, plan, rim, rolled, shell } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
 /** A cabriole leg: out at the knee, in at the ankle, and round on a pad foot. Its top is at the origin, its knee toward +x+z. */
@@ -85,40 +85,4 @@ export function wingback(mats: Materials): Prop {
     add(g, piping(roll.points.map(([o, y]) => new Vector3(x + s * o, y, z))), cover, { cast: false });
   }
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.96, d: 0.92, h: 1.3 }], seats: [{ x: 0, y: 0.53, z: -0.08, tail: -1, width: 0.3, front: 0.44, arm: 0.205 }] };
-}
-
-/** A low tub chair in velvet, mustard unless told otherwise, fluted like a shell from arm to arm, on a polished plinth. Faces +Z. */
-export function armchair(mats: Materials, colour: number = PALETTE.mustard): Prop {
-  const g = new Group();
-  const cover = mats.velvet(colour), wood = mats.wood(PALETTE.walnut, 0.9);
-  const FRONT = 0.33, BACK = -0.27, HALF = 0.325, HEM = 0.13;
-  const outline = horseshoe(HALF, FRONT, BACK, 0.25), length = plan(outline, 0.05).at(-1)!.s;
-  // As many flutes as fit whole; each as many steps wide.
-  const flutes = 19, wide = length / flutes, line = plan(outline, wide / 6);
-  const inside = rolled(0.3, 0.74, HEM, 0.08, 0.02, 0.03).inside;
-  // The back stands higher than the arms, in one long curve.
-  const rise = (s: number): number => 0.13 * Math.sin((Math.PI * s) / length) ** 2.2;
-  const section = (s: number): ReturnType<typeof rolled>['points'] => {
-    // The same points for every section, stretched, so that they join up.
-    const { points } = rolled(0.3, 0.74, HEM, 0.08, 0.02, 0.03), up = rise(s);
-    return points.map(([o, y]) => [o + up * 0.35 * Math.max(0, (y - 0.3) / 0.44), y + up * Math.max(0, Math.min(1, (y - 0.3) / 0.36))]);
-  };
-  const flute = (s: number, t: number): number => 0.022 * Math.abs(Math.sin((Math.PI * s) / wide)) ** 0.5 * Math.max(0, Math.min(1, (inside + 0.24 - t) / 0.1));
-  add(g, shell(line, (at) => section(at.s), flute), cover);
-  for (const s of [-1, 1] as const) {
-    const ends = section(0);
-    add(g, facing(ends, s), cover, { x: s * HALF, z: FRONT, cast: false });
-    add(g, piping(ends.map(([o, y]) => new Vector3(s * (HALF + o), y, FRONT))), cover, { cast: false });
-  }
-  // The front under the cushion, and the plinth the whole chair stands on.
-  add(g, pad(HALF * 2 + 0.01, 0.23, 0.12, 0.03, 0.006), cover, { y: HEM + 0.115, z: FRONT - 0.05 });
-  const base = plan(horseshoe(HALF + 0.12, FRONT - 0.02, BACK - 0.1, 0.3), 0.06);
-  add(g, shell(base, () => [[-0.05, 0.13], [0, 0.13], [0.016, 0.118], [0.016, 0.075], [0.004, 0.06], [-0.05, 0.06]]), wood);
-  add(g, rbox(HALF * 2 + 0.26, 0.07, 0.05, 0.012), wood, { y: 0.095, z: FRONT - 0.03 });
-  for (const x of [-0.31, 0.31]) for (const z of [-0.23, 0.26]) add(g, rbox(0.07, 0.07, 0.07, 0.008), wood, { x, y: 0.033, z });
-
-  const w = 0.645, h = 0.16, d = 0.62, r = 0.05;
-  add(g, pad(w, h, d, r, 0.028, (p) => { if (p.z > 0) p.z += 0.03 * (1 - (p.x / (w / 2)) ** 2) * (p.z / (d / 2)); }), cover, { y: 0.44, z: 0.065 });
-  for (const up of [1, -1] as const) add(g, piping(rim(w, h, d, r, up).map((p) => { if (p.z > 0) p.z += 0.03 * (1 - (p.x / (w / 2)) ** 2) * (p.z / (d / 2)); return p; }), true), cover, { y: 0.44, z: 0.065, cast: false });
-  return { object: g, boxes: [{ x: 0, z: 0, w: 1.02, d: 0.96, h: 0.9 }], seats: [{ x: 0, y: 0.545, z: -0.08, tail: 1, width: 0.3, front: 0.45, arm: 0.195 }] };
 }

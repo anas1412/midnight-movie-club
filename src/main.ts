@@ -11,6 +11,7 @@ import { angleDelta, clamp, damp, lerp, smoothstep } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { StateMachine } from './core/state';
 import { FollowCamera } from './player/camera';
+import { looksAt } from './player/seats';
 import { Player, type Level } from './player/controller';
 import { along, pathLength, wayIn, type Point } from './player/doorway';
 import { createMaterials } from './render/materials/library';
@@ -1145,7 +1146,12 @@ tube.onDead = () => {
   tuneTo(channel + 1, !session.online || session.isHost);
 };
 let tuning = false;
-const atTv = (): boolean => CHANNELS.length > 0 && level === roomLevel && !player.seat && Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) < TV_NEAR.reach;
+const atTv = (): boolean => {
+  if (!CHANNELS.length || level !== roomLevel || player.seat || Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) >= TV_NEAR.reach) return false;
+  // The sofa beside the set is in reach from the same spot: the key is for whichever of them is looked at.
+  const seat = player.seatInReach();
+  return !seat || looksAt(player, view.yaw, tvAt, seat);
+};
 const showTuning = (): void => hud.setChooser({ label: `Channel ${channel + 1} of ${CHANNELS.length}`, name: CHANNELS[channel].name, confirm: 'Done', wide: true });
 const startTuning = (): void => {
   tuning = true;

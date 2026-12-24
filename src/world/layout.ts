@@ -3,30 +3,23 @@ export interface Placement { prop: string; x: number; z: number; yaw: number }
 
 const toward = (x: number, z: number, tx: number, tz: number): number => Math.atan2(tx - x, tz - z);
 
-// A room to talk in that also shows films. In the middle two sofas face each other over a low table, turned a little
-// toward the screen, and two chairs close the ring at the back, open at the corners to walk in. Down either side is a
-// place for two, half facing each other across a small table: at the window, and by the books. Every guest has somebody
-// to talk to in front of them, and the picture within a turn of the head.
+// Four sofas along one curve round a footstool, open to the screen, a metre between each and the next. Nobody sits behind anybody's back. The stairs come up behind the seats, so the way in is between
+// the two at the back, with the picture straight ahead; and every sofa has room before it to stand up and walk past.
 export const LAYOUT: Placement[] = [
-  { prop: 'futon', x: -1.7, z: -1.26, yaw: 1.77 },
-  { prop: 'futon', x: 1.7, z: -1.26, yaw: -1.77 },
-  { prop: 'lowTable', x: 0, z: -1.35, yaw: 0 },
-  { prop: 'armchair', x: -0.98, z: 1.27, yaw: 2.95 },
-  { prop: 'armchair', x: 0.98, z: 1.27, yaw: -2.95 },
-  // At the window.
-  { prop: 'wingback', x: -3.66, z: -1, yaw: 1.8 },
-  { prop: 'tubGreen', x: -3.38, z: -3.12, yaw: 0.92 },
-  { prop: 'popcorn', x: -3.95, z: -2.08, yaw: 0.4 },
-  // By the books.
-  { prop: 'armchair', x: 3.29, z: 0.97, yaw: -2.54 },
-  { prop: 'tubGreen', x: 3.86, z: -0.42, yaw: -1.6 },
-  { prop: 'champagne', x: 4.1, z: 0.42, yaw: -0.4 },
+  { prop: 'futon', x: -1.69, z: 1.18, yaw: 2.75 },
+  { prop: 'futon', x: 1.69, z: 1.18, yaw: -2.75 },
+  { prop: 'futon', x: -3.22, z: -1.7, yaw: 1.7 },
+  { prop: 'futon', x: 3.22, z: -1.7, yaw: -1.7 },
+  { prop: 'ottoman', x: 0, z: -0.83, yaw: 0 },
+  // Something to eat and something to drink in the bend, in reach of the sofas either side.
+  { prop: 'popcorn', x: -3.14, z: 0.52, yaw: 0.4 },
+  { prop: 'champagne', x: 3.14, z: 0.52, yaw: -0.4 },
   { prop: 'bookshelf', x: 4.3, z: -1.95, yaw: -Math.PI / 2 },
   { prop: 'tv', x: 3.45, z: -3.3, yaw: toward(3.45, -3.3, 0.5, 0.5) },
   { prop: 'lampA', x: -4.12, z: -3.62, yaw: 0 },
-  { prop: 'lampB', x: 4.1, z: 1.5, yaw: 0 },
+  { prop: 'lampB', x: 4.12, z: 1.95, yaw: 0 },
   { prop: 'gramophone', x: -3.85, z: 3.2, yaw: toward(-3.85, 3.2, 0, 0) },
-  { prop: 'palm', x: -4.08, z: 0.55, yaw: 0 },
+  { prop: 'palm', x: -4.08, z: 2.05, yaw: 0 },
 ];
 
 /** How high the cinema's floor is, on the first floor of the house. Metres above the hall's floor. */

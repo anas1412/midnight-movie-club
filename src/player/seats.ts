@@ -30,6 +30,15 @@ export function nearestFreeSeat(seats: readonly Seat[], x: number, z: number, ma
   return best;
 }
 
+/** Of two things in reach of `from`, whether `a` is nearer the middle of the view than `b`. The view looks along -(sin, cos) of `yaw` (camera.ts). */
+export function looksAt(from: { x: number; z: number }, yaw: number, a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  const ahead = (p: { x: number; z: number }): number => {
+    const dx = p.x - from.x, dz = p.z - from.z;
+    return -(dx * Math.sin(yaw) + dz * Math.cos(yaw)) / (Math.hypot(dx, dz) || 1);
+  };
+  return ahead(a) > ahead(b);
+}
+
 /** Where to stand after getting up: just in front of the seat, or where it says. */
 export function standPoint(seat: Seat, clearance = 0.95): { x: number; z: number } {
   if (seat.stand) return { ...seat.stand };

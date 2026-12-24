@@ -20,7 +20,7 @@ Everyone in a room has to refresh the page after this update.
 - Closing the browser's share window without picking anything leaves the screen as it was. It used to start a countdown film.
 - The loading screen is the icon's moon, and it fills as the game loads. The bar that used to show it had stopped appearing.
 - The television comes on at a random channel. Everyone in a room still watches the same one.
-- All the furniture is made again from pictures of real pieces: buttoned leather sofas, a wing chair and a tub chair, a library bookcase, a horn gramophone, a candlestick telephone, a film projector with its reels, a television in a walnut cabinet, fringed floor lamps, the guest book on its stand and the hall lantern.
+- All the furniture is made again from pictures of real pieces: buttoned leather sofas, a wing chair, a library bookcase, a horn gramophone, a candlestick telephone, a film projector with its reels, a television in a walnut cabinet, fringed floor lamps, the guest book on its stand and the hall lantern.
 - The stairs have turned balusters, carved posts and a runner held by brass rods.
 - From the street, the windows show what is behind them: drawn curtains in the bar and the cinema.
 - The ground floor is no longer drawn while you watch the film, which makes up for the new furniture.
@@ -38,7 +38,7 @@ Everyone in a room has to refresh the page after this update.
 - The microphone and chat keys say why when they cannot work: nobody to talk to yet, or a microphone that is blocked, missing or in use.
 - The cinema's ceiling keeps its colour from the back of the room, and no branches of the street's trees come through its walls.
 - The Cat's and Rabbit's skirts, and the Fox's and Crow's coats, lie over the legs on a seat, with no flap folding up in the lap.
-- The cinema is a room to talk in as well as to watch: two sofas facing each other over a low table with two chairs closing the ring, and a corner for two at the window and at the books. Ten seats instead of six, one for everybody.
+- The cinema is a room to talk in as well as to watch: four red sofas along one curve round a velvet footstool, open to the screen, with the way in between the two at the back. Eight seats instead of six, and nobody behind anybody's back.
 - Edges are smooth instead of stepped (SMAA). The film on the big screen is left exactly as it is, subtitles included.
 - The Dragon's wings grow out of its back, through openings in the jacket, instead of floating behind it.
 - Everyone wears shoes and gloves, in place of their paws and claws. The skirts lie on the lap when a guest sits down.

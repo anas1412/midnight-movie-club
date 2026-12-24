@@ -2,7 +2,7 @@ import { CylinderGeometry, Group, MeshStandardMaterial, SphereGeometry, TorusGeo
 import { seeded } from '../../core/math';
 import { add, finer, frame, mould, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { pad, piping } from '../../render/upholstery';
+import { pad, piping, rim } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
 /** Bottles, by their outlines from the foot up: a tall one, a square-shouldered one, a squat decanter, a champagne bottle. */
@@ -130,25 +130,24 @@ export function stool(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.34, d: 0.34, h: SEAT }], seats: [{ x: 0, y: SEAT, z: 0, tail: 1, width: 0.24, front: 0.17, arm: 0, open: 0.176 }] };
 }
 
-/** A low mahogany table to sit round, longer along Z: a tray with a decanter and four glasses, and somebody's books. */
-export function lowTable(mats: Materials): Prop {
-  const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), { bottles, crystal } = glassware(), W = 0.5, D = 1.1, TOP = 0.42;
-  add(g, rbox(W, 0.03, D, 0.01), wood, { y: TOP - 0.015 });
-  add(g, rbox(W - 0.1, 0.06, D - 0.1, 0.004), wood, { y: TOP - 0.058 });
-  add(g, rbox(W - 0.14, 0.018, D - 0.14, 0.005), wood, { y: 0.13 });
-  const leg = turned([[0, 0], [0.014, 0], [0.024, 0.014], [0.026, 0.034], [0.016, 0.056], [0.021, 0.1], [0.026, 0.13], [0.022, 0.2], [0.017, 0.29], [0.026, 0.305], [0.026, 0.33], [0.022, 0.34], [0.022, TOP - 0.03]], 16);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) add(g, leg, wood, { x: x * (W / 2 - 0.07), z: z * (D / 2 - 0.07) });
-  // The tray, with a glass toward each side.
-  const at = -0.16;
-  add(g, turned([[0, 0.002], [0.168, 0.002], [0.176, 0.016], [0.182, 0.016], [0.174, 0], [0, 0]], 40), mats.brass, { y: TOP, z: at });
-  bottle(mats, g, 2, bottles[1], 0, TOP + 0.003, at, 0.4);
+/** A long footstool in velvet, a tray of drinks on it: the table in the middle of the seats, that knees and shins may meet. */
+export function ottoman(mats: Materials): Prop {
+  const g = new Group(), { bottles, crystal } = glassware(), W = 1.3, D = 0.8, TOP = 0.42, cover = mats.velvet(PALETTE.mustard), wood = mats.wood(PALETTE.mahogany, 0.8);
+  add(g, pad(W, 0.16, D, 0.04, 0.004), cover, { y: 0.22 });
+  add(g, pad(W + 0.03, 0.15, D + 0.03, 0.055, 0.02), cover, { y: TOP - 0.085 });
+  for (const up of [1, -1] as const) add(g, piping(rim(W + 0.03, 0.15, D + 0.03, 0.055, up), true), cover, { y: TOP - 0.085, cast: false });
+  const leg = turned([[0, 0], [0.018, 0], [0.024, 0.02], [0.018, 0.04], [0.03, 0.1], [0.036, 0.15], [0, 0.15]], 16);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) add(g, leg, wood, { x: x * (W / 2 - 0.09), z: z * (D / 2 - 0.09) });
+  const y = TOP + 0.012, at = -0.24;
+  add(g, turned([[0, 0.002], [0.19, 0.002], [0.198, 0.018], [0.204, 0.018], [0.196, 0], [0, 0]], 40), mats.brass, { x: at, y });
+  bottle(mats, g, 2, bottles[1], at, y + 0.003, 0, 0.4);
   for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2, x = Math.sin(a) * 0.115, z = at + Math.cos(a) * 0.115;
-    add(g, turned([[0, 0.012], [0.029, 0.012], [0.0315, 0.045], [0, 0.045]], 16), bottles[1], { x, y: TOP + 0.002, z, cast: false });
-    add(g, turned(TUMBLER, 16), crystal, { x, y: TOP + 0.003, z, cast: false });
+    const a = Math.PI / 4 + (i * Math.PI) / 2, x = at + Math.sin(a) * 0.125, z = Math.cos(a) * 0.125;
+    add(g, turned([[0, 0.012], [0.029, 0.012], [0.0315, 0.045], [0, 0.045]], 16), bottles[1], { x, y: y + 0.002, z, cast: false });
+    add(g, turned(TUMBLER, 16), crystal, { x, y: y + 0.003, z, cast: false });
   }
-  for (const [i, [w, h, d, colour, turn]] of ([[0.17, 0.032, 0.24, PALETTE.green, 0.25], [0.15, 0.026, 0.21, PALETTE.mustard, -0.1]] as const).entries())
-    add(g, rbox(w, h, d, 0.004), mats.leather(colour), { x: 0.05, y: TOP + (i ? 0.045 : 0.016), z: 0.27, ry: turn });
+  for (const [i, [w, h, d, colour, turn]] of ([[0.24, 0.032, 0.17, PALETTE.green, 0.2], [0.21, 0.026, 0.15, PALETTE.mahogany, -0.12]] as const).entries())
+    add(g, rbox(w, h, d, 0.004), mats.leather(colour), { x: 0.3, y: y + (i ? 0.045 : 0.016), z: 0.03, ry: turn });
   return { object: g, boxes: [{ x: 0, z: 0, w: W, d: D, h: TOP }], seats: [] };
 }
 

@@ -10,8 +10,7 @@ import { CINEMA_WINDOW, FIXTURES, LAYOUT, UP, WALL, WELL } from './layout';
 import { wallPieces } from './exterior';
 import { PALETTE, type Prop } from './prop';
 import { bookshelf } from './props/bookshelf';
-import { lowTable } from './props/bar';
-import { armchair, wingback } from './props/chairs';
+import { ottoman } from './props/bar';
 import type { HouseLights } from './lights';
 import { framed, nightWindow, painting, projector, type Painting, type PaintingImages, type ProjectorProp } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
@@ -134,8 +133,8 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     w.rotation.y = yaw;
     group.add(w);
   }
-  // The Vase Carpet, across the room under the sofas and their table (props/carpets.ts).
-  carpet(group, carpets, 'rug', 3.7, { x: 0, z: -0.4, lengthwise: true });
+  // The Vase Carpet, across the room, all four sofas' front feet on it (props/carpets.ts).
+  carpet(group, carpets, 'rug', 4.2, { x: 0, z: -0.5, lengthwise: true });
 
   const fill = lights.fill;
   group.add(fill);
@@ -145,8 +144,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, tv: set, projector: proj, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {} };
 
   const make: Record<string, () => Prop> = {
-    futon: () => futon(mats), wingback: () => wingback(mats), armchair: () => armchair(mats), tubGreen: () => armchair(mats, PALETTE.green),
-    lowTable: () => lowTable(mats),
+    futon: () => futon(mats), ottoman: () => ottoman(mats),
     bookshelf: () => bookshelf(mats),
     popcorn: () => sideTable(mats, 'popcorn'), champagne: () => sideTable(mats, 'champagne'), palm: () => palm(mats, { seed: 2, tall: 1.1, spread: { x0: PANELLING - W - LAYOUT.find((p) => p.prop === 'palm')!.x } }),
     lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set,
