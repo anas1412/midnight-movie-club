@@ -102,10 +102,12 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hud[data-state='title'] .name-tag, .hud[data-state='theatre'] .name-tag, .hud.watching .name-tag, .hud.dressing .name-tag, .hud.using .name-tag { display: none; }
 
 /* Choosing: at the dressing mirror, and at the television. */
-.dress { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: 22em; opacity: 0; transition: opacity .2s; }
+.dress { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: 22em; max-width: calc(100vw - 2em); opacity: 0; transition: opacity .2s; }
+/* Wide enough for the longest channel name on one line, and the same for all of them, so the keys stay put. */
+.dress.wide { width: 28em; }
 .hud.dressing[data-state='room'] .dress { opacity: 1; }
 .dress .row { justify-content: space-between; }
-.dress-name { flex: 1; text-align: center; font-size: 1.22em; color: var(--lamp); }
+.dress-name { flex: 1; min-width: 0; white-space: normal; text-wrap: balance; text-align: center; font-size: 1.22em; color: var(--lamp); }
 .dress-label, .dress-note { text-align: center; }
 .dress-label { margin-top: .4em; }
 .dress-label:empty, .dress-note:empty { display: none; }

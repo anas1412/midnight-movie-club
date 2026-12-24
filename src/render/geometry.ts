@@ -29,8 +29,17 @@ export function rbox(w: number, h: number, d: number, radius = 0.015, tile = 1):
   return worldUV(new RoundedBoxGeometry(w, h, d, r > 0.04 ? 4 : r > 0.012 ? 2 : 1, r), tile);
 }
 
-/** A turned shape from a profile of [radius, height] points. */
+/**
+ * A turned shape from a profile of [radius, height] points. One that starts and ends on its axis is solid and
+ * always faces out, whichever way round it was drawn: inside out, only its underside would show, in one plane
+ * with what it stands on. An open one faces out when drawn from its foot up.
+ */
 export function turned(profile: [number, number][], segments = 24): LatheGeometry {
+  const onAxis = ([r]: [number, number]): boolean => r < 1e-6;
+  if (onAxis(profile[0]) && onAxis(profile[profile.length - 1])) {
+    const area = profile.reduce((sum, [r, y], i) => { const [q, z] = profile[(i + 1) % profile.length]; return sum + r * z - q * y; }, 0);
+    if (area < 0) profile = [...profile].reverse();
+  }
   return new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), segments);
 }
 

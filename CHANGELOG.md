@@ -16,6 +16,7 @@ Everyone in a room has to refresh the page after this update.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
+- The television comes on at a random channel. Everyone in a room still watches the same one.
 - All the furniture is made again from pictures of real pieces: buttoned leather sofas, a wing chair and a tub chair, a library bookcase, a horn gramophone, a candlestick telephone, a film projector with its reels, a television in a walnut cabinet, fringed floor lamps, the guest book on its stand and the hall lantern.
 - The stairs have turned balusters, carved posts and a runner held by brass rods.
 - From the street, the windows show what is behind them: drawn curtains in the bar and the cinema.
@@ -37,6 +38,11 @@ Everyone in a room has to refresh the page after this update.
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- In first person you see yourself in the mirror. Before, the glass was empty.
+- Changing guest at the mirror leaves the camera where it is, and so does stepping up to it.
+- E at the television no longer moves you or turns the camera, and long channel names stay inside their box.
+- The tray and glasses on the bar no longer flicker.
+- The palms grow within the room they have: no more leaves through the bar and the walls.
 - The chat box no longer runs under the buttons in a small window.
 - The wall's rails no longer cross the cinema window's glass.
 - No more dark patches on the clothes under the arms: shading painted in for hanging arms stayed behind when they moved.

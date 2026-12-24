@@ -1,3 +1,4 @@
+import { reflectedOnly } from '../render/layers';
 import { Box3, Group, Mesh, MeshPhysicalMaterial, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
@@ -129,6 +130,14 @@ export class Character {
     this.far = far;
     this.coat.thin(far);
     for (const { mesh, full, light } of this.detail) mesh.geometry = far ? light : full;
+  }
+
+  private unseen = false;
+  /** While the camera is at this guest's own eyes, only the mirror shows them. */
+  setOwnEyes(on: boolean): void {
+    if (on === this.unseen) return;
+    this.unseen = on;
+    reflectedOnly(this.group, on);
   }
 
   /** Stands the guest at (x, z) on a floor `y` high, turned to `yaw`. */

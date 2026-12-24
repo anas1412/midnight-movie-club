@@ -24,7 +24,7 @@ const CAST = 9;
 interface Player {
   name: string;
   s: SessionType;
-  log: string[];
+  log: string[]; channel: number;
   closed: string;
   roster: number[];
   /** When this browser last heard each other guest's position, and the last position. */
@@ -46,14 +46,14 @@ let studios: FakeStudios;
 let players: Player[];
 
 function player(name: string, want: number): Player {
-  const p = { name, log: [], closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, studio: new FakeStudio(studios), screen: null, voices: new Map(), x: want } as unknown as Player;
+  const p = { name, log: [], channel: -1, closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, studio: new FakeStudio(studios), screen: null, voices: new Map(), x: want } as unknown as Player;
   const Peer = net.peerClass(p.browser);
   const ev: SessionEvents = {
     door: (taken, refused) => { p.log.push(`door ${taken.join(',')}${refused ? ' refused' : ''}`); p.s.pick(taken.includes(want) ? pickFree(taken, CAST) : want); },
     assigned: (i) => p.log.push(`assigned ${i}`),
     roster: (g) => { p.roster = [...g].sort((a, b) => a - b); p.log.push(`roster ${p.roster.join(',')}`); },
     state: (st) => p.seen.set(st.i, { at: Date.now(), x: st.x }),
-    screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: () => {}, channel: () => {}, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: () => {}, unshare: () => {},
+    screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: () => {}, channel: (i) => { p.channel = i; }, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: () => {}, unshare: () => {},
     changed: () => {},
     note: (t) => { if (t) p.log.push(`note ${t}`); },
     closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
@@ -129,6 +129,19 @@ describe('a room', () => {
     expect(a.s.brokerName).toBe('public');
     expect(b.s.brokerName).toBe('public');
     settled([a, b, c], 0, [0, 1, 2]);
+  });
+
+  it('turns everyone who comes in to the channel the host\'s television came on at', async () => {
+    const a = player('A', 0), b = player('B', 1), c = player('C', 2);
+    // Each set comes on at a channel of its own, before there is any room.
+    a.s.setChannel(7); b.s.setChannel(3); c.s.setChannel(5);
+    const code = await new Promise<string>((resolve, reject) => { a.s.host(0).then(resolve, reject); void run(100); });
+    b.s.join(code);
+    c.s.join(code);
+    await run(2000);
+    expect([b.channel, c.channel]).toEqual([7, 7]);
+    // The host's own was never turned by those coming in.
+    expect(a.channel).toBe(-1);
   });
 
   it('is found on the public broker by a guest whose own broker does answer', async () => {

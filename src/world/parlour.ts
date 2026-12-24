@@ -2,10 +2,10 @@ import { CylinderGeometry, Group, SpotLight, type Object3D } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
-import type { Box } from './colliders';
+import { PANELLING, type Box } from './colliders';
 import { ARCH, GROUND_FLOOR, HALL, PARTITION } from './layout';
 import { PALETTE } from './prop';
-import { bar, bentwood, cardTable, stool } from './props/bar';
+import { BAR, bar, bentwood, cardTable, stool } from './props/bar';
 import { bookshelf } from './props/bookshelf';
 import { wingback } from './props/chairs';
 import { carpet, type CarpetImages } from './props/carpets';
@@ -70,7 +70,9 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   place(pianoStool(mats), -0.62, z0 + 1.0, Math.PI, into);
   place(bar(mats), ARCH.x, z0, 0, into);
   for (const x of [-0.62, 0.62]) place(stool(mats), ARCH.x + x, z0 + 0.83, 0, into);
-  place(palm(mats, 5), 4.13, -3.6, 0, into);
+  // The palm in the corner, between the bar's end and the panelling.
+  const PALM = { x: 4.115, z: -3.55 };
+  place(palm(mats, { seed: 5, spread: { x0: ARCH.x + BAR.w / 2 + 0.04 - PALM.x, x1: x1 - PANELLING - PALM.x, z0: z0 + PANELLING - PALM.z } }), PALM.x, PALM.z, 0, into);
   place(bookshelf(mats), x0 + 0.2, 0.62, Math.PI / 2, into);
   place(cardTable(mats), CARDS.x, CARDS.z, Math.PI / 2, into);
   // The chairs face each other over the cards; a player comes to theirs from the room's side.

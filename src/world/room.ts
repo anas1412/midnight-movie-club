@@ -5,7 +5,7 @@ import type { Materials } from '../render/materials/library';
 import { mergeStatic } from '../render/merge';
 import { shower } from '../render/shown';
 import type { Quality } from '../render/quality';
-import { boxAt, overlaps, type Bounds, type Box } from './colliders';
+import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
 import { CINEMA_WINDOW, FIXTURES, LAYOUT, UP, WALL, WELL } from './layout';
 import { wallPieces } from './exterior';
 import { PALETTE, type Prop } from './prop';
@@ -146,7 +146,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   const make: Record<string, () => Prop> = {
     futon: () => futon(mats), wingback: () => wingback(mats), armchair: () => armchair(mats),
     bookshelf: () => bookshelf(mats),
-    popcorn: () => sideTable(mats, 'popcorn'), champagne: () => sideTable(mats, 'champagne'), palm: () => palm(mats, 2, 1.1),
+    popcorn: () => sideTable(mats, 'popcorn'), champagne: () => sideTable(mats, 'champagne'), palm: () => palm(mats, { seed: 2, tall: 1.1, spread: { x0: PANELLING - W - LAYOUT.find((p) => p.prop === 'palm')!.x } }),
     lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set,
   };
   for (const item of LAYOUT) place(make[item.prop](), item.x, item.z, item.yaw, room);
@@ -219,9 +219,9 @@ export function banister(mats: Materials, g: Group, x0: number, z0: number, x1: 
 function stairwell(mats: Materials, g: Group): void {
   const trim = mats.wood(PALETTE.mahogany);
   const deep = UP - ROOM.height + 0.1;
-  // Lining boards on the two open sides, from the floor down to the hall's ceiling.
-  add(g, rbox(WELL.x1 - WELL.x0, deep, 0.03, 0.006), trim, { x: (WELL.x0 + WELL.x1) / 2, y: -deep / 2, z: WELL.z0 });
-  add(g, rbox(0.03, deep, WELL.z1 - WELL.z0, 0.006), trim, { x: WELL.x0, y: -deep / 2, z: (WELL.z0 + WELL.z1) / 2 });
+  // Lining boards on the two open sides, from just under the floor's own surface down to the hall's ceiling.
+  add(g, rbox(WELL.x1 - WELL.x0, deep, 0.03, 0.006), trim, { x: (WELL.x0 + WELL.x1) / 2, y: -deep / 2 - 0.002, z: WELL.z0 });
+  add(g, rbox(0.03, deep, WELL.z1 - WELL.z0, 0.006), trim, { x: WELL.x0, y: -deep / 2 - 0.002, z: (WELL.z0 + WELL.z1) / 2 });
   // The rail runs along the open side and down the near end, leaving the end where the stairs arrive open.
   banister(mats, g, WELL.x1 - 0.06, WELL.z0, WELL.x0, WELL.z0);
   banister(mats, g, WELL.x0, WELL.z0, WELL.x0, WELL.z0 + 0.8);

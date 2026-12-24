@@ -149,14 +149,16 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
     { x: -3.25, y0: 0.55, w: 1.3, h: 2.1, inside: 'drawn' }, { x: 3.25, y0: 0.55, w: 1.3, h: 2.1, inside: 'nets' },
     { x: -3.25, y0: 4.15, w: 1.2, h: 1.7, inside: 'drawn' }, { x: 0, y0: 4.15, w: 1.2, h: 1.7, inside: 'dark' }, { x: 3.25, y0: 4.15, w: 1.2, h: 1.7, inside: 'drawn' },
   ];
+  // The brick stops short of an opening's top and bottom, where the stone sill and arch show instead.
+  const SHORT = 0.01;
   const holes: Rect[] = [
     { x0: -DOORWAY.w / 2, x1: DOORWAY.w / 2, y0: GROUND, y1: DOORWAY.h },
-    ...windows.map((w) => ({ x0: w.x - w.w / 2, x1: w.x + w.w / 2, y0: w.y0, y1: w.y0 + w.h })),
+    ...windows.map((w) => ({ x0: w.x - w.w / 2, x1: w.x + w.w / 2, y0: w.y0 - SHORT, y1: w.y0 + w.h + SHORT })),
   ];
   for (const p of wallPieces({ x0: -HALF, x1: HALF, y0: GROUND, y1: EAVES }, holes)) block(near, brick, p.x0, p.x1, p.y0, p.y1, BACK, FRONT);
   // The sides and back. The left side has the cinema's window in it, and one like it below.
   const cw = CINEMA_WINDOW, sideWindows = [{ y: cw.y, inside: 'open' as Inside }, { y: 1.6, inside: 'drawn' as Inside }];
-  for (const p of wallPieces({ x0: -DEPTH, x1: BACK, y0: GROUND, y1: EAVES }, sideWindows.map(({ y }) => ({ x0: cw.z - cw.w / 2, x1: cw.z + cw.w / 2, y0: y - cw.h / 2, y1: y + cw.h / 2 })))) {
+  for (const p of wallPieces({ x0: -DEPTH, x1: BACK, y0: GROUND, y1: EAVES }, sideWindows.map(({ y }) => ({ x0: cw.z - cw.w / 2, x1: cw.z + cw.w / 2, y0: y - cw.h / 2 - SHORT, y1: y + cw.h / 2 + SHORT })))) {
     block(near, brick, -HALF, -HALF + SIDE, p.y0, p.y1, p.x0, p.x1);
   }
   block(near, brick, HALF - SIDE, HALF, GROUND, EAVES, -DEPTH, BACK);

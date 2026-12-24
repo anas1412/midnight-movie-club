@@ -253,11 +253,12 @@ export class Hud {
 
   /**
    * Shows a chooser at the bottom of the screen, or hides it with `null`.
-   * `confirm` labels the interact key; `leave`, if given, labels the back key.
+   * `confirm` labels the interact key; `leave`, if given, labels the back key. `wide` is for long names.
    */
-  setChooser(c: { label?: string; name: string; note?: string; confirm: string; leave?: string } | null): void {
+  setChooser(c: { label?: string; name: string; note?: string; confirm: string; leave?: string; wide?: boolean } | null): void {
     this.root.classList.toggle('dressing', c !== null);
     if (!c) return;
+    this.dress.classList.toggle('wide', c.wide === true);
     this.dressLabel.textContent = c.label ?? '';
     this.dressName.textContent = c.name;
     this.dressNote.textContent = c.note ?? '';

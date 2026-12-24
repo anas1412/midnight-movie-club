@@ -2,6 +2,7 @@ import { CylinderGeometry, ExtrudeGeometry, Group, Mesh, Matrix4, MeshBasicNodeM
 import { color, reflector, screenUV, uniform, vec2 } from 'three/tsl';
 import { cropAround, cropProjection } from '../../render/crop';
 import { add, rbox, turned } from '../../render/geometry';
+import { LAYER } from '../../render/layers';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
 
@@ -130,18 +131,23 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
     reflection.reflector.resolutionScale = Math.min(1, tall / Math.max(1, screenHeight));
   };
   setPixels(pixels, innerHeight * devicePixelRatio);
+  /** The reflection's camera draws every layer the room's camera does, and the player's own guest when that one does not. */
+  const reflected = (camera: Camera): Camera => {
+    const view = base.getVirtualCamera(camera);
+    view.layers.mask = camera.layers.mask;
+    view.layers.enable(LAYER.REFLECTED);
+    return view;
+  };
   return {
     object: g,
     setActive(on, camera) {
       glass.visible = on;
-      // The reflection's camera draws every layer the room's camera does (fur, beams: render/layers.ts).
-      if (on) reflection.reflector.getVirtualCamera(camera).layers.mask = camera.layers.mask;
+      if (on) reflected(camera);
     },
     setPixels,
     async compileAsync(renderer, scene, camera) {
       // As the reflection draws (above): its camera and picture, no extra outputs, and the glass itself left out.
-      const view = reflection.reflector.getVirtualCamera(camera);
-      view.layers.mask = camera.layers.mask;
+      const view = reflected(camera);
       const target = base.getRenderTarget(view);
       const target0 = renderer.getRenderTarget(), mrt0 = renderer.getMRT(), shown = glass.visible;
       glass.visible = false;

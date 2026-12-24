@@ -92,7 +92,7 @@ export const STAIR_PATH = [
 ];
 
 /** The dressing mirror in the hall, on its left wall, and where a guest stands to use it, facing it. */
-export const MIRROR = { x: HALL.x0, z: 1.6, yaw: Math.PI / 2, stand: { x: HALL.x0 + 1.05, z: 1.6, yaw: -Math.PI / 2 }, reach: 1.1 };
+export const MIRROR = { x: HALL.x0, z: 1.6, yaw: Math.PI / 2, stand: { x: HALL.x0 + 1.05, z: 1.6 }, reach: 1.1 };
 
 /** How thick the room's walls are, and the brick front of the house laid against the outside of the door wall. Metres. */
 export const WALL = 0.14, FACADE = 0.16;

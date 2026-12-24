@@ -54,8 +54,8 @@ export function piano(mats: Materials): Prop {
     p.position.set(s * 0.108, 1.032, D + 0.034); p.rotation.set(-0.08, -s * 0.07, 0);
     add(p, rbox(0.212, 0.262, 0.0015, 0.0005), ivory, { cast: false });
     for (let k = 0; k < 5; k++) {
-      for (let l = 0; l < 5; l++) add(p, new BoxGeometry(0.18, 0.0007, 0.0004), dark, { y: 0.1 - k * 0.049 - l * 0.0042, z: 0.0009, cast: false });
-      for (let j = 0; j < 9; j++) { const y = 0.1 - k * 0.049 - ((j * 7 + k * 3) % 5) * 0.0042, x = -0.078 + j * 0.019; add(p, new BoxGeometry(0.0052, 0.0038, 0.0006), dark, { x, y, z: 0.001, cast: false }); add(p, new BoxGeometry(0.0008, 0.014, 0.0004), dark, { x: x + 0.0022, y: y + 0.007, z: 0.001, cast: false }); }
+      for (let l = 0; l < 5; l++) add(p, new BoxGeometry(0.18, 0.0007, 0.0004), dark, { y: 0.1 - k * 0.049 - l * 0.0042, z: 0.0013, cast: false });
+      for (let j = 0; j < 9; j++) { const y = 0.1 - k * 0.049 - ((j * 7 + k * 3) % 5) * 0.0042, x = -0.078 + j * 0.019; add(p, new BoxGeometry(0.0052, 0.0038, 0.0006), dark, { x, y, z: 0.0014, cast: false }); add(p, new BoxGeometry(0.0008, 0.014, 0.0004), dark, { x: x + 0.0022, y: y + 0.007, z: 0.0014, cast: false }); }
     }
     g.add(p);
   }

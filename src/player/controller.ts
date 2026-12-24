@@ -51,6 +51,8 @@ export class Player {
   talking = 0;
   /** Set while the player is watching the film full-window: the guest stays exactly where they are. */
   still = false;
+  /** Which way to turn while held still: to the mirror, whoever is being tried on. Null leaves them as they are. */
+  facing: number | null = null;
   /** Whether this is the guest the player is controlling. */
   active = false;
   private speed = 0;
@@ -257,6 +259,23 @@ export class Player {
     if (way) this.going = { seat, way, left: 9 };
   }
 
+  /**
+   * Keeps a guest at `p` out of walls and furniture. A snout or beak out past the body stops at walls, and at
+   * furniture as tall as it is. A sharp turn sweeps it round fast; the guest is moved off no faster than a walk,
+   * so that is a shuffle over a few frames, never a jump. The tail stops nothing: it bends (tail.ts).
+   */
+  private keepClear(p: Spot, dt: number): void {
+    const r = this.character.radius, nose = this.character.noseReach;
+    pushOut(p, r, this.boxes, this.bounds);
+    if (nose <= r + TIP) return;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), tall = this.boxes.filter((b) => b.height > this.character.height * 0.75).map((b) => backed(b, p.x, p.z));
+    const tx = p.x + fx * (nose - TIP), tz = p.z + fz * (nose - TIP), t = { x: tx, z: tz };
+    pushOut(t, TIP, tall, this.bounds);
+    const dx = t.x - tx, dz = t.z - tz, shove = Math.hypot(dx, dz), k = Math.min(1, (WALK * dt) / Math.max(shove, 1e-6));
+    p.x += dx * k; p.z += dz * k;
+    pushOut(p, r, this.boxes, this.bounds);
+  }
+
   /** `watch` is what a guest who is not being controlled looks at. */
   update(dt: number, watch?: Vector3): void {
     if (!this.present) return;
@@ -308,29 +327,24 @@ export class Player {
         goal = this.aloft ? Math.max(this.launch, len > 0 ? WALK : 0) : this.input.isHeld('run') ? RUN : WALK;
         this.speed = lerp(this.speed, goal, damp(8, dt));
         const p = { x: this.x + wx * this.speed * dt, z: this.z + wz * this.speed * dt };
-        const r = this.character.radius;
         // Other guests on their feet are solid too; furniture has the last word.
-        const around = this.around();
-        pushApart(p, r, around);
+        pushApart(p, this.character.radius, this.around());
         this.crossing?.({ x: this.x, z: this.z }, p);
-        pushOut(p, r, this.boxes, this.bounds);
-        // A snout or beak out past the body stops at walls, and at furniture as tall as it is. A sharp
-        // turn sweeps it round fast; the guest is moved off no faster than a walk, so that is a
-        // shuffle over a few frames, never a jump. The tail stops nothing: it bends (tail.ts).
-        const nose = this.character.noseReach;
-        if (nose > r + TIP) {
-          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), tall = this.boxes.filter((b) => b.height > this.character.height * 0.75).map((b) => backed(b, p.x, p.z));
-          const tx = p.x + fx * (nose - TIP), tz = p.z + fz * (nose - TIP), t = { x: tx, z: tz };
-          pushOut(t, TIP, tall, this.bounds);
-          const dx = t.x - tx, dz = t.z - tz, shove = Math.hypot(dx, dz), k = Math.min(1, (WALK * dt) / Math.max(shove, 1e-6));
-          p.x += dx * k; p.z += dz * k;
-          pushOut(p, r, this.boxes, this.bounds);
-        }
+        this.keepClear(p, dt);
         // Speed is what was actually covered, so walking into a wall does not moonwalk.
         const moved = Math.hypot(p.x - this.x, p.z - this.z) / Math.max(dt, 1e-4);
         this.speed = Math.min(this.speed, moved + 0.15);
         this.x = p.x; this.z = p.z;
-      } else this.speed = lerp(this.speed, 0, damp(10, dt));
+      } else {
+        this.speed = lerp(this.speed, 0, damp(10, dt));
+        if (this.active && this.facing !== null) {
+          this.yaw += angleDelta(this.yaw, this.facing) * damp(8, dt);
+          // A bigger guest, or one with a longer snout, may need to step back from what the last one stood at.
+          const p = { x: this.x, z: this.z };
+          this.keepClear(p, dt);
+          this.x = p.x; this.z = p.z;
+        }
+      }
     }
 
     const m = this.motion;
@@ -365,11 +379,11 @@ export class Player {
     if (this.height && !far) this.floor = this.height(this.x, this.z);
     this.character.place(this.x, this.z, this.yaw, this.floor + this.off);
     this.character.update(dt, m);
-    if (!this.active) { this.character.group.visible = true; return; }
+    this.character.group.visible = true;
+    if (!this.active) return;
     this.character.anchor(eye);
     if (!this.view.firstPerson) eye.y -= this.off * (1 - FOLLOW);
     this.view.update(dt, eye);
-    this.character.group.visible = !this.view.inside;
   }
 
   /** World position of this guest's eyes. */

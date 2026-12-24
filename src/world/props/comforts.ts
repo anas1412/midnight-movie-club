@@ -80,32 +80,56 @@ export function clock(mats: Materials): ClockProp {
   };
 }
 
-/** A parlour palm in a brass-bound pot. `seed` gives each its own spread of leaves. */
-export function palm(mats: Materials, seed = 1, tall = 1): Prop {
+/** How far a palm may spread each way from the middle of its pot before it meets a wall or a neighbour. Metres. */
+export interface Spread { x0?: number; x1?: number; z0?: number; z1?: number }
+
+/**
+ * A parlour palm in a brass-bound pot. `seed` gives each its own spread of leaves. A leaf on a side with little
+ * room grows up straighter instead of out, as far as it must to stay within `spread`.
+ */
+export function palm(mats: Materials, { seed = 1, tall = 1, spread = {} }: { seed?: number; tall?: number; spread?: Spread } = {}): Prop {
   const g = new Group(), r = seeded(seed), leaf = palmLeaf(), stem = mats.felt(0x4d5a2a);
   add(g, turned([[0, 0], [0.13, 0], [0.136, 0.01], [0.13, 0.03], [0.15, 0.1], [0.176, 0.24], [0.18, 0.29], [0.19, 0.3], [0.19, 0.325], [0.176, 0.33], [0.166, 0.3], [0, 0.295]], 28), mats.wood(PALETTE.soot, 1));
   for (const [y, rr] of [[0.075, 0.1455], [0.245, 0.1775]]) add(g, new CylinderGeometry(rr + 0.003, rr - 0.001, 0.014, 28, 1, true), mats.brass, { y, cast: false });
   add(g, new CylinderGeometry(0.166, 0.166, 0.01, 20), mats.felt(0x2a1c12), { y: 0.3, cast: false });
-  const pos: number[] = [], uv: number[] = [], n = 13;
+  const { x0 = -Infinity, x1 = Infinity, z0 = -Infinity, z1 = Infinity } = spread, clear = 0.01;
+  const pos: number[] = [], n = 13;
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996 + r() * 0.4, up = 0.55 + 0.45 * (1 - i / n), long = (0.62 + r() * 0.22) * tall, foot = 0.03 + r() * 0.03;
     // The rib: up from the soil and over, further out for the older leaves.
-    const out = (0.22 + 0.42 * (i / n)) * tall, top = 0.3 + long * (0.75 + 0.55 * up);
-    const c = Math.cos(a), s = Math.sin(a), rib = new CatmullRomCurve3([[foot, 0.29], [foot + out * 0.25, 0.3 + (top - 0.3) * 0.55], [foot + out * 0.65, top], [foot + out * 1.15, top - 0.1 * tall - 0.12 * (i / n)]].map(([o, y]) => new Vector3(c * o, y, s * o)));
-    add(g, new TubeGeometry(rib, 12, 0.0045, 5), stem, { cast: false });
-    // Leaflets in pairs, longest two thirds of the way along, drooping at their tips.
-    for (let k = 0; k < 17; k++) for (const side of [-1, 1]) {
-      const u = 0.34 + (k / 16) * 0.655, at = rib.getPointAt(u), to = rib.getTangentAt(u), across = new Vector3(-s, 0, c).multiplyScalar(side), l = 0.2 * tall * Math.sin(Math.min(1, 0.22 + (k / 16) * 0.9) * Math.PI) ** 0.7 + 0.03;
-      const dir = across.multiplyScalar(0.8).addScaledVector(to, 0.62).normalize(), mid = at.clone().addScaledVector(dir, l * 0.5).add(new Vector3(0, 0.012, 0)), tip = at.clone().addScaledVector(dir, l).add(new Vector3(0, -0.05 * tall, 0)), w = to.clone().multiplyScalar(0.0125);
-      const a1 = mid.clone().add(w), b1 = mid.clone().sub(w);
-      for (const p of [at, a1, b1, a1, tip, b1]) { pos.push(p.x, p.y, p.z); uv.push(0, 0); }
+    const far = (0.22 + 0.42 * (i / n)) * tall, top = 0.3 + long * (0.75 + 0.55 * up), c = Math.cos(a), s = Math.sin(a);
+    // The leaf at a share `k` of its full reach: the less of it, the less its end hangs over.
+    const grow = (k: number): { rib: CatmullRomCurve3; blades: Vector3[] } => {
+      const out = far * k, hang = (0.1 * tall + 0.12 * (i / n)) * k - 0.14 * tall * (1 - k);
+      const rib = new CatmullRomCurve3([[foot, 0.29], [foot + out * 0.25, 0.3 + (top - 0.3) * 0.55], [foot + out * 0.65, top], [foot + out * 1.15, top - hang]].map(([o, y]) => new Vector3(c * o, y, s * o)));
+      return { rib, blades: leaflets(rib, c, s, tall) };
+    };
+    const fits = ({ blades }: { blades: Vector3[] }): boolean => blades.every((p) => p.x > x0 + clear && p.x < x1 - clear && p.z > z0 + clear && p.z < z1 - clear);
+    let grown = grow(1);
+    if (!fits(grown)) {
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 7; k++) { const mid = (lo + hi) / 2; if (fits(grow(mid))) lo = mid; else hi = mid; }
+      grown = grow(lo);
     }
+    add(g, new TubeGeometry(grown.rib, 12, 0.0045, 5), stem, { cast: false });
+    for (const p of grown.blades) pos.push(p.x, p.y, p.z);
   }
   const blades = new BufferGeometry();
-  blades.setAttribute('position', new Float32BufferAttribute(pos, 3)); blades.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  blades.setAttribute('position', new Float32BufferAttribute(pos, 3)); blades.setAttribute('uv', new Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
   blades.computeVertexNormals();
   add(g, blades, leaf);
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.38, d: 0.38, h: 0.7 }], seats: [] };
+}
+/** A palm leaf's leaflets along its rib, which runs out toward (c, s): in pairs, longest two thirds of the way along, drooping at their tips. Corners of triangles. */
+function leaflets(rib: CatmullRomCurve3, c: number, s: number, tall: number): Vector3[] {
+  const corners: Vector3[] = [];
+  for (let k = 0; k < 17; k++) for (const side of [-1, 1]) {
+    const u = 0.34 + (k / 16) * 0.655, at = rib.getPointAt(u), to = rib.getTangentAt(u), across = new Vector3(-s, 0, c).multiplyScalar(side), l = 0.2 * tall * Math.sin(Math.min(1, 0.22 + (k / 16) * 0.9) * Math.PI) ** 0.7 + 0.03;
+    const dir = across.multiplyScalar(0.8).addScaledVector(to, 0.62).normalize(), mid = at.clone().addScaledVector(dir, l * 0.5).add(new Vector3(0, 0.012, 0)), tip = at.clone().addScaledVector(dir, l).add(new Vector3(0, -0.05 * tall, 0)), w = to.clone().multiplyScalar(0.0125);
+    const a1 = mid.clone().add(w), b1 = mid.clone().sub(w);
+    corners.push(at, a1, b1, a1, tip, b1);
+  }
+  return corners;
 }
 let green: MeshStandardMaterial | null = null;
 const palmLeaf = (): MeshStandardMaterial => green ??= new MeshStandardMaterial({ color: 0x3f6b35, roughness: 0.55, side: DoubleSide, envMapIntensity: 1.5 });

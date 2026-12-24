@@ -510,7 +510,8 @@ const choose = (i: number): void => {
   player.active = false;
   player = players[i];
   player.setLevel(level);
-  player.takeControl();
+  // The camera stays as it is: only who it follows has changed.
+  player.active = true;
   attend();
 };
 /** Only guests somebody is playing are in the room: you, and whoever has joined. */
@@ -521,7 +522,7 @@ const free = (from: number, by: number): number => {
   return -1;
 };
 
-// The dressing mirror by the door: stand before it and turn through the guests nobody else plays.
+// The dressing mirror by the door: near it, turn through the guests nobody else plays.
 // `from` is who you were when you stepped up; the room is told only once you choose to wear another.
 let dressing: { from: number; asked: boolean } | null = null;
 /** Becomes guest `i` on the spot, without moving. */
@@ -542,8 +543,6 @@ const atDoor = (): boolean => level === hallLevel && Math.abs(player.x) < DOOR.w
 const atMirror = (): boolean => level === hallLevel && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
 const startDressing = (): void => {
   dressing = { from: players.indexOf(player), asked: false };
-  player.standAt(MIRROR.stand.x, MIRROR.stand.z, MIRROR.stand.yaw);
-  player.takeControl();
   showDressing();
 };
 const turnDressing = (by: -1 | 1): void => {
@@ -1109,21 +1108,18 @@ const talkers = new Talkers(hud.element, sight);
 const chat = new Chat(hud.corner, (text) => { chat.add(nameOf(players.indexOf(player)), text); session.say(text); }, () => canvas.focus());
 // The television plays when the big screen is dark.
 const tvAt = LAYOUT.find((p) => p.prop === 'tv')!;
-const tube = new Tube(document.body, canvas, CHANNELS[0]?.id ?? '');
+// Its channels: the list in show/channels.json. Anyone in the room may turn the set, and it turns
+// for everyone. Near it, use the knobs from where you stand: right forward, left back.
+/** The channel the set is on. It comes on at a random one; joining a room turns it to that room's. */
+let channel = Math.floor(Math.random() * CHANNELS.length);
+session.setChannel(channel);
+const tube = new Tube(document.body, canvas, CHANNELS[channel]?.id ?? '');
 const tvCorners = room.tv.corners();
 
-// The television's channels: the list in show/channels.json. Anyone in the room may turn the set,
-// and it turns for everyone. Stand before it and use the knobs: right forward, left back.
-let channel = 0;
 /** Channels found off the air in a row; once every one has been, the set stops looking. */
 let offAir = 0;
-// Where to stand to turn the knobs: in front of the set and off to one side, so the picture is not hidden behind you.
-const TV_SIDE = 0.75, TV_FRONT = 0.85;
-const TV_STAND = {
-  x: tvAt.x + Math.cos(tvAt.yaw) * TV_SIDE + Math.sin(tvAt.yaw) * TV_FRONT,
-  z: tvAt.z - Math.sin(tvAt.yaw) * TV_SIDE + Math.cos(tvAt.yaw) * TV_FRONT,
-};
 /** Anywhere near this spot before the set, its knobs are in reach. */
+const TV_FRONT = 0.85;
 const TV_NEAR = { x: tvAt.x + Math.sin(tvAt.yaw) * TV_FRONT, z: tvAt.z + Math.cos(tvAt.yaw) * TV_FRONT, reach: 1.1 };
 const tuneTo = (i: number, tell: boolean): void => {
   if (!CHANNELS.length) return;
@@ -1140,11 +1136,9 @@ tube.onDead = () => {
 };
 let tuning = false;
 const atTv = (): boolean => CHANNELS.length > 0 && level === roomLevel && !player.seat && Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) < TV_NEAR.reach;
-const showTuning = (): void => hud.setChooser({ label: `Channel ${channel + 1} of ${CHANNELS.length}`, name: CHANNELS[channel].name, confirm: 'Done' });
+const showTuning = (): void => hud.setChooser({ label: `Channel ${channel + 1} of ${CHANNELS.length}`, name: CHANNELS[channel].name, confirm: 'Done', wide: true });
 const startTuning = (): void => {
   tuning = true;
-  player.standAt(TV_STAND.x, TV_STAND.z, tvAt.yaw + Math.PI);
-  player.takeControl();
   showTuning();
 };
 const stopTuning = (): void => { tuning = false; hud.setChooser(null); };
@@ -1361,6 +1355,7 @@ const frame = (dt: number, time: number): void => {
     // In the menu too: the room goes on beside it, but your own guest stays put.
     const look = input.consumeLook();
     player.still = leanIn || dressing !== null || tuning || using !== null;
+    player.facing = dressing ? Math.atan2(MIRROR.x - player.x, MIRROR.z - player.z) : null;
     if (!leanIn && !using && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {
@@ -1419,7 +1414,10 @@ const frame = (dt: number, time: number): void => {
     if (media.parentElement !== theatre) theatre.replaceChildren(media);
   }
 
-  for (const p of players) p.character.setDistance(camera.position.distanceTo(p.character.group.position));
+  for (const p of players) {
+    p.character.setDistance(camera.position.distanceTo(p.character.group.position));
+    p.character.setOwnEyes(p === player && !walk && !street && view.inside);
+  }
 
   if (testCamera) {
     camera.position.set(...testCamera.from);
