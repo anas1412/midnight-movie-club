@@ -5,6 +5,7 @@ import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
 import { Input } from './core/input';
+import type { Action } from './core/bindings';
 import { detectLayout, type Layout } from './core/keyboard-layout';
 import { angleDelta, clamp, damp, lerp, smoothstep } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
@@ -36,6 +37,7 @@ import { Plates } from './ui/plates';
 import { Hud } from './ui/hud';
 import type { MenuActions, MenuStep } from './ui/menu';
 import type { PropName } from './world/hall';
+import '@fontsource-variable/cabin/index.css';
 import './ui/hud.css';
 import { buildExterior, STREET } from './world/exterior';
 import { boxAt, PANELLING, type Box } from './world/colliders';
@@ -917,7 +919,7 @@ const voiceKey = (i: number): string => `person ${nameOf(i)}`;
 const voiceOf = (i: number): { volume: number; muted: boolean } => settings.voices[voiceKey(i)] ?? { volume: 1, muted: false };
 /** Starts sound for a shared room. Called from the click that hosts or joins. */
 const armVoice = (): void => { voice.arm(); session.setVoice(voice.out); };
-const listPeople = (): void => hud.people.show(session.online && session.me >= 0 ? [...taken].sort((a, b) => a - b).map((i) => ({ i, name: nameOf(i), host: i === session.hostIndex, you: players[i] === player, ...voiceOf(i) })) : [], session.isHost);
+const listPeople = (): void => hud.people.show(session.online && session.me >= 0 ? [...taken].sort((a, b) => a - b).map((i) => ({ i, name: nameOf(i), guest: players[i].character.name, host: i === session.hostIndex, you: players[i] === player, ...voiceOf(i) })) : [], session.isHost);
 const state = new StateMachine('title');
 hud.setState('title');
 hud.setTaught(settings.taught);
@@ -1048,11 +1050,10 @@ const session = new Session(players.length, {
   screen: (stream) => { if (stream) share.watch(stream); else if (!share.own) share.stop(); },
   note: (text) => { hud.say(text, true); netLine(); },
 });
-/** The room's standing status: its code, how many are here, who hosts, who may share. */
+/** The room as it stands: its code, who hosts, who may share. */
 const netLine = (): void => {
   if (!session.online || session.me < 0) { hud.setRoom(null); return; }
-  const host = session.isHost ? 'you host' : `${nameOf(session.hostIndex)} hosts`;
-  hud.setRoom({ code: session.code, detail: `${taken.size} here · ${host}${session.locked ? ' · only the host shares' : ''}` });
+  hud.setRoom(session.code);
   hud.setHost(session.isHost, session.locked);
 };
 const snapshot = (): GuestState => {
@@ -1064,7 +1065,7 @@ const snapshot = (): GuestState => {
 setInterval(() => { if (session.online && session.me >= 0 && !dressing) session.sendState(snapshot()); }, 66);
 const roomParam = (params.get('room') ?? '').toUpperCase();
 // Chat: Enter opens the line, Enter sends it. Your own words show at once; the room gets them over the link.
-const talkers = new Talkers(hud.corner, hud.element, sight);
+const talkers = new Talkers(hud.element, sight);
 const chat = new Chat(hud.corner, (text) => { chat.add(nameOf(players.indexOf(player)), text); session.say(text); }, () => canvas.focus());
 // The television plays when the big screen is dark.
 const tvAt = LAYOUT.find((p) => p.prop === 'tv')!;
@@ -1130,8 +1131,13 @@ state.on((to) => {
 });
 input.enabled = false;
 
-/** Back to the room from the paused screen: the mouse is taken again for looking about. */
-const carryOn = (): void => { state.go('room'); input.lock(); };
+/** Back to the room from the menu: the mouse is taken again for looking about. */
+const carryOn = (): void => {
+  state.go('room');
+  input.lock();
+  // After Escape a browser may keep the mouse from the page until a click. Then say so.
+  window.setTimeout(() => { if (state.current === 'room' && !input.locked && !using) hud.say('Click to look around'); }, 400);
+};
 hud.onCarryOn = () => { carryOn(); share.resume(); voice.resume(); };
 canvas.addEventListener('click', () => {
   // Some browsers only answer the keyboard-layout question once the page has been clicked.
@@ -1164,7 +1170,7 @@ document.addEventListener('pointerlockchange', () => {
     cancelDressing(); stopTuning(); state.go('paused');
   }, 120);
 });
-input.onAction((action) => {
+const act = (action: Action): void => {
   // At a prop its plates take the keys, Escape included.
   if (using) return;
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
@@ -1173,7 +1179,7 @@ input.onAction((action) => {
     cancelDressing();
     stopTuning();
     if (state.current === 'room') { state.go('paused'); input.unlock(); }
-    else if (state.current === 'paused') state.go('room');
+    else if (state.current === 'paused') carryOn();
     return;
   }
   if (state.current === 'title') {
@@ -1181,7 +1187,9 @@ input.onAction((action) => {
     else if (action === 'right') turnArrival(1);
     return;
   }
-  if (state.current !== 'room') return;
+  // What stands in the bar and the menu works from the menu too; watching the film closes it first.
+  if (state.current === 'paused' && action === 'view') carryOn();
+  else if (state.current !== 'room' && !(state.current === 'paused' && ['mic', 'share', 'chat', 'lock'].includes(action))) return;
   if (tuning) {
     if (action === 'left') turnChannel(-1);
     else if (action === 'right') turnChannel(1);
@@ -1211,7 +1219,9 @@ input.onAction((action) => {
   else if (action === 'chat') { if (session.online) chat.open(); }
   else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); }
   else if (action === 'view') leanIn = !leanIn;
-});
+};
+input.onAction(act);
+hud.onPress = act;
 /**
  * The show's one key. Running: sharing your screen, it stops the share and the show with it;
  * otherwise it stops the show. Not running: it asks for a screen to share, which starts the show;
@@ -1242,9 +1252,9 @@ const toggleShow = (): void => {
 addEventListener('keydown', (e) => {
   if (e.code === 'F3') { readout = !readout; e.preventDefault(); }
   // On the street the walking keys are off, and the door opens to the key its prompt shows, E, and
-  // to nothing else. On the pause screen E, Enter and Space carry on, as a click does.
+  // to nothing else. In the menu E carries on, as a click in the room does.
   else if (e.repeat) return;
-  else if ((state.current === 'title' || state.current === 'paused') && (input.bindings.actionFor(e.code) === 'interact' || (state.current === 'paused' && (e.code === 'Enter' || e.code === 'Space')))) {
+  else if ((state.current === 'title' || state.current === 'paused') && (input.bindings.actionFor(e.code) === 'interact')) {
     // Not while typing in a box on the pause screen, nor on one of its buttons, which the key presses.
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement || e.target instanceof HTMLSelectElement) return;
     if (state.current === 'title') tryDoor();
@@ -1256,21 +1266,8 @@ addEventListener('keydown', (e) => {
 const leanFromQ = new Quaternion(), leanToQ = new Quaternion();
 const focus = new Vector3();
 const seatAt = new Vector3(), leanFrom = new Vector3(), leanAt = new Vector3(0, UP + SCREEN.y, -ROOM.halfDepth);
-// Frame rate for the counter: counted over half a second, with the slowest frame in that time, which is what a stutter looks like.
-const counted = { frames: 0, since: performance.now(), last: performance.now(), worst: 0 };
-const countFrame = (): void => {
-  const now = performance.now();
-  counted.worst = Math.max(counted.worst, now - counted.last);
-  counted.last = now;
-  counted.frames++;
-  const span = now - counted.since;
-  if (span < 500) return;
-  hud.setFps((counted.frames * 1000) / span, counted.worst);
-  counted.frames = 0; counted.since = now; counted.worst = 0;
-};
 const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const frame = (dt: number, time: number): void => {
-  countFrame();
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
   const house = houseLight(showLevel);
   const street = state.current === 'title';
@@ -1318,11 +1315,12 @@ const frame = (dt: number, time: number): void => {
     player.x = PORCH.x; player.z = PORCH.z;
     p.update(dt, idleMotion);
     for (const other of players) if (other !== player) other.character.group.visible = false;
-  } else if (state.current !== 'paused') {
+  } else {
     // Watching the film: the mouse and the walk keys do nothing until the view is left.
+    // In the menu too: the room goes on beside it, but your own guest stays put.
     const look = input.consumeLook();
     player.still = leanIn || dressing !== null || tuning || using !== null;
-    if (!leanIn && !using) view.look(look.dx, look.dy, look.wheel);
+    if (!leanIn && !using && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);
@@ -1395,14 +1393,13 @@ const frame = (dt: number, time: number): void => {
   const propHere = idle ? atProp() : null;
   const atStep = street && !walk && step === frame;
   hud.arrival.show(atStep);
-  if (atStep && !hud.arrival.writing) hud.setPrompt('Step inside', seatAt.set(0.33, 1.05, FRONT + 0.05), camera);
-  else if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
+  if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
   else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.4 + Math.sin(tvAt.yaw) * 0.25, UP + 0.8, tvAt.z - Math.sin(tvAt.yaw) * 0.4 + Math.cos(tvAt.yaw) * 0.25), camera);
-  else if (seat) hud.setPrompt('Sit', seatAt.set(seat.x, UP + seat.y + 0.55, seat.z), camera);
+  else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, UP + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
-  // Who is talking, paused or not: listed bottom left, and a speaker over each talker's head, above their name.
+  // Who is talking, and whom you are looking at: their name over their head.
   camera.updateMatrixWorld();
   talkers.update(session.online ? players.filter((p) => p === player || p.present).map((p) => (p === player
     ? { i: players.indexOf(p), name: `${nameOf(players.indexOf(p))} (you)`, level: voice.myLevel(), character: null, visible: false }

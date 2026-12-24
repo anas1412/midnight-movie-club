@@ -1,183 +1,125 @@
-:root { --paper: #ede0c4; --brass: #c9a24b; --soot: #1b1410; --amber: #ffb868; }
+/*
+ * One hand for everything drawn over the game: Cabin, a paper-coloured keycap, and lamp yellow for
+ * whatever is on. Words stand straight on the picture with a soft dark edge; what has to be read or
+ * written in stands in a dark box. Sizes follow the window: 1em is 21.6 px in a 1920 by 1080 one,
+ * and nothing is set smaller than .85em (18 px is the least a game on a PC should use at 1080p:
+ * Xbox Accessibility Guideline 101).
+ */
+:root { --paper: #f1e6cf; --lamp: #ffc56b; --ink: #24150e; --dark: #0b0605e6; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 canvas#game { display: block; width: 100vw; height: 100vh; outline: none; position: relative; z-index: 1; }
 /* The television's picture: behind the canvas, seen through the window in the set's screen. */
 .tube { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
 .tube.on { display: block; }
 .tube iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
-.hud { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: var(--paper); font-family: Georgia, 'Times New Roman', serif; user-select: none; }
-.icon { display: inline-flex; width: 1.25em; height: 1.25em; }
-.icon svg { width: 100%; height: 100%; }
-
-
-/* The pause screen, laid out as a page: heading, actions, then two cards side by side that
-   stack in a narrow window. Sized by the window's width or height, whichever is tighter; if a full
-   room is still taller than the window it starts at the top and scrolls, never cut off. */
-.paused { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 1.6em; padding: 2.5em 1em; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9a24b55 transparent; opacity: 0; transition: opacity .25s; background: radial-gradient(ellipse at center, #000a, #000d); font: 400 clamp(12px, min(1.05vw, 1.9vh), 17px) Georgia, serif; }
-.hud[data-state='paused'] .paused { pointer-events: auto; cursor: pointer; }
-.paused-card, .paused button, .paused input { cursor: auto; }
-.paused-head { display: grid; justify-items: center; gap: .5em; }
-.paused-title { display: flex; align-items: center; gap: .35em; font-size: 3.4em; font-weight: 700; line-height: 1; }
-.paused-title .icon { color: var(--brass); }
-.paused-title .icon svg { width: .8em; height: .8em; display: block; }
-.paused-head small { font-size: .9em; letter-spacing: .28em; text-transform: uppercase; color: var(--brass); }
-.paused-actions { display: flex; gap: 3em; }
-.paused-cards { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 1.4em; max-width: 100%; }
-.paused-card { display: grid; gap: 1.1em; padding: 1.3em 1.6em; border-radius: .7em; background: #120d0ae0; border: 1px solid #c9a24b40; box-shadow: 0 10px 30px #0008; cursor: auto; }
-.card-title, .people-title { font-style: italic; font-size: 1.15em; color: var(--amber); letter-spacing: .04em; }
-.hud[data-state='paused'] .paused { opacity: 1; }
-
-/* The key legend: bottom right, one line for each thing you can press, in groups. */
-.legend { position: absolute; right: 2vw; bottom: 3vh; display: grid; gap: 1.1em; justify-items: end; opacity: 0; transition: opacity .5s; white-space: nowrap; filter: drop-shadow(0 2px 6px #000c); font-size: clamp(11px, .9vw, 14px); }
-.hud[data-state='room'] .legend { opacity: .9; }
-.hud.watching .legend { opacity: 0; }
-.legend-group { display: grid; gap: .5em; justify-items: end; }
-.legend-item.off, .legend-group:not(:has(.legend-item:not(.off))) { display: none; }
-.legend-item { display: flex; align-items: center; gap: .55em; }
-.legend-item .icon { color: var(--brass); transition: color .2s; }
-.legend-label { letter-spacing: .12em; text-transform: uppercase; font-size: .86em; transition: color .2s; }
-/* Something that is switched on is lit: the show running, your screen shared, your microphone open. */
-.legend-item.lit .icon, .legend-item.lit .legend-label { color: var(--amber); }
-.legend-item.live .icon, .legend-item.live .legend-label { color: #ff6a55; }
-/* A small window keeps the icons and keys and drops the words. */
-@media (max-width: 900px), (max-height: 520px) { .legend .legend-label { display: none; } }
-
-/* First steps: bottom centre, until they have been done once. */
-.hints { position: absolute; left: 50%; bottom: 3vh; transform: translateX(-50%); display: flex; gap: 2.2vw; opacity: 0; transition: opacity .8s; white-space: nowrap; filter: drop-shadow(0 2px 6px #000c); font-size: clamp(12px, 1vw, 16px); }
-.hints .legend-item { gap: .35em; }
-.hints .legend-label { margin-left: .3em; }
-.hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: .92; }
-
-/* A keycap: a pressed-brass key with a lit top face. */
-.key { box-sizing: border-box; display: inline-grid; place-items: center; min-width: 1.9em; height: 1.9em; padding: 0 .35em; border-radius: .34em;
-  font: 700 1em/1 Georgia, serif; color: #2a1c10;
-  background: linear-gradient(#f6e7c4, #d8bf88 58%, #b99455);
-  box-shadow: inset 0 1px 0 #fff8e4, inset 0 -.16em 0 #8a6a34, 0 .14em 0 #4a3418, 0 .28em .5em #000a; }
-.key-wide { font-size: .78em; min-width: 2.9em; height: 2.44em; letter-spacing: .04em; text-transform: uppercase; }
-
-.prompt { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .55em; font-size: clamp(14px, 1.3vw, 20px); opacity: 0; transition: opacity .18s; filter: drop-shadow(0 2px 8px #000); }
-.prompt.on { opacity: 1; }
-.hud[data-state='paused'] .prompt { opacity: 0; }
-.prompt-text { letter-spacing: .14em; text-transform: uppercase; font-weight: 700; text-shadow: 0 0 10px #000; }
-/* The key and its word bob together, as one prompt: the box itself is placed by a transform. */
-.prompt > * { animation: nudge 1.4s ease-in-out infinite; }
-@keyframes nudge { 50% { transform: translateY(-.14em); } }
-
-.readout { position: absolute; right: 12px; top: 10px; margin: 0; font: 12px/1.45 Consolas, monospace; color: #cfe8cf; background: #000a; padding: 6px 9px; display: none; }
-.readout.on { display: block; }
-
-/* Frame counter: top left corner, above the room card. */
-.fps { position: absolute; left: 2vw; top: 1.6vh; display: flex; gap: .9em; font: 700 clamp(10px, .8vw, 13px)/1 Consolas, 'Courier New', monospace; letter-spacing: .06em; color: #cfe8cf; text-shadow: 0 1px 4px #000, 0 0 2px #000; }
-.fps-worst { font-weight: 400; opacity: .75; }
-.fps.slow .fps-rate { color: var(--amber); }
-.fps.hitch .fps-worst { color: #ff6a55; opacity: 1; }
-
-/* Where you are: top left, the room's code over who is in it. */
-.net { position: absolute; left: 2vw; top: calc(1.6vh + 2.2em); opacity: 0; transition: opacity .4s; filter: drop-shadow(0 2px 6px #000c); padding-left: .8em; border-left: 2px solid var(--brass); }
-.hud:not([data-state='title']) .net.on { opacity: .92; }
-.hud.watching:not([data-state='title']) .net.on { opacity: 0; }
-.net-code { font: 700 clamp(15px, 1.35vw, 22px)/1.1 Georgia, serif; letter-spacing: .3em; color: var(--paper); user-select: text; }
-.net-detail { margin-top: .3em; font-size: clamp(10px, .85vw, 13px); letter-spacing: .14em; text-transform: uppercase; color: var(--brass); }
-
-/* What just happened: top centre, gone after a few seconds. Shown even while leaning in to watch. */
-.toast { position: absolute; left: 50%; top: 2.6vh; transform: translate(-50%, -.6em); max-width: 60vw; padding: .5em 1.1em; border-radius: 2em; background: #120d0acc; border: 1px solid #c9a24b55; font: italic 400 clamp(12px, 1.05vw, 17px) Georgia, serif; color: var(--amber); text-align: center; opacity: 0; transition: opacity .35s, transform .35s; }
-.hud:not([data-state='title']) .toast.on { opacity: 1; transform: translate(-50%, 0); }
-
 /* Watching: the film itself over the whole window, in its own colours. */
 .theatre { position: fixed; inset: 0; z-index: 2; background: #000; display: none; pointer-events: none; }
 .theatre.on { display: block; }
 .theatre > * { width: 100%; height: 100%; object-fit: contain; display: block; }
 
-.menu-button { font: inherit; letter-spacing: .24em; text-transform: uppercase; color: var(--paper); background: none; border: 0; border-bottom: 1px solid #0000; padding: .25em 0; cursor: pointer; text-shadow: inherit; transition: color .15s, border-color .15s, letter-spacing .15s; }
-.menu-button:hover, .menu-button:focus-visible { color: var(--amber); border-bottom-color: var(--amber); letter-spacing: .28em; outline: none; }
-.paused-invite { font-size: 1.05em; }
-.hud[data-state='paused'] .paused-invite { pointer-events: auto; }
+.hud { position: fixed; inset: 0; z-index: 3; pointer-events: none; user-select: none; color: var(--paper);
+  font: 600 clamp(14px, min(1.125vw, 2vh), 34px)/1.3 'Cabin Variable', Cabin, 'Segoe UI', sans-serif; text-shadow: 0 1px 4px #000, 0 0 14px #000c; }
+.off { display: none !important; }
+.lit { color: var(--lamp); }
+.icon { display: inline-flex; flex: none; width: 1.35em; height: 1.35em; }
+.icon svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #000a); }
+.key { box-sizing: border-box; flex: none; display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .45em; border-radius: .4em; background: var(--paper); color: var(--ink); font: 700 .86em/1 'Cabin Variable', Cabin, sans-serif; text-shadow: none; }
+.press { font: inherit; color: inherit; text-shadow: inherit; background: none; border: 0; padding: 0; cursor: pointer; pointer-events: auto; }
+.press.lit, .press:hover:not(:disabled), .press:focus-visible { color: var(--lamp); outline: none; }
+.press:disabled { cursor: default; color: inherit; }
+.press:disabled .key { display: none; }
+.item, .row { display: flex; align-items: center; gap: .55em; white-space: nowrap; }
+.row { box-sizing: border-box; width: 100%; min-height: 2.7em; text-align: left; }
+.row-what { flex: 1; }
+.box { background: var(--dark); border-radius: .78em; padding: .6em 1.35em; box-sizing: border-box; text-shadow: none; }
 
-/* Sound: a mute button and a slider on the pause screen. */
-.sound { display: flex; align-items: center; gap: .9em; letter-spacing: .12em; }
-.sound > .sound-what { min-width: 9em; }
-.hud[data-state='paused'] .sound { pointer-events: auto; }
-.sound-mute { display: grid; place-items: center; width: 2.4em; height: 2.4em; font-size: 1.2em; color: var(--brass); background: none; border: 1px solid #c9a24b66; border-radius: 50%; cursor: pointer; }
-.sound-mute:hover, .sound-mute:focus-visible { color: var(--amber); border-color: var(--amber); outline: none; }
-.sound-slider { width: 11em; accent-color: var(--brass); cursor: pointer; }
-.is-muted .sound-slider { opacity: .45; }
-.sound-value { min-width: 4em; text-align: left; color: var(--paper); text-transform: uppercase; }
+/* The bar: bottom centre, what is pressed all evening, on a shade so that it reads over a pale floor. */
+.hud::before { content: ''; position: absolute; inset: auto 0 0; height: 16vh; background: linear-gradient(#0000, #000b); opacity: 0; transition: opacity .3s; }
+.hud[data-state='room']:not(.watching)::before, .hud[data-state='paused']::before { opacity: 1; }
+.bar { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; gap: 2.2em; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.hud[data-state='room'] .bar, .hud[data-state='paused'] .bar { opacity: 1; visibility: visible; }
+.hud.watching[data-state='room'] .bar, .hud.dressing .bar, .hud.using .bar { opacity: 0; visibility: hidden; }
+/* In the menu E goes back to the room, so it is not offered for standing up. */
+.hud[data-state='paused'] .stand { display: none; }
+/* First steps: over the bar, until they have been done once. */
+.hints { position: absolute; left: 50%; bottom: 5em; transform: translateX(-50%); display: flex; gap: 2.2em; opacity: 0; transition: opacity .8s; }
+.hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
+.hints .key { margin-right: -.25em; }
+.hints .key:last-of-type { margin-right: .2em; }
+
+.prompt { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .55em; font-size: 1.1em; white-space: nowrap; opacity: 0; transition: opacity .18s; }
+.hud[data-state='room'] .prompt.on { opacity: 1; }
+.hud.dressing .prompt, .hud.using .prompt { opacity: 0; }
+
+/* What just happened: top centre, gone after a few seconds. Shown even while leaning in to watch. */
+.toast { position: absolute; left: 50%; top: 1.4em; transform: translate(-50%, -.6em); max-width: 60vw; padding: .5em 1.1em; border-radius: .78em; background: var(--dark); text-shadow: none; text-align: center; opacity: 0; transition: opacity .35s, transform .35s; }
+.hud:not([data-state='title']) .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* The menu: down the right side, the rest of the room left in view. In a low window it scrolls. */
+.menu-shade { position: absolute; inset: 0; background: linear-gradient(90deg, #0000 calc(100% - 46em), #080403e8 calc(100% - 26em)); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.hud[data-state='paused'] .menu-shade { opacity: 1; visibility: visible; pointer-events: auto; cursor: pointer; }
+.menu { position: absolute; right: 2.2em; top: 0; box-sizing: border-box; width: 25.4em; max-width: calc(100vw - 2em); max-height: calc(100vh - 3em); padding: 1.6em .5em .4em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; cursor: auto; }
+.menu > .row:first-child { justify-content: space-between; }
+.menu-code { font-size: 1.35em; letter-spacing: .06em; user-select: text; }
+.menu .row > .press { display: flex; align-items: center; gap: .5em; }
+.volume-of { flex: none; box-sizing: border-box; width: 8.6em; overflow: hidden; text-overflow: ellipsis; }
+.person .volume-of { width: 5.45em; }
+.person { min-height: 2.9em; }
+.people { margin: .4em 0; }
+.people:empty { display: none; }
+.face { flex: none; width: 2.65em; height: 2.65em; border-radius: 50%; object-fit: cover; background: #f1e6cf1a; margin-right: .15em; }
+.crown { flex: none; opacity: .45; }
+.crown.lit, .crown:hover, .crown:focus-visible { opacity: 1; }
+.menu-keys { margin-top: .3em; }
+.menu-keys .row { min-height: 2.35em; }
+.slider { appearance: none; flex: 1; min-width: 0; height: 1.6em; margin: 0; background: none; cursor: pointer; pointer-events: auto; --at: 100%; }
+.slider::-webkit-slider-runnable-track { height: .28em; border-radius: .14em; background: linear-gradient(90deg, var(--paper) var(--at), #f1e6cf40 var(--at)); }
+.slider::-moz-range-track { height: .28em; border-radius: .14em; background: linear-gradient(90deg, var(--paper) var(--at), #f1e6cf40 var(--at)); }
+.slider::-webkit-slider-thumb { appearance: none; width: .95em; height: .95em; margin-top: -.335em; border-radius: 50%; border: 0; background: var(--paper); }
+.slider::-moz-range-thumb { width: .95em; height: .95em; border-radius: 50%; border: 0; background: var(--paper); }
+.slider:hover, .slider:focus-visible { --paper: var(--lamp); outline: none; }
 
 /* Chat: recent lines in the corner, and a line to type in. */
-.corner-talk { position: absolute; left: 2vw; bottom: 3vh; width: min(30em, 36vw); display: flex; flex-direction: column; gap: .8em; font-size: clamp(13px, 1.05vw, 17px); }
-.chat { opacity: 0; transition: opacity .4s; }
-/* Who is talking: one line each, above the chat; only those talking now are shown. */
-.talkers { display: grid; gap: .3em; justify-items: start; }
-.talker { display: none; align-items: center; gap: .5em; padding: .2em .8em .2em .55em; border-radius: 2em; background: #120d0acc; border: 1px solid #c9a24b66; font: 700 .82em Georgia, serif; letter-spacing: .14em; text-transform: uppercase; color: var(--paper); }
-.talker.on { display: flex; }
-.talker .icon { color: var(--amber); }
-.talker .icon svg { width: 1.1em; height: 1.1em; display: block; }
-.hud[data-state='title'] .talkers, .hud[data-state='theatre'] .talkers { display: none; }
-/* Over each guest's head: their name on a plate like those of the talkers' list, centred. */
-.name-tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: .55em; padding-bottom: .5em; transform-origin: 50% 100%; font-size: clamp(11px, .95vw, 16px); opacity: 0; transition: opacity .25s; }
-.name-tag.on { opacity: 1; }
-/* The space after the last letter is taken off again, or the name would stand left of the middle. */
-.name-plate { max-width: 14em; padding: .32em .85em; border-radius: 2em; background: #120d0acc; border: 1px solid #c9a24b66; font: 700 1em/1.15 Georgia, serif; letter-spacing: .14em; text-indent: .14em; text-transform: uppercase; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s, border-color .2s; }
-.name-tag.talking .name-plate { color: var(--amber); border-color: var(--amber); }
-/* A film is on: the names step back, so that those in front of the screen do not cover it. */
-.hud.showing .name-tag.on:not(.talking) { opacity: .4; }
-/* While they talk, above the name: a speaker in a warm, breathing aura. */
-.talk-mark { position: relative; display: grid; place-items: center; width: 1em; height: 1em; font-size: clamp(18px, 1.5vw, 26px); opacity: 0; transition: opacity .2s; }
-.talk-mark::before { content: ''; position: absolute; inset: -.6em; border-radius: 50%; background: radial-gradient(circle, #ffc96a99 0%, #e0a03d55 35%, #c9a24b00 70%); animation: aura 1.1s ease-in-out infinite; }
-.name-tag.talking .talk-mark { opacity: 1; }
-.talk-mark .icon { position: relative; color: #ffe3a8; filter: drop-shadow(0 0 3px #ffb84d) drop-shadow(0 1px 2px #000a); }
-.talk-mark .icon svg { width: 1em; height: 1em; display: block; }
-@keyframes aura { 0%, 100% { transform: scale(.8); opacity: .65; } 50% { transform: scale(1.15); opacity: 1; } }
-.hud[data-state='title'] .name-tag, .hud[data-state='theatre'] .name-tag, .hud[data-state='paused'] .name-tag, .hud.watching .name-tag, .hud.dressing .name-tag, .hud.using .name-tag { display: none; }
+.corner-talk { position: absolute; left: 1.8em; bottom: 1.5em; width: min(24em, 28vw); }
+.chat { opacity: 0; transition: opacity .3s; font-weight: 500; }
 .hud.online[data-state='room'] .chat, .hud.online[data-state='paused'] .chat { opacity: 1; }
-.hud.watching .chat:not(.typing) { opacity: 0; }
-.chat-line { margin-top: .25em; text-shadow: 0 1px 6px #000, 0 0 2px #000; transition: opacity 1.5s; overflow-wrap: anywhere; }
-.chat-line b { color: var(--brass); font-weight: 700; }
+.hud.watching .chat:not(.typing), .hud.using .chat { opacity: 0; }
+.chat-line { margin-top: .28em; transition: opacity 1.5s; overflow-wrap: anywhere; }
+.chat-line b { color: var(--lamp); font-weight: 700; }
 .chat-line.old { opacity: 0; }
 .chat.typing .chat-line.old { opacity: .75; }
-.chat-notice { font-style: italic; color: var(--amber); }
-.chat-field { display: none; width: 100%; box-sizing: border-box; margin-top: .5em; font: inherit; color: var(--paper); background: #000a; border: 0; border-bottom: 2px solid var(--brass); padding: .35em .5em; outline: none; user-select: text; }
+.chat-field { display: none; width: 100%; box-sizing: border-box; margin-top: .6em; font: inherit; color: var(--paper); background: var(--dark); border: 0; border-radius: .5em; padding: .5em .8em; outline: none; user-select: text; }
+.chat-field::placeholder, .arrival-field::placeholder { color: var(--paper); opacity: .5; }
 .chat.typing .chat-field { display: block; pointer-events: auto; }
 
-/* Who is in the room, each with their own volume. */
-.sound-what { opacity: .7; text-transform: uppercase; }
-/* A card of its own, as a table: name, mute, volume, value, and for the host a hand-over. */
-.people { letter-spacing: .12em; grid-template-columns: auto auto auto auto auto; align-items: center; column-gap: .9em; row-gap: .6em; }
-.people:empty { display: none; }
-.people-title { grid-column: 1 / -1; margin-bottom: .2em; }
-.people-row { display: contents; }
-.people-name { grid-column: 1; padding-right: 1em; text-transform: uppercase; color: var(--paper); transition: color .15s; white-space: nowrap; }
-.people-row .sound-slider { width: 8em; }
-.people-row.speaking .people-name { color: var(--amber); }
-.people-row .sound-mute { font-size: 1em; }
-.people-give { font-size: .9em; letter-spacing: .16em; color: var(--brass); white-space: nowrap; }
-.people-give:hover, .people-give:focus-visible { letter-spacing: .16em; }
+/* Over a guest's head: their name while they talk, or while you look at them. */
+.name-tag { position: absolute; left: 0; top: 0; padding-bottom: .4em; transform-origin: 50% 100%; opacity: 0; transition: opacity .25s; }
+.name-tag.on { opacity: 1; }
+.name-plate { display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap; }
+.name-plate .icon { display: none; }
+.name-tag.talking { color: var(--lamp); }
+.name-tag.talking .icon { display: inline-flex; }
+.hud[data-state='title'] .name-tag, .hud[data-state='theatre'] .name-tag, .hud.watching .name-tag, .hud.dressing .name-tag, .hud.using .name-tag { display: none; }
 
-/* In a shared room only the host runs the show, so only the host is shown its key. */
-.hud.online:not(.hosting) .host-only { display: none; }
-
-/* At the dressing mirror. */
-.dress { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); display: grid; justify-items: center; gap: .5em; font-size: clamp(14px, 1.3vw, 20px); opacity: 0; transition: opacity .2s; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
+/* Choosing: at the dressing mirror, and at the television. */
+.dress { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: 22em; opacity: 0; transition: opacity .2s; }
 .hud.dressing[data-state='room'] .dress { opacity: 1; }
-.hud.dressing .legend, .hud.dressing .prompt { opacity: 0; }
-.hud.using .legend, .hud.using .prompt, .hud.using .hints { opacity: 0; }
-.dress-label { font-style: italic; color: var(--amber); letter-spacing: .04em; }
-.dress-row { display: flex; align-items: center; gap: .9em; }
-.dress-name { font: 700 2.1em/1.1 Georgia, serif; min-width: 5.2em; text-align: center; }
-.dress-keys { display: flex; align-items: center; gap: .55em; margin-top: .2em; }
-.dress-keys .legend-label { margin-right: 1.1em; }
-.dress-keys .legend-label:last-child { margin-right: 0; }
-.dress-note { min-height: 1.3em; font-style: italic; color: var(--amber); }
+.dress .row { justify-content: space-between; }
+.dress-name { flex: 1; text-align: center; font-size: 1.22em; color: var(--lamp); }
+.dress-label, .dress-note { text-align: center; }
+.dress-label { margin-top: .4em; }
+.dress-label:empty, .dress-note:empty { display: none; }
 
-/* Outside: who you come as, and your name, laid out as the mirror's chooser is. */
-.arrival { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); display: grid; justify-items: center; gap: .45em; padding: .9em 1.8em .5em; font-size: clamp(14px, 1.3vw, 20px); background: #120d0ad9; border: 1px solid #c9a24b66; border-radius: .5em; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+/* Outside: your name, who you come as and the way in, beside the guest on the step. The street's
+   camera frames the house by the window's height, so the box keeps to the guest by the height too. */
+.arrival { position: absolute; left: calc(50% + 25.5vh); top: 53vh; width: 22.2em; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
 .arrival.on { opacity: 1; visibility: visible; pointer-events: auto; }
-.arrival .dress-name { font-size: 1.7em; }
-.arrival-turn { font: inherit; color: inherit; background: none; border: 0; padding: .2em; cursor: pointer; border-radius: .4em; }
-.arrival-turn:hover, .arrival-turn:focus-visible { outline: 1px solid var(--amber); }
-.arrival-line { display: flex; align-items: center; gap: .7em; cursor: text; border-bottom: 2px solid var(--brass); padding: .15em .2em; }
-.arrival.writing .arrival-line { border-bottom-color: var(--amber); }
-.arrival-what { font-style: italic; color: var(--amber); }
-.arrival-field { width: 12em; font: 700 1.15em Georgia, serif; color: var(--paper); background: none; border: 0; outline: none; padding: .15em 0; user-select: text; }
-.arrival-field::placeholder { color: var(--paper); opacity: .5; font-weight: 400; font-style: italic; }
-.arrival-line .icon { color: var(--brass); }
+.arrival-what { flex: none; width: 4.4em; }
+.arrival-field { flex: 1; min-width: 0; font: inherit; font-size: 1.22em; color: var(--paper); background: none; border: 0; border-bottom: 2px solid #f1e6cf55; border-radius: 0; outline: none; padding: .1em 0; user-select: text; }
+.arrival.writing .arrival-field { border-bottom-color: var(--lamp); }
+.arrival:not(.writing) .arrival-written, .arrival.writing .arrival-enter { display: none; }
+/* A window taller than it is wide has no room beside the guest: the box goes under them. */
+@media (max-aspect-ratio: 5/4) { .arrival { left: 50%; top: auto; bottom: 1.5em; transform: translateX(-50%); } }
+
+.readout { position: absolute; right: 12px; top: 10px; margin: 0; font: 12px/1.45 Consolas, monospace; color: #cfe8cf; background: #000a; padding: 6px 9px; display: none; }
+.readout.on { display: block; }

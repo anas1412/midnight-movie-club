@@ -31,7 +31,8 @@ export class Input {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     // Keys typed into a text field are words, not commands.
-    if (e.target instanceof HTMLInputElement) return;
+    // On a slider only the arrows are the page's own: every other key is still the game's.
+    if (e.target instanceof HTMLInputElement && (e.target.type !== 'range' || e.code.startsWith('Arrow'))) return;
     const hint = inferLayout(e.code, e.key);
     if (hint) for (const fn of this.layoutListeners) fn(hint);
     const action = this.bindings.actionFor(e.code);

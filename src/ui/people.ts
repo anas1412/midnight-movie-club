@@ -4,15 +4,26 @@ export interface Person {
   /** Which guest of the cast they play. */
   i: number;
   name: string;
+  /** The guest's own name, for their portrait (public/faces). */
+  guest: string;
   host: boolean;
   you: boolean;
   volume: number;
   muted: boolean;
 }
 
+/** A volume slider, 0..1. Its filled part follows `--at`. */
+export function slider(label: string, change: (volume: number) => void): HTMLInputElement {
+  const s = document.createElement('input');
+  s.type = 'range'; s.className = 'slider'; s.min = '0'; s.max = '100'; s.step = '5';
+  s.ariaLabel = label;
+  s.addEventListener('input', () => { s.style.setProperty('--at', `${s.value}%`); change(Number(s.value) / 100); });
+  return s;
+}
+
 /**
- * Who is in the room, on the pause screen. Every other person has their own
- * mute button and volume slider; they change what you hear and nobody else.
+ * Everyone else in the room, in the menu: their face, their name, and how loud they are for you.
+ * All the way down is silent. It changes what you hear and nobody else.
  */
 export class People {
   private root: HTMLElement;
@@ -20,55 +31,40 @@ export class People {
 
   constructor(parent: HTMLElement, private change: (i: number, volume: number, muted: boolean) => void, private give: (i: number) => void) {
     this.root = document.createElement('div');
-    this.root.className = 'people paused-card';
+    this.root.className = 'people';
     parent.appendChild(this.root);
   }
 
-  /** `hosting`: this browser hosts the room, so each other person gets a button that hands it to them. */
+  /** `hosting`: this browser hosts the room, so each other person gets a crown that hands it to them. */
   show(list: Person[], hosting = false): void {
     this.root.replaceChildren();
     this.rows.clear();
-    if (list.length < 2) return;
-    const title = document.createElement('div');
-    title.className = 'people-title';
-    title.textContent = 'In the room';
-    this.root.appendChild(title);
     for (const p of list) {
+      if (p.you) continue;
       const row = document.createElement('div');
-      row.className = 'people-row';
+      row.className = 'row person';
+      const face = document.createElement('img');
+      face.className = 'face'; face.alt = ''; face.src = `${import.meta.env.BASE_URL}faces/${p.guest.toLowerCase()}.jpg`;
       const name = document.createElement('span');
-      name.className = 'people-name';
-      name.textContent = p.name + (p.you ? ' (you)' : '') + (p.host ? ' · host' : '');
-      row.appendChild(name);
-      if (!p.you) {
-        let muted = p.muted;
-        const mute = document.createElement('button');
-        mute.type = 'button'; mute.className = 'sound-mute';
-        const slider = document.createElement('input');
-        slider.type = 'range'; slider.className = 'sound-slider'; slider.min = '0'; slider.max = '100'; slider.step = '5';
-        slider.value = String(Math.round(p.volume * 100));
-        slider.ariaLabel = `Volume of ${p.name}`;
-        const value = document.createElement('span');
-        value.className = 'sound-value';
-        const paint = (): void => {
-          mute.replaceChildren(icon(muted ? 'muted' : 'sound'));
-          mute.ariaLabel = `${muted ? 'Unmute' : 'Mute'} ${p.name}`;
-          value.textContent = muted ? 'Muted' : `${slider.value}%`;
-          row.classList.toggle('is-muted', muted);
-        };
-        mute.addEventListener('click', () => { muted = !muted; paint(); this.change(p.i, Number(slider.value) / 100, muted); });
-        slider.addEventListener('input', () => { muted = false; paint(); this.change(p.i, Number(slider.value) / 100, false); });
-        paint();
-        row.append(mute, slider, value);
-        if (hosting) {
-          const make = document.createElement('button');
-          make.type = 'button'; make.className = 'menu-button people-give';
-          make.textContent = 'Make host';
-          make.ariaLabel = `Make ${p.name} the host`;
-          // Stops the click from also counting as "click to carry on".
-          make.addEventListener('click', (e) => { e.stopPropagation(); this.give(p.i); });
-          row.appendChild(make);
-        }
+      name.className = 'volume-of';
+      name.textContent = p.name;
+      const volume = slider(`Volume of ${p.name}`, (v) => this.change(p.i, v, false));
+      volume.value = String(p.muted ? 0 : Math.round(p.volume * 100));
+      volume.style.setProperty('--at', `${volume.value}%`);
+      row.append(face, name, volume);
+      if (hosting) {
+        const crown = document.createElement('button');
+        crown.type = 'button'; crown.className = 'press crown';
+        crown.title = `Make ${p.name} the host`;
+        crown.ariaLabel = crown.title;
+        crown.append(icon('crown'));
+        crown.addEventListener('click', () => { crown.blur(); this.give(p.i); });
+        row.append(crown);
+      } else if (p.host) {
+        const crown = icon('crown');
+        crown.classList.add('crown', 'lit');
+        crown.title = `${p.name} is the host`;
+        row.append(crown);
       }
       this.rows.set(p.i, row);
       this.root.appendChild(row);
@@ -77,6 +73,6 @@ export class People {
 
   /** Lights up whoever is speaking. */
   speaking(i: number, on: boolean): void {
-    this.rows.get(i)?.classList.toggle('speaking', on);
+    this.rows.get(i)?.classList.toggle('lit', on);
   }
 }

@@ -5,11 +5,15 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 ## 2026-12-24
 
 ### Added
-- Everyone's name is over their head, with the speaker above it while they talk. A name hides when a guest, furniture or anything else is in front of it, and fades back while a film is on.
+- Names over heads: a guest's name shows while they talk, in yellow with a speaker beside it, and while you look at them. It hides when a guest, furniture or anything else is in front of it.
 - Alt lets the mouse go without pausing: the room, the film and your keys carry on. Alt again, or a click in the room, takes it back.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
+- New screen controls, larger and in plain words. Four things stay at the bottom: Mic, Share, Chat and Menu, yellow when on. The rest moved into the menu.
+- The menu (Escape) replaces the pause page: it opens beside the room, which carries on. It has the room's code and invite, a volume for the screens and for each person with their face, and the other keys. The host hands the room over with the crown.
+- Outside, your name, your guest and the way in are in one box beside your guest.
+- The frame counter is gone from the corner; F3 still shows it.
 - The Raccoon comes dressed for the party: ivory dinner jacket with a black satin collar, black tie and a red carnation. The eyeshade and sleeve garters are gone.
 - Running (Shift) is over half as fast again, and is a real run: both feet leave the floor, the body leans in and the arms pump.
 - The game draws with WebGPU, which loads sooner and runs a full room faster. Browsers without it get WebGL 2 by themselves; add `?gl=1` to the address to ask for it.
