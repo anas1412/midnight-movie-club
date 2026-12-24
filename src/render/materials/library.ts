@@ -54,6 +54,9 @@ export function createMaterials(papers: { wall?: Texture } = {}): Materials {
   };
   const hex = (c: ColorRepresentation): string => new Color(c).getHexString();
 
+  /** Soft, folded and buttoned things turn from light to shade within centimetres: their baked light is finer (lightmap.ts). */
+  const folded = <T extends Material>(m: T): T => { m.userData.lightDetail = 3; return m; };
+
   return {
     get floor() { return cached('floor', () => new MeshStandardMaterial({ ...tex('planks'), color: 0x9a6a44 })); },
     get wallpaper() { return cached('wallpaper', () => new MeshStandardMaterial({ map: papers.wall ?? null, color: 0xb9a596, roughness: 0.88 })); },
@@ -72,10 +75,10 @@ export function createMaterials(papers: { wall?: Texture } = {}): Materials {
     velvet: (color) =>
       cached(`velvet:${hex(color)}`, () => {
         const sheen = new Color(color).lerp(new Color(0xffffff), 0.45);
-        return new MeshPhysicalMaterial({ ...tex('pile'), color, sheen: 1, sheenColor: sheen, sheenRoughness: 0.45, side: DoubleSide });
+        return folded(new MeshPhysicalMaterial({ ...tex('pile'), color, sheen: 1, sheenColor: sheen, sheenRoughness: 0.45, side: DoubleSide }));
       }),
     leather: (color) =>
-      cached(`leather:${hex(color)}`, () => new MeshStandardMaterial({ ...tex('hide'), color, roughness: 1, envMapIntensity: 1.6 })),
+      cached(`leather:${hex(color)}`, () => folded(new MeshStandardMaterial({ ...tex('hide'), color, roughness: 1, envMapIntensity: 1.6 }))),
     felt: (color) =>
       cached(`felt:${hex(color)}`, () => {
         const sheen = new Color(color).lerp(new Color(0xffffff), 0.3);

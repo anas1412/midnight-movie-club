@@ -115,7 +115,7 @@ export function armchair(mats: Materials): Prop {
   const base = plan(horseshoe(HALF + 0.12, FRONT - 0.02, BACK - 0.1, 0.3), 0.06);
   add(g, shell(base, () => [[-0.05, 0.13], [0, 0.13], [0.016, 0.118], [0.016, 0.075], [0.004, 0.06], [-0.05, 0.06]]), wood);
   add(g, rbox(HALF * 2 + 0.26, 0.07, 0.05, 0.012), wood, { y: 0.095, z: FRONT - 0.03 });
-  for (const x of [-0.34, 0.34]) for (const z of [-0.26, 0.26]) add(g, rbox(0.07, 0.07, 0.07, 0.008), wood, { x, y: 0.033, z });
+  for (const x of [-0.31, 0.31]) for (const z of [-0.23, 0.26]) add(g, rbox(0.07, 0.07, 0.07, 0.008), wood, { x, y: 0.033, z });
 
   const w = 0.645, h = 0.16, d = 0.62, r = 0.05;
   add(g, pad(w, h, d, r, 0.028, (p) => { if (p.z > 0) p.z += 0.03 * (1 - (p.x / (w / 2)) ** 2) * (p.z / (d / 2)); }), cover, { y: 0.44, z: 0.065 });

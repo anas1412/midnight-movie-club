@@ -1,7 +1,7 @@
-import { Group, Vector3 } from 'three';
-import { add, rbox, turned } from '../../render/geometry';
+import { ExtrudeGeometry, Group, Shape, Vector3 } from 'three';
+import { add, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { buttoned, buttons, facing, horseshoe, nails, onShell, pad, piping, plan, rim, rolled, shell, stud } from '../../render/upholstery';
+import { buttoned, buttons, facing, horseshoe, nails, onShell, outline, pad, piping, plan, rim, rolled, shell, stud } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
 /** Metres of hide to a repeat of its grain. */
@@ -17,8 +17,8 @@ const FOOT: [number, number][] = [[0, 0], [0.024, 0], [0.026, 0.022], [0.032, 0.
 export function futon(mats: Materials): Prop {
   const g = new Group();
   const hide = mats.leather(0x6b1d17), wood = mats.wood(PALETTE.mahogany, 0.8), brass = mats.brass;
-  const FRONT = 0.44, BACK = -0.27, HALF = 0.885, FOOT_Y = 0.13, ACROSS = 0.19, UP = 0.125, FROM = 0.2;
-  const line = plan(horseshoe(HALF, FRONT, BACK, 0.13), ACROSS / 8), length = line[line.length - 1].s;
+  const FRONT = 0.44, BACK = -0.27, HALF = 0.885, CORNER = 0.13, FOOT_Y = 0.13, ACROSS = 0.19, UP = 0.125, FROM = 0.2;
+  const line = plan(horseshoe(HALF, FRONT, BACK, CORNER), ACROSS / 8), length = line[line.length - 1].s;
   const roll = rolled(0.3, 0.745, FOOT_Y, 0.082, 0.02, UP / 6), section = (): typeof roll.points => roll.points;
   const deep = buttoned(ACROSS, UP, FROM, 4, 0.026);
   // The stuffing dies away toward the ends of the arms, whose facings are flat, and past the roll.
@@ -36,14 +36,22 @@ export function futon(mats: Materials): Prop {
     nails(g, brass, inset.map((p) => { const d = new Vector3(side * (HALF + 0.102), Math.max(0.2, Math.min(0.663, p.y)), FRONT).sub(p); return p.clone().addScaledVector(d, Math.min(1, 0.019 / d.length())); }), new Vector3(0, 0, 1), 0.032);
   }
 
-  // The front rail under the cushions, and the frame that shows below it.
-  add(g, pad(HALF * 2 + 0.01, 0.15, 0.1, 0.03, 0.006, undefined, HIDE), hide, { y: 0.215, z: FRONT - 0.052 });
+  // The front rail under the cushions, its ends behind the arms' facings.
+  add(g, pad(HALF * 2 + 0.08, 0.15, 0.1, 0.03, 0.006, undefined, HIDE), hide, { y: 0.215, z: FRONT - 0.052 });
   nails(g, brass, [new Vector3(-HALF + 0.03, 0.155, FRONT + 0.001), new Vector3(HALF - 0.03, 0.155, FRONT + 0.001)], new Vector3(0, 0, 1), 0.032);
-  add(g, rbox(1.9, 0.05, 0.62, 0.01), wood, { y: FOOT_Y + 0.02, z: 0.05 });
-  // The back, seen by whoever comes up the stairs: nails along its foot.
-  nails(g, brass, [new Vector3(HALF - 0.05, 0.155, BACK - 0.187), new Vector3(-HALF + 0.05, 0.155, BACK - 0.187)], new Vector3(0, 0, -1), 0.032);
-  const foot = turned(FOOT, 16);
-  for (const x of [-0.94, 0.94]) for (const z of [-0.36, 0.37]) add(g, foot, wood, { x, z });
+  // The frame it all stands on, in the sofa's own outline: it closes the underside, and shows as a thin line under the hide.
+  const hem = roll.points[roll.points.length - 1][0], base = new Shape();
+  outline(line, hem - 0.016).forEach(([x, z], i) => { const y = -Math.min(z, FRONT - 0.016); if (i) base.lineTo(x, y); else base.moveTo(x, y); });
+  base.closePath();
+  add(g, worldUV(new ExtrudeGeometry(base, { depth: 0.045, bevelEnabled: false }).rotateX(-Math.PI / 2)), wood, { y: FOOT_Y - 0.012 });
+  // Nails along the foot of the hide, all the way round the outside.
+  for (const p of plan(outline(line, hem), 0.032)) if (p.z < FRONT - 0.01) stud(g, brass, new Vector3(p.x, 0.155, p.z), new Vector3(p.nx, 0, p.nz), 0.0075);
+  // The feet: in front under the middle of each arm, behind in from the round of the corner.
+  const foot = turned(FOOT, 16), broad = Math.max(...FOOT.map(([r]) => r)), inset = (CORNER + hem - broad - 0.03) * Math.SQRT1_2;
+  for (const s of [-1, 1]) {
+    add(g, foot, wood, { x: s * (HALF + hem / 2), z: FRONT - broad - 0.025 });
+    add(g, foot, wood, { x: s * (HALF - CORNER + inset), z: BACK + CORNER - inset });
+  }
 
   // Two cushions, crowned and corded, so the seam between them reads as two places.
   const w = 0.868, h = 0.15, d = 0.7, r = 0.04;

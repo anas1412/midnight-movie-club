@@ -38,6 +38,8 @@ Everyone in a room has to refresh the page after this update.
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- The red sofas stand on feet that are under them, with a frame below the hide and brass nails all round. Their leather is one even red: no more chequer, stretched grain or hard dark patches.
+- Small and thin things are lit as they should be, such as lamp fringes, cords and nails. Before, many were black.
 - In first person you see yourself in the mirror. Before, the glass was empty.
 - Changing guest at the mirror leaves the camera where it is, and so does stepping up to it.
 - E at the television no longer moves you or turns the camera, and long channel names stay inside their box.

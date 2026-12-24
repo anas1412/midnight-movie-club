@@ -21,7 +21,10 @@ export function cloth(nap: number, seed: number, size = 256): Baked {
   }, 0.4);
 }
 
-/** Upholstery hide: small pebbles with fine creases between them, darker where years of sitters have worn it. */
+/**
+ * Upholstery hide: small pebbles with fine creases between them. Its wear is faint: a repeat is a hand wide, and
+ * anything broader than a pebble shows across a sofa as a chequer.
+ */
 export function hide(size = 256): Baked {
   const noise = new TileNoise(83), cells = 26, at: [number, number][] = [];
   // One pebble to a square of the grid, off its middle by a fixed scatter.
@@ -35,10 +38,10 @@ export function hide(size = 256): Baked {
       if (d < near) { next = near; near = d; } else if (d < next) next = d;
     }
     const crease = Math.min(1, (next - near) * 3.2), worn = noise.fbm(u, v, 3, 3, 3);
-    const lum = 0.7 + crease * 0.12 + (worn - 0.5) * 0.36;
+    const lum = 0.7 + crease * 0.12 + (worn - 0.5) * 0.05;
     t.r = t.g = t.b = lum;
     t.h = crease;
-    t.rough = 0.44 + (1 - crease) * 0.22 + (0.5 - worn) * 0.24;
+    t.rough = 0.44 + (1 - crease) * 0.22 + (0.5 - worn) * 0.05;
   }, 0.8);
 }
 

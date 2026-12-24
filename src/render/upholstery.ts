@@ -46,13 +46,27 @@ export function rolled(foot: number, top: number, hem: number, r: number, lean: 
   return { points: line, inside: Math.hypot(lean, cy - foot) + (r * Math.PI) / 2 };
 }
 
-/** Carries a cross-section along a plan. `press` moves the surface out along its own normal (in, below 0) at a place: metres along the plan, and round the section. */
+/** The plan's line `out` from itself, seen from above: the outline of what a shell carries at that distance. */
+export function outline(line: Station[], out: number): [number, number][] {
+  return line.map((at) => [at.x + at.nx * out, at.z + at.nz * out]);
+}
+
+/**
+ * Carries a cross-section along a plan. The grain is laid out from the plan's middle, each height of the
+ * section by its own length: round a corner the outside is far longer than the plan's line. `press` moves the surface out along its own normal (in, below 0) at a place: metres along the plan, and round the section. */
 export function shell(line: Station[], section: (at: Station) => Out[], press?: (s: number, t: number) => number, tile = 1): BufferGeometry {
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  let n = 0;
-  for (const at of line) {
-    const pts = section(at);
-    n = pts.length;
+  const sections = line.map(section), n = sections[0].length, mid = line.length >> 1;
+  /** How far along its own line each point of the section is, at every station, from the middle one. */
+  const along = line.map(() => new Float64Array(n));
+  const step = (i: number, j: number, k: number): number => {
+    const a = line[i], b = line[k], o = sections[i][j][0], p = sections[k][j][0];
+    return Math.hypot(b.x + b.nx * p - a.x - a.nx * o, b.z + b.nz * p - a.z - a.nz * o);
+  };
+  for (let i = mid + 1; i < line.length; i++) for (let j = 0; j < n; j++) along[i][j] = along[i - 1][j] + step(i - 1, j, i);
+  for (let i = mid - 1; i >= 0; i--) for (let j = 0; j < n; j++) along[i][j] = along[i + 1][j] - step(i, j, i + 1);
+  line.forEach((at, k) => {
+    const pts = sections[k];
     let t = 0;
     pts.forEach(([o, y], i) => {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -60,9 +74,9 @@ export function shell(line: Station[], section: (at: Station) => Out[], press?: 
       // Left of the way the section runs is the side one sees.
       const d = press ? press(at.s, t) : 0, out = o - ((b[1] - a[1]) / l) * d, up = y + ((b[0] - a[0]) / l) * d;
       pos.push(at.x + at.nx * out, up, at.z + at.nz * out);
-      uv.push(at.s / tile, t / tile);
+      uv.push(along[k][i] / tile, t / tile);
     });
-  }
+  });
   for (let i = 0; i < line.length - 1; i++) for (let j = 0; j < n - 1; j++) {
     const a = i * n + j, b = a + 1, c = a + n, d = c + 1;
     idx.push(a, c, b, b, c, d);

@@ -1,6 +1,6 @@
 import {
   ClampToEdgeWrapping, Color, DataTexture, DoubleSide, FloatType, HalfFloatType, IrradianceNode, LinearFilter, MeshLambertNodeMaterial,
-  OrthographicCamera, RenderTarget, RGBAFormat, type Light, type Material, type Mesh, type Node, type NodeBuilder, type NodeMaterial, type Object3D, type Scene, WebGPUCoordinateSystem, type WebGPURenderer,
+  OrthographicCamera, RenderTarget, RGBAFormat, type Light, type Material, type Mesh, type Node, type NodeBuilder, type NodeMaterial, type Object3D, type Scene, Vector2, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { lights, normalize, normalViewGeometry, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { DataUtils } from 'three';
@@ -46,7 +46,7 @@ function bakeable(m: Mesh): boolean {
 export function prepareRoom(name: RoomName, roots: Object3D[]): LightRoom {
   const meshes: Mesh[] = [];
   for (const root of roots) root.traverse((o) => { if (bakeable(o as Mesh)) meshes.push(o as Mesh); });
-  return { name, meshes, atlas: unwrap(meshes, DENSITY[name]) };
+  return { name, meshes, atlas: unwrap(meshes, DENSITY[name], undefined, (m) => (m.material as Material).userData.lightDetail ?? 1) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -68,15 +68,20 @@ const BAKE_LAYER = 3;
  * texel would see the lights from its place in the atlas instead of its place in the room.
  */
 class AtlasPaint extends MeshLambertNodeMaterial {
+  /** How far the drawing is moved in the atlas, in shares of its width and height. */
+  readonly shift = uniform(new Vector2());
   override setupVertex(builder: NodeBuilder): Node {
     super.setupVertex(builder);
-    const at = uv(1);
+    const at = uv(1).add(this.shift);
     // The file's first row is the atlas's v = 0, and so must be the first row read back: the top one
     // from WebGPU, the bottom one from WebGL. Drawn one way for both, one of them baked upside down.
     const up = builder.renderer.coordinateSystem === WebGPUCoordinateSystem ? -1 : 1;
     return vec4(at.x.mul(2).sub(1), at.y.mul(2).sub(1).mul(up), 0, 1);
   }
 }
+
+/** Where in its texel each sample is taken, both ways: a texel is lit by all of it that is covered, so a face too thin to reach a texel's middle is lit too, and a shadow's edge is even. */
+const SAMPLES = [-1 / 3, 0, 1 / 3];
 
 async function drawAtlas(renderer: WebGPURenderer, scene: Scene, room: LightRoom): Promise<Float32Array> {
   const { width, height } = room.atlas;
@@ -93,11 +98,17 @@ async function drawAtlas(renderer: WebGPURenderer, scene: Scene, room: LightRoom
   renderer.setClearColor(0x000000, 0);
   renderer.setRenderTarget(target);
   try {
-    // Twice: the first draw builds the pipelines and the shadow maps.
+    // Once to build the pipelines and the shadow maps.
     renderer.render(scene, camera);
-    renderer.render(scene, camera);
-    const px = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height) as Float32Array;
-    return Float32Array.from(px);
+    const sum = new Float32Array(width * height * 4);
+    for (const x of SAMPLES) for (const y of SAMPLES) {
+      paint.shift.value.set(x / width, y / height);
+      renderer.render(scene, camera);
+      const px = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height) as Float32Array;
+      for (let i = 0; i < sum.length; i += 4) if (px[i + 3] > 0.5) { for (let c = 0; c < 3; c++) sum[i + c] += px[i + c]; sum[i + 3]++; }
+    }
+    for (let i = 0; i < sum.length; i += 4) { const n = sum[i + 3]; if (n) { for (let c = 0; c < 3; c++) sum[i + c] /= n; sum[i + 3] = 1; } }
+    return sum;
   } finally {
     renderer.setRenderTarget(null);
     renderer.setClearColor(clear, clearAlpha);
@@ -131,6 +142,19 @@ function dilate(px: Float32Array, covered: Uint8Array, w: number, h: number, ste
     }
     for (const i of grow) covered[i] = 1;
   }
+}
+
+/** How many triangles read nothing but empty texels: each would show black. */
+function unlit({ meshes, atlas: { width: w, height: h } }: LightRoom, covered: Uint8Array): number {
+  let n = 0;
+  for (const m of meshes) {
+    const at = m.geometry.getAttribute('uv1');
+    for (let t = 0; t < at.count; t += 3) {
+      const x = (at.getX(t) + at.getX(t + 1) + at.getX(t + 2)) / 3, y = (at.getY(t) + at.getY(t + 1) + at.getY(t + 2)) / 3;
+      if (!covered[Math.floor(y * h) * w + Math.floor(x * w)]) n++;
+    }
+  }
+  return n;
 }
 
 /** How many lights with shadows one drawing of the bake takes. */
@@ -225,6 +249,7 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   for (let i = 0; i < w * h; i++) { surfaces += covered[i]; brightest = Math.max(brightest, px[i * 4], px[i * 4 + 1], px[i * 4 + 2], px[i * 4 + 3]); }
   console.info('[bake]', room.name, `${room.meshes.length} meshes, ${surfaces} of ${w * h} texels on a surface, brightest ${brightest.toFixed(3)}`);
   dilate(px, covered, w, h, PAD + 1);
+  console.info('[bake]', room.name, `${unlit(room, covered)} faces with no light of their own`);
   const half = new Uint16Array(px.length);
   // Kept to one part in 64: finer than an eye can tell, and the files pack to a fraction of the size.
   for (let i = 0; i < px.length; i++) half[i] = (DataUtils.toHalfFloat(px[i]) + 8) & 0xfff0;

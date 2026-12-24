@@ -5,8 +5,9 @@ import { BufferAttribute, Vector3, type Mesh } from 'three';
 //
 // The house is built of boxes, turned profiles, rods and panes, so the unwrap is a box projection:
 // - Each triangle faces mostly along one of the six axis directions (its dominant normal axis).
-// - A chart is a set of triangles facing the same way and joined by their edges, grown one triangle
-//   at a time and laid flat on that axis's plane, in metres. A triangle whose flat shape would cover
+// - A chart is a set of triangles joined by their edges, grown from one along the way that one faces and
+//   laid flat on that axis's plane, in metres. It takes in what is turned from its axis by no more than
+//   LEAN allows, so a rounded thing is a few broad charts and not a scatter of slivers. A triangle whose flat shape would cover
 //   a texel already covered in the chart starts a chart of its own: a chart never folds onto itself.
 // - The charts are packed in rows (tallest first) into the atlas, each with a margin of PAD texels,
 //   which the baker fills by spreading each chart's edge outwards (lightmap.ts), so a bilinear sample
@@ -18,10 +19,13 @@ import { BufferAttribute, Vector3, type Mesh } from 'three';
 /** Empty texels round each chart: two between neighbours, enough for a bilinear sample at either's edge. */
 export const PAD = 1;
 
+/** The least of a triangle's facing that must be along its chart's axis: half, or 60 degrees off it, which lays it down at half its length. */
+const LEAN = 0.5;
+
 export interface Atlas {
   width: number;
   height: number;
-  /** Texels per metre, after any shrinking to fit `maxSize`. */
+  /** Texels per metre of a plain surface, after any shrinking to fit `maxSize`. */
   density: number;
   /** A fingerprint of the layout: a baked file made for another layout is refused (lightmap.ts). */
   key: string;
@@ -34,6 +38,8 @@ interface Chart {
   to: number;
   /** Its corner nearest (0, 0) and its far one on the chart's plane, metres. */
   u0: number; v0: number; u1: number; v1: number;
+  /** How much it is stretched each way: a thing thinner than a texel is laid out one texel wide, or no sample would land on it and it would be black. */
+  su: number; sv: number;
   /** Where the chart's texel (0, 0) is in the atlas. */
   x: number; y: number;
 }
@@ -135,36 +141,47 @@ function texelsOf(ax: number, ay: number, bx: number, by: number, cx: number, cy
 /**
  * Lays out lightmap coordinates for `meshes` in one atlas and writes them as each mesh's `uv1`.
  * World positions are used (the meshes' world matrices must be final), so a texel is the same size
- * on every mesh. The meshes must be unindexed (merged still meshes are).
+ * on every mesh, but for those `detail` asks for more of: that many times as many to the metre. The meshes must be unindexed (merged still meshes are).
  */
-export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096): Atlas {
+export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096, detail: (mesh: Mesh) => number = () => 1): Atlas {
   const charts: Chart[] = [], covered = new Covered(), cells: number[] = [], v = new Vector3();
-  /** Per mesh: its triangles in the order they joined charts, and each corner's place on its chart's plane, metres. */
+  /** Per mesh: its triangles in the order they joined charts, and each corner's place on its chart's plane, metres times its detail. */
   const laid = meshes.map((mesh, mi) => {
     if (mesh.geometry.index) throw new Error('unwrap: the meshes must be unindexed (render/merge.ts)');
     mesh.updateWorldMatrix(true, false);
     const pos = mesh.geometry.getAttribute('position'), corners = pos.count, triCount = corners / 3;
-    const wp = new Float64Array(corners * 3), flat = new Float64Array(corners * 2), axis = new Uint8Array(triCount);
+    const wp = new Float64Array(corners * 3), flat = new Float64Array(corners * 2), axis = new Uint8Array(triCount), face = new Float64Array(corners), more = detail(mesh);
     for (let i = 0; i < corners; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
     for (let t = 0; t < triCount; t++) {
       const o = t * 9, ux = wp[o + 3] - wp[o], uy = wp[o + 4] - wp[o + 1], uz = wp[o + 5] - wp[o + 2], wx = wp[o + 6] - wp[o], wy = wp[o + 7] - wp[o + 1], wz = wp[o + 8] - wp[o + 2];
-      const ax = (axis[t] = dominant(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx)), [pu, pv] = PLANES[ax];
-      // Mirrored where the face looks down its axis, so every chart's winding runs one way (the overlap test).
-      for (let c = t * 3; c < t * 3 + 3; c++) { flat[c * 2] = ax % 2 === 0 ? wp[c * 3 + pu] : -wp[c * 3 + pu]; flat[c * 2 + 1] = wp[c * 3 + pv]; }
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz);
+      axis[t] = dominant(nx, ny, nz);
+      if (l > 1e-12) { face[t * 3] = nx / l; face[t * 3 + 1] = ny / l; face[t * 3 + 2] = nz / l; }
     }
+    // Mirrored where the face looks down its axis, so every chart's winding runs one way (the overlap test).
+    const lay = (t: number, ax: number): void => {
+      const [pu, pv] = PLANES[ax], way = ax % 2 === 0 ? more : -more;
+      for (let c = t * 3; c < t * 3 + 3; c++) { flat[c * 2] = wp[c * 3 + pu] * way; flat[c * 2 + 1] = wp[c * 3 + pv] * more; }
+    };
+    /** Whether a triangle may be laid flat along an axis. One with no area (at a turned shape's pole) goes with whatever is beside it. */
+    const suits = (t: number, ax: number): boolean => {
+      const along = face[t * 3 + (ax >> 1)] * (ax % 2 === 0 ? 1 : -1);
+      return along >= LEAN || (face[t * 3] === 0 && face[t * 3 + 1] === 0 && face[t * 3 + 2] === 0);
+    };
     // Triangles joined by an edge, by position: each has its own corners.
     const { next, first } = edges(places(wp));
     const taken = new Uint8Array(triCount), grown = new Int32Array(triCount), queue: number[] = [];
     let done = 0;
     for (let seed = 0; seed < triCount; seed++) {
       if (taken[seed]) continue;
-      const ax = axis[seed], chart: Chart = { mesh: mi, from: done, to: done, u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity, x: 0, y: 0 };
+      const ax = axis[seed], chart: Chart = { mesh: mi, from: done, to: done, u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity, su: 1, sv: 1, x: 0, y: 0 };
       covered.clear();
       queue.length = 0;
       queue.push(seed);
       taken[seed] = 1;
       for (let q = 0; q < queue.length; q++) {
         const t = queue[q], f = t * 6, d = texelsPerMetre;
+        lay(t, ax);
         const n = texelsOf(flat[f] * d, flat[f + 1] * d, flat[f + 2] * d, flat[f + 3] * d, flat[f + 4] * d, flat[f + 5] * d, cells);
         let folds = false;
         if (done > chart.from) for (let i = 0; i < n && !folds; i++) folds = covered.has(cells[i]);
@@ -177,7 +194,7 @@ export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096): 
         }
         for (let s = t * 3; s < t * 3 + 3; s++) for (let e = first[s]; e >= 0; e = next[e]) {
           const o = (e / 3) | 0;
-          if (!taken[o] && axis[o] === ax) { taken[o] = 1; queue.push(o); }
+          if (!taken[o] && suits(o, ax)) { taken[o] = 1; queue.push(o); }
         }
       }
       chart.to = done;
@@ -190,6 +207,7 @@ export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096): 
   let density = texelsPerMetre, width = 0, height = 0;
   for (;;) {
     const sizes = charts.map((k) => [Math.ceil((k.u1 - k.u0) * density) + 1 + 2 * PAD, Math.ceil((k.v1 - k.v0) * density) + 1 + 2 * PAD]);
+    for (const k of charts) { k.su = 1 / Math.min(1, Math.max(1e-6, (k.u1 - k.u0) * density)); k.sv = 1 / Math.min(1, Math.max(1e-6, (k.v1 - k.v0) * density)); }
     let area = 0, widest = 0;
     for (const [w, h] of sizes) { area += w * h; widest = Math.max(widest, Math.ceil(w / 4) * 4); }
     width = Math.max(Math.ceil(Math.sqrt(area * 1.1) / 4) * 4, widest);
@@ -212,8 +230,8 @@ export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096): 
   for (const k of charts) {
     const out = uvs[k.mesh], { flat, grown } = laid[k.mesh];
     for (let i = k.from; i < k.to; i++) for (let c = grown[i] * 3; c < grown[i] * 3 + 3; c++) {
-      out[c * 2] = (k.x + PAD + 0.5 + (flat[c * 2] - k.u0) * density) / width;
-      out[c * 2 + 1] = (k.y + PAD + 0.5 + (flat[c * 2 + 1] - k.v0) * density) / height;
+      out[c * 2] = (k.x + PAD + 0.5 + (flat[c * 2] - k.u0) * density * k.su) / width;
+      out[c * 2 + 1] = (k.y + PAD + 0.5 + (flat[c * 2 + 1] - k.v0) * density * k.sv) / height;
     }
   }
   meshes.forEach((m, i) => m.geometry.setAttribute('uv1', new BufferAttribute(uvs[i], 2)));
