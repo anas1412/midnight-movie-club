@@ -15,6 +15,7 @@ import { along, pathLength, wayIn, type Point } from './player/doorway';
 import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
+import { Sightlines } from './render/sightlines';
 import { quality } from './render/quality';
 import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
@@ -454,6 +455,9 @@ for (const one of players) {
   one.tailOver = (x, z, yaw, floor) => tailLiftAt(x, z, yaw, floor, one.character.tailReach);
 }
 // The guest last chosen at the mirror waits at the door; the first time, the first guest does.
+// Whether each guest's name is in plain view, or behind something.
+const sight = new Sightlines(players.length, camera);
+scene.add(sight.group);
 let player = players.find((p) => p.character.name === settings.guest) ?? players[0];
 player.takeControl();
 const guest = player.character;
@@ -1059,7 +1063,7 @@ const snapshot = (): GuestState => {
 setInterval(() => { if (session.online && session.me >= 0 && !dressing) session.sendState(snapshot()); }, 66);
 const roomParam = (params.get('room') ?? '').toUpperCase();
 // Chat: Enter opens the line, Enter sends it. Your own words show at once; the room gets them over the link.
-const talkers = new Talkers(hud.corner, hud.element);
+const talkers = new Talkers(hud.corner, hud.element, sight);
 const chat = new Chat(hud.corner, (text) => { chat.add(nameOf(players.indexOf(player)), text); session.say(text); }, () => canvas.focus());
 // The television plays when the big screen is dark.
 const tvAt = LAYOUT.find((p) => p.prop === 'tv')!;
@@ -1384,7 +1388,7 @@ const frame = (dt: number, time: number): void => {
   else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.4 + Math.sin(tvAt.yaw) * 0.25, UP + 0.8, tvAt.z - Math.sin(tvAt.yaw) * 0.4 + Math.cos(tvAt.yaw) * 0.25), camera);
   else if (seat) hud.setPrompt('Sit', seatAt.set(seat.x, UP + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
-  // Who is talking, paused or not: listed bottom left, and a speaker over each talker's head.
+  // Who is talking, paused or not: listed bottom left, and a speaker over each talker's head, above their name.
   camera.updateMatrixWorld();
   talkers.update(session.online ? players.filter((p) => p === player || p.present).map((p) => (p === player
     ? { i: players.indexOf(p), name: `${nameOf(players.indexOf(p))} (you)`, level: voice.myLevel(), character: null, visible: false }

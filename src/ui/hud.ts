@@ -76,7 +76,7 @@ export class Hud {
   /** Bottom left, where the chat and the list of who is talking mount, stacked upward. */
   readonly corner: HTMLElement;
 
-  /** Where things placed over the world (marks over heads) mount. */
+  /** Where things placed over the world (names over heads) mount. */
   get element(): HTMLElement {
     return this.root;
   }
@@ -234,6 +234,7 @@ export class Hud {
   /** Lights the show's key while the show is running, and says what the key does now. */
   setShow(running: boolean, sharing: boolean): void {
     this.showItem.classList.toggle('lit', running);
+    this.root.classList.toggle('showing', running);
     const label = sharing ? 'Stop sharing' : running ? 'Stop the show' : 'Share screen';
     if (this.showLabel.textContent !== label) this.showLabel.textContent = label;
   }

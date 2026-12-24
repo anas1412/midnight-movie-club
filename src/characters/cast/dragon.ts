@@ -3,7 +3,7 @@ import { add } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { brow, oval, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
-import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
+import { capsule, ellipsoid, fieldAt, type Field, type Prim, type V3 } from '../sdf';
 import type { CharacterSpec } from '../spec';
 import { bipedBones, limbs, type Build, type LimbLook, type Part } from './build';
 import { fangs, mouth } from './heads';
@@ -37,11 +37,13 @@ function body(): Prim[] {
     ellipsoid('hips', 'hips', HIPS.c, HIPS.r, { ...hide, k: 0.05 }),
     ellipsoid('belly', 'spine', BELLY.c, BELLY.r, { ...hide, k: 0.06 }),
     ellipsoid('chest', 'chest', CHEST.c, CHEST.r, { ...hide, k: 0.06 }),
-    capsule('neck', 'neck', [0, 1.03, 0], [0, 1.18, 0.015], 0.07, 0.066, { ...hide, k: 0.05 }),
+    // Bare hide has no fur to hide a gap: the neck fills the collar, and widens into the back of the skull.
+    capsule('neck', 'neck', [0, 1.03, -0.002], [0, 1.18, 0.007], 0.07, 0.088, { ...hide, k: 0.05 }),
+    ellipsoid('nape', 'head', [0, 1.25, 0.006], [0.114, 0.088, 0.112], { ...hide, k: 0.06 }),
     ellipsoid('skull', 'head', [0, 1.28, 0.02], [0.135, 0.115, 0.14], { ...hide, k: 0.04 }),
     ellipsoid('snout', 'head', [0, 1.255, 0.2], [0.078, 0.06, 0.125], { ...hide, k: 0.05 }),
     ellipsoid('jaw', 'head', [0, 1.208, 0.172], [0.064, 0.032, 0.116], { color: LILAC, fur: 0, k: 0.01 }),
-    ellipsoid('throat', 'head', [0, 1.13, 0.07], [0.07, 0.11, 0.05], { color: LILAC, fur: 0, paint: true }),
+    ellipsoid('throat', 'head', [0, 1.13, 0.1], [0.075, 0.11, 0.055], { color: LILAC, fur: 0, paint: true }),
     ...limbs(B, LOOK),
     ...PAWS.prims,
   ];
@@ -50,6 +52,8 @@ function body(): Prim[] {
     const s = side === 1 ? 'L' : 'R';
     p.push(
       ellipsoid(`brow${s}`, 'head', [side * 0.074, 1.336, 0.098], [0.05, 0.019, 0.05], { color: DEEP, fur: 0, k: 0.03 }),
+      // The hide swells round the root of each horn, which grows out of it.
+      ellipsoid(`socket${s}`, 'head', [side * 0.12, 1.3, -0.052], [0.05, 0.046, 0.05], { ...hide, k: 0.035 }),
       ellipsoid(`nostril${s}`, 'head', [side * 0.034, 1.288, 0.3], [0.026, 0.024, 0.028], { color: DEEP, fur: 0, k: 0.025 }),
     );
   }
@@ -69,7 +73,7 @@ const WEAR: Wear = {
 /** A horn: a tube that tapers to a point along a curve. */
 function hornGeometry(points: V3[], radius: number): BufferGeometry {
   const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
-  const geo = new TubeGeometry(curve, 14, radius, 8);
+  const geo = new TubeGeometry(curve, 18, radius, 12);
   const pos = geo.attributes.position, uv = geo.attributes.uv, centre = new Vector3();
   for (let i = 0; i < pos.count; i++) {
     const t = uv.getX(i);
@@ -89,7 +93,7 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   mouth(rig, prims, { from: [0, 1.225, 0.2], nose: null, part: 0.02, sag: 0.02, lift: 0.12, round: 1.75, out: 0.001, thick: 0.0024, color: 0x1e1230 });
   fangs(rig, [0.03, 1.219, 0.302], 0.016, bone);
   for (const side of [1, -1]) {
-    add(head, hornGeometry([[side * 0.115, 1.3 - h.y, -0.05 - h.z], [side * 0.2, 1.35 - h.y, -0.11 - h.z], [side * 0.225, 1.45 - h.y, -0.2 - h.z], [side * 0.21, 1.51 - h.y, -0.29 - h.z]], 0.03), bone);
+    add(head, hornGeometry([[side * 0.075, 1.282 - h.y, -0.018 - h.z], [side * 0.128, 1.306 - h.y, -0.06 - h.z], [side * 0.2, 1.35 - h.y, -0.11 - h.z], [side * 0.225, 1.45 - h.y, -0.2 - h.z], [side * 0.21, 1.51 - h.y, -0.29 - h.z]], 0.03), bone);
   }
   // Silk plush, brushed until it shines.
   const felt = new MeshPhysicalMaterial({ color: 0x0d0d11, roughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.45, sheen: 0.3, sheenRoughness: 0.4 });
@@ -136,7 +140,14 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   // Spines down the back of the neck and along the tail, and a spade at the tip.
   const spine = new MeshStandardMaterial({ color: DEEP, roughness: 0.7 });
   const neck = rig.bone('neck'), n = rig.rest('neck');
-  for (let i = 0; i < 3; i++) add(neck, new ConeGeometry(0.014, 0.045, 4), spine, { y: 1.06 + i * 0.045 - n.y, z: -0.068 - n.z, rx: -Math.PI / 2 + 0.5 }).scale.x = 0.5;
+  const hide: Field = { prims: prims.filter((p) => !p.paint) };
+  for (let i = 0; i < 3; i++) {
+    // Clear of the collar, each standing on the hide.
+    const y = 1.142 + i * 0.036;
+    let z = -0.2;
+    while (fieldAt(hide, 0, y, z) > 0 && z < 0) z += 0.002;
+    add(neck, new ConeGeometry(0.014, 0.045, 4), spine, { y: y + 0.006 - n.y, z: z - 0.012 - n.z, rx: -Math.PI / 2 + 0.5 }).scale.x = 0.5;
+  }
   const N = TAIL.length - 1;
   for (let j = 0; j < 15; j++) {
     // Along the top of the tail, smaller and closer towards its end.

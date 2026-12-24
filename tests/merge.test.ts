@@ -2,6 +2,7 @@ import { BoxGeometry, Color, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMa
 import { describe, expect, it } from 'vitest';
 import { Animator } from '../src/characters/animator';
 import { buildCharacter } from '../src/characters/body';
+import { RUN } from '../src/player/controller';
 import { CAST } from '../src/characters/cast';
 import type { Face } from '../src/characters/face';
 import { lighterReady } from '../src/characters/lighter';
@@ -49,7 +50,7 @@ describe.each(CAST.map((make) => make()))('the ball round the $name', (spec) => 
     const ends = spec.body.flatMap((q) => (q.ends ?? []).map((e, k) => ({ at: new Vector3(...e), r: q.radii![k], bone: rig.indexOf(q.bone) })));
     const v = new Vector3(), at = new Vector3();
     let out = 0;
-    for (const motion of [{ speed: 0, seated: false }, { speed: 2.1, seated: false }, { speed: 0, seated: true }]) for (let f = 0; f < 90; f++) {
+    for (const motion of [{ speed: 0, seated: false }, { speed: RUN, seated: false }, { speed: 0, seated: true }]) for (let f = 0; f < 90; f++) {
       animator.update(1 / 30, { ...motion, turn: 1, gazeYaw: 1, gazePitch: 0.5, seat: motion.seated ? { y: 0.45 } : null, talking: 1 } as never);
       if (f % 15) continue;
       rig.root.updateMatrixWorld(true);

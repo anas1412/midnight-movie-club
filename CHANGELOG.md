@@ -4,13 +4,18 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-24
 
+### Added
+- Everyone's name is over their head, with the speaker above it while they talk. A name hides when a guest, furniture or anything else is in front of it, and fades back while a film is on.
+
 ### Changed
+- Running (Shift) is over half as fast again, and is a real run: both feet leave the floor, the body leans in and the arms pump.
 - The game draws with WebGPU, which loads sooner and runs a full room faster. Browsers without it get WebGL 2 by themselves; add `?gl=1` to the address to ask for it.
 - Films are shared at their own size and up to 60 frames a second, at twice the data rate or more; before, 1080p and 30 at most. Whoever shares needs about 10 Mbps of upload, or 13 above 1080p.
 - One picture quality for everyone, the old Low, and no more Low / Medium / High choice on the pause page. The soft shadows in corners (ambient occlusion) went with it: they cost an extra drawing of the whole house every frame.
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- The Dragon's head sits on its neck: no gap at the collar, a neck that widens into the skull, and horns that grow out of the hide.
 - The projection screen no longer glows into the room around it.
 - Voices keep their quality when somebody starts or stops sharing a film.
 

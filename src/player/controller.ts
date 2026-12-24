@@ -9,7 +9,8 @@ import type { FollowCamera } from './camera';
 import { wayRound, type Spot } from './route';
 import { nearestFreeSeat, standPoint, type Seat } from './seats';
 
-const WALK = 1.15, RUN = 2.1;
+/** Metres a second, walking and with the run key held. */
+export const WALK = 1.15, RUN = 3.4;
 /** How thick a snout or beak is, as far as walls and furniture are concerned. */
 const TIP = 0.06;
 

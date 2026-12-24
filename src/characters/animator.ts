@@ -1,5 +1,5 @@
 import { Euler, Quaternion, Vector3 } from 'three';
-import { clamp, damp, lerp } from '../core/math';
+import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Face } from './face';
 import { solveLeg } from './ik';
 import { HANG } from './pose';
@@ -41,6 +41,8 @@ export class Animator {
   private time = 0;
   private phase = 0;
   private walk = 0;
+  /** 0 at a walk, 1 at a full run: a run has both feet off the floor between steps. */
+  private run = 0;
   private sit = 0;
   private sway = 0;
   private blinkIn = 2;
@@ -106,17 +108,21 @@ export class Animator {
     this.walk = lerp(this.walk, clamp(m.speed / 0.9, 0, 1), damp(9, dt));
     this.sit = lerp(this.sit, m.seated ? 1 : 0, damp(7, dt));
     const walk = this.walk * (1 - this.sit), sit = this.sit * this.sit * (3 - 2 * this.sit);
-    const stride = 0.12 + 0.07 * m.speed;
-    this.phase = (this.phase + (dt * TAU * m.speed) / (4 * stride)) % TAU;
+    this.run = lerp(this.run, smoothstep(1.5, 3, m.speed), damp(9, dt));
+    const run = this.run * walk;
+    // Each foot is on the floor for `duty` of its round, and moves back there exactly as fast as the
+    // guest moves on, so it never slides. At a run the steps are short for the speed, and so quick.
+    const stride = lerp(0.12 + 0.07 * m.speed, 0.15 + 0.2 * (spec.legs.thigh + spec.legs.shin), run), duty = lerp(0.5, 0.38, run);
+    this.phase = (this.phase + (dt * TAU * duty * m.speed) / (2 * stride)) % TAU;
     const ph = this.phase, breath = Math.sin(t * 1.7);
 
     // Hips carry the whole body.
     const rest = rig.rest('hips');
-    const standY = rest.y - walk * 0.025 + walk * 0.02 * Math.cos(2 * ph) + 0.003 * breath;
+    const standY = rest.y - walk * 0.025 + (walk * 0.02 + run * 0.02) * Math.cos(2 * ph) + 0.003 * breath;
     const sitY = (m.seat?.y ?? 0) + spec.seatRise + (rest.y - rig.rest('thighL').y);
     const hips = rig.bone('hips');
     hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit), 0);
-    rot(RECLINE * sit + walk * 0.07, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
+    rot(RECLINE * sit + walk * 0.07 + run * 0.13, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
     hips.quaternion.copy(qHips);
     rot(0.02 * breath + sit * 0.06, 0, 0, rig.bone('spine').quaternion);
     rot(0.015 * breath + sit * 0.06, -walk * 0.16 * Math.sin(ph), 0, rig.bone('chest').quaternion);
@@ -126,7 +132,7 @@ export class Animator {
     this.gazePitch = lerp(this.gazePitch, clamp(m.gazePitch, -0.45, 0.5), damp(5, dt));
     const nod = m.talking * 0.07 * Math.sin(t * 11) * Math.sin(t * 3.1);
     rot(this.gazePitch * 0.35, this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
-    rot(this.gazePitch * 0.5 + nod - walk * 0.04, this.gazeYaw * 0.45, 0, rig.bone('head').quaternion);
+    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1, this.gazeYaw * 0.45, 0, rig.bone('head').quaternion);
     this.face.setGaze(this.gazeYaw * 0.15, this.gazePitch * 0.15);
 
     // Ears sweep back with speed and flick now and then.
@@ -143,9 +149,9 @@ export class Animator {
       // In a seat too narrow for the shoulders, the elbows come forward of the chair's sides and
       // the hands meet on the lap, so no arm passes through an armrest or a wing.
       const tuck = sit * clamp((this.halfWidth - (m.seat?.width ?? 1) + 0.09) / 0.12, 0, 1);
-      const swing = side * 0.55 * Math.cos(ph) * walk + 0.02 * Math.sin(t * 1.7 + side) - sit * 0.2 - tuck * 0.28;
+      const swing = side * (0.55 * walk + 0.25 * run) * Math.cos(ph) + 0.02 * Math.sin(t * 1.7 + side) - sit * 0.2 - tuck * 0.28;
       rot(swing, 0, -side * (HANG.arm - sit * 0.1 + tuck * 0.12), rig.bone(`arm${s}`).quaternion);
-      const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + sit * 0.78 + tuck * 0.12;
+      const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + run * 0.6 + sit * 0.78 + tuck * 0.12;
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
       rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
     }
@@ -155,14 +161,14 @@ export class Animator {
     for (const side of [1, -1] as const) {
       const s = side === 1 ? 'L' : 'R';
       hip.copy(rig.rest(`thigh${s}`)).sub(rest).applyQuaternion(qHips).add(hips.position);
-      const f = (ph + (side === 1 ? 0 : Math.PI)) % TAU;
+      const down = TAU * duty, f = (ph + (side === 1 ? 0 : Math.PI) + TAU - Math.PI * (0.5 - duty)) % TAU;
       let z: number, lift = 0, pitch = 0;
-      if (f < Math.PI) z = stride * (1 - (2 * f) / Math.PI);
+      if (f < down) z = stride * (1 - (2 * f) / down);
       else {
-        const u = (f - Math.PI) / Math.PI;
+        const u = (f - down) / (TAU - down);
         z = -stride * Math.cos(Math.PI * u);
         lift = Math.sin(Math.PI * u) * (0.05 + 0.03 * m.speed);
-        pitch = 0.45 * Math.sin(TAU * u);
+        pitch = (0.45 + 0.35 * run) * Math.sin(TAU * u);
       }
       target.set(side * legs.hipWidth, legs.ankle + lift * walk, z * walk);
       v.set(side * (legs.hipWidth + 0.015), hip.y - 0.045, hip.z + (legs.thigh + legs.shin) * 0.93);

@@ -84,29 +84,32 @@ function toGeometry(m: SurfaceMesh, indices: Uint32Array, body: Prim[], rig: Rig
 /**
  * The body's surface. The head, the hands, the feet and the tail are meshed on their own, finer; all but the tail with the last stretch
  * of the neck or limb it grows from blended in, and cut off where that runs into the rest. A tail comes out through the clothes, so its root is never seen.
+ * The head and the body meet at `collar`, the foot of the collar: above it the join would show on a bare neck.
  */
-function surfaceOf(spec: CharacterSpec, cell: number): SurfaceMesh {
+function surfaceOf(spec: CharacterSpec, cell: number, collar: number): SurfaceMesh {
   const onHead = (p: Prim): boolean => /^(head|ear)/.test(p.bone), ofTail = (p: Prim): boolean => !!p.along;
   const whole = meshField({ prims: spec.body.filter((p) => !p.fine && !onHead(p) && !ofTail(p)) }, cell), parts = [whole];
   const tail = spec.body.filter(ofTail);
   // As fine as its thin end needs.
   if (tail.length) parts.push(meshField({ prims: tail }, Math.max(cell * 0.3, Math.min(cell * 0.7, Math.min(...tail.flatMap((p) => p.radii!)) * 0.8))));
-  const ends = ['L', 'R'].flatMap((s) => [[`hand${s}`, `fore${s}`], [`foot${s}`, `shin${s}`]].map(([end, limb]) => ({ limb, size: 0.21, back: 0.075, prims: spec.body.filter((p) => p.fine && p.bone === end) })));
-  for (const { limb, size, back: d, prims } of [...ends, { limb: 'neck', size: 0.46, back: 0.075, prims: spec.body.filter(onHead) }]) {
+  const ends = ['L', 'R'].flatMap((s) => [[`hand${s}`, `fore${s}`], [`foot${s}`, `shin${s}`]].map(([end, limb]) => ({ limb, size: 0.21, back: 0.075, from: -0.062, upTo: -0.033, prims: spec.body.filter((p) => p.fine && p.bone === end) })));
+  // How far along the neck from its top the collar's foot is. The skin under the clothes is dropped below that, so the two need not overlap.
+  const foot = collar - (spec.body.find((p) => p.name === 'neck')?.ends?.[1][1] ?? collar);
+  for (const { limb, size, back: d, from: start, upTo, prims } of [...ends, { limb: 'neck', size: 0.46, back: 0.04 - foot, from: -0.018 + foot, upTo: 0.003 + foot, prims: spec.body.filter(onHead) }]) {
     const arm = spec.body.find((p) => p.name === limb);
     if (!prims.length || !arm?.ends || !arm.radii) continue;
     const [a, b] = arm.ends, long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), back = Math.min(1, d / long);
     const from: V3 = [b[0] + (a[0] - b[0]) * back, b[1] + (a[1] - b[1]) * back, b[2] + (a[2] - b[2]) * back];
     const stub = capsule(limb, limb, from, b, arm.radii[1] + (arm.radii[0] - arm.radii[1]) * back, arm.radii[1], { k: arm.k });
     const m = meshField({ prims: [stub, ...prims] }, cell * size), way = [(b[0] - a[0]) / long, (b[1] - a[1]) / long, (b[2] - a[2]) / long];
-    const beyond = (i: number): boolean => (m.positions[i * 3] - b[0]) * way[0] + (m.positions[i * 3 + 1] - b[1]) * way[1] + (m.positions[i * 3 + 2] - b[2]) * way[2] > -0.062;
+    const beyond = (i: number): boolean => (m.positions[i * 3] - b[0]) * way[0] + (m.positions[i * 3 + 1] - b[1]) * way[1] + (m.positions[i * 3 + 2] - b[2]) * way[2] > start;
     const kept: number[] = [];
     for (let t = 0; t < m.indices.length; t += 3) if (beyond(m.indices[t]) && beyond(m.indices[t + 1]) && beyond(m.indices[t + 2])) kept.push(m.indices[t], m.indices[t + 1], m.indices[t + 2]);
     parts.push({ ...m, indices: new Uint32Array(kept) });
     // What the rest of the body has there is the same surface over again: it goes.
     const left: number[] = [], under = (i: number): boolean => {
       const x = whole.positions[i * 3] - b[0], y = whole.positions[i * 3 + 1] - b[1], z = whole.positions[i * 3 + 2] - b[2], on = x * way[0] + y * way[1] + z * way[2];
-      return on > -0.033 && on < 0.13 && x * x + y * y + z * z - on * on < (arm.radii![1] * 1.5) ** 2;
+      return on > upTo && on < 0.13 && x * x + y * y + z * z - on * on < (arm.radii![1] * 1.5) ** 2;
     };
     for (let t = 0; t < whole.indices.length; t += 3) if (!(under(whole.indices[t]) || under(whole.indices[t + 1]) || under(whole.indices[t + 2]))) left.push(whole.indices[t], whole.indices[t + 1], whole.indices[t + 2]);
     whole.indices = new Uint32Array(left);
@@ -127,7 +130,7 @@ function surfaceOf(spec: CharacterSpec, cell: number): SurfaceMesh {
 export function buildCharacter(spec: CharacterSpec, rig: Rig, cell: number): BuiltCharacter {
   const outfit = dressUp(measure(spec, rig), spec.wear, cell * 0.55);
 
-  const m = surfaceOf(spec, cell);
+  const m = surfaceOf(spec, cell, outfit.bare.collar);
   const count = m.positions.length / 3;
   const skin = toGeometry(m, m.indices, spec.body, rig), bones = spec.bones.map((b) => b.name);
   const nearest = skin.getAttribute('skinIndex'), shoulder = rig.rest('armL'), wrist = rig.rest('handL').clone().sub(shoulder).normalize();
