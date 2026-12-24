@@ -1142,9 +1142,19 @@ canvas.addEventListener('click', () => {
   share.resume();
   voice.resume();
 });
+/** The player let the mouse go with Alt. The room carries on; Alt again, or a click in it, takes the mouse back. */
+let mouseFree = false;
+const toggleMouse = (): void => {
+  if (state.current !== 'room') return;
+  if (!input.locked) { input.lock(); return; }
+  mouseFree = true;
+  input.unlock();
+  hud.say('The mouse is free. Alt or a click takes it back');
+};
 document.addEventListener('pointerlockchange', () => {
-  // Letting the mouse go to use a prop is not a pause.
-  if (input.locked || state.current !== 'room' || using) return;
+  if (input.locked) { mouseFree = false; return; }
+  // Letting the mouse go to use a prop, or with Alt, is not a pause.
+  if (state.current !== 'room' || using || mouseFree) return;
   // The browser lets the mouse go for Escape, and also when another window or screen is used. Only
   // Escape pauses: the page still has the focus then. Away in another app, the show and the room
   // carry on, and a click back in the game takes the mouse again. The focus moves just after the
@@ -1158,6 +1168,7 @@ input.onAction((action) => {
   // At a prop its plates take the keys, Escape included.
   if (using) return;
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
+  if (action === 'mouse') { toggleMouse(); return; }
   if (action === 'pause') {
     cancelDressing();
     stopTuning();

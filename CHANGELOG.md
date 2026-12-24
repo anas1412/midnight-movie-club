@@ -6,6 +6,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ### Added
 - Everyone's name is over their head, with the speaker above it while they talk. A name hides when a guest, furniture or anything else is in front of it, and fades back while a film is on.
+- Alt lets the mouse go without pausing: the room, the film and your keys carry on. Alt again, or a click in the room, takes it back.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed

@@ -15,7 +15,7 @@ const OVERRIDES: Record<Layout, Record<string, string>> = {
 const NAMED: Record<string, string> = {
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
   Space: 'Space', Escape: 'Esc', Tab: 'Tab', Enter: 'Enter',
-  ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl',
+  ShiftLeft: 'Shift', ShiftRight: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', ControlLeft: 'Ctrl', ControlRight: 'Ctrl',
 };
 
 /** The label printed on the key at physical position `code`. */

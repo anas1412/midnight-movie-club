@@ -15,6 +15,7 @@ describe('key labels', () => {
   it('names special keys', () => {
     expect(labelFor('Escape', 'azerty')).toBe('Esc');
     expect(labelFor('ShiftLeft', 'qwerty')).toBe('Shift');
+    expect(labelFor('AltLeft', 'azerty')).toBe('Alt');
   });
 });
 
@@ -46,6 +47,7 @@ describe('bindings', () => {
     expect(b.actionFor('KeyW')).toBe('forward');
     expect(b.actionFor('ArrowLeft')).toBe('left');
     expect(b.actionFor('KeyE')).toBe('interact');
+    expect([b.actionFor('AltLeft'), b.actionFor('AltRight')]).toEqual(['mouse', 'mouse']);
   });
   it('rebinding takes the key from its old action', () => {
     const b = new Bindings();

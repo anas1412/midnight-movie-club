@@ -36,7 +36,9 @@ export class Input {
     if (hint) for (const fn of this.layoutListeners) fn(hint);
     const action = this.bindings.actionFor(e.code);
     if (!action) return;
-    if (e.code === 'Tab' || e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    // Alt by itself opens the browser's menu, and with a letter one of its shortcuts (Alt+D is the
+    // address bar): neither may take over a key of the game. Alt+Tab is the system's and still works.
+    if (e.code === 'Tab' || e.code.startsWith('Arrow') || e.code === 'Space' || action === 'mouse' || e.altKey) e.preventDefault();
     if (e.repeat) return;
     this.held.add(action);
     for (const fn of this.listeners) fn(action);
@@ -44,6 +46,8 @@ export class Input {
 
   private onKeyUp = (e: KeyboardEvent): void => {
     const action = this.bindings.actionFor(e.code);
+    // Browsers open their menu as Alt comes up, not as it goes down.
+    if (action === 'mouse') e.preventDefault();
     if (action) this.held.delete(action);
   };
 
