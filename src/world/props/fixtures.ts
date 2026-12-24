@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Group, MeshStandardMaterial, Path, PlaneGeometry, Shape, TorusGeometry, TubeGeometry, Vector3, type Mesh, type Texture } from 'three';
+import { type BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Group, MeshStandardMaterial, Path, PlaneGeometry, Shape, TorusGeometry, TubeGeometry, Vector3, type Mesh, type Texture } from 'three';
 import { loadPhotos } from '../../render/photos';
 import { add, drape, mould, rbox, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
@@ -26,6 +26,12 @@ export interface FrontDoor {
  */
 const SWING = 2.6;
 
+/** A raised panel lying on a door's face, standing `rise` off it, with a slope `slope` wide all round. A slope a few pixels wide holds its line; a sharp edge breaks into dashes from the path. */
+function raised(w: number, h: number, rise: number, slope: number): BufferGeometry {
+  const a = w / 2 - slope, b = h / 2 - slope, face = new Shape().moveTo(-a, -b).lineTo(a, -b).lineTo(a, b).lineTo(-a, b).lineTo(-a, -b);
+  return worldUV(new ExtrudeGeometry(face, { depth: 0.001, bevelEnabled: true, bevelSize: slope, bevelThickness: rise, bevelSegments: 1 }).translate(0, 0, -0.0015));
+}
+
 /**
  * A panelled front door on hinges, in its frame. It hangs on the side of the mirror and swings
  * back toward it, out of the way; the handle is on the left as you come in.
@@ -40,13 +46,18 @@ export function frontDoor(mats: Materials): FrontDoor {
   add(g, rbox(W + 0.44, 0.04, 0.11, 0.012), frame, { y: H + 0.17, z: 0.055 });
   // The lining: boards round the opening right through the wall, the stop the leaf shuts against
   // on the street side, and an oak sill underfoot.
-  const lining = W + 0.05;
+  // The boards run on a little into the wall, so their outer edges are behind the street's surround. The stop is
+  // one slope from the lining to the leaf: a step there is a pixel wide from the path, and glints on and off.
+  const lining = W + 0.05, STOP = 0.014, shut = -0.0125 - T;
+  const slope = (length: number): BufferGeometry => new ExtrudeGeometry(new Shape().moveTo(0, 0).lineTo(STOP, 0).lineTo(0, STOP).lineTo(0, 0), { depth: length, bevelEnabled: false });
   for (const s of [-1, 1]) {
-    add(g, rbox(0.025, H + 0.025, depth, 0.004), frame, { x: s * (W / 2 + 0.0125), y: (H + 0.025) / 2, z: -depth / 2 });
-    add(g, rbox(0.014, H, 0.016, 0.003), frame, { x: s * (W / 2 - 0.007), y: H / 2, z: -0.0125 - T - 0.008 });
+    add(g, rbox(0.03, H + 0.03, depth, 0.004), frame, { x: s * (W / 2 + 0.015), y: (H + 0.03) / 2, z: -depth / 2 });
+    // Laid on its side to run up the jamb, its square corner against the lining and the leaf.
+    const jamb = slope(H).rotateX(s > 0 ? Math.PI / 2 : -Math.PI / 2);
+    add(g, worldUV(s > 0 ? jamb.rotateZ(Math.PI) : jamb), frame, { x: s * W / 2, z: shut });
   }
-  add(g, rbox(lining, 0.025, depth, 0.004), frame, { y: H + 0.0125, z: -depth / 2 });
-  add(g, rbox(W, 0.014, 0.016, 0.003), frame, { y: H - 0.007, z: -0.0125 - T - 0.008 });
+  add(g, rbox(lining + 0.01, 0.03, depth, 0.004), frame, { y: H + 0.015, z: -depth / 2 });
+  add(g, worldUV(slope(W).rotateZ(-Math.PI / 2).rotateY(Math.PI / 2)), frame, { x: -W / 2, y: H, z: shut });
   add(g, rbox(lining, 0.02, depth + 0.03, 0.006), frame, { y: 0.01, z: -depth / 2 + 0.015 });
 
   // The leaf turns on its hinge edge, at the room's face of the leaf, so it swings into the room.
@@ -55,28 +66,32 @@ export function frontDoor(mats: Materials): FrontDoor {
   hinge.position.set(W / 2, 0, -0.0125);
   hinge.userData.dynamic = true;
   g.add(hinge);
-  add(hinge, rbox(W - 0.004, H - 0.004, T, 0.008), leaf, { x: -W / 2, y: H / 2, z: -T / 2 });
+  // Two boards back to back, polished wood to the room and paint to the street: they share no face, and stand
+  // clear of the sill below and of the stops the leaf shuts against.
+  const FOOT = 0.022, tall = H - 0.002 - FOOT, middle = FOOT + tall / 2;
+  add(hinge, rbox(W - 0.004, tall, T / 2, 0.003), leaf, { x: -W / 2, y: middle, z: -T / 4 });
   // The street side is painted, a green near black, and polished: six raised panels, a letter plate and a knocker.
   const paint = mats.wood(0x16342a, 0.95);
-  add(hinge, rbox(W - 0.004, H - 0.004, 0.006, 0.002), paint, { x: -W / 2, y: H / 2, z: -T - 0.001 });
+  add(hinge, rbox(W - 0.004, tall, T / 2, 0.003), paint, { x: -W / 2, y: middle, z: -T * 0.75 });
   for (const s of [-1, 1]) for (const [y, h] of [[1.84, 0.28], [1.34, 0.56], [0.5, 0.62]] as const) {
-    add(hinge, rbox(0.36, h, 0.012, 0.005), paint, { x: -W / 2 + s * 0.215, y, z: -T - 0.007 });
-    add(hinge, rbox(0.3, h - 0.06, 0.02, 0.009), paint, { x: -W / 2 + s * 0.215, y, z: -T - 0.011 });
+    add(hinge, raised(0.36, h, 0.009, 0.012), paint, { x: -W / 2 + s * 0.2, y, z: -T, ry: Math.PI });
+    add(hinge, raised(0.3, h - 0.06, 0.019, 0.026), paint, { x: -W / 2 + s * 0.2, y, z: -T, ry: Math.PI });
   }
-  add(hinge, rbox(0.27, 0.075, 0.01, 0.004), mats.brass, { x: -W / 2, y: 0.925, z: -T - 0.009 });
-  add(hinge, rbox(0.19, 0.03, 0.006, 0.002), mats.brass, { x: -W / 2, y: 0.925, z: -T - 0.016 });
-  add(hinge, turned([[0, 0], [0.032, 0], [0.034, 0.008], [0.018, 0.02], [0, 0.026]], 20), mats.brass, { x: -W / 2, y: 1.72, z: -T - 0.004, rx: -Math.PI / 2 });
-  add(hinge, new TorusGeometry(0.046, 0.0075, 10, 28), mats.brass, { x: -W / 2, y: 1.672, z: -T - 0.024 });
+  add(hinge, raised(0.27, 0.08, 0.008, 0.008), mats.brass, { x: -W / 2, y: 0.925, z: -T, ry: Math.PI });
+  add(hinge, raised(0.2, 0.04, 0.013, 0.01), mats.brass, { x: -W / 2, y: 0.925, z: -T, ry: Math.PI });
+  add(hinge, turned([[0, 0], [0.032, 0], [0.034, 0.008], [0.018, 0.02], [0, 0.026]], 20), mats.brass, { x: -W / 2, y: 1.72, z: -T, rx: -Math.PI / 2 });
+  add(hinge, new TorusGeometry(0.046, 0.0075, 10, 28), mats.brass, { x: -W / 2, y: 1.672, z: -T - 0.02 });
   // Four raised panels on the room's side.
   for (const [y, h] of [[1.5, 0.86], [0.56, 0.72]] as const) for (const s of [-1, 1]) {
-    add(hinge, rbox(0.34, h, 0.02, 0.01), leaf, { x: -W / 2 + s * 0.22, y, z: 0.0055 });
-    add(hinge, rbox(0.24, h - 0.1, 0.014, 0.008), leaf, { x: -W / 2 + s * 0.22, y, z: 0.0175 });
+    add(hinge, raised(0.34, h, 0.015, 0.014), leaf, { x: -W / 2 + s * 0.205, y });
+    add(hinge, raised(0.26, h - 0.08, 0.025, 0.026), leaf, { x: -W / 2 + s * 0.205, y });
   }
-  // A knob each side, on the edge away from the hinges.
+  // A knob each side, on the edge away from the hinges, its plate on the flat between the panels and the frame.
+  const KNOB_X = -W + 0.055;
   for (const side of [1, -1]) {
     const z = side > 0 ? 0 : -T;
-    add(hinge, rbox(0.05, 0.2, 0.008, 0.003), mats.brass, { x: -W + 0.09, y: 1.02, z: z + side * 0.0045 });
-    add(hinge, turned([[0, 0], [0.014, 0], [0.012, 0.03], [0.03, 0.045], [0.032, 0.065], [0, 0.075]], 16), mats.brass, { x: -W + 0.09, y: 1.04, z: z + side * 0.0075, rx: side * Math.PI / 2 });
+    add(hinge, rbox(0.05, 0.2, 0.008, 0.003), mats.brass, { x: KNOB_X, y: 1.02, z: z + side * 0.003 });
+    add(hinge, turned([[0, 0], [0.014, 0], [0.012, 0.03], [0.03, 0.045], [0.032, 0.065], [0, 0.075]], 16), mats.brass, { x: KNOB_X, y: 1.04, z: z + side * 0.006, rx: side * Math.PI / 2 });
   }
   for (const y of [0.25, H - 0.25]) add(hinge, rbox(0.012, 0.1, 0.03, 0.002), mats.brass, { x: -0.004, y, z: -T / 2 });
 

@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- An icon, a moon with a play sign in it, in the browser's tab and for the game installed as an app.
 - A bar on the ground floor, through the arch at the back of the hall. A home bar with two stools, a fire that burns with a wing chair beside it, a piano, a bookcase, and a card table for two at the front window. Every chair and stool can be sat on.
 - Guests see each other on the ground floor too, not only upstairs.
 - A longcase clock in the hall that tells the real time, and a hat stand by the front door. In the cinema: curtained front windows, a palm, and side tables with popcorn and champagne.
@@ -38,6 +39,7 @@ Everyone in a room has to refresh the page after this update.
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- The front door no longer flickers: its panels hold their lines, the frame has no more bright specks along it, and the handle's plate is whole.
 - The red sofas stand on feet that are under them, with a frame below the hide and brass nails all round. Their leather is one even red: no more chequer, stretched grain or hard dark patches.
 - Small and thin things are lit as they should be, such as lamp fringes, cords and nails. Before, many were black.
 - In first person you see yourself in the mirror. Before, the glass was empty.
