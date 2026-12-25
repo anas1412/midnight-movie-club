@@ -80,7 +80,7 @@ const LEVEL = { fire: 0.5, clock: 0.4, strike: 0.3, wood: 0.3, carpet: 0.45, sto
 /** How much of each a film leaves. */
 const DURING = { fire: 0.5, street: 0.5, clock: 0.3, strike: 0, door: 0.6, steps: 0.5, sofa: 0.5, clap: 1 };
 /** Everything together, for a slider at 70%; and seconds a change takes to come through. */
-const ALL = 2, EASE = 0.09;
+const ALL = 0.4, EASE = 0.09;
 /** Seconds from one stroke of the hour to the next. */
 const STROKE = 1.65;
 
@@ -186,7 +186,7 @@ export class HouseSounds {
     const buffer = this.buffers.get(name);
     if (!this.awake || !buffer) return;
     const h = this.heard(spot, zone), gain = h.gain * level * (1 - this.ear.film * (1 - during));
-    if (gain * this.out.gain.value < 0.004) return;
+    if (gain < 0.002) return;
     const p = this.way(), b = new AudioBufferSourceNode(this.ctx!, { buffer, playbackRate: rate });
     p.into.frequency.value = h.pitch; p.gain.gain.value = gain; p.pan.pan.value = h.pan;
     b.connect(p.into);

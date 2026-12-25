@@ -21,6 +21,7 @@ Everyone in a room has to refresh the page after this update.
 - The house can be heard: everyone's steps on stone, boards and carpet, the fire, the hall clock ticking and striking your own hour, the front door, the leather sofas, the street after rain, and gloved hands applauding. Each comes from where it is, faint through walls and floors, and quieter during a film. "House sounds" in the menu sets how loud.
 
 ### Fixed
+- The carpet beside the piano shows its pattern as it was woven: it was stretched to more than six times its width. That one and the hall's lie straight, with whole borders.
 - A guest no longer loses their head, or vanishes altogether, after the browser's clock has stepped back.
 - Nobody does the splits or slides along on still legs any more. The steps of the other guests follow how fast they move on your screen, not a speed sent by their browser.
 - When the room gets another host, everybody stays where they are, and what is on the big screen carries on. They used to vanish and come back one by one.
