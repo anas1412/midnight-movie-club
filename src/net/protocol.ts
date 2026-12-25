@@ -5,7 +5,6 @@ export interface GuestState {
   x: number; z: number; yaw: number;
   /** Index of the seat taken, or -1 when standing. */
   seat: number;
-  speed: number;
   /** Where the head is turned. */
   gy: number; gp: number;
   /** How high the guest's feet stand: 0 in the hall, the cinema's floor upstairs, in between on the stairs. A jump does not change it. */
@@ -18,7 +17,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 25;
+export const PROTOCOL = 26;
 
 /** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
 export const NAME_LIMIT = 14;
@@ -209,7 +208,7 @@ export function isMessage(v: unknown): v is Message {
     case 'state': {
       const s = m.s as Record<string, unknown> | null;
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)
-        && num(s.x) && num(s.z) && num(s.yaw) && num(s.speed) && s.speed >= 0 && s.speed <= 20 && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
+        && num(s.x) && num(s.z) && num(s.yaw) && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
         && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;
     }

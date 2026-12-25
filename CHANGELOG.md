@@ -20,6 +20,7 @@ Everyone in a room has to refresh the page after this update.
 
 ### Fixed
 - A guest no longer loses their head, or vanishes altogether, after the browser's clock has stepped back.
+- Nobody does the splits or slides along on still legs any more. The steps of the other guests follow how fast they move on your screen, not a speed sent by their browser.
 - When the room gets another host, everybody stays where they are, and what is on the big screen carries on. They used to vanish and come back one by one.
 - A guest at the mirror no longer vanishes for whoever comes into the room meanwhile, and nobody vanishes for the one at the mirror by coming in as the guest being tried on.
 - YouTube live streams play. They used to stop after a few seconds.

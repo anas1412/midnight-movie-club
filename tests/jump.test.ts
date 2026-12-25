@@ -21,8 +21,8 @@ const DT = 1 / 60;
 
 /** A guest with only what jumping needs, keys held down by the test, and what the body and the camera were last told. */
 function jumper(boxes: Box[] = [], seats: Seat[] = []) {
-  const keys = { x: 0, z: 0, run: false }, seen = { y: 0, jump: null as number | null, eye: 0 };
-  const body = { name: 'x', radius: 0.3, tailReach: 1, noseReach: 0.3, height: 1.4, group: { visible: true }, place: (_x: number, _z: number, _yaw: number, y: number) => { seen.y = y; }, update: (_: number, m: Motion) => { seen.jump = m.jump ?? null; }, anchor: (v: Vector3) => v.set(0, seen.y + 1.2, 0) } as unknown as Character;
+  const keys = { x: 0, z: 0, run: false }, seen = { y: 0, jump: null as number | null, eye: 0, pace: 0 };
+  const body = { name: 'x', radius: 0.3, tailReach: 1, noseReach: 0.3, height: 1.4, group: { visible: true }, place: (_x: number, _z: number, _yaw: number, y: number) => { seen.y = y; }, update: (_: number, m: Motion) => { seen.jump = m.jump ?? null; seen.pace = m.speed; }, anchor: (v: Vector3) => v.set(0, seen.y + 1.2, 0) } as unknown as Character;
   const view = { yaw: 0, pitch: 0, inside: false, firstPerson: false, snap: () => {}, update: (_: number, eye: Vector3) => { seen.eye = eye.y; } } as unknown as FollowCamera;
   const p = new Player(body, { axis: () => keys, isHeld: () => keys.run } as unknown as Input, view, boxes, HALL, seats, { x: 0, z: 0, yaw: Math.PI });
   p.present = true; p.active = true;
@@ -119,10 +119,10 @@ describe('jumping', () => {
     expect(a.p.jumping).toBe(0);
   });
   it('carries a run through the air at the same speed, keys or no keys, and stops once down', () => {
-    const { p, keys, run } = jumper();
+    const { p, keys, seen, run } = jumper();
     keys.z = 1; keys.run = true;
     run(1);
-    expect(p.pace).toBeGreaterThan(RUN * 0.98);
+    expect(seen.pace).toBeGreaterThan(RUN * 0.98);
     p.jump();
     run(0.2);
     keys.z = 0; keys.run = false;
@@ -130,7 +130,7 @@ describe('jumping', () => {
     run(0.4);
     expect((from - p.z) / 0.4).toBeGreaterThan(RUN * 0.97);
     run(1);
-    expect(p.pace).toBeLessThan(0.05);
+    expect(seen.pace).toBeLessThan(0.05);
   });
   it('goes over nothing: a low table stops it as it stops a walk', () => {
     const { p, keys, run } = jumper([boxAt(0, -2, 2, 0.6, 0.2)]);
@@ -154,7 +154,7 @@ describe('jumping', () => {
   it('is seen in the other browsers, whole and once, from what they are told', () => {
     const me = jumper(), other = jumper();
     other.p.active = false;
-    const tell = (): void => { other.p.remote = { x: me.p.x, z: me.p.z, yaw: me.p.yaw, speed: me.p.pace, gazeYaw: 0, gazePitch: 0, y: me.p.floor, ...(me.p.jumping !== null && { jump: me.p.jumping }) }; };
+    const tell = (): void => { other.p.remote = { x: me.p.x, z: me.p.z, yaw: me.p.yaw, gazeYaw: 0, gazePitch: 0, y: me.p.floor, ...(me.p.jumping !== null && { jump: me.p.jumping }) }; };
     let ups = 0, was = 0, top = 0, least = 9, n = 0;
     const both = (seconds: number): void => { for (let i = 0; i < seconds / DT; i++) {
       me.p.update(DT);
@@ -180,7 +180,7 @@ describe('jumping', () => {
     expect(ups).toBe(3);
   });
   it('is told as an extra that older copies of the page do without', () => {
-    const s = { i: 2, x: 1, z: -2, yaw: 0.5, seat: -1, speed: 1, gy: 0, gp: 0, y: 3.4 };
+    const s = { i: 2, x: 1, z: -2, yaw: 0.5, seat: -1, gy: 0, gp: 0, y: 3.4 };
     expect(isMessage({ t: 'state', s })).toBe(true);
     expect(isMessage({ t: 'state', s: { ...s, j: 0.31 } })).toBe(true);
     for (const j of [NaN, -0.1, 60, '0.3', null]) expect(isMessage({ t: 'state', s: { ...s, j } })).toBe(false);

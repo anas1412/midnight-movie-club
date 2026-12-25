@@ -34,7 +34,7 @@ describe('room protocol', () => {
     expect(validCode('abc')).toBe(false);
   });
   it('accepts a sound message and refuses a broken one', () => {
-    const s = { i: 2, x: 1, z: -2, yaw: 0.5, seat: -1, speed: 1, gy: 0, gp: 0, y: 3.4 };
+    const s = { i: 2, x: 1, z: -2, yaw: 0.5, seat: -1, gy: 0, gp: 0, y: 3.4 };
     expect(isMessage({ t: 'state', s })).toBe(true);
     expect(isMessage({ t: 'state', s: { ...s, x: Infinity } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, i: -1 } })).toBe(false);

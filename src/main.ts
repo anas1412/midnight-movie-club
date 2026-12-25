@@ -1125,7 +1125,7 @@ const session = new Session(players.length, {
   state: (s) => {
     const p = players[s.i];
     if (!p || p === player) return;
-    p.remote = { x: s.x, z: s.z, yaw: s.yaw, speed: s.speed, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j };
+    p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j };
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
   screen: (stream) => { if (stream) { cinema.giveWay(); share.watch(stream); } else if (!share.own) share.stop(); },
@@ -1139,7 +1139,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze;
-  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // While another guest is only being tried on, the room goes on seeing you as who you were.

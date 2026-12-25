@@ -67,7 +67,7 @@ function player(name: string, want: number): Player {
   try { p.s = new Session(CAST, ev, () => Promise.resolve(Peer as never), p.studio); } finally { globalThis.setInterval = real; }
   p.s.callMe(name);
   // Everyone reports where they stand fifteen times a second, as the game does.
-  real(() => { if (!p.asleep && p.s.me >= 0) p.s.sendState({ i: p.s.me, x: p.x, z: 0, yaw: 0, seat: -1, speed: 0, gy: 0, gp: 0, y: 0 }); }, 66);
+  real(() => { if (!p.asleep && p.s.me >= 0) p.s.sendState({ i: p.s.me, x: p.x, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 }); }, 66);
   const inner = p.s as unknown as { peer: FakePeer; links: Map<number, FakeConn> };
   p.peer = () => inner.peer;
   p.link = () => inner.links.get(-1)!;

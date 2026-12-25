@@ -32,9 +32,8 @@ export interface Level {
 const eye = new Vector3();
 const one: Box[] = [];
 const REST = { x: 0, z: 0 };
-
-/** Seconds without a word from the browser that plays a guest before they stand still. */
-const SILENT = 0.5;
+/** Seconds it takes to get clear of a seat, and the pace of the steps meanwhile. */
+const RISING = 0.45, SHUFFLE = 0.5;
 
 /**
  * One guest in the room: where they stand or sit. The guest the player is
@@ -49,10 +48,7 @@ export class Player {
   /** Everyone else in the room. */
   others: Player[] = [];
   /** Set while someone in another browser plays this guest: where they last said they were. */
-  remote: { x: number; z: number; yaw: number; speed: number; gazeYaw: number; gazePitch: number; y: number; jump?: number } | null = null;
-  /** The last word from the other browser, and for how many seconds nothing newer has come. */
-  private last: Player['remote'] = null;
-  private silence = 0;
+  remote: { x: number; z: number; yaw: number; gazeYaw: number; gazePitch: number; y: number; jump?: number } | null = null;
   /** How loudly this guest is speaking, 0..1. */
   talking = 0;
   /** Set while the player is watching the film full-window: the guest stays exactly where they are. */
@@ -140,16 +136,13 @@ export class Player {
     if (this.seat === seat) return;
     if (this.seat) this.seat.occupant = null;
     if (seat) seat.occupant = this.character.name;
+    else if (this.remote) this.rising = RISING;
     this.seat = seat;
   }
 
   /** Where the head is turned, for telling other browsers. */
   get gaze(): { yaw: number; pitch: number } {
     return { yaw: this.motion.gazeYaw, pitch: this.motion.gazePitch };
-  }
-
-  get pace(): number {
-    return this.speed;
   }
 
   /** Seconds into a jump, for telling other browsers; null when there is none. */
@@ -252,7 +245,7 @@ export class Player {
     if (this.going) { this.going = null; return; }
     if (this.seat) {
       this.riseTo = standPoint(this.seat);
-      this.rising = 0.45;
+      this.rising = RISING;
       this.seat.occupant = null;
       this.seat = null;
       return;
@@ -288,8 +281,6 @@ export class Player {
     const before = this.yaw;
     const far = this.remote;
     if (this.leap !== null && ((this.leap += dt) >= JUMP || this.seat)) this.leap = null;
-    this.silence = far && far === this.last ? this.silence + dt : 0;
-    this.last = far;
     if (far) {
       // Another jump has begun over there when they are in one and were not, or are less far into it than they were.
       if (far.jump !== undefined && (this.heard === undefined || far.jump < this.heard) && !this.seat) this.leap = Math.max(0, far.jump - BEHIND);
@@ -301,12 +292,13 @@ export class Player {
     if (far) this.floor = Math.abs(far.y - this.floor) > 1 ? far.y : lerp(this.floor, far.y, damp(12, dt));
     if (far && !this.seat) {
       // Glide to where the other browser last put them.
-      const k = damp(12, dt);
-      this.x = lerp(this.x, far.x, k);
-      this.z = lerp(this.z, far.z, k);
+      const k = damp(12, dt), dx = (far.x - this.x) * k, dz = (far.z - this.z) * k;
+      this.x += dx;
+      this.z += dz;
       this.yaw += angleDelta(this.yaw, far.yaw) * k;
-      // Nobody walks on the spot because their line is slow, or the room is changing hosts.
-      this.speed = lerp(this.speed, this.silence < SILENT ? far.speed : 0, damp(10, dt));
+      // Their steps are for the ground they cover here, whatever their line does: they never glide along on still legs, nor walk on the spot.
+      if (this.rising > 0) { this.rising -= dt; this.speed = SHUFFLE; }
+      else if (dt > 0) this.speed = lerp(this.speed, Math.min(Math.hypot(dx, dz) / dt, RUN * 1.5), damp(10, dt));
     } else if (this.seat) {
       const k = damp(9, dt);
       this.x = lerp(this.x, this.seat.x, k);
@@ -318,7 +310,7 @@ export class Player {
       const k = damp(8, dt);
       this.x = lerp(this.x, this.riseTo.x, k);
       this.z = lerp(this.z, this.riseTo.z, k);
-      this.speed = 0.5;
+      this.speed = SHUFFLE;
     } else if (this.going && !(this.active && !this.still && Object.values(this.input.axis()).some(Boolean))) this.walkToSeat(dt);
     else {
       this.going = null;
@@ -341,8 +333,8 @@ export class Player {
         this.crossing?.({ x: this.x, z: this.z }, p);
         this.keepClear(p, dt);
         // Speed is what was actually covered, so walking into a wall does not moonwalk.
-        const moved = Math.hypot(p.x - this.x, p.z - this.z) / Math.max(dt, 1e-4);
-        this.speed = Math.min(this.speed, moved + 0.15);
+        // In a frame that took no time nobody covers anything, and that says nothing about their speed.
+        if (dt > 0) this.speed = Math.min(this.speed, Math.hypot(p.x - this.x, p.z - this.z) / dt + 0.15);
         this.x = p.x; this.z = p.z;
       } else {
         this.speed = lerp(this.speed, 0, damp(10, dt));

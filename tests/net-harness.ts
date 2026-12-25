@@ -37,7 +37,7 @@ session.callMe(new URLSearchParams(location.search).get('name') ?? `Tab ${want}`
 const start = Date.now();
 setInterval(() => {
   if (session.me < 0) return;
-  const s: GuestState = { i: session.me, x: session.me + ((Date.now() - start) / 1000) * 0.01, z: 0, yaw: 0, seat: -1, speed: 0, gy: 0, gp: 0, y: 0 };
+  const s: GuestState = { i: session.me, x: session.me + ((Date.now() - start) / 1000) * 0.01, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 };
   session.sendState(s);
 }, 66);
 
