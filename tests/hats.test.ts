@@ -49,17 +49,16 @@ function look(spec: CharacterSpec): { hat: Group; at(a: number, r: number, ears?
 
 const ROUND = Array.from({ length: 48 }, (_, i) => ((i + 0.3) / 48) * Math.PI * 2);
 
-/** The fedora is longer than it is wide: a place `out` from its crown, as an angle and a distance from its middle. */
-const CROWN = { x: 0.075, z: 0.088 };
-const from = (a: number, out: number): [number, number] => { const x = Math.cos(a) * (CROWN.x + out), z = Math.sin(a) * (CROWN.z + out); return [Math.atan2(z, x), Math.hypot(x, z)]; };
+/** A fedora is longer than it is wide: a place `out` from its crown, as an angle and a distance from its middle. */
+const from = (CROWN: { x: number; z: number }, a: number, out: number): [number, number] => { const x = Math.cos(a) * (CROWN.x + out), z = Math.sin(a) * (CROWN.z + out); return [Math.atan2(z, x), Math.hypot(x, z)]; };
 
-describe("the Fox's fedora", () => {
-  const spec = CAST.map((make) => make()).find((s) => s.name === 'Fox')!, { hat, at, into } = look(spec);
+describe.each([['Fox', { x: 0.075, z: 0.088 }], ['Dragon', { x: 0.104, z: 0.117 }]] as const)("the %s's fedora", (name, CROWN) => {
+  const spec = CAST.map((make) => make()).find((s) => s.name === name)!, { hat, at, into } = look(spec);
 
   it('lies on the brow: no skin, lid, ear or hair is as high as the underside of the brim, anywhere round it', () => {
     let skin = Infinity, hair = Infinity;
     for (const a of ROUND) for (const out of [0.004, 0.009, 0.014, 0.019, 0.024]) {
-      const c = at(...from(a, out), true), under = c.hat[c.hat.length - 1];
+      const c = at(...from(CROWN, a, out), true), under = c.hat[c.hat.length - 1];
       skin = Math.min(skin, under - c.head); hair = Math.min(hair, under - c.hair);
     }
     expect(skin).toBeGreaterThan(0.0005);
@@ -87,3 +86,30 @@ describe("the Fox's fedora", () => {
     expect(deep).toBeLessThan(-0.001);
   });
 });
+
+it("leaves the Dragon's horns room: they come out from under the brim, and nothing of the hat is inside them", () => {
+  const spec = CAST.map((make) => make()).find((s) => s.name === 'Dragon')!, rig = new Rig(spec.bones);
+  spec.dress!(rig, mats);
+  rig.root.updateMatrixWorld(true);
+  const head = rig.bone('head'), hat = head.children.find((c) => (c as Group).isGroup)!, horns = head.children.filter((c) => ((c as Mesh).geometry as { type?: string } | undefined)?.type === 'TubeGeometry').sort((p, q) => size(q as Mesh) - size(p as Mesh)).slice(0, 2) as Mesh[];
+  expect(horns).toHaveLength(2);
+  const p = new Vector3(), q = new Vector3();
+  let near = Infinity;
+  // Rings of the horn's skin, and the felt's points nearest them.
+  const felt: Vector3[] = [];
+  hat.traverse((m) => { const pos = (m as Mesh).geometry?.getAttribute('position'); for (let i = 0; pos && i < pos.count; i++) if (p.fromBufferAttribute(pos, i).y > -0.001) felt.push(p.clone().applyMatrix4(m.matrixWorld)); });
+  for (const horn of horns) {
+    const pos = horn.geometry.getAttribute('position'), round = 13;
+    for (let i = 0; i + round <= pos.count; i += round) {
+      const c = new Vector3();
+      for (let k = 0; k < round - 1; k++) c.add(p.fromBufferAttribute(pos, i + k));
+      c.divideScalar(round - 1);
+      const r = p.fromBufferAttribute(pos, i).distanceTo(c);
+      c.applyMatrix4(horn.matrixWorld);
+      for (const f of felt) near = Math.min(near, q.copy(f).distanceTo(c) - r);
+    }
+  }
+  expect(near).toBeGreaterThan(0);
+});
+
+const size = (m: Mesh): number => { m.geometry.computeBoundingSphere(); return m.geometry.boundingSphere!.radius; };

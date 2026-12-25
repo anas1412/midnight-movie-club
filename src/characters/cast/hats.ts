@@ -1,7 +1,7 @@
-import { Group, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material, type Mesh } from 'three';
+import { CylinderGeometry, Group, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material, type Mesh } from 'three';
 import { add, turned } from '../../render/geometry';
-import { fieldAt, type Field, type Prim } from '../sdf';
-import { surface } from './fittings';
+import { fieldAt, type Field, type Prim, type V3 } from '../sdf';
+import { ribbonBow, surface } from './fittings';
 
 /**
  * Hats are fitted to the head they sit on, not placed by eye. Every guest's
@@ -149,6 +149,64 @@ export function dome(r: number, y: number, h: number, steps = 8): [number, numbe
   const out: [number, number][] = [];
   for (let i = 0; i <= steps; i++) { const a = (i / steps) * Math.PI / 2; out.push([r * Math.cos(a), y + h * Math.sin(a)]); }
   return out;
+}
+
+/** A fedora's cut. Angles go round from the wearer's left (0) by the front (a quarter turn). */
+export interface Fedora {
+  /** Half its crown's width and length, and how high it stands. */
+  crown: number; deep: number; high: number;
+  /** Where its middle is, and how far it is tipped forward. */
+  z: number; tip: number;
+  /** A height a little above where it will rest, to look for the head from. */
+  from: number;
+  /** How far out the brim goes at an angle; the front and back go as much further as the crown is longer than wide. */
+  brim(a: number): number;
+}
+/** How high a fedora's brim is, `k` of the way out to its edge: snapped down in front and turned up behind. */
+const curl = (a: number, k: number): number => { const f = Math.sin(a); return k * k * (0.020 * Math.max(0, -f) ** 0.7 + 0.007 * Math.abs(Math.cos(a)) ** 3 - 0.007 * Math.max(0, f) ** 2); };
+
+/**
+ * Where a fedora comes to rest. Its brim is held up by the highest thing under it, wherever that is: the brows,
+ * the slope up to the ears, or one of the `knobs`, balls for what is not in the body: the lids over the eyes, horns.
+ * What is inside the crown goes up into the crown.
+ */
+export function onBrow(prims: Prim[], hat: Fedora, knobs: { at: V3; r: number }[]): Brow {
+  const { crown, deep, z, tip, from } = hat, up = Math.cos(tip), out = Math.sin(tip);
+  const face = { prims: prims.filter((p) => /^(head|ear)/.test(p.bone) && !p.paint) };
+  const solid = (px: number, py: number, pz: number): boolean => fieldAt(face, px, py, pz) <= 0 || knobs.some(({ at, r }) => Math.hypot(px - at[0], py - at[1], pz - at[2]) <= r);
+  let high = -0.06;
+  for (let k = 0; k <= 1; k += 0.2) for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2, x = Math.cos(a), q = Math.sin(a), far = hat.brim(a), px = x * (crown + (far - crown) * k), pz = q * (deep + (far - crown) * k), lift = curl(a, k);
+    // Down the hat's own upright, from over the head, no further than what is already known to hold it.
+    for (let h = 0.1; h > high; h -= 0.0005) if (solid(px, from + (h + lift) * up - pz * out, z + (h + lift) * out + pz * up)) { high = h; break; }
+  }
+  high += 0.0015;
+  return { x: 0, y: from + high * up, z: z + high * out, rx: crown, rz: deep, tip };
+}
+
+/** A fedora standing where it rests (`onBrow`), with a ribbon round it tied at the wearer's left. */
+export function fedora(head: { add(o: Group): unknown }, headAt: { x: number; y: number; z: number }, fit: Brow, cut: Fedora, felt: Material, ribbon: Material): Group {
+  const hat = seat(head, headAt, fit), { crown, deep, high } = cut, TAU = Math.PI * 2;
+  // The crown: straight up from the band, pinched at both sides of the front, and creased along the top from front to back.
+  add(hat, surface(26, 72, (r, c) => {
+    const a = c * TAU, x = Math.cos(a), z = Math.sin(a), t = Math.max(0, (r - 0.6) / 0.4), side = Math.min(1, r / 0.6);
+    const taper = 1 - 0.1 * side ** 1.4, wide = taper * Math.cos(t * Math.PI / 2) ** 0.55;
+    const pinch = Math.exp(-(((Math.abs(x) - 0.62) / 0.3) ** 2)) * Math.max(0, z) * Math.exp(-(((r - 0.55) / 0.2) ** 2)) * 0.2;
+    const px = x * crown * wide * (1 - pinch), pz = z * deep * wide * (1 - pinch * 0.35);
+    const top = high * (0.86 + 0.14 * Math.sin(Math.min(1, t) * Math.PI / 2)) , lean = 0.1 * pz;
+    const crease = 0.027 * Math.exp(-((px / 0.021) ** 2)) * Math.max(0, 1 - (pz / (deep * 0.98)) ** 2) ** 0.5 * Math.min(1, t * 1.6);
+    return [px, (side < 1 ? high * 0.86 * side : top) + lean * Math.min(1, side) - crease, pz];
+  }, true), felt);
+  // The brim, over the edge and back underneath.
+  add(hat, surface(18, 72, (r, c) => {
+    const a = c * TAU, x = Math.cos(a), z = Math.sin(a), far = cut.brim(a), v = r * 2, k = Math.sin((v <= 1 ? v : 2 - v) * Math.PI / 2), thick = 0.0022 * Math.sqrt(Math.max(0, 1 - k ** 8)) * (v <= 1 ? 1 : -1);
+    return [x * (crown * 0.985 + (far - crown) * k), 0.0022 + curl(a, k) + thick, z * (deep * 0.985 + (far - crown) * k)];
+  }, true), felt);
+  // The ribbon, and the sweatband inside, that the head goes up into: it closes the space where the head falls away from the brim.
+  add(hat, surface(4, 72, (r, c) => { const a = c * TAU, y = 0.004 + r * 0.025; return [Math.cos(a) * (crown * (1 - 0.1 * (y / (high * 0.86)) ** 1.4) + 0.0012), y + 0.1 * Math.sin(a) * deep * (y / (high * 0.86)), Math.sin(a) * (deep * (1 - 0.1 * (y / (high * 0.86)) ** 1.4) + 0.0012)]; }, true), ribbon);
+  add(hat, new CylinderGeometry(1, 0.985, 0.028, 40, 1, true), ribbon, { y: -0.013 }).scale.set(crown - 0.003, 1, deep - 0.003);
+  ribbonBow(hat, ribbon, { x: crown + 0.0005, y: 0.0165, z: 0, ry: Math.PI / 2 }, 0.024, 0.05);
+  return hat;
 }
 
 /** A ribbon tied round one ear: the band, fitted to the ear all round, and the place in front where its bow goes. `up` runs along the ear and `front` out of its face. */

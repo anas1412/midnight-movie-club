@@ -1,15 +1,12 @@
-import { CylinderGeometry } from 'three';
-import { add } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { pressed, seat, type Brow } from './hats';
+import { fedora, onBrow, pressed, type Brow, type Fedora } from './hats';
 import type { Rig } from '../rig';
-import { capsule, ellipsoid, fieldAt, type Prim, type V3 } from '../sdf';
+import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
 import type { BoneSpec, CharacterSpec } from '../spec';
 import { along, mirror, whiskers } from './build';
 import { cheeks, mouth, muzzle, pointedEars, snub, sockets } from './heads';
 import { tailOf } from './tails';
 import { paws } from './paws';
-import { ribbonBow, surface } from './fittings';
 import type { Fabric, Wear } from '../tailoring/wear';
 
 /** The Fox: "the detective". Lean, with a huge tail. Trench coat, fedora, a tie. */
@@ -95,57 +92,16 @@ const WEAR: Wear = {
   neck: { kind: 'tie', cloth: { weave: 'satin', color: 0x6e1423, stripe: { color: 0xa8895a, gap: 0.021, width: 0.0024 } } },
 };
 
-/**
- * The fedora: how far out its crown is, and where its middle is. Forward of the ears, whose roots are as wide as
- * the brim, and tipped to lie along the head. The brim is snapped down in front and turned up behind, and cut
- * narrower where the ears stand.
- */
-const FEDORA = { crown: 0.075, deep: 0.088, z: 0.08, tip: 0.44, high: 0.08 };
-/** How far out the brim goes at an angle from the wearer's left by the front, and how high its edge is there. */
-const brimAt = (a: number): number => { const f = Math.sin(a), side = Math.abs(Math.cos(a)); return 0.118 + 0.022 * Math.max(0, f) ** 1.5 - 0.016 * Math.exp(-(((f + 0.45) / 0.35) ** 2)) * side; };
-const curl = (a: number, k: number): number => { const f = Math.sin(a); return k * k * (0.020 * Math.max(0, -f) ** 0.7 + 0.007 * Math.abs(Math.cos(a)) ** 3 - 0.007 * Math.max(0, f) ** 2); };
-
-/**
- * Where the fedora comes to rest. Its brim is held up by the highest thing under it, wherever that is: the brows,
- * the lids over the eyes, the slope up to the ears. What is inside the crown goes up into the crown.
- */
-function rest(prims: Prim[]): Brow {
-  const { crown, deep, z, tip } = FEDORA, up = Math.cos(tip), out = Math.sin(tip), from = 1.417;
-  const face = { prims: prims.filter((p) => /^(head|ear)/.test(p.bone) && !p.paint) };
-  const solid = (px: number, py: number, pz: number): boolean => fieldAt(face, px, py, pz) <= 0 || Math.hypot(Math.abs(px) - EYE[0], py - EYE[1], pz - EYE[2]) <= EYE_R * 1.1;
-  let high = -0.06;
-  for (let k = 0; k <= 1; k += 0.2) for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2, x = Math.cos(a), q = Math.sin(a), far = brimAt(a), px = x * (crown + (far - crown) * k), pz = q * (deep + (far + deep - crown - deep) * k), lift = curl(a, k);
-    // Down the hat's own upright, from over the head, no further than what is already known to hold it.
-    for (let h = 0.1; h > high; h -= 0.0005) if (solid(px, from + (h + lift) * up - pz * out, z + (h + lift) * out + pz * up)) { high = h; break; }
-  }
-  high += 0.0015;
-  return { x: 0, y: from + high * up, z: z + high * out, rx: crown, rz: deep, tip };
-}
+/** The fedora. Forward of the ears, whose roots are as wide as the brim, and tipped to lie along the head; the brim is cut narrower where the ears stand. */
+const FEDORA: Fedora = {
+  crown: 0.075, deep: 0.088, z: 0.08, tip: 0.44, high: 0.08, from: 1.417,
+  brim: (a) => { const f = Math.sin(a), side = Math.abs(Math.cos(a)); return 0.118 + 0.022 * Math.max(0, f) ** 1.5 - 0.016 * Math.exp(-(((f + 0.45) / 0.35) ** 2)) * side; },
+};
 
 /** Fedora, nose and whiskers: rigid pieces fixed to bones. */
 function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
   const head = rig.bone('head'), headAt = rig.rest('head');
-  const hat = seat(head, headAt, fit), felt = mats.felt(HAT), ribbon = mats.felt(0x1f1713), { crown, deep, high } = FEDORA, TAU = Math.PI * 2;
-  // The crown: straight up from the band, pinched at both sides of the front, and creased along the top from front to back.
-  add(hat, surface(26, 72, (r, c) => {
-    const a = c * TAU, x = Math.cos(a), z = Math.sin(a), t = Math.max(0, (r - 0.6) / 0.4), side = Math.min(1, r / 0.6);
-    const taper = 1 - 0.1 * side ** 1.4, wide = taper * Math.cos(t * Math.PI / 2) ** 0.55;
-    const pinch = Math.exp(-(((Math.abs(x) - 0.62) / 0.3) ** 2)) * Math.max(0, z) * Math.exp(-(((r - 0.55) / 0.2) ** 2)) * 0.2;
-    const px = x * crown * wide * (1 - pinch), pz = z * deep * wide * (1 - pinch * 0.35);
-    const top = high * (0.86 + 0.14 * Math.sin(Math.min(1, t) * Math.PI / 2)) , lean = 0.1 * pz;
-    const crease = 0.027 * Math.exp(-((px / 0.021) ** 2)) * Math.max(0, 1 - (pz / (deep * 0.98)) ** 2) ** 0.5 * Math.min(1, t * 1.6);
-    return [px, (side < 1 ? high * 0.86 * side : top) + lean * Math.min(1, side) - crease, pz];
-  }, true), felt);
-  // The brim, over the edge and back underneath.
-  add(hat, surface(18, 72, (r, c) => {
-    const a = c * TAU, x = Math.cos(a), z = Math.sin(a), far = brimAt(a), v = r * 2, k = Math.sin((v <= 1 ? v : 2 - v) * Math.PI / 2), thick = 0.0022 * Math.sqrt(Math.max(0, 1 - k ** 8)) * (v <= 1 ? 1 : -1);
-    return [x * (crown * 0.985 + (far - crown) * k), 0.0022 + curl(a, k) + thick, z * (deep * 0.985 + (far - crown) * k)];
-  }, true), felt);
-  // The ribbon, and the sweatband inside, that the head goes up into: it closes the space where the head falls away from the brim.
-  add(hat, surface(4, 72, (r, c) => { const a = c * TAU, y = 0.004 + r * 0.025; return [Math.cos(a) * (crown * (1 - 0.1 * (y / (high * 0.86)) ** 1.4) + 0.0012), y + 0.1 * Math.sin(a) * deep * (y / (high * 0.86)), Math.sin(a) * (deep * (1 - 0.1 * (y / (high * 0.86)) ** 1.4) + 0.0012)]; }, true), ribbon);
-  add(hat, new CylinderGeometry(1, 0.985, 0.028, 40, 1, true), ribbon, { y: -0.013 }).scale.set(crown - 0.003, 1, deep - 0.003);
-  ribbonBow(hat, ribbon, { x: crown + 0.0005, y: 0.0165, z: 0, ry: Math.PI / 2 }, 0.024, 0.05);
+  fedora(head, headAt, fit, FEDORA, mats.felt(HAT), mats.felt(0x1f1713));
 
   snub(rig, [0, 1.272, 0.292], 0.021, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.25, 0.175], nose: -0.06, part: 0.13, sag: 0.05, lift: 0.17, round: 1.35, out: 0.0035 });
@@ -153,7 +109,7 @@ function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
 }
 
 export function fox(): CharacterSpec {
-  const prims = body(), fit = rest(prims);
+  const prims = body(), fit = onBrow(prims, FEDORA, [EYE, mirror(EYE, -1)].map((at) => ({ at, r: EYE_R * 1.1 })));
   return {
     name: 'Fox',
     bones: bones(),

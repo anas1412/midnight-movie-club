@@ -209,7 +209,7 @@ export function isMessage(v: unknown): v is Message {
     case 'state': {
       const s = m.s as Record<string, unknown> | null;
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)
-        && num(s.x) && num(s.z) && num(s.yaw) && num(s.speed) && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
+        && num(s.x) && num(s.z) && num(s.yaw) && num(s.speed) && s.speed >= 0 && s.speed <= 20 && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
         && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;
     }

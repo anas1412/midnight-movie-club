@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
 import { add } from '../../render/geometry';
+import type { Materials } from '../../render/materials/library';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, fieldAt, type Field, type Prim, type V3 } from '../sdf';
 import type { CharacterSpec } from '../spec';
@@ -8,11 +9,12 @@ import { fangs, mouth } from './heads';
 import { tailOf } from './tails';
 import { paws } from './paws';
 import { surface } from './fittings';
+import { fedora, onBrow, type Brow, type Fedora } from './hats';
 import type { Fabric, Wear } from '../tailoring/wear';
 
 /** The Dragon: "the collector". Violet hide, ivory horns, wings. Midnight-blue velvet, gold silk, and the ruby. */
 const VIOLET = 0x6a3f9a, DEEP = 0x432767, LILAC = 0xcdb7e0;
-const MIDNIGHT = 0x0b1440, BLACK = 0x1a1a22, WHITE = 0xf0ebe0, IVORY = 0xe9dfc8, MEMBRANE = 0x7f4a98;
+const MIDNIGHT = 0x0b1440, BLACK = 0x1a1a22, WHITE = 0xf0ebe0, IVORY = 0xe9dfc8, MEMBRANE = 0x7f4a98, HAT = 0x14141a, BAND = 0x34343d;
 
 const TAIL: V3[] = [[0, 0.52, -0.06], [0, 0.41, -0.215], [0, 0.29, -0.395], [0, 0.215, -0.585], [0, 0.255, -0.775], [0, 0.385, -0.91]];
 const TAILED = tailOf(TAIL, [0.074, 0.066, 0.053, 0.039, 0.027, 0.014], { color: VIOLET, fur: 0 });
@@ -85,20 +87,37 @@ function hornGeometry(points: V3[], radius: number): BufferGeometry {
   return geo;
 }
 
+/** The left horn, from its root to its tip, and how thick it is there. */
+const HORN: V3[] = [[0.075, 1.282, -0.018], [0.128, 1.306, -0.06], [0.2, 1.35, -0.11], [0.225, 1.45, -0.2], [0.21, 1.51, -0.29]], HORN_R = 0.03;
+/** The left eye. */
+const EYE: V3 = [0.072, 1.31, 0.122], EYE_R = 0.028;
+
+/** A black fedora, set level between the horns: they come out from under its brim and rise behind it. */
+const FEDORA: Fedora = {
+  crown: 0.104, deep: 0.117, z: 0.022, tip: 0.02, high: 0.106, from: 1.4,
+  brim: (a) => 0.165 + 0.014 * Math.max(0, Math.sin(a)) ** 1.5,
+};
+/** What besides the head could hold the hat up: the lids, and the horns all along. */
+const KNOBS = [1, -1].flatMap((side) => {
+  const horn = new CatmullRomCurve3(HORN.map((p) => new Vector3(...p)));
+  return [{ at: [EYE[0] * side, EYE[1], EYE[2]] as V3, r: EYE_R * 1.1 }, ...Array.from({ length: 24 }, (_, i) => { const p = horn.getPoint(i / 23); return { at: [p.x * side, p.y, p.z] as V3, r: HORN_R * (1 - 0.92 * (i / 23)) }; })];
+});
+
 /** Where each wing comes through the back of the jacket: the middle of the opening, and half its size, with how far the shoulder stands out of it. */
 export const OPENING = { x: 0.055, y: 0.976, wide: 0.035, high: 0.054, deep: 0.024 };
 /** How far back the jacket lies there. */
 export const backAt = (x: number, y: number): number => -0.1405 + 2.1 * (x - 0.02) ** 2 + 0.2 * Math.max(0, y - 1.01);
 
-/** Horns, crest, wings, back spines, tail spade and claws. */
-function dress(rig: Rig, prims: Prim[]): void {
+/** Hat, horns, crest, wings, back spines, tail spade and claws. */
+function dress(rig: Rig, mats: Materials, prims: Prim[], fit: Brow): void {
   const head = rig.bone('head'), h = rig.rest('head');
   const bone = new MeshPhysicalMaterial({ color: 0xa8946f, roughness: 0.55, clearcoat: 0.15, envMapIntensity: 0.6 });
   mouth(rig, prims, { from: [0, 1.225, 0.2], nose: null, part: 0.02, sag: 0.02, lift: 0.12, round: 1.75, out: 0.001, thick: 0.0024, color: 0x1e1230 });
   fangs(rig, [0.03, 1.219, 0.302], 0.016, bone);
   for (const side of [1, -1]) {
-    add(head, hornGeometry([[side * 0.075, 1.282 - h.y, -0.018 - h.z], [side * 0.128, 1.306 - h.y, -0.06 - h.z], [side * 0.2, 1.35 - h.y, -0.11 - h.z], [side * 0.225, 1.45 - h.y, -0.2 - h.z], [side * 0.21, 1.51 - h.y, -0.29 - h.z]], 0.03), bone);
+    add(head, hornGeometry(HORN.map(([x, y, z]) => [side * x, y - h.y, z - h.z]), HORN_R), bone);
   }
+  const hat = fedora(head, h, fit, FEDORA, mats.felt(HAT), mats.felt(BAND));
   const dark = new MeshStandardMaterial({ color: 0x1e1230, roughness: 0.6 });
   for (const side of [1, -1]) add(head, new SphereGeometry(0.006, 8, 6), dark, { x: side * 0.036, y: 1.296 - h.y, z: 0.326 - h.z, cast: false });
 
@@ -146,12 +165,14 @@ function dress(rig: Rig, prims: Prim[]): void {
   const spine = new MeshStandardMaterial({ color: DEEP, roughness: 0.7 });
   const neck = rig.bone('neck'), n = rig.rest('neck');
   const hide: Field = { prims: prims.filter((p) => !p.paint) };
-  // And a crest over the top of the head, tallest at the crown, down to where the neck's begin.
+  // And a crest over the head, from under the back of the hat down to where the neck's begin.
   for (let i = 0; i < 6; i++) {
     const a = 0.42 - i * 0.36, out = new Vector3(0, Math.cos(a), Math.sin(a)), at = new Vector3(0, 1.28, 0.02).addScaledVector(out, 0.2), tall = 0.05 * Math.sin(Math.PI * (0.22 + 0.62 * (i / 5)));
     while (fieldAt(hide, 0, at.y, at.z) > 0) at.addScaledVector(out, -0.002);
     const lean = out.clone().add(new Vector3(0, -Math.sin(a) * 0.55, -Math.cos(a) * 0.55)).normalize();
     at.addScaledVector(lean, tall * 0.24).sub(h);
+    // None where the hat is.
+    if (hat.worldToLocal(head.localToWorld(at.clone().addScaledVector(lean, tall * 0.5))).y > -0.004) continue;
     const spike = add(head, new ConeGeometry(tall * 0.36, tall, 4), spine, { x: 0, y: at.y, z: at.z });
     spike.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), lean); spike.scale.x = 0.5;
   }
@@ -183,7 +204,7 @@ function dress(rig: Rig, prims: Prim[]): void {
 }
 
 export function dragon(): CharacterSpec {
-  const prims = body();
+  const prims = body(), fit = onBrow(prims, FEDORA, KNOBS);
   return {
     name: 'Dragon',
     bones: [...bipedBones(B), { name: 'wingL', parent: 'chest', pos: [0.055, 0.99, -0.14] }, { name: 'wingR', parent: 'chest', pos: [-0.055, 0.99, -0.14] }],
@@ -193,13 +214,13 @@ export function dragon(): CharacterSpec {
     furLength: 0,
     scales: 58,
     eyes: [
-      { pos: [0.072, 1.31, 0.122], radius: 0.028, iris: 0x3fc4b0, yaw: 0.35 },
-      { pos: [-0.072, 1.31, 0.122], radius: 0.028, iris: 0x3fc4b0, yaw: -0.35 },
+      { pos: EYE, radius: EYE_R, iris: 0x3fc4b0, yaw: 0.35 },
+      { pos: [-EYE[0], EYE[1], EYE[2]], radius: EYE_R, iris: 0x3fc4b0, yaw: -0.35 },
     ],
     lid: 0x3a2259,
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.1,
     tailBones: TAIL.length - 1,
-    dress: (rig) => dress(rig, prims),
+    dress: (rig, mats) => dress(rig, mats, prims, fit),
   };
 }
