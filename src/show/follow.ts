@@ -39,7 +39,7 @@ export class Follower {
     const { player } = this;
     if (want.mark !== this.mark) {
       // The first is where the player was loaded.
-      if (this.mark >= 0) player.seek(want.at);
+      if (this.mark >= 0) this.jump(want);
       this.mark = want.mark;
       this.up = this.stalled = this.jumped = false; this.loadingSince = 0; this.tries = 0; this.stillAt = -1;
       this.askedAt = now;
@@ -53,7 +53,7 @@ export class Follower {
       if (!this.loadingSince) this.loadingSince = now;
       if (!this.stalled && want.running && now - this.loadingSince > LOADING) { this.stalled = true; this.cue(this.mark, false); }
       // Some loads never end by themselves; asked for again, they do.
-      if (now - this.loadingSince > LOST) { this.loadingSince = now; player.seek(want.at); player.play(); }
+      if (now - this.loadingSince > LOST) { this.loadingSince = now; this.jump(want); player.play(); }
       if (this.stalled || want.running) return;
     } else {
       this.loadingSince = 0;
@@ -71,7 +71,7 @@ export class Follower {
 
     const off = want.at - player.position();
     if (this.jumped && now - this.jumpedAt > 1000) { this.jumped = false; this.lead = Math.min(2, Math.max(0, this.lead + off)); }
-    if (Math.abs(off) > FAR) {
+    if (Math.abs(off) > FAR && player.skips) {
       if (now - this.jumpedAt < AGAIN) return;
       this.jumpedAt = now; this.jumped = true; this.nudging = false;
       this.speed(want.rate);
@@ -98,7 +98,12 @@ export class Follower {
     }
     if (now - this.askedAt < (this.cold ? COLD : STUCK)) return;
     this.askedAt = now;
-    if (++this.tries % 3 === 0) { this.cold = true; player.reload(want.at); } else { player.seek(want.at); player.play(); }
+    if (++this.tries % 3 === 0) { this.cold = true; player.reload(want.at); } else { this.jump(want); player.play(); }
+  }
+
+  /** To where the room is. A live stream has no such place: every player is at its newest already. */
+  private jump(want: Want): void {
+    if (!want.live) this.player.seek(want.at);
   }
 
   private speed(rate: number): void {

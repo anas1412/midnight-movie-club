@@ -29,7 +29,7 @@ import { SCREEN, showScreen } from './show/screen';
 import { ScreenShare } from './show/share';
 import { Cinema } from './show/cinema';
 import { lookUp, readLink } from './show/clip';
-import type { Height } from './show/player';
+import { HEIGHTS } from './show/player';
 import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
 import { loudnessAt, Tube } from './show/tube';
@@ -1212,9 +1212,13 @@ const cinema = new Cinema({
 const wishes = (): void => {
   cinema.setSubtitles({ code: settings.subtitles, size: settings.subtitleSize });
   // YouTube goes by the size of its player. The full height is worth its data only where it can be seen.
-  cinema.setHeight((settings.height || (innerWidth * devicePixelRatio >= 1700 ? 1080 : 720)) as Height);
+  const want = settings.height || (innerWidth * devicePixelRatio >= 1700 ? 1080 : 720);
+  cinema.setHeight(HEIGHTS.find((h) => h <= want) ?? 480);
 };
-const skipBy = (by: number): void => { run({ do: 'seek', at: Math.max(0, cinema.at + by) }); };
+const skipBy = (by: number): void => {
+  if (cinema.here?.skips === false && !cinema.reel?.live) { hud.say('This video can only play from start to end'); return; }
+  run({ do: 'seek', at: Math.max(0, cinema.at + by) });
+};
 /** Something done to the film by the person here, who may not be the one to do it. */
 const run = (ask: Parameters<Cinema['ask']>[0]): void => {
   if (!cinema.ask(ask)) hud.say(cinema.reel?.live && cinema.mine ? 'This is live: there is nothing to skip to' : `Only ${runner()} can do that`);

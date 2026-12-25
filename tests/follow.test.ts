@@ -4,12 +4,13 @@ import { RoomClock } from '../src/net/clock';
 import { readLink, startIn } from '../src/show/clip';
 import { Follower, type Want } from '../src/show/follow';
 import type { Player, PlayerState } from '../src/show/player';
+import { boxFor, heightsOf } from '../src/show/player';
 import { planeTransform } from '../src/show/stage';
 import { clockFace } from '../src/ui/strip';
 
 /** A player that takes `slow` milliseconds to come up after a start or a jump, and runs `drift` too fast. */
 class Pretend {
-  at = 0; rate = 1; silent = false; playing = false; busy = 0; slow = 400; drift = 0; deaf = 0; stuck = false;
+  at = 0; rate = 1; skips = true; silent = false; playing = false; busy = 0; slow = 400; drift = 0; deaf = 0; stuck = false;
   seeks: number[] = []; rates: number[] = []; reloads = 0;
   get state(): PlayerState { return this.busy > 0 || this.stuck ? 'loading' : this.playing ? 'playing' : 'paused'; }
   position(): number { return this.at; }
@@ -64,6 +65,7 @@ describe('keeping a player with the room', () => {
     want.running = true; go(20000); want = { ...want, running: false }; go(600);
     want.at = p.at - 3; go(3000); expect(p.at).toBeCloseTo(want.at, 1); expect(p.seeks.length).toBe(1);
   });
+  it('never sends a live stream anywhere, not even one that is slow to come', () => { want = { ...want, live: true }; p.stuck = true; go(24000); expect(p.seeks).toEqual([]); p.stuck = false; go(3000); expect(cues).toEqual(['1 true']); });
   it('lets a live stream run', () => { want = { ...want, running: true, live: true, at: 7902232 }; go(9000); expect(p.seeks).toEqual([]); expect(cues).toEqual(['1 true']); });
 });
 
@@ -87,6 +89,14 @@ describe('reading a link', () => {
     expect('clip' in r && r.clip.title).toBe('The Night Watch');
     for (const s of ['', 'http://example.com/a.mp4', 'javascript:alert(1)', 'https://www.youtube.com/@TED', 'hello there']) expect(typeof read(s)).toBe('string');
   });
+});
+
+it('offers only the heights a video comes in', () => {
+  expect(heightsOf(['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny', 'auto'])).toEqual([1080, 720, 480]);
+  expect(heightsOf(['large', 'medium', 'small', 'tiny', 'auto'])).toEqual([480]);
+  expect(heightsOf(['medium', 'small', 'tiny', 'auto', 7])).toEqual([]);
+  // The same number of the screen's own pixels, however it is scaled, and never lower than YouTube allows.
+  expect([boxFor(1080, 1), boxFor(1080, 1.25), boxFor(480, 2), boxFor(480, 3)]).toEqual([{ w: 1920, h: 1080 }, { w: 1536, h: 864 }, { w: 400, h: 225 }, { w: 356, h: 200 }]);
 });
 
 it('tells the time as a clock does', () => { expect([clockFace(0), clockFace(249.9), clockFace(3729)]).toEqual(['0:00', '4:09', '1:02:09']); });

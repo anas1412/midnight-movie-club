@@ -91,7 +91,7 @@ export class Cinema {
   setOn(on: boolean): void { if (on !== this.on) { this.on = on; this.changed(); } }
   setVolume(volume: number): void { this.volume = volume; this.player?.setVolume(volume); }
   setSubtitles(s: Subtitles): void { this.subtitles = s; this.player?.setSubtitles(s); }
-  setHeight(h: Height): void { if (h !== this.height) { this.height = h; this.player?.setHeight(h); } }
+  setHeight(h: Height): void { this.height = h; this.player?.setHeight(h); }
 
   private changed(): void {
     const reel = this.on ? this.reel : null, id = reel?.clip.id ?? '';

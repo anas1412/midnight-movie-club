@@ -6,8 +6,8 @@ export interface Track { code: string; name: string }
 export type PlayerState = 'loading' | 'playing' | 'paused' | 'ended';
 /** How a person wants their subtitles: a language or '' for none, and a size from -1 (small) to 2. */
 export interface Subtitles { code: string; size: number }
-/** Heights of the picture that can be asked of YouTube. It goes by the size of its player. */
-export const HEIGHTS = [1080, 720, 480, 360] as const;
+/** Heights of the picture that YouTube can be brought to. It goes by the size of its player, and never above or below these. */
+export const HEIGHTS = [1080, 720, 480] as const;
 export type Height = (typeof HEIGHTS)[number];
 
 /** One clip's player, whoever makes it. */
@@ -21,10 +21,18 @@ export interface Player {
   readonly live: boolean;
   readonly title: string;
   readonly tracks: readonly Track[];
+  /** Languages its subtitles can be translated into besides. */
+  readonly translations: readonly Track[];
+  /** The speeds it can run at. */
+  readonly rates: readonly number[];
+  /** Whether one can skip in it. */
+  readonly skips: boolean;
+  /** False once it is known to have no sound this browser can play. */
+  readonly audible: boolean;
   /** The height of the picture as it comes in now, or 0 when it does not say. */
   readonly height: number;
-  /** Whether it can be asked for another height. */
-  readonly sized: boolean;
+  /** The heights it can be asked for: only those the video really comes in. */
+  readonly heights: readonly Height[];
   /** The size its element is laid out at. */
   readonly box: { w: number; h: number };
   play(): void;
@@ -51,29 +59,40 @@ export interface PlayerEvents {
 export const playerFor = (clip: Clip, at: number, on: PlayerEvents): Player => (clip.kind === 'youtube' ? new TubePlayer(clip.ref, at, on) : new FilePlayer(clip.ref, at, on));
 
 const QUALITY: Record<string, number> = { highres: 4320, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
-const BOX: Record<Height, { w: number; h: number }> = { 1080: { w: 1920, h: 1080 }, 720: { w: 1280, h: 720 }, 480: { w: 854, h: 480 }, 360: { w: 640, h: 360 } };
+/** Which heights there are to choose from, out of the qualities YouTube says a video has. */
+export const heightsOf = (levels: readonly unknown[]): Height[] => HEIGHTS.filter((h) => levels.some((l) => typeof l === 'string' && QUALITY[l] === h));
+/** How many of the screen's own pixels across the player has to be for YouTube to send each height: measured, it takes the next one up from about these. */
+const ACROSS: Record<Height, number> = { 1080: 1920, 720: 1200, 480: 800 };
+/** YouTube allows no player lower than this. */
+const LOWEST = 200;
+/** The size to lay the player out at, in the page's pixels, of which a screen set to 125% has fewer than its own. */
+export const boxFor = (h: Height, dpr: number): { w: number; h: number } => {
+  const tall = Math.max(LOWEST, Math.round((ACROSS[h] * 9) / 16 / dpr));
+  return { w: Math.round((tall * 16) / 9), h: tall };
+};
 /** YouTube's words for what is wrong with a video. */
 const refusal = (code: number): string => (code === 100 ? 'YouTube no longer has that video'
   : code === 101 || code === 150 ? 'Its owner does not let that video play outside YouTube' : 'YouTube cannot play that video here');
 
 interface Info {
-  currentTime?: unknown; duration?: unknown; playerState?: unknown; playbackQuality?: unknown;
+  currentTime?: unknown; duration?: unknown; playerState?: unknown; playbackQuality?: unknown; availableQualityLevels?: unknown;
   videoData?: { title?: unknown; isLive?: unknown };
-  captions?: { track?: Named; tracklist?: Named[] };
+  captions?: { track?: Named; tracklist?: Named[]; translationLanguages?: Named[] };
+  availablePlaybackRates?: unknown; progressState?: { allowSeeking?: unknown };
 }
-interface Named { languageCode?: unknown; displayName?: unknown; kind?: unknown }
+interface Named { languageCode?: unknown; displayName?: unknown; languageName?: unknown; kind?: unknown; is_translateable?: unknown }
 
-/**
- * YouTube's own player in a frame, spoken to as YouTube's embed script does. It says where it is four times a
- * second; in between its place is worked out. A page can neither read its picture nor name a quality: the
- * player picks one to suit its own size, so that is what is changed.
- */
 /**
  * Milliseconds. YouTube's page speaks within two seconds of being asked for. One that has come and says nothing
  * for SILENT, or has not come at all in GONE, has failed, and nothing sent to it will ever be heard.
  */
 const SILENT = 3000, GONE = 12000;
 
+/**
+ * YouTube's own player in a frame, spoken to as YouTube's embed script does. It says where it is four times a
+ * second; in between its place is worked out. A page can neither read its picture nor name a quality: the
+ * player picks one to suit its own size, so that is what is changed.
+ */
 class TubePlayer implements Player {
   readonly el = document.createElement('div');
   private frame!: HTMLIFrameElement;
@@ -81,9 +100,12 @@ class TubePlayer implements Player {
   private said: PlayerState = 'loading';
   /** Where it was last sent, until it has run on from there: it goes on saying it plays for a moment after a jump. */
   private goal: number | null;
-  long = 0; live = false; title = ''; height = 0; tracks: Track[] = [];
-  readonly sized = true;
-  box = BOX[720];
+  long = 0; live = false; title = ''; height = 0; tracks: Track[] = []; translations: Track[] = [];
+  rates: readonly number[] = [1]; skips = true;
+  /** It never says. */
+  readonly audible = true;
+  heights: readonly Height[] = [];
+  box = boxFor(720, devicePixelRatio);
   private time = 0;
   private timeAt = 0;
   private rate = 1;
@@ -94,6 +116,10 @@ class TubePlayer implements Player {
   private giveUp = 0;
   /** Subtitles YouTube wrote itself, which have to be asked for as such. */
   private auto = new Set<string>();
+  /** The ones it translates from, best first. */
+  private source = '';
+  /** How many languages it has said it translates into. */
+  private offered = 0;
   private subtitles: Subtitles = { code: '', size: 0 };
   private readonly timer: number;
 
@@ -136,12 +162,18 @@ class TubePlayer implements Player {
     if (d.event === 'onError') { this.on.failed(refusal(Number(d.info))); return; }
     const i = d.info;
     if (!i || typeof i !== 'object') return;
+    if (i.videoData) { this.title = tidyTitle(i.videoData.title) || this.title; this.live = i.videoData.isLive === true; }
     if (typeof i.currentTime === 'number') {
       this.time = i.currentTime; this.timeAt = performance.now();
+      // A live stream's clock is its own, started when the stream was: it is wherever it is.
+      if (this.live) this.goal = null;
       if (this.goal !== null && this.time > this.goal + 0.05 && this.time < this.goal + 10) this.goal = null;
     }
     if (typeof i.duration === 'number') this.long = i.duration;
-    if (i.videoData) { this.title = tidyTitle(i.videoData.title) || this.title; this.live = i.videoData.isLive === true; }
+    if (Array.isArray(i.availableQualityLevels) && i.availableQualityLevels.length) this.heights = heightsOf(i.availableQualityLevels);
+    if (Array.isArray(i.availablePlaybackRates)) this.rates = i.availablePlaybackRates.filter((r): r is number => typeof r === 'number' && r >= 0.25 && r <= 2);
+    // It says no to everything until it has begun.
+    if (i.progressState && this.said !== 'loading') this.skips = i.progressState.allowSeeking !== false;
     if (typeof i.playbackQuality === 'string') this.height = QUALITY[i.playbackQuality] ?? 0;
     if (i.captions) this.readTracks(i.captions);
     if (typeof i.playerState === 'number') {
@@ -157,7 +189,15 @@ class TubePlayer implements Player {
   private readTracks(c: NonNullable<Info['captions']>): void {
     const list = c.tracklist?.length ? c.tracklist : c.track?.languageCode ? [c.track] : [];
     const read = list.filter((t) => typeof t.languageCode === 'string').map((t) => ({ code: t.languageCode as string, name: tidyTitle(t.displayName) || (t.languageCode as string), auto: t.kind === 'asr' }));
-    if (!read.length || read.length === this.tracks.length) return;
+    const named = (c.translationLanguages ?? []).filter((t) => typeof t.languageCode === 'string').map((t) => ({ code: t.languageCode as string, name: tidyTitle(t.languageName) || (t.languageCode as string) }));
+    // Every word to it about subtitles is answered with this list, so only a new one is acted on.
+    if (!read.length || (read.length === this.tracks.length && named.length <= this.offered)) return;
+    this.offered = Math.max(this.offered, named.length);
+    if (named.length) this.translations = named;
+    // Subtitles somebody wrote make a better translation than those a machine heard, and English the best of all.
+    const good = list.filter((t) => t.is_translateable === true).sort((a, b) => Number(a.kind === 'asr') - Number(b.kind === 'asr') || Number(b.languageCode === 'en') - Number(a.languageCode === 'en'));
+    this.source = typeof good[0]?.languageCode === 'string' ? good[0].languageCode : '';
+    if (!this.source) this.translations = [];
     this.tracks = read.map(({ code, name }) => ({ code, name }));
     this.auto = new Set(read.filter((t) => t.auto).map((t) => t.code));
     this.sayTracks();
@@ -165,9 +205,10 @@ class TubePlayer implements Player {
 
   private sayTracks(): void {
     if (!this.tracks.length) return;
-    const { code, size } = this.subtitles, has = this.tracks.some((t) => t.code === code);
-    this.send('setOption', ['captions', 'track', has ? { languageCode: code, ...(this.auto.has(code) && { kind: 'asr' }) } : {}]);
-    if (has) this.send('setOption', ['captions', 'fontSize', size]);
+    const { code, size } = this.subtitles, own = this.tracks.some((t) => t.code === code), into = own ? undefined : this.translations.find((t) => t.code === code);
+    const from = own ? code : into ? this.source : '';
+    this.send('setOption', ['captions', 'track', from ? { languageCode: from, ...(this.auto.has(from) && { kind: 'asr' }), ...(into && { translationLanguage: { languageCode: into.code, languageName: into.name } }) } : {}]);
+    if (from) this.send('setOption', ['captions', 'fontSize', size]);
   }
 
   private sound(): void {
@@ -188,7 +229,7 @@ class TubePlayer implements Player {
   hush(on: boolean): void { this.silent = on; this.sound(); }
   setSubtitles(s: Subtitles): void { this.subtitles = s; this.sayTracks(); }
   setHeight(h: Height): void {
-    this.box = BOX[h];
+    this.box = boxFor(h, devicePixelRatio);
     this.frame.width = String(this.box.w); this.frame.height = String(this.box.h);
   }
   dispose(): void { clearInterval(this.timer); removeEventListener('message', this.hear); this.el.remove(); }
@@ -198,7 +239,8 @@ class TubePlayer implements Player {
 class FilePlayer implements Player {
   readonly el = document.createElement('div');
   private video = document.createElement('video');
-  readonly title = ''; readonly tracks: Track[] = []; readonly sized = false; readonly box = BOX[1080];
+  readonly title = ''; readonly tracks: Track[] = []; readonly heights: readonly Height[] = []; readonly box = { w: 1920, h: 1080 };
+  readonly translations: readonly Track[] = []; readonly rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   private volume = 1;
 
   constructor(private ref: string, at: number, private on: PlayerEvents) {
@@ -217,6 +259,14 @@ class FilePlayer implements Player {
   get long(): number { return Number.isFinite(this.video.duration) ? this.video.duration : 0; }
   get live(): boolean { return this.video.duration === Infinity; }
   get height(): number { return this.video.videoHeight; }
+  /** A site that sends a file only from its beginning leaves nowhere to skip to. */
+  get skips(): boolean { const s = this.video.seekable; return this.video.readyState < 1 || (s.length > 0 && s.end(s.length - 1) > 0); }
+  /** Known only once some of it has played, and in Safari not at all. */
+  get audible(): boolean {
+    const v = this.video as HTMLVideoElement & { mozHasAudio?: boolean; webkitAudioDecodedByteCount?: number };
+    if (v.readyState < 2) return true;
+    return v.mozHasAudio ?? !(v.webkitAudioDecodedByteCount === 0 && v.played.length > 0 && v.played.end(v.played.length - 1) - v.played.start(0) > 1);
+  }
 
   position(): number { return this.video.currentTime; }
   play(): void { void this.video.play().catch(() => { /* Refused until the page is clicked, or overtaken by a pause: asked again. */ }); }
