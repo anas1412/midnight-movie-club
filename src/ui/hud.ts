@@ -1,5 +1,4 @@
 import { Vector3, type Camera } from 'three';
-import type { Emote } from '../characters/emotes';
 import type { Action, Bindings } from '../core/bindings';
 import { isFullscreen } from '../core/fullscreen';
 import { labelFor, type Layout } from '../core/keyboard-layout';
@@ -7,7 +6,7 @@ import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
 import { Arrival, type ArrivalActions } from './arrival';
 import { People, slider } from './people';
-import { Wheel } from './wheel';
+import { Wheel, type Choice } from './wheel';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -170,9 +169,9 @@ export class Hud {
     this.setLayout(this.layout);
   }
 
-  /** The wheel of emotes, over everything in the room. */
-  mountWheel(emotes: readonly Emote[], onPick: (emote: Emote) => void): Wheel {
-    const wheel = new Wheel(this.root, emotes, (action, on) => this.keycap(action, on), onPick);
+  /** A wheel to choose from, over everything in the room. */
+  mountWheel<T extends string>(choices: readonly Choice<T>[], onPick: (id: T) => void, onTap?: () => void): Wheel<T> {
+    const wheel = new Wheel(this.root, choices, (action, on) => this.keycap(action, on), onPick, onTap);
     this.setLayout(this.layout);
     return wheel;
   }

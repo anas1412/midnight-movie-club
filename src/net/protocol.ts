@@ -13,6 +13,8 @@ export interface GuestState {
   j?: number;
   /** The emote under way, by its place in the list (characters/emotes.ts), and seconds since it began; left out, as `j` is, when there is none. */
   e?: number; et?: number;
+  /** Which dance that is, by its place in the list (characters/dances.ts); left out when it is the guest's usual one, or none. */
+  d?: number;
 }
 
 /**
@@ -213,6 +215,7 @@ export function isMessage(v: unknown): v is Message {
         && num(s.x) && num(s.z) && num(s.yaw) && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
         && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
         && (s.e === undefined ? s.et === undefined : index(s.e) && s.e >= 0 && s.e < 64 && num(s.et) && s.et >= 0)
+        && (s.d === undefined || (s.e !== undefined && index(s.d) && s.d >= 0 && s.d < 64))
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;
     }
     default: return false;

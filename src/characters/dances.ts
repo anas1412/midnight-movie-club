@@ -2,8 +2,8 @@ import { Vector3 } from 'three';
 import { arm, put, type Arm, type Gesture, type Reach, type Stance, type Step } from './gesture';
 
 /**
- * A dance for every guest, each a real one of about 1900 to 1935.
- * Where a guest is in theirs follows from the room's clock alone, so that all who dance keep one beat.
+ * The dances every guest knows, each a real one of about 1920 to 1935.
+ * Where a guest is in one follows from the room's clock alone, so that all who dance keep one beat.
  *
  * Feet are put down on the floor and stay there until they are lifted, or are slid on purpose; the hips go
  * over them, and the legs follow (animator.ts). Lengths are in the guest's own legs and arms.
@@ -22,8 +22,6 @@ export type Dance = (beat: number, r: Reach, g: Gesture) => Gesture;
 const { sin, cos, PI, abs, max, min } = Math, TAU = PI * 2;
 const at = new Vector3(), pole = new Vector3();
 const ease = (t: number): number => { const u = max(0, min(1, t)); return u * u * (3 - 2 * u); };
-/** 0 at both ends of the stretch from `a` to `b` and 1 in the middle of it. */
-const arch = (t: number, a: number, b: number): number => (t <= a || t >= b ? 0 : sin((PI * (t - a)) / (b - a)));
 
 /** A value that is at each of these at its beat, and eases from one to the next, round and round every `round` beats. */
 type Keys = readonly (readonly [beat: number, value: number])[];
@@ -93,56 +91,7 @@ function mixed(g: Gesture, i: 0 | 1, k: number, way: readonly [number, number, n
   for (const p of PARTS) a[p].normalize();
 }
 const PARTS = ['upper', 'fore', 'fingers', 'palm'] as const;
-/** Both arms round a partner who is not there: the left hand holding theirs, out to the side, and the right one at their back. */
-function hold(g: Gesture, r: Reach, out: number): void {
-  const long = r.upper + r.fore, y = r.shoulder.y;
-  palm(g, 0, [0.35, 0.75, 0.5], [-0.5, 0, 1]);
-  hand(g, r, 0, r.shoulder.x + long * out, y + 0.01, long * 0.42, [0.5, -1, -0.3]);
-  palm(g, 1, [-1, 0.12, 0.15], [0, 0, -1]);
-  hand(g, r, 1, r.shoulder.x * 0.55, y - 0.06, max(r.front(y - 0.06) + 0.1, long * 0.62), [1, -0.25, 0.1]);
-}
-
-/** The Fox: a foxtrot. Two slow steps forward and two quick ones to the side, and the same way home. */
-const FOX = [
-  [[0, 1.3, 0, 0.27], [4, 0.8, 0.3, 0.54], [6, 1.3, 0.3, 0.27], [10, 0.8, 0, 0]],
-  [[2, 1.3, 0, 0.54], [5, 0.8, 0.3, 0.54], [8, 1.3, 0, 0], [11, 0.7, 0, 0, 0.03]],
-] as const satisfies readonly (readonly Move[])[];
-const foxtrot = (body: Stance): Dance => (beat, r, g) => {
-  const b = beat % 12, s = fresh(g, body), quick = arch(b % 6, 3.8, 6);
-  walk(s.feet[0], b, 12, r.leg, FOX[0]); walk(s.feet[1], b, 12, r.leg, FOX[1]);
-  over(s);
-  // Down into the slow steps, up through the quick ones.
-  s.y = r.leg * (-0.07 + 0.05 * quick);
-  s.yaw = 0.07 * sin((b * TAU) / 12);
-  g.spine.set(-0.03, 0, 0.05 * sin((b * TAU) / 6)); g.chest.set(-0.03, 0.08 * sin((b * TAU) / 12), 0);
-  g.head.set(-0.05, 0.3 + 0.12 * sin((b * TAU) / 12), -0.05);
-  g.ears = 0.05; g.wag = 0.35;
-  hold(g, r, 0.6);
-  return g;
-};
-
-/** The Bear: the Grizzly Bear. Heavy steps from foot to foot, toes out, a bounce on each, and arms held out for a hug that closes on nobody. */
-const grizzly = (body: Stance): Dance => (beat, r, g) => {
-  const b = beat % 8, s = fresh(g, body), over = cos((b * TAU) / 4), hug = ease((b - 5) / 1.2) * (1 - ease((b - 7) / 0.9));
-  // The right foot is up while the weight is on the left, and the other way about.
-  for (const [i, side] of [[0, 1], [1, -1]] as const) {
-    const up = max(0, -side * over) ** 1.4;
-    set(s.feet[i], side * r.leg * 0.05, up * r.leg * 0.2, r.leg * 0.04 * up, -0.12 * up, side * 0.36);
-  }
-  s.x = over * r.leg * 0.15; s.y = -r.leg * (0.1 + 0.05 * cos(b * TAU)); s.roll = -0.1 * over; s.yaw = 0.1 * over;
-  g.spine.set(0.04 + 0.05 * hug, 0, -0.07 * over); g.chest.set(0.02, 0, -0.05 * over);
-  g.head.set(-0.04, 0.12 * over, 0.2 * over);
-  g.ears = 0.06 * cos(b * TAU); g.wag = 0.4; g.shut = 0.75 * hug;
-  const long = r.upper + r.fore, y = r.shoulder.y - 0.04, ahead = r.front(y) + r.thick;
-  for (const i of [0, 1] as const) {
-    palm(g, i, [0.25 - 1.15 * hug, 0.3 - 0.2 * hug, 1 - 0.6 * hug], [-1 + 0.5 * hug, 0, 0.1 - 0.9 * hug]);
-    // One arm over the other as they close.
-    hand(g, r, i, r.shoulder.x + long * (0.5 - 0.62 * hug), y + (0.08 - 0.08 * hug) + (i ? 1 : -1) * r.half * 0.9 * hug, long * 0.6 * (1 - hug) + max(ahead + 0.1, long * 0.6) * hug, [1, -0.35, 0]);
-  }
-  return g;
-};
-
-/** The Rabbit: the Charleston. A step, a kick forward, a step back and a kick behind, the feet twisting all the while and the arms swinging against them. */
+/** The Charleston. A step, a kick forward, a step back and a kick behind, the feet twisting all the while and the arms swinging against them. */
 const KICK = {
   left: { z: [[0, -0.36], [0.55, 0.1], [2.55, 0.1], [3.2, -0.42]], y: [[0, 0.2], [0.55, 0], [2.55, 0], [3.2, 0.26]], pitch: [[0, 0.6], [0.55, 0], [2.55, 0], [3.2, 0.9]] },
   right: { z: [[0.55, -0.12], [1.2, 0.58], [1.45, 0.58], [2.05, -0.12]], y: [[0.55, 0], [1.2, 0.27], [1.45, 0.25], [2.05, 0]], pitch: [[0.55, 0], [1.2, -0.25], [1.45, -0.25], [2.05, 0]] },
@@ -171,37 +120,7 @@ const charleston = (body: Stance): Dance => (beat, r, g) => {
   return g;
 };
 
-/** The Raccoon: the Black Bottom. Hop down front, slide back, hands on the hips and round with them, and two slaps on the seat of the trousers. */
-const bottom = (body: Stance): Dance => (beat, r, g) => {
-  const b = beat % 8, s = fresh(g, body), hop = arch(b, 0.1, 0.8);
-  // Forward in one hop; back in three slides, one foot and then the other, never leaving the floor.
-  const slid = (from: number): number => (ease((b - from) / 0.5) + ease((b - from - 1) / 0.5)) / 2;
-  for (const [i, side, from] of [[0, 1, 1.2], [1, -1, 1.7]] as const)
-    set(s.feet[i], side * r.leg * 0.1, hop * r.leg * 0.18, r.leg * 0.34 * (ease((b - 0.1) / 0.7) - slid(from)), 0.25 * hop, side * 0.22);
-  const round = ease((b - 3.6) / 0.5) * (1 - ease((b - 5.8) / 0.4)), out = ease((b - 5.8) / 0.5) * (1 - ease((b - 7.6) / 0.4)), turn = b * PI, slide = arch(b, 1, 3.6);
-  over(s);
-  s.x += round * r.leg * 0.09 * cos(turn); s.z += round * r.leg * 0.09 * sin(turn) - out * r.leg * 0.12;
-  s.y = -r.leg * (0.1 + 0.04 * cos(b * TAU) - 0.2 * hop + 0.05 * out);
-  s.roll = -0.12 * round * cos(turn); s.pitch = 0.1 * round * sin(turn) + 0.26 * out; s.yaw = 0.42 * out;
-  g.spine.set(0.05 + 0.1 * slide - 0.06 * out, 0, 0.1 * round * cos(turn) + 0.2 * out); g.chest.set(0, -0.4 * out, 0.06 * out);
-  g.head.set(-0.05 - 0.08 * out, -0.5 * out, 0.1 * sin(b * PI) * (1 - out));
-  g.wag = 0.7 + 0.3 * out; g.ears = 0.08;
-  // It leans to that side, and turns the shoulder back, to reach.
-  const long = r.upper + r.fore, y = r.hips + 0.07, beside = r.side(y) + r.thick, slap = abs(sin(PI * (b - 6)));
-  const waist = max(ease((b - 3.2) / 0.6), 1 - ease((b - 0) / 0.3));
-  for (const i of [0, 1] as const) {
-    const back = i ? out : 0, sway = slide * sin(b * TAU + (i ? PI : 0));
-    // Low and out to the sides for the hop and the slide; then on the hips; and the right one behind.
-    // Round the hip on the way there and back, not through it.
-    const clear = back * (1 - back) * r.half * 4.5, w = waist * (1 - back), free = (1 - waist) * (1 - back);
-    palm(g, i, [free * 0.8 - 0.25 * w - 0.35 * back, -0.35 * w - 0.75 * back - 0.1 * free, 0.75 * w + 0.35 * free - 0.3 * back], [-0.9 * w, -0.9 * free - 0.1 * w, 0.95 * back]);
-    hand(g, r, i, beside * w + free * (r.shoulder.x + long * 0.62) + back * r.side(y) * 0.62 + clear, y * (w + back) + 0.05 * back + free * (r.shoulder.y - long * 0.42 + 0.05 * sway),
-      0.01 * w + free * long * (0.3 + 0.15 * sway) - back * (r.back(y) * 0.9 + r.thick + 0.1 * slap), [1, -0.1 * free, -0.5 * (w + back) - 0.2]);
-  }
-  return g;
-};
-
-/** The Cat: the shimmy. Everything is still but the shoulders, on knees that slowly sink and rise. */
+/** The shimmy. Everything is still but the shoulders, on knees that slowly sink and rise. */
 const shimmy = (body: Stance): Dance => (beat, r, g) => {
   const b = beat % 16, s = fresh(g, body), low = 0.5 - 0.5 * cos((b * TAU) / 8), sway = sin((b * TAU) / 4), shake = sin(b * TAU * 2);
   for (const [i, side] of [[0, 1], [1, -1]] as const) set(s.feet[i], side * r.leg * 0.05, 0, side * r.leg * 0.05, 0, side * 0.2);
@@ -215,58 +134,7 @@ const shimmy = (body: Stance): Dance => (beat, r, g) => {
   return g;
 };
 
-/** The Rat: the Turkey Trot. Four hops to one side and four back, from leg to leg, elbows going like wings. */
-const trot = (body: Stance): Dance => (beat, r, g) => {
-  const b = beat % 8, s = fresh(g, body), n = Math.floor(b), u = b - n, k = ease(u / 0.6);
-  const place = (i: number): number => { const j = ((i % 8) + 8) % 8; return (j <= 4 ? j : 8 - j) - 2; };
-  const x = place(n) + (place(n + 1) - place(n)) * k, air = arch(u, 0, 0.6), wide = 0.12, e = 0.2;
-  // On the way to the next beat the leg that was up comes down, and the other goes up.
-  for (const [i, side] of [[0, 1], [1, -1]] as const) {
-    const lands = (n + i) % 2 === 0, y = lands ? (1 - k) * 0.26 : k * 0.26;
-    // The one that stays up goes along with the body; the one on the floor stays where it came down.
-    set(s.feet[i], (side * wide + (lands ? x : place(n) + (x - place(n)) * k) * e) * r.leg, max(y, 0.1 * air) * r.leg, -y * 0.5 * r.leg, lands ? 0.4 * (1 - ease(u / 0.85)) : 0.5 * k, side * 0.3);
-  }
-  s.x = x * e * r.leg; s.y = r.leg * (-0.1 + 0.12 * air); s.roll = 0.09 * cos(b * PI);
-  g.spine.set(0.12, 0, -0.06 * cos(b * PI)); g.head.set(0.12 - 0.26 * arch(u, 0.1, 0.75), 0.1 * sin((b * TAU) / 8), 0.06 * cos(b * PI));
-  g.wag = 0.9; g.ears = 0.1 * air;
-  const flap = 0.5 - 0.5 * cos(b * TAU);
-  for (const i of [0, 1] as const) limb(g, i, [0.8, -0.72 + 0.8 * flap, -0.1], [-0.42 + 0.2 * flap, 0.05 - 0.75 * flap, 0.85], [-0.6, -0.8, 0]);
-  return g;
-};
-
-/** The Crow: a cakewalk. Knees to the hip and the chest thrown back, once right round, a kick, and a bow with a sweep of the arm. */
-const cakewalk = (body: Stance): Dance => (beat, r, g) => {
-  const b = beat % 16, s = fresh(g, body), n = Math.floor(b);
-  // Prancing but for a kick from 6 to 8 and the bow from 14 to 16; round it goes from 8 to 12, a quarter on every step.
-  const kick = arch(b, 6, 7.7) ** 1.2, bow = ease((b - 14) / 0.7) * (1 - ease((b - 15.3) / 0.7)), prance = (1 - ease((b - 5.8) / 0.4) + ease((b - 7.6) / 0.4)) * (1 - ease((b - 13.8) / 0.4)) + ease((b - 15.7) / 0.3);
-  const spin = b < 8 || b >= 12 ? 0 : n - 8 + ease((b - n - 0.1) / 0.7);
-  s.turn = (spin * PI) / 2;
-  for (const [i, side] of [[0, 1], [1, -1]] as const) {
-    // One knee comes up on each beat, and is down again before the other leaves the floor.
-    const u = (b + i) % 2, up = u < 1 ? sin(PI * u) ** 1.5 * min(1, prance) : 0, out = i ? kick : 0;
-    set(s.feet[i], side * r.leg * 0.03, r.leg * (0.36 * up + 0.4 * out), r.leg * (0.2 * up + 0.72 * out - 0.1 * bow * (i ? 1 : -1)), 0.75 * up - 0.1 * out, side * 0.14);
-  }
-  const step = cos(b * PI + PI / 2), high = step * step;
-  s.x = -r.leg * 0.07 * step * prance; s.y = r.leg * (-0.05 + 0.03 * high * prance - 0.1 * bow); s.z = -r.leg * (0.04 + 0.1 * bow + 0.05 * kick);
-  s.pitch = -0.1 - 0.1 * kick + 0.34 * bow; s.roll = 0.05 * step * prance;
-  g.spine.set(-0.13 - 0.06 * kick + 0.45 * bow, 0, -0.05 * step * prance); g.chest.set(-0.07 + 0.15 * bow, 0.16 * step * prance, 0);
-  g.head.set(0.04 + 0.05 * high * prance + 0.1 * bow, -0.12 * step * prance, 0.12 * step * prance);
-  g.wag = 0.5;
-  for (const [i, side] of [[0, 1], [1, -1]] as const) {
-    const a = side * step * prance;
-    // Elbows up and the hands hanging before the chest; flung wide for the kick; one across and one swept out for the bow.
-    const wide = min(1, kick * 1.3), low = bow, base = (1 - wide) * (1 - low), hung = 0.16 * a;
-    const w = wide * (1 - low);
-    limb(g, i, [0.6 * base + 0.9 * w + (i ? 0.95 : 0.5) * low, (-0.28 + hung) * base + 0.5 * w + (i ? 0.1 : -0.85) * low, 0.75 * base + 0.15 * w + (i ? -0.35 : 0.35) * low],
-      [-0.12 * base + 0.8 * w + (i ? 0.95 : -0.75) * low, (0.62 + 0.3 * hung) * base + 0.75 * w + (i ? 0.25 : 0.3) * low, 0.75 * base + 0.2 * w + (i ? -0.3 : 0.75) * low],
-      [0, -1 * base - 0.2 * w + (i ? 0.2 : 0) * low, 0.3 * base + 1 * w + (i ? 1 : -1) * low]);
-    // The hands hang from the wrists.
-    if (base > 0) g.arms[i].fingers.lerp(at.set(0, -0.45, 0.9), 0.85 * base).normalize();
-  }
-  return g;
-};
-
-/** The Owl: Truckin'. A shuffling strut there and back, the feet swivelling and the shoulders going up by turns, one hand on the hip and the other up, wagging a finger. Then its head goes round as only an owl's does. */
+/** Truckin'. A shuffling strut there and back, the feet swivelling and the shoulders going up by turns, one hand on the hip and the other up, wagging a finger. Then the head goes round, as an owl's does. */
 const TRUCK = [
   [[0, 0.8, 0.05, 0.16, 0.13], [2, 0.8, 0.05, 0.38, 0.13], [4, 0.8, 0.05, 0.5, 0.13], [6, 0.8, 0.12, 0.5, 0.13], [8, 0.8, 0.05, 0.34, 0.13], [10, 0.8, 0.05, 0.12, 0.13], [12, 0.8, 0.05, 0, 0.13], [14, 0.6, 0.1, 0, 0.05]],
   [[1, 0.8, -0.05, 0.27, 0.13], [3, 0.8, -0.05, 0.5, 0.13], [5, 0.8, -0.12, 0.5, 0.13], [9, 0.8, -0.05, 0.23, 0.13], [11, 0.8, -0.05, 0, 0.13], [13, 0.8, -0.1, 0, 0.13]],
@@ -286,7 +154,7 @@ const trucking = (body: Stance): Dance => (beat, r, g) => {
   const y = r.hips + 0.09, lean = g.spine.z + g.chest.z;
   for (const [i, up] of [[0, 1 - right], [1, right]] as const) {
     // The hand on the hip stays there while the chest sways over it.
-    const wag = 0.34 * sin(b * TAU), side = i ? -1 : 1, beside = side * (r.side(y) + r.thick + 0.012), hipX = side * (beside * cos(lean) + y * sin(lean)), hipY = y * cos(lean) - beside * sin(lean);
+    const wag = 0.34 * sin(b * TAU), side = i ? -1 : 1, beside = side * (r.side(y) + r.thick + 0.02), hipX = side * (beside * cos(lean) + y * sin(lean)), hipY = y * cos(lean) - beside * sin(lean);
     mixed(g, i, up, [1, 0.1, 0.3],
       () => { palm(g, i, [-0.3, -0.35, 0.8], [-0.95, -0.1, 0]); hand(g, r, i, hipX, hipY, 0.02, [1, 0.1, -0.5]); },
       () => { limb(g, i, [0.86, -0.1, 0.5], [0.16 + wag, 1, 0.3], [0, 0, 1]); });
@@ -294,7 +162,7 @@ const trucking = (body: Stance): Dance => (beat, r, g) => {
   return g;
 };
 
-/** The Dragon: the Snakehips. One wave runs up through it from the feet to the horns and out along both arms, slow and then quick; it spins, and comes out of that low, with its wings spread. */
+/** The Snakehips. One wave runs up from the feet to the head and out along both arms, slow and then quick; then a spin, and out of that low, with arms and any wings spread. */
 const snake = (body: Stance): Dance => (beat, r, g) => {
   const b = beat % 16, s = fresh(g, body), quick = ease((b - 7.6) / 0.8);
   const w = b < 8 ? (b * TAU) / 4 : ((b - 8) * TAU) / 2, much = ease(b / 0.9) * (1 - ease((b - 11.5) / 0.7)), spin = ease((b - 12.1) / 1.7), tight = ease((b - 11.4) / 1.1) * (1 - ease((b - 13.1) / 1.1)), pose = ease((b - 13.4) / 0.8) * (1 - ease((b - 15.3) / 0.7));
@@ -325,13 +193,36 @@ const snake = (body: Stance): Dance => (beat, r, g) => {
   return g;
 };
 
-const DANCES: Record<string, (body: Stance) => Dance> = {
-  Fox: foxtrot, Bear: grizzly, Rabbit: charleston, Raccoon: bottom, Cat: shimmy, Rat: trot, Crow: cakewalk, Owl: trucking, Dragon: snake,
+const STEPS = { charleston, shimmy, truckin: trucking, snakehips: snake } as const satisfies Record<string, (body: Stance) => Dance>;
+export type DanceName = keyof typeof STEPS;
+/** All of them. Other browsers are told of one by its place here. */
+export const DANCES = Object.keys(STEPS) as DanceName[];
+/** The one each guest does unless asked for another. */
+const USUAL: Record<string, DanceName> = {
+  Fox: 'truckin', Bear: 'shimmy', Rabbit: 'charleston', Raccoon: 'snakehips', Cat: 'shimmy', Rat: 'charleston', Crow: 'snakehips', Owl: 'truckin', Dragon: 'snakehips',
 };
+/** The dance the guest of this name does of their own accord. */
+export function usualOf(name: string): DanceName {
+  const dance = USUAL[name];
+  if (!dance) throw new Error(`No dance for ${name}`);
+  return dance;
+}
+/** A dance for one guest to do. */
+export const danceOf = (dance: DanceName): Dance => STEPS[dance]({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, feet: [foot(), foot()], turn: 0 });
 
-/** The dance of the guest of this name. */
-export function danceOf(name: string): Dance {
-  const make = DANCES[name];
-  if (!make) throw new Error(`No dance for ${name}`);
-  return make({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, feet: [foot(), foot()], turn: 0 });
+/** Brings `to` back to `k` of the way there from `from`: two dances, one giving way to the other. `turn` is how far round that has the guest. */
+export function between(from: Gesture, to: Gesture, k: number, turn: number): Gesture {
+  const back = 1 - k, a = from.body!, b = to.body!;
+  for (const p of ['spine', 'chest', 'head'] as const) to[p].lerp(from[p], back);
+  for (const p of ['shut', 'ears', 'wag', 'wings'] as const) to[p] += (from[p] - to[p]) * back;
+  for (const i of [0, 1] as const) {
+    for (const p of PARTS) to.arms[i][p].lerp(from.arms[i][p], back);
+    // Round in front, where two arms would meet in the body on the straight way.
+    for (const p of ['upper', 'fore'] as const) to.arms[i][p].add(at.set(i ? -0.5 : 0.5, 0, 0.7).multiplyScalar(4 * k * back));
+    for (const p of PARTS) to.arms[i][p].normalize();
+    for (const p of ['x', 'y', 'z', 'pitch', 'turn'] as const) b.feet[i][p] += (a.feet[i][p] - b.feet[i][p]) * back;
+  }
+  for (const p of ['x', 'y', 'z', 'pitch', 'yaw', 'roll'] as const) b[p] += (a[p] - b[p]) * back;
+  b.turn = turn;
+  return to;
 }

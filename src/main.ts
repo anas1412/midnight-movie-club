@@ -41,13 +41,14 @@ import { loadPeer } from './net/peer-loader';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
 import { HouseSounds } from './world/sounds';
-import { beatAt } from './characters/dances';
+import { beatAt, DANCES, type DanceName } from './characters/dances';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
 import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
 import { Plates } from './ui/plates';
 import { Hud } from './ui/hud';
+import { DANCE_CHOICES, EMOTE_CHOICES } from './ui/wheel';
 import { ShareBox } from './ui/sharebox';
 import { Strip } from './ui/strip';
 import type { MenuActions, MenuStep } from './ui/menu';
@@ -1132,7 +1133,7 @@ const session = new Session(players.length, {
   state: (s) => {
     const p = players[s.i];
     if (!p || p === player) return;
-    p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et! } : undefined };
+    p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et!, dance: s.d === undefined ? undefined : DANCES[s.d] } : undefined };
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
   screen: (stream) => { if (stream) { cinema.giveWay(); share.watch(stream); } else if (!share.own) share.stop(); },
@@ -1146,7 +1147,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze, doing = player.emoting;
-  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t }) };
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // While another guest is only being tried on, the room goes on seeing you as who you were.
@@ -1477,7 +1478,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 const isEmote = (action: Action): action is Emote => (EMOTES as readonly string[]).includes(action);
 const act = (action: Action): void => {
-  if (wheel.isOpen && action === 'pause') { wheel.close(); return; }
+  if (action === 'pause' && (wheel.isOpen || dances.isOpen)) { wheel.close(); dances.close(); return; }
   // At a prop its plates take the keys, Escape included.
   if (using) return;
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
@@ -1530,10 +1531,11 @@ const act = (action: Action): void => {
     else player.interact();
   }
   else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
-  else if (action === 'emotes') { if (!walk) wheel.open(); }
+  else if (action === 'emotes') { if (!walk) { dances.close(); wheel.open(); } }
   else if (isEmote(action)) {
-    if (action === 'dance' && player.seat) hud.say('Stand up to dance');
-    else if (!walk) player.emote(action);
+    if (action !== 'dance') { if (!walk) player.emote(action); }
+    else if (player.seat) hud.say('Stand up to dance');
+    else if (!walk) { wheel.close(); dances.open(); }
   }
   else if (action === 'share') toggleShow(); else if (action === 'lock') session.setLock(!session.locked);
   else if (action === 'mic') {
@@ -1553,10 +1555,19 @@ input.onAction(act);
 // Pressed in the bar, its key is not down: the wheel stays until something is chosen.
 hud.onPress = (action) => { act(action); if (action === 'emotes' && wheel.isOpen) wheel.open(true); };
 /** The emotes, on a wheel: held open by its key, chosen by letting it go. */
-const wheel = hud.mountWheel(EMOTES, (emote) => act(emote));
-input.onRelease((action) => { if (action === 'emotes') wheel.released(true); });
-addEventListener('blur', () => wheel.released(false));
-state.on(() => wheel.close());
+const wheel = hud.mountWheel(EMOTE_CHOICES, (emote) => { if (emote === 'dance') dance(); else act(emote); });
+/** The dances, on another: its key held, one is pointed at; tapped, the guest does their usual one. */
+const dances = hud.mountWheel(DANCE_CHOICES, (name) => { toldOfDances = true; dance(name); }, () => dance());
+/** Whether the player has found the other dances, or been told of them. */
+let toldOfDances = false;
+const dance = (name?: DanceName): void => {
+  if (player.seat) { hud.say('Stand up to dance'); return; }
+  player.emote('dance', name);
+  if (!toldOfDances && player.emoting?.what === 'dance') { toldOfDances = true; hud.say('Hold 4 for the other dances'); }
+};
+input.onRelease((action) => { if (action === 'emotes') wheel.released(true); else if (action === 'dance') dances.released(true); });
+addEventListener('blur', () => { wheel.released(false); dances.released(false); });
+state.on(() => { wheel.close(); dances.close(); });
 // All dance to the host's clock, as the film runs by it, and so in step.
 for (const p of players) p.rhythm = () => beatAt(session.clock.now());
 /** Who began which emote in the last moments: while the film covers the window this is all that is seen of them. */
@@ -1673,7 +1684,7 @@ const frame = (dt: number, time: number): void => {
     const look = input.consumeLook();
     player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null;
     player.facing = dressing ? Math.atan2(MIRROR.x - player.x, MIRROR.z - player.z) : null;
-    if (!leanIn && !using && !shareBox.open && !wheel.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
+    if (!leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);

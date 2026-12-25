@@ -82,6 +82,8 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 /* The emotes: a dark round in the middle of the view, one of them lit. Each stands on one line down its middle: picture, name, key. */
 .wheel { position: absolute; left: 50%; top: 50%; width: 19em; height: 19em; margin: -9.5em; border-radius: 50%; background: var(--dark); opacity: 0; visibility: hidden; transform: scale(.94); transition: opacity .12s, transform .12s, visibility .12s; text-shadow: none; }
 .wheel.on { opacity: 1; visibility: visible; transform: none; }
+/* One whose key can also be tapped waits to see whether it is held. */
+.wheel.held.on { transition-delay: .18s; }
 .wheel-item { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; gap: .3em; line-height: 1.2; white-space: nowrap; transform: translate(-50%, -50%) translate(calc(var(--x) * 5.2em), calc(var(--y) * 5.2em)); }
 .wheel-item .icon { width: 2em; height: 2em; }
 .wheel-item .key { font-size: .85em; }

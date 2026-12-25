@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { smoothstep } from '../core/math';
+import { angleDelta, smoothstep } from '../core/math';
 import { ARM_DROP } from './cast/build';
-import { BEAT, danceOf, LOOP, type Dance } from './dances';
+import { BEAT, between, danceOf, LOOP, usualOf, type Dance, type DanceName } from './dances';
 import { nothing, put, reachOf, type Gesture, type Reach } from './gesture';
 import { aim } from './ik';
 import type { Rig } from './rig';
@@ -17,8 +17,8 @@ import type { CharacterSpec } from './spec';
  */
 export const EMOTES = ['wave', 'applaud', 'laugh', 'dance'] as const;
 export type Emote = (typeof EMOTES)[number];
-/** One under way: which, and seconds since it began. */
-export interface Doing { what: Emote; t: number }
+/** One under way: which, and seconds since it began. With a dance, which of them: left out, the guest's usual one. */
+export interface Doing { what: Emote; t: number; dance?: DanceName }
 /** How long each lasts, in seconds. Applause goes on for as long as its key is held, and a dance until the guest moves. */
 export const LASTS: Record<Emote, number> = { wave: 2.1, applaud: 3, laugh: 2.9, dance: Infinity };
 /** What those who cannot see it are told: who is doing it, the player themself as 'You'. */
@@ -29,6 +29,8 @@ export function saysOf(what: Emote, names: readonly string[]): string {
 
 /** Seconds an emote takes to come over the pose there was, and to give way to it again. */
 const EASE = 0.24;
+/** Seconds one dance takes to give way to another. */
+const CHANGE = 0.9;
 
 const { sin, cos, PI, abs, max, min } = Math, TAU = PI * 2;
 const way = new Vector3(), out = new Vector3(), at = new Vector3(), pole = new Vector3();
@@ -117,13 +119,21 @@ export class Emoter {
   onLaugh: ((on: boolean) => void) | null = null;
   private qUpper = new Quaternion(); private qFore = new Quaternion(); private qHand = new Quaternion();
   private g = nothing();
-  /** How this guest dances, and where in it they are, in beats. */
-  private dance: Dance;
+  /** The dances this guest has done, each ready to be done again; the usual one, the one under way, and the one it is taking over from. */
+  private dances = new Map<DanceName, Dance>();
+  private usual: DanceName;
+  private dance: DanceName;
+  private last: DanceName | null = null;
+  private before = nothing();
+  /** How far it has taken over, 0..1, and how far round each of the two has turned. */
+  private over = 1;
+  private turns: [number, number] = [0, 0];
+  /** Where in the dance they are, in beats. */
   private beat = 0;
 
   constructor(spec: CharacterSpec, private rig: Rig) {
     this.reach = reachOf(spec, rig);
-    this.dance = danceOf(spec.name);
+    this.usual = this.dance = usualOf(spec.name);
     this.own = [...spec.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997;
   }
 
@@ -131,7 +141,7 @@ export class Emoter {
   update(dt: number, now: Doing | null, seated: boolean, beat = 0): { k: number; g: Gesture } | null {
     // One gives way before another begins, and before the same one begins again.
     const same = !!now && this.doing?.what === now.what && now.t >= this.doing.t - 0.1;
-    if (now?.what === 'dance' && this.doing?.what !== 'dance') this.beat = beat;
+    if (now?.what === 'dance' && this.doing?.what !== 'dance') { this.beat = beat; this.dance = now.dance ?? this.usual; this.last = null; }
     if (now && (same || this.weight === 0)) { this.doing = { ...now }; this.weight = min(1, this.weight + dt / EASE); }
     else {
       this.weight = max(0, this.weight - dt / EASE);
@@ -147,9 +157,29 @@ export class Emoter {
       // On with the room's beat; where that jumps, as when the room gets another host, caught up with little by little.
       const off = (((beat - this.beat) % LOOP) + LOOP * 1.5) % LOOP - LOOP / 2;
       this.beat = (this.beat + (dt / BEAT) * (1 + max(-0.25, min(0.25, off)))) % LOOP;
-      return { k: smoothstep(0, 1, this.weight), g: this.dance(this.beat, this.reach, this.g) };
+      return { k: smoothstep(0, 1, this.weight), g: this.danced(dt, now?.what === 'dance' ? now.dance ?? this.usual : this.dance) };
     }
     return { k: smoothstep(0, 1, this.weight), g: gestureAt(this.doing.what, this.doing.t, this.own, seated, this.reach, this.g) };
+  }
+
+  private does(dance: DanceName, g: Gesture): Gesture {
+    let steps = this.dances.get(dance);
+    if (!steps) this.dances.set(dance, (steps = danceOf(dance)));
+    return steps(this.beat, this.reach, g);
+  }
+
+  /** The dance under way, or on the way over to `wanted`. One change is finished before the next begins. */
+  private danced(dt: number, wanted: DanceName): Gesture {
+    if (!this.last && wanted !== this.dance) { this.last = this.dance; this.dance = wanted; this.over = 0; this.turns = [NaN, NaN]; }
+    const g = this.does(this.dance, this.g);
+    if (!this.last) return g;
+    this.over = min(1, this.over + dt / CHANGE);
+    const from = this.does(this.last, this.before), [a, b] = this.turns;
+    // Followed all the way round, as the one may be in the middle of a spin.
+    const x = Number.isNaN(a) ? from.body!.turn : a + angleDelta(a, from.body!.turn), y = Number.isNaN(b) ? x + angleDelta(x, g.body!.turn) : b + angleDelta(b, g.body!.turn), k = smoothstep(0, 1, this.over);
+    this.turns = [x, y];
+    if (this.over === 1) this.last = null;
+    return between(from, g, k, x + (y - x) * k);
   }
 
   /** Brings the arms over to the gesture's, `k` of the way. */

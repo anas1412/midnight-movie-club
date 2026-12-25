@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
+import type { DanceName } from '../characters/dances';
 import { LASTS, type Doing, type Emote } from '../characters/emotes';
 import { DOWN, JUMP, riseAt } from '../characters/jump';
 import type { Touch } from '../characters/tail';
@@ -190,11 +191,15 @@ export class Player {
     return a.x !== 0 || a.z !== 0 || this.going !== null || this.rising > 0 || this.leap !== null;
   }
 
-  /** Begins an emote, standing or seated, but for a dance, which takes both feet. Not on the way anywhere: walking ends one. Asked for again, applause goes on longer. */
-  emote(what: Emote): void {
+  /** Begins an emote, standing or seated, but for a dance, which takes both feet. Not on the way anywhere: walking ends one. Asked for again, applause goes on longer, and one dance turns into another. */
+  emote(what: Emote, dance?: DanceName): void {
     if (!this.active || !this.present || this.moving || (what === 'dance' && this.seat)) return;
-    if (this.doing?.what === what) { if (what === 'applaud') this.until = this.doing.t + LASTS[what]; return; }
-    this.doing = { what, t: 0 };
+    if (this.doing?.what === what) {
+      if (what === 'dance') this.doing.dance = dance;
+      if (what === 'applaud') this.until = this.doing.t + LASTS[what];
+      return;
+    }
+    this.doing = { what, t: 0, dance };
     this.until = LASTS[what];
     this.began?.(what);
   }
@@ -209,9 +214,10 @@ export class Player {
     }
     const e = far.emote, was = this.seen;
     // As with a jump: another has begun over there when it is a different one, or they are less far into it than they were.
-    if (e && (!was || was.what !== e.what || e.t < was.t)) { this.doing = { what: e.what, t: Math.max(0, e.t - BEHIND) }; this.began?.(e.what); }
+    if (e && (!was || was.what !== e.what || e.t < was.t)) { this.doing = { what: e.what, t: Math.max(0, e.t - BEHIND), dance: e.dance }; this.began?.(e.what); }
     // A dance that had stopped with its browser put away goes on when that comes back.
-    else if (e?.what === 'dance' && was && e.t > was.t && !this.doing) this.doing = { what: e.what, t: e.t };
+    else if (e?.what === 'dance' && was && e.t > was.t && !this.doing) this.doing = { what: e.what, t: e.t, dance: e.dance };
+    else if (e && this.doing?.what === e.what) this.doing.dance = e.dance;
     this.stale = e && was && e.t === was.t ? this.stale + dt : 0;
     this.seen = e;
     // A browser put away in the background stops in the middle of one: nobody applauds or dances for ever.

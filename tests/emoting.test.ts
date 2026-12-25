@@ -111,6 +111,12 @@ describe('in another browser', () => {
     expect(log.at(-1)!.theirs).toBe(true);
     expect(them.began).toEqual(['dance']);
   });
+  it('a dance turned into another is seen to, without a stop', () => {
+    const { them, log } = hear('dance', 4, (me, t) => { if (Math.abs(t - 2) < DT / 2) me.p.emote('dance', 'shimmy'); });
+    expect(them.shown.emote?.dance).toBe('shimmy');
+    expect(log.slice(20).every((l) => l.theirs)).toBe(true);
+    expect(them.began).toEqual(['dance']);
+  });
   it('the same one again is seen again', () => {
     const { them } = hear('wave', 6, (me, t) => { if (Math.abs(t - 3) < DT / 2) me.p.emote('wave'); });
     expect(them.began).toEqual(['wave', 'wave']);
@@ -126,7 +132,8 @@ it('travels as an extra that may be left out, and only when it makes sense', () 
   const s = { i: 0, x: 0, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 }, ok = (more: object): boolean => isMessage({ t: 'state', s: { ...s, ...more } });
   expect(ok({})).toBe(true);
   expect(ok({ e: 1, et: 12.5 })).toBe(true);
-  for (const bad of [{ e: 1 }, { et: 1 }, { e: -1, et: 0 }, { e: 0.5, et: 0 }, { e: 1, et: -1 }, { e: 1, et: Infinity }, { e: 'wave', et: 0 }]) expect(ok(bad), JSON.stringify(bad)).toBe(false);
+  expect(ok({ e: 3, et: 1, d: 2 })).toBe(true);
+  for (const bad of [{ e: 1 }, { et: 1 }, { e: -1, et: 0 }, { e: 0.5, et: 0 }, { e: 1, et: -1 }, { e: 1, et: Infinity }, { e: 'wave', et: 0 }, { d: 1 }, { e: 3, et: 0, d: -1 }, { e: 3, et: 0, d: 'shimmy' }]) expect(ok(bad), JSON.stringify(bad)).toBe(false);
 });
 
 it('is told in words to those who cannot see it', () => {
