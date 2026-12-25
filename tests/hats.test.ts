@@ -52,7 +52,7 @@ const ROUND = Array.from({ length: 48 }, (_, i) => ((i + 0.3) / 48) * Math.PI * 
 /** A fedora is longer than it is wide: a place `out` from its crown, as an angle and a distance from its middle. */
 const from = (CROWN: { x: number; z: number }, a: number, out: number): [number, number] => { const x = Math.cos(a) * (CROWN.x + out), z = Math.sin(a) * (CROWN.z + out); return [Math.atan2(z, x), Math.hypot(x, z)]; };
 
-describe.each([['Fox', { x: 0.075, z: 0.088 }], ['Dragon', { x: 0.104, z: 0.117 }]] as const)("the %s's fedora", (name, CROWN) => {
+describe.each([['Fox', { x: 0.075, z: 0.088 }], ['Dragon', { x: 0.104, z: 0.125 }]] as const)("the %s's fedora", (name, CROWN) => {
   const spec = CAST.map((make) => make()).find((s) => s.name === name)!, { hat, at, into } = look(spec);
 
   it('lies on the brow: no skin, lid, ear or hair is as high as the underside of the brim, anywhere round it', () => {
@@ -66,14 +66,26 @@ describe.each([['Fox', { x: 0.075, z: 0.088 }], ['Dragon', { x: 0.104, z: 0.117 
   });
 
   it('sits down on the head: its sweatband reaches the skin all the way round, so no light shows under it', () => {
-    // The lower edge of the sweatband, every point of it, is inside the head.
-    const p = new Vector3();
-    let seen = 0;
+    // The lower edge of the sweatband, every point of it, is inside the head: at each angle, what hangs lowest within the crown.
+    const p = new Vector3(), edge = new Map<number, { a: number; r: number; y: number }>();
     hat.traverse((m) => {
       const pos = (m as Mesh).geometry?.getAttribute('position');
-      for (let i = 0; pos && i < pos.count; i++) if (p.fromBufferAttribute(pos, i).applyMatrix4(m.matrix).y < -0.02) { const a = Math.atan2(p.z, p.x); seen++; expect(at(a, Math.hypot(p.x, p.z)).head, `${Math.round((a * 180) / Math.PI)} degrees`).toBeGreaterThan(p.y); }
+      for (let i = 0; pos && i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(m.matrix);
+        const a = Math.atan2(p.z, p.x), key = Math.round((a / Math.PI) * 18), was = edge.get(key);
+        if (Math.hypot(p.x / CROWN.x, p.z / CROWN.z) < 1 && (!was || p.y < was.y)) edge.set(key, { a, r: Math.hypot(p.x, p.z), y: p.y });
+      }
     });
+    const seen = edge.size;
+    for (const { a, r, y } of edge.values()) expect(at(a, r).head, `${Math.round((a * 180) / Math.PI)} degrees`).toBeGreaterThan(y);
     expect(seen).toBeGreaterThan(30);
+  });
+
+  it('does not float behind: where the crown meets the brim, the head is close under it', () => {
+    for (const deg of [-130, -110, -90, -70, -50]) {
+      const c = at(...from(CROWN, (deg * Math.PI) / 180, -0.006), true), brim = at(...from(CROWN, (deg * Math.PI) / 180, 0.006), true).hat.at(-1)!;
+      expect(brim - c.head, `${deg} degrees`).toBeLessThan(0.022);
+    }
   });
 
   it('stands clear of the ears', () => {

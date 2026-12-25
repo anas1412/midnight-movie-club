@@ -79,6 +79,13 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .slider::-moz-range-thumb { width: .95em; height: .95em; border-radius: 50%; border: 0; background: var(--paper); }
 .slider:hover, .slider:focus-visible { --paper: var(--lamp); outline: none; }
 
+/* The emotes: a dark round in the middle of the view, one of them lit. Each stands on one line down its middle: picture, name, key. */
+.wheel { position: absolute; left: 50%; top: 50%; width: 19em; height: 19em; margin: -9.5em; border-radius: 50%; background: var(--dark); opacity: 0; visibility: hidden; transform: scale(.94); transition: opacity .12s, transform .12s, visibility .12s; text-shadow: none; }
+.wheel.on { opacity: 1; visibility: visible; transform: none; }
+.wheel-item { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; gap: .3em; line-height: 1.2; white-space: nowrap; transform: translate(-50%, -50%) translate(calc(var(--x) * 5.2em), calc(var(--y) * 5.2em)); }
+.wheel-item .icon { width: 2em; height: 2em; }
+.wheel-item .key { font-size: .85em; }
+
 /* Chat: recent lines in the corner, and a line to type in. It ends above the bar's line, so the two never meet however narrow the window. */
 .corner-talk { position: absolute; left: 1.8em; bottom: 4.4em; width: min(24em, 28vw); }
 .chat { opacity: 0; transition: opacity .3s; font-weight: 500; }

@@ -16,7 +16,8 @@ Everyone in a room has to refresh the page after this update.
 - Subtitles can be added at any time to a video from a computer or a direct link: Subtitles (C), then Add a file. From whoever put the video on they reach everyone; anyone else adds them for themselves.
 - Subtitles can be shown earlier or later, half a second at a time.
 - Repeat: whoever has the remote can have a video start over each time it ends, for everyone.
-- The Dragon wears a black fedora, cut to sit between the horns.
+- The Dragon wears a black fedora, long and tall, cut to sit between the horns and to lie along the back of the head.
+- Emotes: hold G and point at one, or press 1 to wave, 2 to applaud and 3 to laugh, standing or seated. Applause goes on while 2 is held, and walking ends any of them. Whoever is watching (V) reads who is doing what.
 
 ### Fixed
 - A guest no longer loses their head, or vanishes altogether, after the browser's clock has stepped back.

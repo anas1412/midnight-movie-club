@@ -40,6 +40,7 @@ import { warm } from './net/broker';
 import { loadPeer } from './net/peer-loader';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
+import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
 import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
@@ -1125,7 +1126,7 @@ const session = new Session(players.length, {
   state: (s) => {
     const p = players[s.i];
     if (!p || p === player) return;
-    p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j };
+    p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et! } : undefined };
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
   screen: (stream) => { if (stream) { cinema.giveWay(); share.watch(stream); } else if (!share.own) share.stop(); },
@@ -1138,8 +1139,8 @@ const netLine = (): void => {
   hud.setHost(session.isHost, session.locked);
 };
 const snapshot = (): GuestState => {
-  const g = player.gaze;
-  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
+  const g = player.gaze, doing = player.emoting;
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // While another guest is only being tried on, the room goes on seeing you as who you were.
@@ -1453,7 +1454,9 @@ document.addEventListener('pointerlockchange', () => {
     cancelDressing(); stopTuning(); state.go('paused');
   }, 120);
 });
+const isEmote = (action: Action): action is Emote => (EMOTES as readonly string[]).includes(action);
 const act = (action: Action): void => {
+  if (wheel.isOpen && action === 'pause') { wheel.close(); return; }
   // At a prop its plates take the keys, Escape included.
   if (using) return;
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
@@ -1480,7 +1483,7 @@ const act = (action: Action): void => {
     return;
   }
   // What stands in the bar and the menu works from the menu too; watching the film closes it first.
-  if (state.current === 'paused' && action === 'view') carryOn();
+  if (state.current === 'paused' && (action === 'view' || action === 'emotes')) carryOn();
   else if (state.current !== 'room' && !(state.current === 'paused' && ['mic', 'share', 'chat', 'lock'].includes(action))) return;
   if (tuning) {
     if (action === 'left') turnChannel(-1);
@@ -1506,6 +1509,8 @@ const act = (action: Action): void => {
     else player.interact();
   }
   else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
+  else if (action === 'emotes') { if (!walk) wheel.open(); }
+  else if (isEmote(action)) { if (!walk) player.emote(action); }
   else if (action === 'share') toggleShow(); else if (action === 'lock') session.setLock(!session.locked);
   else if (action === 'mic') {
     if (!session.online) hud.say(ALONE.mic);
@@ -1521,7 +1526,22 @@ const act = (action: Action): void => {
   }
 };
 input.onAction(act);
-hud.onPress = act;
+// Pressed in the bar, its key is not down: the wheel stays until something is chosen.
+hud.onPress = (action) => { act(action); if (action === 'emotes' && wheel.isOpen) wheel.open(true); };
+/** The emotes, on a wheel: held open by its key, chosen by letting it go. */
+const wheel = hud.mountWheel(EMOTES, (emote) => act(emote));
+input.onRelease((action) => { if (action === 'emotes') wheel.released(true); });
+addEventListener('blur', () => wheel.released(false));
+state.on(() => wheel.close());
+/** Who began which emote in the last moments: while the film covers the window this is all that is seen of them. */
+let lately: { what: Emote; name: string; at: number }[] = [];
+for (const p of players) p.began = (what) => {
+  // Seen well enough in the room, but for the player's own through their own eyes.
+  if (!wasBare && !(p === player && view.inside)) return;
+  const now = performance.now(), name = p === player ? 'You' : nameOf(players.indexOf(p));
+  lately = [...lately.filter((l) => l.what === what && l.name !== name && now - l.at < 4000), { what, name, at: now }];
+  hud.say(saysOf(what, lately.map((l) => l.name).sort((a, b) => Number(b === 'You') - Number(a === 'You'))));
+};
 /**
  * The show's one key. Running: sharing your screen, it stops the share and the show with it;
  * somebody else sharing theirs, it stops the show. Otherwise it opens the box where what goes on the
@@ -1627,7 +1647,7 @@ const frame = (dt: number, time: number): void => {
     const look = input.consumeLook();
     player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null;
     player.facing = dressing ? Math.atan2(MIRROR.x - player.x, MIRROR.z - player.z) : null;
-    if (!leanIn && !using && !shareBox.open && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
+    if (!leanIn && !using && !shareBox.open && !wheel.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);

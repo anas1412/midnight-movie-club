@@ -11,6 +11,8 @@ export interface GuestState {
   y: number;
   /** Seconds into a jump; left out when there is none. A copy of the page from before there were jumps neither sends it nor minds it. */
   j?: number;
+  /** The emote under way, by its place in the list (characters/emotes.ts), and seconds since it began; left out, as `j` is, when there is none. */
+  e?: number; et?: number;
 }
 
 /**
@@ -210,6 +212,7 @@ export function isMessage(v: unknown): v is Message {
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)
         && num(s.x) && num(s.z) && num(s.yaw) && num(s.gy) && num(s.gp) && num(s.y) && s.y >= -1 && s.y <= 10
         && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
+        && (s.e === undefined ? s.et === undefined : index(s.e) && s.e >= 0 && s.e < 64 && num(s.et) && s.et >= 0)
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;
     }
     default: return false;

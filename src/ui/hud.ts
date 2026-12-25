@@ -1,4 +1,5 @@
 import { Vector3, type Camera } from 'three';
+import type { Emote } from '../characters/emotes';
 import type { Action, Bindings } from '../core/bindings';
 import { isFullscreen } from '../core/fullscreen';
 import { labelFor, type Layout } from '../core/keyboard-layout';
@@ -6,6 +7,7 @@ import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
 import { Arrival, type ArrivalActions } from './arrival';
 import { People, slider } from './people';
+import { Wheel } from './wheel';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -121,6 +123,7 @@ export class Hud {
     this.share = this.item('share', 'Share', 'share');
     this.item('watch', 'Watch', 'view');
     this.chat = this.item('chat', 'Chat', 'chat');
+    this.item('emotes', 'Emotes', 'emotes');
     this.full = this.item('full', 'Full screen', 'fullscreen');
     // It may be left by the browser's own key too.
     document.addEventListener('fullscreenchange', () => { this.full.label.textContent = isFullscreen() ? 'Exit full screen' : 'Full screen'; });
@@ -160,6 +163,13 @@ export class Hud {
   mountArrival(name: string, actions: ArrivalActions): void {
     this.arrival = new Arrival(this.root, (action, on) => this.keycap(action, on), name, actions);
     this.setLayout(this.layout);
+  }
+
+  /** The wheel of emotes, over everything in the room. */
+  mountWheel(emotes: readonly Emote[], onPick: (emote: Emote) => void): Wheel {
+    const wheel = new Wheel(this.root, emotes, (action, on) => this.keycap(action, on), onPick);
+    this.setLayout(this.layout);
+    return wheel;
   }
 
   private keycap(action: Action, parent: HTMLElement): HTMLElement {

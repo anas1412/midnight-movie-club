@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
+import { LASTS, type Doing, type Emote } from '../characters/emotes';
 import { DOWN, JUMP, riseAt } from '../characters/jump';
 import type { Touch } from '../characters/tail';
 import type { Input } from '../core/input';
@@ -48,7 +49,7 @@ export class Player {
   /** Everyone else in the room. */
   others: Player[] = [];
   /** Set while someone in another browser plays this guest: where they last said they were. */
-  remote: { x: number; z: number; yaw: number; gazeYaw: number; gazePitch: number; y: number; jump?: number } | null = null;
+  remote: { x: number; z: number; yaw: number; gazeYaw: number; gazePitch: number; y: number; jump?: number; emote?: Doing } | null = null;
   /** How loudly this guest is speaking, 0..1. */
   talking = 0;
   /** Set while the player is watching the film full-window: the guest stays exactly where they are. */
@@ -70,6 +71,14 @@ export class Player {
   private heading = { x: 0, z: 0 };
   /** How far into a jump the other browser last said its guest was. */
   private heard: number | undefined;
+  /** The emote under way, and how far into it it ends unless its key is still down. */
+  private doing: Doing | null = null;
+  private until = 0;
+  /** The emote the other browser last spoke of, and seconds since it said anything new about it. */
+  private seen: Doing | undefined;
+  private stale = 0;
+  /** Called when this guest begins an emote, here or in another browser. */
+  began: ((what: Emote) => void) | null = null;
   private motion: Motion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 
   constructor(
@@ -89,7 +98,7 @@ export class Player {
     this.character.group.visible = present;
     if (present) return;
     this.setSeat(null);
-    this.remote = null; this.leap = null; this.heard = undefined;
+    this.remote = null; this.leap = null; this.heard = undefined; this.doing = null; this.seen = undefined;
     this.speed = 0; this.rising = 0;
     this.x = this.spawn.x; this.z = this.spawn.z; this.yaw = this.spawn.yaw;
   }
@@ -97,7 +106,7 @@ export class Player {
   /** Puts the guest on this spot at once, standing. */
   standAt(x: number, z: number, yaw: number): void {
     this.setSeat(null);
-    this.remote = null; this.going = null; this.leap = null;
+    this.remote = null; this.going = null; this.leap = null; this.doing = null; this.seen = undefined;
     this.speed = 0; this.rising = 0;
     this.x = x; this.z = z; this.yaw = yaw;
   }
@@ -165,6 +174,44 @@ export class Player {
     if (!this.active || this.still || this.seat || this.going || this.rising > 0 || this.height || this.leap !== null) return;
     this.leap = 0;
     this.launch = this.speed;
+    this.doing = null;
+  }
+
+  /** The emote under way, for telling other browsers. */
+  get emoting(): Doing | null {
+    return this.doing;
+  }
+
+  /** Whether the player's own guest is on the way somewhere. */
+  private get moving(): boolean {
+    const a = this.still || this.seat ? REST : this.input.axis();
+    return a.x !== 0 || a.z !== 0 || this.going !== null || this.rising > 0 || this.leap !== null;
+  }
+
+  /** Begins an emote, standing or seated. Not on the way anywhere: walking ends one. Asked for again, applause goes on longer. */
+  emote(what: Emote): void {
+    if (!this.active || !this.present || this.moving) return;
+    if (this.doing?.what === what) { if (what === 'applaud') this.until = this.doing.t + LASTS[what]; return; }
+    this.doing = { what, t: 0 };
+    this.until = LASTS[what];
+    this.began?.(what);
+  }
+
+  /** Carries the emote on by `dt`, or ends it. */
+  private emoteOn(dt: number): void {
+    const far = this.remote;
+    if (this.doing) this.doing.t += dt;
+    if (!far) {
+      if (this.doing && (this.moving || (this.doing.t >= this.until && !(this.doing.what === 'applaud' && this.active && this.input.isHeld('applaud'))))) this.doing = null;
+      return;
+    }
+    const e = far.emote, was = this.seen;
+    // As with a jump: another has begun over there when it is a different one, or they are less far into it than they were.
+    if (e && (!was || was.what !== e.what || e.t < was.t)) { this.doing = { what: e.what, t: Math.max(0, e.t - BEHIND) }; this.began?.(e.what); }
+    this.stale = e && was && e.t === was.t ? this.stale + dt : 0;
+    this.seen = e;
+    // A browser put away in the background stops in the middle of one: nobody applauds for ever.
+    if (this.doing && (!e || (e.what === 'applaud' ? this.stale > 1 : this.doing.t >= LASTS[e.what]))) this.doing = null;
   }
 
   /** Ends a jump at once, feet on the floor. */
@@ -286,6 +333,7 @@ export class Player {
       if (far.jump !== undefined && (this.heard === undefined || far.jump < this.heard) && !this.seat) this.leap = Math.max(0, far.jump - BEHIND);
       this.heard = far.jump;
     }
+    this.emoteOn(dt);
     this.off = this.leap === null ? 0 : riseAt(this.leap);
     // Played elsewhere: at the height the other browser gives, stepping with them up the stairs
     // and straight there when they appear on another floor.
@@ -354,6 +402,7 @@ export class Player {
     m.seated = this.seat !== null;
     m.talking = this.talking;
     m.jump = this.leap;
+    m.emote = this.doing;
     // The tail stays off the steps: lifted by the rise of the ground under it, behind the guest.
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));

@@ -92,16 +92,13 @@ const HORN: V3[] = [[0.075, 1.282, -0.018], [0.128, 1.306, -0.06], [0.2, 1.35, -
 /** The left eye. */
 const EYE: V3 = [0.072, 1.31, 0.122], EYE_R = 0.028;
 
-/** A black fedora, set level between the horns: they come out from under its brim and rise behind it. */
+/** A black fedora, long from front to back, set level over the brow; behind, its edge comes down with the skull, between the horns. */
 const FEDORA: Fedora = {
-  crown: 0.104, deep: 0.117, z: 0.022, tip: 0.02, high: 0.106, from: 1.4,
+  crown: 0.104, deep: 0.125, z: 0.014, tip: 0.02, high: 0.13, from: 1.4, fall: 0.05,
   brim: (a) => 0.165 + 0.014 * Math.max(0, Math.sin(a)) ** 1.5,
 };
-/** What besides the head could hold the hat up: the lids, and the horns all along. */
-const KNOBS = [1, -1].flatMap((side) => {
-  const horn = new CatmullRomCurve3(HORN.map((p) => new Vector3(...p)));
-  return [{ at: [EYE[0] * side, EYE[1], EYE[2]] as V3, r: EYE_R * 1.1 }, ...Array.from({ length: 24 }, (_, i) => { const p = horn.getPoint(i / 23); return { at: [p.x * side, p.y, p.z] as V3, r: HORN_R * (1 - 0.92 * (i / 23)) }; })];
-});
+/** What besides the head could hold the hat up: the lids. The horns come out well below its brim. */
+const LIDS = [1, -1].map((side) => ({ at: [EYE[0] * side, EYE[1], EYE[2]] as V3, r: EYE_R * 1.1 }));
 
 /** Where each wing comes through the back of the jacket: the middle of the opening, and half its size, with how far the shoulder stands out of it. */
 export const OPENING = { x: 0.055, y: 0.976, wide: 0.035, high: 0.054, deep: 0.024 };
@@ -204,7 +201,7 @@ function dress(rig: Rig, mats: Materials, prims: Prim[], fit: Brow): void {
 }
 
 export function dragon(): CharacterSpec {
-  const prims = body(), fit = onBrow(prims, FEDORA, KNOBS);
+  const prims = body(), fit = onBrow(prims, FEDORA, LIDS);
   return {
     name: 'Dragon',
     bones: [...bipedBones(B), { name: 'wingL', parent: 'chest', pos: [0.055, 0.99, -0.14] }, { name: 'wingR', parent: 'chest', pos: [-0.055, 0.99, -0.14] }],

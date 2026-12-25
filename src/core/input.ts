@@ -11,6 +11,7 @@ export class Input {
   readonly bindings = new Bindings();
   private held = new Set<Action>();
   private listeners: ActionListener[] = [];
+  private releases: ActionListener[] = [];
   private layoutListeners: ((layout: Layout) => void)[] = [];
   private dx = 0;
   private dy = 0;
@@ -51,7 +52,7 @@ export class Input {
     const action = this.bindings.actionFor(e.code);
     // Browsers open their menu as Alt comes up, not as it goes down.
     if (action === 'mouse') e.preventDefault();
-    if (action) this.held.delete(action);
+    if (action && this.held.delete(action)) for (const fn of this.releases) fn(action);
   };
 
   private onMouseMove = (e: MouseEvent): void => {
@@ -106,6 +107,11 @@ export class Input {
 
   onAction(fn: ActionListener): void {
     this.listeners.push(fn);
+  }
+
+  /** Told when a key that did something is let go. Not when the window loses the keyboard with it still down. */
+  onRelease(fn: ActionListener): void {
+    this.releases.push(fn);
   }
 
   onLayoutHint(fn: (layout: Layout) => void): void {

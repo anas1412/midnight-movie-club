@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { Emoter, type Doing } from './emotes';
 import type { Face } from './face';
 import { solveLeg } from './ik';
 import { DOWN, leapAt, STILL, type Leap } from './jump';
@@ -30,6 +31,8 @@ export interface Motion {
   touch?: Touch | null;
   /** Seconds into a jump (jump.ts), or null. The guest is carried up by whoever places them; here are only their limbs. */
   jump?: number | null;
+  /** The emote under way (emotes.ts), if any. */
+  emote?: Doing | null;
 }
 
 const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
@@ -67,12 +70,14 @@ export class Animator {
   private trail = new Spring(110, 13);
   private wingLag = new Spring(150, 15);
   private leap: Leap = { ...STILL };
+  private emoter: Emoter;
   /** The foot in front when a jump leaves the floor, which stays in front and lands first: 1 the left, -1 the right. */
   private lead: 1 | -1 = 1;
 
   constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null, private tailReach = 0) {
     this.halfWidth = rig.rest('armL').x * 1.42;
     this.foot = soleOf(spec);
+    this.emoter = new Emoter(spec, rig);
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
     if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin, thigh: spec.body.find((p) => p.name === 'thighL')!.radii![0] };
   }
@@ -162,7 +167,8 @@ export class Animator {
     const fold = j.bend * 0.3 + j.air * (0.08 + moving * 0.1);
     rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
     hips.quaternion.copy(qHips);
-    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1, 0, 0, rig.bone('spine').quaternion);
+    const act = this.emoter.update(dt, m.emote ?? null, m.seated), k = act?.k ?? 0, g = act?.g;
+    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0), 0, g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
     rot(0.015 * breath + sit * 0.06, -walk * 0.16 * Math.sin(ph), 0, rig.bone('chest').quaternion);
 
     // Head follows the gaze and nothing else: it does not look about on its own.
@@ -170,16 +176,17 @@ export class Animator {
     this.gazePitch = lerp(this.gazePitch, clamp(m.gazePitch, -0.45, 0.5), damp(5, dt));
     const nod = m.talking * 0.07 * Math.sin(t * 11) * Math.sin(t * 3.1);
     // The eyes stay on what they were on: the neck gives back what the body leans.
-    rot(this.gazePitch * 0.35 - fold * 0.5, this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
-    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1 - fold * 0.3, this.gazeYaw * 0.45, 0, rig.bone('head').quaternion);
+    rot(this.gazePitch * 0.35 - fold * 0.5 + (g ? g.head.x * k * 0.4 : 0), this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
+    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1 - fold * 0.3 + (g ? g.head.x * k * 0.6 : 0), this.gazeYaw * 0.45 + (g ? g.head.y * k : 0), g ? g.head.z * k : 0, rig.bone('head').quaternion);
     this.face.setGaze(this.gazeYaw * 0.15, this.gazePitch * 0.15);
 
     // Ears sweep back with speed and flick now and then.
     const flick = Math.max(0, Math.sin(t * 0.83 + 2)) ** 24 * 0.35;
     const ear = this.earLag.update(-walk * 0.3 - this.bounce.update(walk * Math.cos(2 * ph), dt) * 0.08 - j.drift * (j.drift > 0 ? 0.45 : 0.25), dt);
     if (rig.has('earL')) {
-      rot(ear, 0, -flick, rig.bone('earL').quaternion);
-      rot(ear, 0, flick * 0.4, rig.bone('earR').quaternion);
+      const up = g ? g.ears * k : 0;
+      rot(ear + up, 0, -flick, rig.bone('earL').quaternion);
+      rot(ear + up, 0, flick * 0.4, rig.bone('earR').quaternion);
     }
 
     // Arms: hang at the sides, swing opposite the legs, rest on the lap when seated.
@@ -194,6 +201,7 @@ export class Animator {
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
       rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
     }
+    if (g) this.emoter.arms(g, k);
 
     const trail = this.trail.update(-j.drift * 0.6, dt);
     // Legs: place each foot, then solve the knee.
@@ -247,7 +255,8 @@ export class Animator {
     }
 
     // Tail: sways on its own, trails behind a turn, and curls round to the side on a seat.
-    this.sway += dt * (1.3 + walk * 5);
+    const wag = g ? g.wag * k : 0;
+    this.sway += dt * (1.3 + walk * 5 + wag * 7);
     const lag = this.tailLag.update(clamp(-m.turn * 0.16, -0.5, 0.5), dt);
     // On a seat it lies along the cushion or over the lap instead (tail.ts), with only its end stirring.
     if (m.seated && m.seat && this.tail && this.laidFor !== m.seat) { this.laidFor = m.seat; this.lay(m.seat, sitY); }
@@ -259,7 +268,7 @@ export class Animator {
     this.way.root = lerp(this.way.root, this.wayTo.root, damp(12, dt));
     this.way.joint = lerp(this.way.joint, this.wayTo.joint, damp(12, dt));
     for (let i = 0; i < spec.tailBones; i++) {
-      const wave = (0.06 + walk * 0.07) * Math.sin(this.sway - i * 0.75);
+      const wave = (0.06 + walk * 0.07 + wag * 0.06) * Math.sin(this.sway - i * 0.75);
       const lift = i === 0 ? (m.tailLift ?? 0) + whip : (whip * 0.5) / spec.tailBones;
       if (shape?.stiff) rot(lift - this.way.root, wave + lag * 0.6, 0, q2);
       else rot(lift, wave + lag * 0.6 + (i ? this.way.joint : this.way.root), 0, q2);
@@ -277,7 +286,7 @@ export class Animator {
       const beat = this.wingLag.update(j.wind * 0.5 - j.drift * 0.5, dt), wide = j.air * 0.45;
       for (const side of [1, -1] as const) {
         const wing = rig.bone(side === 1 ? 'wingL' : 'wingR');
-        rot(0, side * ((1 - shut) * (1.0 - wide) + stir), side * (0.12 + beat) * (1 - shut), wing.quaternion);
+        rot(0, side * ((1 - shut) * (1.0 - wide) + stir), side * (0.12 + beat + (g ? g.wings * k : 0)) * (1 - shut), wing.quaternion);
         wing.scale.set(1 - 0.62 * shut, 1, 1);
       }
     }
@@ -287,6 +296,6 @@ export class Animator {
     if (this.blinkIn < -0.2) this.blinkIn = 2 + 3.5 * Math.abs(Math.sin(t * 12.9898));
     const since = -this.blinkIn;
     this.blink = since < 0 ? 0 : since < 0.07 ? since / 0.07 : Math.max(0, 1 - (since - 0.07) / 0.13);
-    this.face.setBlink(this.blink);
+    this.face.setBlink(Math.max(this.blink, g ? g.shut * k : 0));
   }
 }
