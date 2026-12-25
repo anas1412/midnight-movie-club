@@ -6,6 +6,8 @@ import { EMOTES, LASTS, type Emote } from '../src/characters/emotes';
 import { Rig } from '../src/characters/rig';
 import { fieldAt, type Prim } from '../src/characters/sdf';
 
+/** Those done where one stands or sits; dances have tests of their own (dances.test.ts). */
+const ONCE = EMOTES.filter((what) => what !== 'dance');
 const DT = 1 / 60, SEAT = { x: 0, y: 0.43, z: 0, yaw: 0, tail: 1 as const, width: 0.6, front: 0.45, arm: 0.2 };
 
 /** Points all through what these prims make, `step` metres apart. */
@@ -41,7 +43,7 @@ function play(make: (typeof CAST)[number], what: Emote, seated: boolean) {
 }
 
 describe.each(CAST.map((make) => [make().name, make] as const))('%s', (_, make) => {
-  it.each(EMOTES.flatMap((what) => [[what, false], [what, true]] as const))('%s, seated: %s: hands stay out of the body, and only touch each other', (what, seated) => {
+  it.each(ONCE.flatMap((what) => [[what, false], [what, true]] as const))('%s, seated: %s: hands stay out of the body, and only touch each other', (what, seated) => {
     const { deep } = play(make, what, seated);
     expect(deep.body).toBeLessThan(0);
     expect(deep.hand).toBeLessThan(0.008);
@@ -49,7 +51,7 @@ describe.each(CAST.map((make) => [make().name, make] as const))('%s', (_, make) 
 });
 
 it('gives way to the pose there was, whole', () => {
-  for (const what of EMOTES) {
+  for (const what of ONCE) {
     const { a, rig, m } = play(CAST[0], what, false), spec = CAST[0](), still = new Rig(spec.bones), b = new Animator(still, spec, { setBlink() {}, setGaze() {} });
     for (let i = 0; i < 300; i++) a.update(DT, m);
     const time = (a as unknown as { time: number }).time;

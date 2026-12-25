@@ -41,6 +41,7 @@ import { loadPeer } from './net/peer-loader';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
 import { HouseSounds } from './world/sounds';
+import { beatAt } from './characters/dances';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
@@ -1530,7 +1531,10 @@ const act = (action: Action): void => {
   }
   else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
   else if (action === 'emotes') { if (!walk) wheel.open(); }
-  else if (isEmote(action)) { if (!walk) player.emote(action); }
+  else if (isEmote(action)) {
+    if (action === 'dance' && player.seat) hud.say('Stand up to dance');
+    else if (!walk) player.emote(action);
+  }
   else if (action === 'share') toggleShow(); else if (action === 'lock') session.setLock(!session.locked);
   else if (action === 'mic') {
     if (!session.online) hud.say(ALONE.mic);
@@ -1553,6 +1557,8 @@ const wheel = hud.mountWheel(EMOTES, (emote) => act(emote));
 input.onRelease((action) => { if (action === 'emotes') wheel.released(true); });
 addEventListener('blur', () => wheel.released(false));
 state.on(() => wheel.close());
+// All dance to the host's clock, as the film runs by it, and so in step.
+for (const p of players) p.rhythm = () => beatAt(session.clock.now());
 /** Who began which emote in the last moments: while the film covers the window this is all that is seen of them. */
 let lately: { what: Emote; name: string; at: number }[] = [];
 for (const p of players) p.began = (what) => {

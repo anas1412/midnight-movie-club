@@ -1,6 +1,8 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { smoothstep } from '../core/math';
 import { ARM_DROP } from './cast/build';
+import { BEAT, danceOf, LOOP, type Dance } from './dances';
+import { nothing, put, reachOf, type Gesture, type Reach } from './gesture';
 import { aim } from './ik';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
@@ -13,12 +15,12 @@ import type { CharacterSpec } from './spec';
  * Hands are sent to places on the guest's own body, measured from what they are made of, and the arms
  * follow: the same applause meets in the middle on a lean guest and on a stout one.
  */
-export const EMOTES = ['wave', 'applaud', 'laugh'] as const;
+export const EMOTES = ['wave', 'applaud', 'laugh', 'dance'] as const;
 export type Emote = (typeof EMOTES)[number];
 /** One under way: which, and seconds since it began. */
 export interface Doing { what: Emote; t: number }
-/** How long each lasts, in seconds. Applause goes on for as long as its key is held. */
-export const LASTS: Record<Emote, number> = { wave: 2.1, applaud: 3, laugh: 2.9 };
+/** How long each lasts, in seconds. Applause goes on for as long as its key is held, and a dance until the guest moves. */
+export const LASTS: Record<Emote, number> = { wave: 2.1, applaud: 3, laugh: 2.9, dance: Infinity };
 /** What those who cannot see it are told: who is doing it, the player themself as 'You'. */
 export function saysOf(what: Emote, names: readonly string[]): string {
   const n = names.length, who = n < 3 ? names.join(' and ') : n === 3 ? `${names[0]}, ${names[1]} and ${names[2]}` : `${names[0]}, ${names[1]} and ${n - 2} others`;
@@ -28,78 +30,17 @@ export function saysOf(what: Emote, names: readonly string[]): string {
 /** Seconds an emote takes to come over the pose there was, and to give way to it again. */
 const EASE = 0.24;
 
-/** An arm's pose in the chest's own space: which way each of its parts points, and the palm faces. */
-interface Arm { upper: Vector3; fore: Vector3; fingers: Vector3; palm: Vector3 }
-/** What an emote adds to the pose there is, at its fullest. Angles in radians. */
-export interface Gesture {
-  /** Whether each arm is in it, the left one first. */
-  uses: [boolean, boolean];
-  arms: [Arm, Arm];
-  /** Forward, turned and to the side. */
-  spine: Vector3; head: Vector3;
-  /** How far the eyes are shut, 0..1; the ears pricked, or laid back; how much livelier the tail is; and how far the wings beat. */
-  shut: number; ears: number; wag: number; wings: number;
-}
-
-/** What a guest's arms have to work with, seen from the chest bone. */
-interface Reach {
-  shoulder: Vector3; upper: number; fore: number;
-  /** From the wrist to the middle of the palm, and from there out to the palm's own surface. */
-  palm: number; thick: number;
-  /** Half the width of the hand. */
-  half: number;
-  /** How far forward the front of the body is at a height: clothes and all. */
-  front(y: number): number;
-  /** The height of the belly's middle. */
-  belly: number;
-}
-
-const { sin, cos, PI, abs, max, min, sqrt } = Math, TAU = PI * 2;
-/** Room for what is worn over the body. */
-const CLOTH = 0.03;
-
-function reachOf(spec: CharacterSpec, rig: Rig): Reach {
-  const chest = rig.rest('chest'), shoulder = rig.rest('armL').clone().sub(chest), elbow = rig.rest('foreL'), wrist = rig.rest('handL');
-  const palm = spec.paws.glove.find((p) => p.name === 'palmL')!, half = (palm.max[2] - palm.min[2]) / 2 / 0.92;
-  const torso = spec.body.filter((p) => !p.paint && !p.carve && ['hips', 'spine', 'chest'].includes(p.bone));
-  const front = (y: number): number => {
-    // In from well ahead of the body to its skin.
-    let z = 0.5;
-    while (z > 0 && !torso.some((p) => p.dist(0, y + chest.y, z) <= 0)) z -= 0.005;
-    return z + CLOTH + spec.furLength * 0.5 - chest.z;
-  };
-  const heights = new Map<number, number>();
-  return {
-    shoulder, upper: rig.rest('armL').distanceTo(elbow), fore: elbow.distanceTo(wrist), palm: half * 1.12, thick: half * 0.64, half,
-    front: (y) => { const k = Math.round(y * 100); let z = heights.get(k); if (z === undefined) heights.set(k, (z = front(y))); return z; },
-    belly: (rig.rest('spine').y * 0.75 + chest.y * 0.25) - chest.y,
-  };
-}
-
-const arm = (): Arm => ({ upper: new Vector3(), fore: new Vector3(), fingers: new Vector3(), palm: new Vector3() });
-const wrist = new Vector3(), way = new Vector3(), out = new Vector3();
-
-/** Bends arm `a` so that the middle of its palm is at `at`, its fingers and palm already set. `pole` is the way the elbow points. */
-function put(a: Arm, r: Reach, side: number, at: Vector3, pole: Vector3): void {
-  wrist.copy(at).addScaledVector(a.fingers, -r.palm);
-  way.copy(wrist).sub(out.copy(r.shoulder).setX(r.shoulder.x * side));
-  const d = min(max(way.length(), abs(r.upper - r.fore) + 0.01), r.upper + r.fore - 0.002);
-  way.normalize();
-  const c = max(-1, min(1, (r.upper ** 2 + d * d - r.fore ** 2) / (2 * r.upper * d)));
-  out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize();
-  a.upper.copy(way).multiplyScalar(c).addScaledVector(out, sqrt(1 - c * c));
-  a.fore.copy(way).multiplyScalar(d).addScaledVector(a.upper, -r.upper).normalize();
-}
-
-const at = new Vector3(), pole = new Vector3();
+const { sin, cos, PI, abs, max, min } = Math, TAU = PI * 2;
+const way = new Vector3(), out = new Vector3(), at = new Vector3(), pole = new Vector3();
 
 /** How many times a guest of this `own` claps a second, and how many times the hands have met `t` seconds in. */
 const rate = (own: number): number => 3.3 + own * 0.7;
 export const claps = (t: number, own: number): number => Math.floor(t * rate(own) + own);
 
 /** The pose of `what`, `t` seconds in. `own` is a number between 0 and 1 of the guest's own: no two clap or laugh in step. */
-function gestureAt(what: Emote, t: number, own: number, seated: boolean, r: Reach, g: Gesture): Gesture {
-  g.spine.set(0, 0, 0); g.head.set(0, 0, 0);
+function gestureAt(what: Exclude<Emote, 'dance'>, t: number, own: number, seated: boolean, r: Reach, g: Gesture): Gesture {
+  g.spine.set(0, 0, 0); g.head.set(0, 0, 0); g.chest.set(0, 0, 0);
+  g.body = null;
   g.uses[0] = g.uses[1] = true;
   g.shut = g.ears = g.wag = g.wings = 0;
   if (what === 'wave') {
@@ -175,17 +116,22 @@ export class Emoter {
   /** Called as a laugh begins, and again as it is over or broken off. One already well under way when first seen is not begun. */
   onLaugh: ((on: boolean) => void) | null = null;
   private qUpper = new Quaternion(); private qFore = new Quaternion(); private qHand = new Quaternion();
-  private g: Gesture = { uses: [true, true], arms: [arm(), arm()], spine: new Vector3(), head: new Vector3(), shut: 0, ears: 0, wag: 0, wings: 0 };
+  private g = nothing();
+  /** How this guest dances, and where in it they are, in beats. */
+  private dance: Dance;
+  private beat = 0;
 
   constructor(spec: CharacterSpec, private rig: Rig) {
     this.reach = reachOf(spec, rig);
+    this.dance = danceOf(spec.name);
     this.own = [...spec.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997;
   }
 
-  /** How much of it shows, 0..1, and what it is just now: null when nothing is going on. */
-  update(dt: number, now: Doing | null, seated: boolean): { k: number; g: Gesture } | null {
+  /** How much of it shows, 0..1, and what it is just now: null when nothing is going on. `beat` is the room's own, for all to dance to. */
+  update(dt: number, now: Doing | null, seated: boolean, beat = 0): { k: number; g: Gesture } | null {
     // One gives way before another begins, and before the same one begins again.
     const same = !!now && this.doing?.what === now.what && now.t >= this.doing.t - 0.1;
+    if (now?.what === 'dance' && this.doing?.what !== 'dance') this.beat = beat;
     if (now && (same || this.weight === 0)) { this.doing = { ...now }; this.weight = min(1, this.weight + dt / EASE); }
     else {
       this.weight = max(0, this.weight - dt / EASE);
@@ -197,6 +143,12 @@ export class Emoter {
     const met = this.doing.what === 'applaud' ? claps(this.doing.t, this.own) : 0;
     if (met > this.met && this.weight > 0.7) this.onClap?.();
     this.met = met;
+    if (this.doing.what === 'dance') {
+      // On with the room's beat; where that jumps, as when the room gets another host, caught up with little by little.
+      const off = (((beat - this.beat) % LOOP) + LOOP * 1.5) % LOOP - LOOP / 2;
+      this.beat = (this.beat + (dt / BEAT) * (1 + max(-0.25, min(0.25, off)))) % LOOP;
+      return { k: smoothstep(0, 1, this.weight), g: this.dance(this.beat, this.reach, this.g) };
+    }
     return { k: smoothstep(0, 1, this.weight), g: gestureAt(this.doing.what, this.doing.t, this.own, seated, this.reach, this.g) };
   }
 

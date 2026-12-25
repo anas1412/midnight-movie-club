@@ -2,7 +2,7 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'run' | 'jump'
   | 'interact' | 'share' | 'lock' | 'chat' | 'mic' | 'view' | 'fullscreen' | 'mouse' | 'pause' | 'music' | 'subtitles'
-  | 'emotes' | 'wave' | 'applaud' | 'laugh';
+  | 'emotes' | 'wave' | 'applaud' | 'laugh' | 'dance';
 
 export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   forward: ['KeyW', 'ArrowUp'],
@@ -26,6 +26,7 @@ export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   wave: ['Digit1'],
   applaud: ['Digit2'],
   laugh: ['Digit3'],
+  dance: ['Digit4'],
 };
 
 export class Bindings {

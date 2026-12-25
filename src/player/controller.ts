@@ -79,6 +79,8 @@ export class Player {
   private stale = 0;
   /** Called when this guest begins an emote, here or in another browser. */
   began: ((what: Emote) => void) | null = null;
+  /** The beat of the room, for dancing to. */
+  rhythm: (() => number) | null = null;
   private motion: Motion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 
   constructor(
@@ -188,9 +190,9 @@ export class Player {
     return a.x !== 0 || a.z !== 0 || this.going !== null || this.rising > 0 || this.leap !== null;
   }
 
-  /** Begins an emote, standing or seated. Not on the way anywhere: walking ends one. Asked for again, applause goes on longer. */
+  /** Begins an emote, standing or seated, but for a dance, which takes both feet. Not on the way anywhere: walking ends one. Asked for again, applause goes on longer. */
   emote(what: Emote): void {
-    if (!this.active || !this.present || this.moving) return;
+    if (!this.active || !this.present || this.moving || (what === 'dance' && this.seat)) return;
     if (this.doing?.what === what) { if (what === 'applaud') this.until = this.doing.t + LASTS[what]; return; }
     this.doing = { what, t: 0 };
     this.until = LASTS[what];
@@ -208,10 +210,12 @@ export class Player {
     const e = far.emote, was = this.seen;
     // As with a jump: another has begun over there when it is a different one, or they are less far into it than they were.
     if (e && (!was || was.what !== e.what || e.t < was.t)) { this.doing = { what: e.what, t: Math.max(0, e.t - BEHIND) }; this.began?.(e.what); }
+    // A dance that had stopped with its browser put away goes on when that comes back.
+    else if (e?.what === 'dance' && was && e.t > was.t && !this.doing) this.doing = { what: e.what, t: e.t };
     this.stale = e && was && e.t === was.t ? this.stale + dt : 0;
     this.seen = e;
-    // A browser put away in the background stops in the middle of one: nobody applauds for ever.
-    if (this.doing && (!e || (e.what === 'applaud' ? this.stale > 1 : this.doing.t >= LASTS[e.what]))) this.doing = null;
+    // A browser put away in the background stops in the middle of one: nobody applauds or dances for ever.
+    if (this.doing && (!e || (e.what === 'applaud' || e.what === 'dance' ? this.stale > 1 : this.doing.t >= LASTS[e.what]))) this.doing = null;
   }
 
   /** Ends a jump at once, feet on the floor. */
@@ -403,6 +407,7 @@ export class Player {
     m.talking = this.talking;
     m.jump = this.leap;
     m.emote = this.doing;
+    m.beat = this.rhythm?.() ?? 0;
     // The tail stays off the steps: lifted by the rise of the ground under it, behind the guest.
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));

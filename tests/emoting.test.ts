@@ -12,6 +12,8 @@ import type { Seat } from '../src/player/seats';
 import { pointedAt } from '../src/ui/wheel';
 
 const DT = 1 / 60;
+/** Those that are over by themselves. */
+const ONCE = EMOTES.filter((what) => what !== 'dance');
 const seat = { x: 0, y: 0.43, z: 0, yaw: 0, tail: 1, width: 0.6, front: 0.45, arm: 0.2, occupant: null } as unknown as Seat;
 
 function guest(active: boolean) {
@@ -26,7 +28,7 @@ function guest(active: boolean) {
 }
 
 describe('an emote', () => {
-  it.each(EMOTES)('%s plays once, standing or seated, and is over', (what) => {
+  it.each(ONCE)('%s plays once, standing or seated, and is over', (what) => {
     for (const sits of [false, true]) {
       const me = guest(true);
       if (sits) me.p.setSeat({ ...seat });
@@ -54,6 +56,19 @@ describe('an emote', () => {
     me.p.emote('laugh'); me.run(0.5);
     expect(me.shown.emote?.what).toBe('laugh');
   });
+  it('a dance goes on until the guest moves off, and needs both feet', () => {
+    const me = guest(true);
+    me.p.emote('dance'); me.run(60);
+    expect(me.shown.emote?.what).toBe('dance');
+    me.keys.x = 1; me.run(0.05);
+    expect(me.shown.emote).toBeNull();
+    me.keys.x = 0; me.run(1); me.p.emote('dance'); me.run(1); me.p.jump(); me.run(0.05);
+    expect(me.shown.emote).toBeNull();
+    const sat = guest(true);
+    sat.p.setSeat({ ...seat }); sat.p.emote('dance'); sat.run(0.2);
+    expect(sat.shown.emote).toBeNull();
+    expect(sat.began).toEqual([]);
+  });
   it('applause lasts as long as its key is held, and a tap is a few claps', () => {
     const me = guest(true);
     me.keys.clap = true; me.p.emote('applaud'); me.run(8);
@@ -77,12 +92,24 @@ describe('in another browser', () => {
     }
     return { me, them, log };
   }
-  it.each(EMOTES)('%s begins and ends with them', (what) => {
+  it.each(ONCE)('%s begins and ends with them', (what) => {
     const { them, log } = hear(what, 5);
     expect(them.began).toEqual([what]);
     expect(log.filter((l) => l.mine !== l.theirs).length).toBeLessThan(10);
     expect(Math.max(...log.map((l) => l.apart))).toBeLessThan(0.15);
     expect(log.at(-1)!.theirs).toBe(false);
+  });
+  it('a dance is seen for as long as it goes on, and stops with them', () => {
+    const { them, log } = hear('dance', 12, (me, t) => { if (t > 10) me.keys.x = 1; });
+    expect(log[Math.round(9.9 / DT)].theirs).toBe(true);
+    expect(log.at(-1)!.theirs).toBe(false);
+    expect(them.began).toEqual(['dance']);
+  });
+  it('a dancer whose browser falls silent stands still, and dances on when it is back', () => {
+    const { them, log } = hear('dance', 9, undefined, (t) => t > 2 && t < 6);
+    expect(log[Math.round(5 / DT)].theirs).toBe(false);
+    expect(log.at(-1)!.theirs).toBe(true);
+    expect(them.began).toEqual(['dance']);
   });
   it('the same one again is seen again', () => {
     const { them } = hear('wave', 6, (me, t) => { if (Math.abs(t - 3) < DT / 2) me.p.emote('wave'); });
@@ -112,7 +139,7 @@ it('is told in words to those who cannot see it', () => {
 
 it('has keys of its own', () => {
   const b = new Bindings(), all = Object.values(DEFAULT_BINDINGS).flat();
-  expect(['KeyG', 'Digit1', 'Digit2', 'Digit3'].map((k) => b.actionFor(k))).toEqual(['emotes', ...EMOTES]);
+  expect(['KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4'].map((k) => b.actionFor(k))).toEqual(['emotes', ...EMOTES]);
   expect(new Set(all).size).toBe(all.length);
 });
 

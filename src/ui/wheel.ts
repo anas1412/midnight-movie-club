@@ -9,7 +9,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: 
   return node;
 };
 
-export const EMOTE_NAMES: Record<Emote, string> = { wave: 'Wave', applaud: 'Applaud', laugh: 'Laugh' };
+export const EMOTE_NAMES: Record<Emote, string> = { wave: 'Wave', applaud: 'Applaud', laugh: 'Laugh', dance: 'Dance' };
 /** How far the mouse has to move, in pixels, before it points at anything; and the furthest from the middle it is counted. */
 const FROM = 26, REACH = 90;
 

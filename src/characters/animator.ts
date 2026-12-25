@@ -2,6 +2,7 @@ import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { Emoter, type Doing } from './emotes';
 import type { Face } from './face';
+import type { Stance } from './gesture';
 import { solveLeg } from './ik';
 import { DOWN, leapAt, STILL, type Leap } from './jump';
 import { HANG } from './pose';
@@ -33,13 +34,15 @@ export interface Motion {
   jump?: number | null;
   /** The emote under way (emotes.ts), if any. */
   emote?: Doing | null;
+  /** The room's beat (dances.ts), the same for everyone in it. */
+  beat?: number;
 }
 
 const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
 const qUpper = new Quaternion(), qLower = new Quaternion(), qFoot = new Quaternion();
 const hip = new Vector3(), target = new Vector3(), pole = new Vector3(), v = new Vector3(), knee = new Vector3();
 const rot = (x: number, y: number, z: number, out: Quaternion): Quaternion => out.setFromEuler(e.set(x, y, z, 'XYZ'));
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, UP = new Vector3(0, 1, 0);
 /** How far the hips lean back on a seat, in radians. */
 const RECLINE = -0.14;
 /** How far the feet tip up onto their toes to push off into a jump, in radians. */
@@ -94,6 +97,25 @@ export class Animator {
     return low;
   }
 
+  /** Where the ankle is with a dancing foot at `at`: the lowest of the sole on the floor, however it is tipped. */
+  private placed(side: 1 | -1, at: Stance['feet'][0]): Vector3 {
+    const { legs } = this.spec;
+    return v.set(side * legs.hipWidth + at.x, legs.ankle + at.y + this.toeDrop(at.pitch), at.z);
+  }
+
+  /** Moves the hips to where a dance has them, but never so far that a foot on the floor would be pulled off it. */
+  private stand(d: Stance, k: number, hips: Vector3): void {
+    const { legs } = this.spec, long = legs.thigh + legs.shin - 0.004;
+    hips.x += d.x * k; hips.y += d.y * k; hips.z += d.z * k;
+    for (const side of [1, -1] as const) {
+      const at = d.feet[side === 1 ? 0 : 1], ankle = this.placed(side, at);
+      hip.copy(this.rig.rest(`thigh${side === 1 ? 'L' : 'R'}`)).sub(this.rig.rest('hips')).applyQuaternion(qHips);
+      const far = Math.hypot(ankle.x - hip.x - hips.x, ankle.z - hip.z - hips.z), most = ankle.y + Math.sqrt(Math.max(0, long * long - far * far)) - hip.y;
+      // One on its way up lets go little by little.
+      hips.y = Math.min(hips.y, lerp(hips.y, most + at.y * 3, k));
+    }
+  }
+
   /** A skirt's back: how far behind the hip joint it hangs, how thick the calf that pushes it is at each end, and the thigh at the hip. */
   private skirt: { behind: number; calf: [number, number]; thigh: number } | null = null;
 
@@ -107,6 +129,28 @@ export class Animator {
       most = Math.max(most, Math.atan2(r - v.z, -v.y) - Math.atan2(s.behind, -v.y));
     }
     return most;
+  }
+
+  /**
+   * A skirt's front when a leg is kicked up, further than any step takes it: one cloth, not two. The leg that goes ahead draws the
+   * cloth over the other one along with it, and below a shin that is kicked back it hangs from the knee.
+   */
+  private draw(k: number): void {
+    const { rig } = this, { thigh } = this.spec.legs;
+    const ahead = (q: Quaternion): number => { v.set(0, -1, 0).applyQuaternion(q); return Math.atan2(v.z, -v.y); };
+    const l = ahead(rig.bone('thighL').quaternion), r = ahead(rig.bone('thighR').quaternion);
+    const [first, last] = l > r ? ['L', 'R'] : ['R', 'L'], pull = 0.55 * smoothstep(0.35, 0.95, Math.abs(l - r)) * k;
+    for (const s of ['L', 'R']) {
+      const upper = rig.bone(`thigh${s}`).quaternion, lap = rig.bone(`lap${s}`), drape = rig.bone(`drape${s}`);
+      if (s === last) lap.quaternion.copy(q1.copy(upper).invert()).multiply(q2.copy(upper).slerp(rig.bone(`thigh${first}`).quaternion, pull));
+      // The shin as it lies from the hips, and how far the knee end of the cloth has been drawn off the knee.
+      qLower.copy(upper).multiply(rig.bone(`shin${s}`).quaternion);
+      knee.set(0, -thigh, 0).applyQuaternion(q2.copy(upper).multiply(lap.quaternion)).sub(v.set(0, -thigh, 0).applyQuaternion(upper));
+      const back = -ahead(qLower), down = back > 0.25 ? (1 - 0.25 / back) * k : 0;
+      q1.copy(qLower).invert();
+      drape.position.add(knee.applyQuaternion(q1));
+      drape.quaternion.copy(q1).multiply(qLower.slerp(q2.identity(), down));
+    }
   }
 
   /** How far the tail is bent round, or folded, to give way to what is near: where it is going, and where it has got to. */
@@ -158,6 +202,8 @@ export class Animator {
     }
     const ph = this.phase, breath = Math.sin(t * 1.7);
 
+    const act = this.emoter.update(dt, m.emote ?? null, m.seated, m.beat), k = act?.k ?? 0, g = act?.g, dance = g?.body ?? null;
+
     // Hips carry the whole body.
     const rest = rig.rest('hips');
     const legs = spec.legs, long = legs.thigh + legs.shin, sink = (j.bend * (0.22 - moving * 0.08) - j.wind * moving * 0.07) * long, tiptoe = j.toes ? this.toeDrop(j.toes * TIPTOE) : 0;
@@ -167,11 +213,11 @@ export class Animator {
     hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit), 0);
     // Folded forward over bent knees, and a little over the legs in the air.
     const fold = j.bend * 0.3 + j.air * (0.08 + moving * 0.1);
-    rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold, walk * 0.1 * Math.sin(ph), walk * 0.04 * Math.cos(ph), qHips);
+    rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold + (dance ? dance.pitch * k : 0), walk * 0.1 * Math.sin(ph) + (dance ? dance.yaw * k : 0), walk * 0.04 * Math.cos(ph) + (dance ? dance.roll * k : 0), qHips);
+    if (dance) this.stand(dance, k, hips.position);
     hips.quaternion.copy(qHips);
-    const act = this.emoter.update(dt, m.emote ?? null, m.seated), k = act?.k ?? 0, g = act?.g;
-    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0), 0, g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
-    rot(0.015 * breath + sit * 0.06, -walk * 0.16 * Math.sin(ph), 0, rig.bone('chest').quaternion);
+    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0), g ? g.spine.y * k : 0, g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
+    rot(0.015 * breath + sit * 0.06 + (g ? g.chest.x * k : 0), -walk * 0.16 * Math.sin(ph) + (g ? g.chest.y * k : 0), g ? g.chest.z * k : 0, rig.bone('chest').quaternion);
 
     // Head follows the gaze and nothing else: it does not look about on its own.
     this.gazeYaw = lerp(this.gazeYaw, clamp(m.gazeYaw, -1.1, 1.1), damp(5, dt));
@@ -229,6 +275,12 @@ export class Animator {
       v.set(side * (legs.hipWidth + 0.015), hip.y - 0.045, hip.z + (legs.thigh + legs.shin) * 0.93);
       target.lerp(v, sit);
       pole.set(0, sit, 1);
+      const at = dance?.feet[side === 1 ? 0 : 1];
+      if (at) {
+        target.lerp(this.placed(side, at), k);
+        // The knee goes the way the toes do.
+        pole.x = Math.sin(at.turn * k);
+      }
       solveLeg(hip, target, pole, legs.thigh, legs.shin, qUpper, qLower);
       rig.bone(`thigh${s}`).quaternion.copy(q1.copy(qHips).invert()).multiply(qUpper);
       rig.bone(`shin${s}`).quaternion.copy(q1.copy(qUpper).invert()).multiply(qLower);
@@ -239,19 +291,21 @@ export class Animator {
         // The front of it goes with the leg, and on a seat settles: what hung off the leg by a hand's breadth lies down on it.
         for (const [name, r] of [['lap', this.skirt.thigh], ['drape', this.skirt.calf[0]]] as const) {
           const bone = rig.bone(`${name}${s}`), flat = (1 - SETTLED) * sit;
-          bone.scale.z = 1 - flat; bone.position.z = (r + 0.018) * flat;
+          bone.scale.z = 1 - flat; bone.position.set(0, 0, (r + 0.018) * flat); bone.quaternion.identity();
         }
       }
       // Toes point down behind the push, and come up to meet the floor.
       const point = j.toes * TIPTOE * (1 - j.air) + j.air * (0.35 + 0.4 * j.drift + (front ? -0.15 : 0.35) * moving);
-      rot(lerp(pitch * walk + point, -1.15, sit), 0, 0, qFoot);
+      if (at) qFoot.setFromEuler(e.set(lerp(pitch * walk + point, at.pitch, k), at.turn * k, 0, 'YXZ'));
+      else rot(lerp(pitch * walk + point, -1.15, sit), 0, 0, qFoot);
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
     }
 
     if (this.skirt) {
       // The cloth between the legs goes half with each, and on a seat dips between them.
       const mid = rig.bone('between'), flat = (1 - SETTLED) * sit;
-      mid.quaternion.copy(rig.bone('thighL').quaternion).slerp(rig.bone('thighR').quaternion, 0.5);
+      if (dance) this.draw(k);
+      mid.quaternion.copy(rig.bone('thighL').quaternion).multiply(rig.bone('lapL').quaternion).slerp(q1.copy(rig.bone('thighR').quaternion).multiply(rig.bone('lapR').quaternion), 0.5);
       mid.scale.z = 1 - flat;
       mid.position.copy(rig.rest('between')).sub(rig.rest('hips')).add(v.set(0, 0, (this.skirt.thigh + 0.018) * flat - DIP * sit).applyQuaternion(mid.quaternion));
     }
@@ -291,6 +345,13 @@ export class Animator {
         rot(0, side * ((1 - shut) * (1.0 - wide) + stir), side * (0.12 + beat + (g ? g.wings * k : 0)) * (1 - shut), wing.quaternion);
         wing.scale.set(1 - 0.62 * shut, 1, 1);
       }
+    }
+
+    // A dance carries all of it off the spot, feet and hips alike.
+    if (dance) {
+      const { by } = dance;
+      hips.position.applyAxisAngle(UP, by.turn * k).add(v.set(by.x, 0, by.z).multiplyScalar(k));
+      hips.quaternion.premultiply(q1.setFromAxisAngle(UP, by.turn * k));
     }
 
     // Blink: a quick close and a slower open, at uneven intervals.
