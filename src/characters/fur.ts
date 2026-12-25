@@ -1,11 +1,18 @@
 import { InstancedBufferGeometry, SkinnedMesh, type BufferGeometry, type Node, type Skeleton } from 'three/webgpu';
-import { abs, attribute, dFdx, dFdy, Discard, dot, float, floor, Fn, fract, fwidth, If, instanceIndex, length, max, mix, mod, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, dFdx, dFdy, Discard, dot, float, floor, Fn, fract, If, instanceIndex, length, max, mix, mod, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
 import { markNoSolid } from '../render/layers';
 import { own, TintedStandardMaterial } from '../render/materials/tinted';
 import { PELT, pelt } from './pelt';
 
 /** How long fur is, as a share of the longest, when its roots are fully in the dark. */
 const DEEP = 0.5;
+
+/** Hairs to a pixel: up to the first each is drawn by itself, from the second on they are one coat. */
+const MERGE = [0.25, 0.7] as const;
+/** How far the hairs have become one coat where this pixel is, 0..1. `bind` is the place on the body as it was built. */
+const merged = (bind: Node<'vec3'>): Node<'float'> => smoothstep(...MERGE, max(length(dFdx(bind)), length(dFdy(bind))).mul(PELT.strands / PELT.size));
+/** The shade of a whole coat seen as one, between its roots' and its tips'. */
+const middling = (deep: Node<'float'>): Node<'float'> => mix(0.98, 0.84, deep);
 
 /** A hash of a 3D cell, 0..1. */
 const furHash = (cell: Node<'vec3'>): Node<'float'> => {
@@ -36,7 +43,6 @@ export function furMaterial(shells: number, furLength: number, scales = 0): FurM
   // the room's soft environment light included (three's WebGPU Lambert material leaves that out,
   // and the coat came out black).
   const m = new FurMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  m.alphaToCoverage = shells > 0;
   m.furLength = furLength; m.scales = scales;
   const kind = `${shells} ${scales > 0}`;
   let nodes = kinds.get(kind);
@@ -62,21 +68,29 @@ function furNodes(shells: number, scaly: boolean): FurNodes {
       // strands are scattered, and never cut through as a grid filling space was, in rings.
       const n = abs(normalGeometry).toVar();
       const flat = (p: Node<'vec3'>): Node<'vec2'> => n.y.greaterThan(max(n.x, n.z)).select(p.xz, n.x.greaterThan(n.z).select(p.zy, p.xy));
-      // Its slopes come from the body, not from the chosen side, which jumps where one side meets the
-      // next; a little sharper than they ask, so strands stay strands across a room.
-      const at = flat(bind).div(PELT.size).toVar(), dx = flat(dFdx(bind)).mul(0.6 / PELT.size).toVar(), dy = flat(dFdy(bind)).mul(0.6 / PELT.size).toVar();
-      // Tufts lean their own way, more toward their tips.
-      const tuft = texture(pelt(), at.mul(0.37)).ba.sub(0.5).toVar();
-      const strand = texture(pelt(), at.add(tuft.mul(layer).mul(0.05))).grad(dx, dy).toVar();
-      const edge = strand.r.sub(layer.mul(0.92)).toVar();
-      If(edge.lessThan(0), () => { Discard(); });
+      // Its slopes come from the body, not from the chosen side, which jumps where one side meets the next.
+      const at = flat(bind).div(PELT.size).toVar(), dx = flat(dFdx(bind)).div(PELT.size).toVar(), dy = flat(dFdy(bind)).div(PELT.size).toVar();
+      // A pixel shows a layer or it does not: nothing smooths between them. So hairs are drawn one by one,
+      // a little sharper than their slopes ask, only while each is wider than a pixel. Any finer, and
+      // which hairs a pixel hit would be chance, a coat of static: there it is their average, and the tufts.
+      const one = merged(bind).toVar(), slope = mix(0.6, 1.2, one);
+      // Tufts lean their own way, more toward their tips. Two slanting views of the body together, the same
+      // all over it: cut from the pelt's three sides, they broke off in a line where one met the next.
+      const view = (lean: number): Node<'vec2'> => bind.xz.add(bind.y.mul(lean)).mul(0.37 / PELT.size);
+      const tuft = texture(pelt(), view(0.7)).ba.add(texture(pelt(), view(-0.7).add(0.5)).ba).sub(1).mul(0.7).toVar();
+      const strand = texture(pelt(), at.add(tuft.mul(layer).mul(0.05))).grad(dx.mul(slope), dy.mul(slope)).toVar();
+      // One coat is as thick as its hairs are high on the whole, and has no holes.
+      If(mix(strand.r, PELT.mean, one).lessThan(layer.mul(0.92)), () => { Discard(); });
       const deep = smoothstep(0, DEEP, fur);
-      const shade = mix(mix(0.92, 0.58, deep), mix(1.02, 1.12, deep), layer).mul(strand.g.mul(0.24).add(0.88)).mul(tuft.x.mul(0.3).add(1));
-      return vec4(vec3(shade), smoothstep(0, max(fwidth(strand.r), 0.04), edge));
+      const lit = mix(mix(0.92, 0.58, deep), mix(1.02, 1.12, deep), layer);
+      const shade = mix(lit, middling(deep), one).mul(strand.g.mul(0.24).add(0.88)).mul(tuft.x.mul(mix(0.3, 0.5, one)).add(1));
+      return vec4(vec3(shade), 1);
     })();
   } else {
     // The deeper the coat, the less light reaches its roots; between short hairs the skin is nearly as bright as they are.
-    let shade: Node<'float'> = mix(1, 0.42, smoothstep(0, DEEP, fur));
+    // Once the hairs are one coat, what shows between them is no darker than the coat: no spots.
+    const deep = smoothstep(0, DEEP, fur);
+    let shade: Node<'float'> = mix(mix(1, 0.42, deep), middling(deep), merged(bind));
     if (scaly) {
       // Bare hide: a grid of scales, each a slightly different shade, dark in the creases.
       // Each row is shifted half a scale, like roof tiles, and the corners are rounded.

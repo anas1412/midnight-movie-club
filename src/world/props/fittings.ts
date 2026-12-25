@@ -90,7 +90,8 @@ export function fittings(mats: Materials, parent: Group, places: FittingPlaces, 
   type Rim = { r: number; h: number };
   const shadedBulb = (g: Object3D, at: Vector3, top: Rim, bottom: Rim): void => {
     add(g, turned([[0, 0], [0.012, 0.01], [0.016, 0.03], [0.01, 0.05], [0, 0.06]], 10), flame, { x: at.x, y: at.y - 0.05, z: at.z, cast: false });
-    spot(g, at, new Vector3(0, 1, 0), opening(top.r, top.h), 0.5, BULB);
+    // The ceiling is far from a small rim, for a flame that is no point: its pool fades out all the way from the middle.
+    spot(g, at, new Vector3(0, 1, 0), opening(top.r, top.h), 1, BULB);
     spot(g, at, new Vector3(0, -1, 0), opening(bottom.r, bottom.h), 0.5, BULB);
   };
   const group = (x: number, y: number, z: number, yaw = 0): Group => {

@@ -1,8 +1,8 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, type Texture } from 'three';
 import { hash2, TileNoise } from '../render/textures/noise';
 
-/** The tile of fur every coat is cut from: `size` metres square, `strands` strands across, `texels` texels. */
-export const PELT = { size: 0.2, strands: 72, texels: 576 } as const;
+/** The tile of fur every coat is cut from: `size` metres square, `strands` strands across, `texels` texels, `mean` its height on the whole. */
+export const PELT = { size: 0.2, strands: 72, texels: 576, mean: 0.375 } as const;
 
 let made: Texture | null = null;
 

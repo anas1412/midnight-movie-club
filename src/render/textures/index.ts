@@ -2,7 +2,7 @@ import type { Baked } from './bake';
 import { bricks } from './brick';
 import { cloth, hide, straw } from './fabric';
 import { flags, leaves, setts, slates } from './street';
-import { plaster } from './wallpaper';
+import { distemper, plaster } from './wallpaper';
 import { fairisle, flannel, herringbone, knit, poplin, quilted, rib, satin, worsted } from './weave';
 import { grain, planks } from './wood';
 
@@ -14,6 +14,7 @@ export const TEXTURES = {
   planks: () => planks(),
   grain: () => grain(),
   plaster: () => plaster(),
+  distemper: () => distemper(),
   pile: () => cloth(1, 61),
   woven: () => cloth(0.25, 67),
   hide: () => hide(),

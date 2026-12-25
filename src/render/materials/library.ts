@@ -54,13 +54,16 @@ export function createMaterials(papers: { wall?: Texture } = {}): Materials {
   };
   const hex = (c: ColorRepresentation): string => new Color(c).getHexString();
 
+  /** Its baked light has `times` the texels each way (lightmap.ts). */
+  const finer = <T extends Material>(m: T, times: number): T => { m.userData.lightDetail = times; return m; };
   /** Soft, folded and buttoned things turn from light to shade within centimetres: their baked light is finer (lightmap.ts). */
-  const folded = <T extends Material>(m: T): T => { m.userData.lightDetail = 3; return m; };
+  const folded = <T extends Material>(m: T): T => finer(m, 3);
 
   return {
     get floor() { return cached('floor', () => new MeshStandardMaterial({ ...tex('planks'), color: 0x9a6a44 })); },
     get wallpaper() { return cached('wallpaper', () => new MeshStandardMaterial({ map: papers.wall ?? null, color: 0xb9a596, roughness: 0.88 })); },
-    get plaster() { return cached('plaster', () => new MeshStandardMaterial({ ...tex('plaster'), color: 0x9b8a72 })); },
+    // Ceilings and cornices. Plain and pale, they show the edge of every pool of light on them: baked finer.
+    get plaster() { return cached('plaster', () => finer(new MeshStandardMaterial({ ...tex('distemper'), color: 0x9b8a72 }), 2)); },
     get brass() { return cached('brass', () => new MeshStandardMaterial({ color: 0xc9a24b, metalness: 1, roughness: 0.3, envMapIntensity: 4 })); },
     get iron() { return cached('iron', () => new MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5, envMapIntensity: 3 })); },
     get straw() { return cached('straw', () => new MeshStandardMaterial({ ...tex('straw'), color: 0xe6d3a0 })); },
