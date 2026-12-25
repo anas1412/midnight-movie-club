@@ -18,7 +18,7 @@ Everyone in a room has to refresh the page after this update.
 - Repeat: whoever has the remote can have a video start over each time it ends, for everyone.
 - The Dragon wears a black fedora, long and tall, cut to sit between the horns and to lie along the back of the head.
 - Emotes: hold G and point at one, or press 1 to wave, 2 to applaud and 3 to laugh, standing or seated. Applause goes on while 2 is held, and walking ends any of them. Whoever is watching (V) reads who is doing what.
-- The house can be heard: the hall clock, ticking and striking your own hour, the front door shutting behind you, and gloved hands applauding. The street is silent. Each comes from where it is, faint through walls and floors. "House sounds" in the menu sets how loud.
+- The house can be heard: the hall clock, ticking and striking your own hour, the front door shutting behind you, gloved hands applauding, and laughter: each guest laughs in the call their own kind makes. The street is silent. Each comes from where it is, faint through walls and floors. "House sounds" in the menu sets how loud.
 
 ### Fixed
 - The carpet beside the piano shows its pattern as it was woven: it was stretched to more than six times its width. That one and the hall's lie straight, with whole borders.

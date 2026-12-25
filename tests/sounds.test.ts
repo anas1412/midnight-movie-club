@@ -5,7 +5,7 @@ import { CAST } from '../src/characters/cast';
 import { LASTS } from '../src/characters/emotes';
 import { Rig } from '../src/characters/rig';
 import { ARCH, HALL, STAIR_PATH, UP } from '../src/world/layout';
-import { beatOf, carried, CLOCK_AT, distant, strikes, whereabouts } from '../src/world/sounds';
+import { beatOf, callOf, carried, CLOCK_AT, distant, FILES, strikes, whereabouts } from '../src/world/sounds';
 
 const STREET = { x: 1, y: 0, z: 5 }, IN_HALL = { x: 0.3, y: 0, z: 1.4 }, IN_BAR = { x: -1, y: 0, z: -3 }, IN_CINEMA = { x: 0, y: UP, z: 0 };
 
@@ -70,6 +70,10 @@ describe('what is heard of a guest', () => {
     const at = (bone: string, to: Vector3): Vector3 => { rig.root.updateMatrixWorld(true); return rig.bone(bone).getWorldPosition(to); };
     return { spec, rig, a, m, at, v, w };
   };
+  it('has a call of its own for every guest', () => {
+    const names = FILES.map(([name]) => name);
+    for (const make of CAST) expect(names).toContain(callOf(make().name));
+  });
   it('is a laugh once as it begins and once as it is over, broken off or not, and none for one long begun', () => {
     const { a, m } = make(), heard: boolean[] = [], DT = 1 / 60;
     a.onLaugh = (on) => heard.push(on);

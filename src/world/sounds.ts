@@ -65,8 +65,10 @@ export function strikes(was: Date | null, now: Date): number {
 /** The pendulum's ends: it swings one way and back in two seconds (props/comforts.ts), and ticks at each end. */
 export const beatOf = (seconds: number): number => Math.floor(seconds - 0.5);
 
+/** What a guest's own call is filed under. */
+export const callOf = (who: string): string => `call-${who.toLowerCase()}`;
 /** Every recording, by its file's name. All are in the public domain (CC0, from freesound.org): see src/assets/sounds/SOURCES.md. */
-const FILES = Object.entries(import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url] as const);
+export const FILES = Object.entries(import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url] as const);
 /** How loud each is. */
 const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9 };
 /** How much of each a film leaves. */
@@ -182,7 +184,7 @@ export class HouseSounds {
   /** `who` laughs, at `spot`: the call their kind makes. */
   laugh(who: string, spot: Spot): void {
     this.hush(who);
-    const call = this.at(`call-${who.toLowerCase()}`, spot, LEVEL.call, DURING.call, 0.97 + Math.random() * 0.06);
+    const call = this.at(callOf(who), spot, LEVEL.call, DURING.call, 0.97 + Math.random() * 0.06);
     if (call) this.calls.set(who, call);
   }
 
