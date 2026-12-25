@@ -18,7 +18,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 22;
+export const PROTOCOL = 23;
 
 /** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
 export const NAME_LIMIT = 14;
@@ -35,12 +35,13 @@ export const validName = (v: unknown): v is string => typeof v === 'string' && v
 
 /**
  * Something every browser plays for itself, so that no picture is sent through the room: a YouTube video
- * (`ref` is its id) or a link straight to a video file (`ref` is its address).
+ * (`ref` is its id), a link straight to a video file (`ref` is its address), or a film somebody sent up
+ * from their own computer (`ref` is its name in the store, see `film/store.ts`).
  */
 export interface Clip {
   /** Its own, made by whoever put it on. */
   id: string;
-  kind: 'youtube' | 'link';
+  kind: 'youtube' | 'link' | 'film';
   ref: string;
   /** '' until somebody knows it. */
   title: string;
@@ -134,7 +135,7 @@ const AGES = 1e9;
 const isClip = (v: unknown): v is Clip => {
   const c = v as Record<string, unknown> | null;
   return typeof c === 'object' && c !== null && validKey(c.id) && index(c.by) && some(c.from, 86400) && typeof c.title === 'string' && c.title.length <= 240
-    && typeof c.ref === 'string' && ((c.kind === 'youtube' && /^[\w-]{11}$/.test(c.ref)) || (c.kind === 'link' && c.ref.length <= 2000 && /^https:\/\/[^/]/.test(c.ref)));
+    && typeof c.ref === 'string' && ((c.kind === 'youtube' && /^[\w-]{11}$/.test(c.ref)) || (c.kind === 'film' && /^[a-z0-9]{32}$/.test(c.ref)) || (c.kind === 'link' && c.ref.length <= 2000 && /^https:\/\/[^/]/.test(c.ref)));
 };
 const isReel = (v: unknown): v is Reel => {
   const r = v as Record<string, unknown> | null;

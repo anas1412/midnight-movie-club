@@ -13,6 +13,9 @@ export function startIn(text: string | null): number {
   return m ? Math.min(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0), 86400) : 0;
 }
 
+/** A file's name as a title: without its ending, and with spaces for its dots. */
+export const titleOf = (name: string): string => tidyTitle(name.replace(/\.\w{2,4}$/, '').replace(/[._]+/g, ' '));
+
 export type Found = { clip: Clip } | { why: string };
 
 /** What a pasted line points to, or why it cannot be shown. Nothing is asked of any site yet. */
@@ -31,7 +34,7 @@ export function readLink(line: string, id: string): Found {
   if (url.href.length > 2000) return { why: 'That link is too long' };
   let name = url.pathname.split('/').pop() ?? '';
   try { name = decodeURIComponent(name); } catch { /* shown as it is */ }
-  return clip('link', url.href, tidyTitle(name.replace(/\.\w{2,4}$/, '').replace(/[._]+/g, ' ')) || url.hostname, 0);
+  return clip('link', url.href, titleOf(name) || url.hostname, 0);
 }
 
 /** Asks the site whether the clip can be shown here, and what it is called. */

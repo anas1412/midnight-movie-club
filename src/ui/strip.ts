@@ -177,7 +177,7 @@ export class Strip {
   private sayTime(at: number): void {
     const { reel, mine, runner } = this.view!;
     const where = reel.live ? 'Live' : reel.long ? `${clockFace(at)} / ${clockFace(reel.long)}` : clockFace(at);
-    say(this.time, reel.hold && !reel.paused ? 'Waiting for everyone' : reel.paused && !mine ? `${where} · Paused` : mine ? where : `${where} · ${runner} can pause and skip`);
+    say(this.time, reel.hold && !reel.paused ? (this.view!.here && at > this.view!.here.ready - 3 ? 'Waiting for more of the video' : 'Waiting for everyone') : reel.paused && !mine ? `${where} · Paused` : mine ? where : `${where} · ${runner} can pause and skip`);
   }
 
   private draw(): void {

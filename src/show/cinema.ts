@@ -1,6 +1,7 @@
 import type { Ask, Clip, Reel } from '../net/protocol';
 import { Follower } from './follow';
-import { playerFor, type Height, type Player, type Subtitles } from './player';
+import { FilmPlayer } from './film';
+import { FilePlayer, TubePlayer, type Height, type Player, type PlayerEvents, type Subtitles } from './player';
 import { mayRun, placeOf, Programme } from './programme';
 import type { Stage } from './stage';
 
@@ -24,6 +25,13 @@ export interface House {
   say(text: string): void;
 }
 
+const playerFor = (clip: Clip, at: number, on: PlayerEvents): Player => {
+  if (clip.kind === 'youtube') return new TubePlayer(clip.ref, at, on);
+  const p = clip.kind === 'film' ? new FilmPlayer(clip.ref, on) : new FilePlayer(clip.ref, on);
+  p.reload(at);
+  return p;
+};
+
 /** The big screen when every browser plays the film for itself: what is on, who may run it, and this browser's own player, kept with the room. */
 export class Cinema {
   private readonly programme: Programme;
@@ -34,6 +42,9 @@ export class Cinema {
   private playing = '';
   private volume = 1;
   private subtitles: Subtitles = { code: '', size: 0 };
+  /** The clip the person here has chosen subtitles for themselves. */
+  private chose = '';
+  private worn = '';
   private height: Height = 720;
   private on = false;
   /** The clip that would not play here. */
@@ -90,7 +101,20 @@ export class Cinema {
   /** Whether the film may be played here at all: not from the street. */
   setOn(on: boolean): void { if (on !== this.on) { this.on = on; this.changed(); } }
   setVolume(volume: number): void { this.volume = volume; this.player?.setVolume(volume); }
-  setSubtitles(s: Subtitles): void { this.subtitles = s; this.player?.setSubtitles(s); }
+  /** `chosen`: the person here picked them just now, rather than some time before. */
+  setSubtitles(s: Subtitles, chosen = false): void { this.subtitles = s; if (chosen) this.chose = this.playing; this.dress(); }
+  /** The subtitles on now: the person's own, or, where what is on has none of theirs, those that whoever put it on chose for everyone. */
+  get words(): Subtitles {
+    const p = this.player, own = this.subtitles;
+    if (!p?.pick || this.chose === this.playing || p.tracks.some((t) => t.code === own.code)) return own;
+    return { code: p.pick, size: own.size };
+  }
+  private dress(): void {
+    const s = this.words, now = JSON.stringify([this.playing, s]);
+    if (now === this.worn) return;
+    this.worn = now;
+    this.player?.setSubtitles(s);
+  }
   setHeight(h: Height): void { this.height = h; this.player?.setHeight(h); }
 
   private changed(): void {
@@ -110,7 +134,7 @@ export class Cinema {
       ended: () => { if (this.house.master()) this.programme.over(clip.id, this.house.now()); },
       failed: (why) => this.failed(clip, why),
     });
-    p.setHeight(this.height); p.setVolume(this.volume); p.setSubtitles(this.subtitles);
+    p.setHeight(this.height); p.setVolume(this.volume); this.dress();
     this.follower = new Follower(p, (mark, ok) => { if (this.house.master()) this.programme.cue(this.house.me(), mark, ok, this.house.now()); else this.house.tellCue(mark, ok); });
   }
 
@@ -127,7 +151,8 @@ export class Cinema {
     if (this.house.master()) this.programme.tick(now);
     const reel = this.reel, p = this.player;
     if (!reel || !p || this.playing !== reel.clip.id || this.broken === reel.clip.id) return;
-    if (this.house.master()) this.programme.learn(reel.clip.id, { title: p.title, long: p.long, live: p.live });
+    if (this.house.master()) this.programme.learn(reel.clip.id, { title: p.title, long: p.long, live: p.live, ready: p.ready }, now);
+    this.dress();
     this.follower!.tick(performance.now(), { at: placeOf(reel, now), running: !reel.paused && !reel.hold, rate: reel.rate, live: reel.live, mark: reel.mark });
   }
 }

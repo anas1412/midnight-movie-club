@@ -29,6 +29,8 @@ import { SCREEN, showScreen } from './show/screen';
 import { ScreenShare } from './show/share';
 import { Cinema } from './show/cinema';
 import { lookUp, readLink } from './show/clip';
+import { ACCEPT, isSubtitles, Sending } from './film/sending';
+import { STORE, wantFilm } from './film/store';
 import { HEIGHTS } from './show/player';
 import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
@@ -1231,15 +1233,80 @@ const runner = (): string => {
 const toggleFilm = (): void => run({ do: cinema.reel?.paused ? 'play' : 'pause' });
 const strip = new Strip(hud.element, {
   toggle: toggleFilm, skip: skipBy,
-  seek: (at) => run({ do: 'seek', at }),
+  seek: (at) => { if (at > (cinema.here?.ready ?? Infinity)) hud.say('That part of the video is not here yet'); run({ do: 'seek', at }); },
   rate: (rate) => run({ do: 'rate', rate }),
   volume: (v) => { settings.volume = v; settings.muted = false; saveSettings(settings); applySound(); },
-  subtitles: (s) => { settings.subtitles = s.code; settings.subtitleSize = s.size; saveSettings(settings); wishes(); },
+  subtitles: (s) => { settings.subtitles = s.code; settings.subtitleSize = s.size; saveSettings(settings); wishes(); cinema.setSubtitles(s, true); },
   height: (h) => { settings.height = h; saveSettings(settings); wishes(); },
   list: () => toggleShow(),
   room: () => act('view'),
 });
-const shareBox = new ShareBox(hud.element, {
+/** This person's own video, from the choosing of its file until it starts. */
+let draft: Sending | null = null, draftNote = '';
+/** Those of theirs that are on or in line, by the clip they became, and when each was last seen there. */
+const films = new Map<string, { film: Sending; seen: number }>();
+/** Milliseconds a film is kept after it left the big screen and the line: a change of host takes both away for a moment. */
+const FORGET = 45000;
+const mayAdd = (): boolean => !(session.online && session.locked && !session.isHost);
+const showDraft = (): void => {
+  const d = draft;
+  if (!d) { shareBox.setVideo(null); return; }
+  const look = d.look, minutes = look ? Math.max(1, Math.round(look.long / 60)) : 0, h = Math.floor(minutes / 60);
+  shareBox.setVideo({
+    name: d.title, about: look ? `${h ? `${h} h ${minutes % 60}` : minutes} min, ${look.width} × ${look.height}` : d.state === 'looking' ? 'Looking at the file' : '',
+    subtitles: d.named.map((t) => t.name), pick: d.pick, sounds: d.sounds, sound: d.sound,
+    note: d.state === 'failed' ? d.why : d.state === 'starting' ? `Getting it ready, ${d.nearly}%` : draftNote || d.warning,
+    can: d.state === 'ready', busy: d.state === 'starting',
+  });
+};
+const dropDraft = (): void => { draft?.stop(); draft = null; draftNote = ''; showDraft(); };
+const startDraft = async (): Promise<void> => {
+  const d = draft;
+  if (!d || d.state !== 'ready') return;
+  const why = await d.start();
+  // Taken back meanwhile, or it cannot be: the box says why.
+  if (d !== draft) return;
+  if (why || !d.id) { if (!shareBox.open) { dropDraft(); hud.say(why); } return; }
+  const clip = { id: newKey(), kind: 'film' as const, ref: d.id, title: d.title, by: -1, from: 0 }, first = cinema.reel === null;
+  if (!cinema.ask({ do: 'add', clip })) { draftNote = ''; d.stop(); draft = null; showDraft(); hud.say(mayAdd() ? 'The list is full' : 'The host has locked sharing in this room'); return; }
+  films.set(clip.id, { film: d, seen: performance.now() });
+  draft = null; draftNote = '';
+  showDraft();
+  if (first && shareBox.open) shareBox.close();
+};
+setInterval(() => {
+  const now = performance.now(), here = new Set([cinema.reel?.clip.id, ...cinema.next.map((c) => c.id)]);
+  for (const [id, f] of films) {
+    if (here.has(id)) f.seen = now; else if (now - f.seen > FORGET) { f.film.stop(); films.delete(id); }
+  }
+}, 1000);
+// The host speaks for the room: what is on and in line is kept, whoever put it there.
+setInterval(() => {
+  if (session.online && !session.isHost) return;
+  for (const c of [cinema.reel?.clip, ...cinema.next]) if (c?.kind === 'film') wantFilm(c.ref);
+}, 300_000);
+// Closing the page cuts off a film that is still going up, for everyone.
+addEventListener('beforeunload', (e) => { if ([...films.values()].some((f) => f.film.state === 'sending')) e.preventDefault(); });
+// With nobody left to watch them they go at once; the store clears away any others in time.
+addEventListener('pagehide', () => { draft?.stop(); if (!session.online || taken.size < 2) for (const { film } of films.values()) film.stop(); });
+
+const shareBox = new ShareBox(hud.element, STORE ? ACCEPT : '', {
+  files: (files) => {
+    const video = files.find((f) => !isSubtitles(f)), words = files.filter(isSubtitles);
+    draftNote = '';
+    if (video) {
+      if (!mayAdd()) { hud.say('The host has locked sharing in this room'); return; }
+      draft?.stop();
+      const d = draft = new Sending(video, () => { if (d === draft) showDraft(); else if (d.state === 'failed' && d.why) { hud.say(d.why); d.why = ''; } });
+    } else if (!draft) { hud.say('Pick the video too, not only its subtitles'); return; }
+    const d = draft!;
+    showDraft();
+    if (words.length) void d.add(words).then((why) => { if (d === draft) { draftNote = why; showDraft(); } });
+  },
+  start: () => void startDraft(),
+  back: dropDraft,
+  pick: (i) => { if (draft) { draft.pick = i; showDraft(); } },
+  sound: (n) => { if (draft) { draft.sound = n; showDraft(); } },
   add: async (line) => {
     const found = readLink(line, newKey());
     if ('why' in found) return found.why;
@@ -1255,6 +1322,8 @@ const shareBox = new ShareBox(hud.element, {
   next: () => run({ do: 'next' }),
   drop: (id) => run({ do: 'drop', id }),
   closed: () => {
+    // One that is on its way carries on; one that was only being looked at does not.
+    if (draft && draft.state !== 'starting') dropDraft();
     hud.setSharing(false);
     canvas.focus();
     // The mouse goes back to looking around, unless the film is being watched: there it works the controls.
@@ -1572,9 +1641,9 @@ const frame = (dt: number, time: number): void => {
   stripRoom = lerp(stripRoom, out ? strip.height : 0, damp(10, dt));
   if (reel && performance.now() - drawnAt > 200) {
     drawnAt = performance.now();
-    strip.update({ reel, at: cinema.at, here: cinema.here, mine: cinema.mine, runner: runner(), subtitles: { code: settings.subtitles, size: settings.subtitleSize }, height: settings.height }, leanIn);
+    strip.update({ reel, at: cinema.at, here: cinema.here, mine: cinema.mine, runner: runner(), subtitles: cinema.words, height: settings.height }, leanIn);
   } else if (!reel) strip.update(null, false);
-  if (shareBox.open) shareBox.update(reel, cinema.next, cinema.mine, (c) => session.me === c.by || !session.online || session.isHost, nameOf);
+  if (shareBox.open) shareBox.update(reel, cinema.next, cinema.mine, (c) => session.me === c.by || !session.online || session.isHost, nameOf, (c) => { const f = films.get(c.id)?.film; return f?.state === 'sending' ? `${f.percent}% sent, keep this page open` : ''; });
   if (bare && reel) {
     for (const p of players) p.character.group.visible = false;
     stage.fit(innerWidth - boxRoom, innerHeight - stripRoom);

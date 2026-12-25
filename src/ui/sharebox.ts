@@ -1,7 +1,28 @@
 import type { Clip, Reel } from '../net/protocol';
 import { icon, type IconName } from './icons';
 
+/** A video of the person's own, as the box shows it before it starts. */
+export interface VideoView {
+  name: string;
+  /** Its length and size, or what is being done with it. */
+  about: string;
+  /** What everyone starts with, by its place in the list; -1 for none. */
+  subtitles: string[]; pick: number;
+  sounds: { n: number; name: string }[]; sound: number;
+  /** Something the person should know, or why it cannot be. */
+  note: string;
+  /** Ready to start; already on its way. */
+  can: boolean; busy: boolean;
+}
+
 export interface ShareBoxActions {
+  /** Files chosen from this computer: a video, subtitles, or both. */
+  files(files: File[]): void;
+  start(): void;
+  /** Back from the video to the other ways. */
+  back(): void;
+  pick(i: number): void;
+  sound(n: number): void;
   /** Puts on what the pasted line points to. Resolves to '' once it is done, or to why it cannot be. */
   add(line: string): Promise<string>;
   screen(): void;
@@ -31,11 +52,18 @@ export class ShareBox {
   private note: HTMLElement;
   private goText: HTMLElement;
   private what: HTMLElement;
+  private ways: HTMLElement;
+  private video: HTMLElement;
+  private files: HTMLInputElement;
+  private shown = '';
+  private view: VideoView | null = null;
+  private running = false;
   private drawn = '';
   private busy = false;
   open = false;
 
-  constructor(parent: HTMLElement, private on: ShareBoxActions) {
+  /** `accept`: the files to choose from, or '' where there is nowhere to send them. */
+  constructor(parent: HTMLElement, accept: string, private on: ShareBoxActions) {
     this.shade = el('div', 'share-shade', parent);
     this.shade.addEventListener('click', (e) => { if (e.target === this.shade) this.close(); });
     const box = this.box = el('div', 'box share-box', this.shade);
@@ -44,7 +72,9 @@ export class ShareBox {
     this.title = el('span', 'share-title', top);
     this.press(top, 'Close', 'Esc', () => this.close());
     this.now = el('div', 'share-now', box);
-    const link = this.option(box, 'link');
+    const ways = this.ways = el('div', '', box);
+    this.video = el('div', 'share-video off', box);
+    const link = this.option(ways, 'link');
     this.what = el('div', '', link, 'Paste a link');
     el('div', 'share-hint', link, 'YouTube, or a link straight to a video');
     const line = el('div', 'share-line', link);
@@ -59,14 +89,69 @@ export class ShareBox {
       if (e.code === 'Enter' || e.code === 'NumpadEnter') void this.submit(); else if (e.code === 'Escape') this.close(); else return;
       e.preventDefault(); e.stopPropagation();
     });
-    const screen = el('button', 'press share-option', box);
-    screen.type = 'button';
-    screen.append(icon('share'));
-    const words = el('div', 'share-what', screen);
-    el('div', '', words, 'Share your screen');
-    el('div', 'share-hint', words, 'Games, websites, anything else');
-    screen.addEventListener('click', () => { screen.blur(); this.close(); this.on.screen(); });
+    const files = this.files = el('input', 'off', box);
+    files.type = 'file'; files.multiple = true; files.accept = accept;
+    // Emptied, so that the same file can be chosen again.
+    files.addEventListener('change', () => { const chosen = [...files.files ?? []]; files.value = ''; if (chosen.length) this.on.files(chosen); });
+    if (accept) this.way('film', 'Choose a video', 'From your computer. Pick its subtitle file too, if it has one', () => files.click());
+    this.way('share', 'Share your screen', 'Games, websites, anything else', () => { this.close(); this.on.screen(); });
+    // On the video's page nothing is typed, so its keys are listened for everywhere.
+    addEventListener('keydown', (e) => {
+      if (!this.open || !this.view || e.repeat) return;
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (this.view.can) this.on.start(); } else if (e.code === 'Escape') this.close(); else return;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
   }
+
+  private way(name: IconName, what: string, hint: string, press: () => void): void {
+    const b = el('button', 'press share-option', this.ways);
+    b.type = 'button';
+    b.append(icon(name));
+    const words = el('div', 'share-what', b);
+    el('div', '', words, what);
+    el('div', 'share-hint', words, hint);
+    b.addEventListener('click', () => { b.blur(); press(); });
+  }
+
+  /** The person's own video in place of the other ways; null brings those back. */
+  setVideo(v: VideoView | null): void {
+    const now = JSON.stringify(v);
+    if (now === this.shown) return;
+    this.shown = now;
+    const was = this.view;
+    this.view = v;
+    this.ways.classList.toggle('off', v !== null); this.now.classList.toggle('off', v !== null); this.video.classList.toggle('off', v === null);
+    this.head();
+    this.video.replaceChildren();
+    if (!v) { if (was && this.open) this.field.focus(); return; }
+    if (!was) this.field.blur();
+    const film = this.option(this.video, 'film');
+    el('div', 'share-name', film, v.name);
+    if (v.about) el('div', 'share-hint', film, v.about);
+    const row = (name: IconName, label: string, options: [string, boolean, () => void][]): HTMLElement => {
+      const what = this.option(this.video, name), list = el('div', 'share-picks', what);
+      list.setAttribute('role', 'group'); list.ariaLabel = label;
+      for (const [text, lit, pick] of options) {
+        const b = el('button', lit ? 'press lit' : 'press', list, text);
+        b.type = 'button'; b.disabled = v.busy; b.ariaPressed = String(lit);
+        b.addEventListener('click', () => { b.blur(); pick(); });
+      }
+      return what;
+    };
+    if (v.sounds.length > 1) el('div', 'share-hint', row('sound', 'Sound', v.sounds.map((s) => [s.name, s.n === v.sound, () => this.on.sound(s.n)])), 'What everyone hears');
+    if (v.can || v.busy) {
+      const what = row('captions', 'Subtitles', v.subtitles.length ? [...v.subtitles.map((s, i): [string, boolean, () => void] => [s, i === v.pick, () => this.on.pick(i)]), ['Off', v.pick < 0, () => this.on.pick(-1)]] : []);
+      if (!v.subtitles.length) el('div', '', what, 'No subtitles');
+      const hint = el('div', 'share-hint', what, v.subtitles.length ? 'Everyone can change theirs later. ' : 'Add them if you have the file. ');
+      if (!v.busy) { const b = el('button', 'press', hint, v.subtitles.length ? 'Add another' : 'Add a file'); b.type = 'button'; b.addEventListener('click', () => { b.blur(); this.files.click(); }); }
+    }
+    const foot = el('div', 'share-foot', this.video);
+    el('div', 'share-tell', foot, v.note).setAttribute('role', 'status');
+    this.press(foot, v.busy ? 'Cancel' : 'Back', '', () => this.on.back());
+    if (v.can) this.press(foot, this.running ? 'Add for everyone' : 'Start for everyone', 'Enter', () => this.on.start()).classList.add('lit');
+  }
+
+  private head(): void { this.title.textContent = this.view ? 'Your video' : this.running ? 'On the big screen' : 'What are we watching?'; }
 
   private press(parent: HTMLElement, text: string, key: string, press: () => void): HTMLButtonElement {
     const b = el('button', 'item press', parent);
@@ -107,7 +192,7 @@ export class ShareBox {
     this.open = true;
     this.shade.classList.add('on');
     this.say('');
-    this.field.focus();
+    if (!this.view) this.field.focus();
   }
 
   close(): void {
@@ -119,11 +204,12 @@ export class ShareBox {
   }
 
   /** `may`: whether the person here may stop and skip what is on. `mine`: which of those in line they may take out. */
-  update(reel: Reel | null, next: readonly Clip[], may: boolean, mine: (c: Clip) => boolean, nameOf: (i: number) => string): void {
-    const now = JSON.stringify([reel?.clip, next, may, next.map(mine), next.map((c) => nameOf(c.by)), reel && nameOf(reel.clip.by)]);
+  update(reel: Reel | null, next: readonly Clip[], may: boolean, mine: (c: Clip) => boolean, nameOf: (i: number) => string, sending: (c: Clip) => string): void {
+    const now = JSON.stringify([reel?.clip, next, may, next.map(mine), next.map((c) => nameOf(c.by)), reel && nameOf(reel.clip.by), reel && sending(reel.clip), next.map(sending)]);
     if (now === this.drawn) return;
     this.drawn = now;
-    this.title.textContent = reel ? 'On the big screen' : 'What are we watching?';
+    this.running = reel !== null;
+    this.head();
     this.what.textContent = reel ? 'Add something to watch next' : 'Paste a link';
     this.goText.textContent = reel ? 'Add' : 'Play';
     this.now.replaceChildren();
@@ -131,7 +217,8 @@ export class ShareBox {
     const line = (c: Clip, name: IconName): HTMLElement => {
       const words = this.option(this.now, name);
       el('div', 'share-name', words, c.title || 'A video');
-      if (c.by >= 0) el('div', 'share-hint', words, `From ${nameOf(c.by)}`);
+      const from = [c.by >= 0 ? `From ${nameOf(c.by)}` : '', sending(c)].filter(Boolean).join('. ');
+      if (from) el('div', 'share-hint', words, from);
       return words.parentElement!;
     };
     const on = line(reel.clip, 'film');
@@ -142,7 +229,7 @@ export class ShareBox {
     }
     if (next.length) el('div', 'share-hint share-next', this.now, 'Up next');
     for (const c of next) {
-      const row = line(c, c.kind === 'youtube' ? 'film' : 'link');
+      const row = line(c, c.kind === 'link' ? 'link' : 'film');
       if (!mine(c)) continue;
       const b = el('button', 'press', row);
       b.type = 'button'; b.title = b.ariaLabel = `Take out ${c.title || 'this video'}`;

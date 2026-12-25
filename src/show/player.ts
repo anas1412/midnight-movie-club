@@ -1,4 +1,3 @@
-import type { Clip } from '../net/protocol';
 import { tidyTitle } from './clip';
 
 /** Subtitles a clip comes with. */
@@ -27,6 +26,10 @@ export interface Player {
   readonly rates: readonly number[];
   /** Whether one can skip in it. */
   readonly skips: boolean;
+  /** Seconds of it that can be watched: all of them, except of a film that is still being sent. */
+  readonly ready: number;
+  /** The subtitles whoever put it on chose for everyone, or ''. */
+  readonly pick: string;
   /** False once it is known to have no sound this browser can play. */
   readonly audible: boolean;
   /** The height of the picture as it comes in now, or 0 when it does not say. */
@@ -55,8 +58,6 @@ export interface PlayerEvents {
   failed(why: string): void;
   ended(): void;
 }
-
-export const playerFor = (clip: Clip, at: number, on: PlayerEvents): Player => (clip.kind === 'youtube' ? new TubePlayer(clip.ref, at, on) : new FilePlayer(clip.ref, at, on));
 
 const QUALITY: Record<string, number> = { highres: 4320, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
 /** Which heights there are to choose from, out of the qualities YouTube says a video has. */
@@ -93,7 +94,7 @@ const SILENT = 3000, GONE = 12000;
  * second; in between its place is worked out. A page can neither read its picture nor name a quality: the
  * player picks one to suit its own size, so that is what is changed.
  */
-class TubePlayer implements Player {
+export class TubePlayer implements Player {
   readonly el = document.createElement('div');
   private frame!: HTMLIFrameElement;
   /** What the player last said it was doing. */
@@ -102,6 +103,7 @@ class TubePlayer implements Player {
   private goal: number | null;
   long = 0; live = false; title = ''; height = 0; tracks: Track[] = []; translations: Track[] = [];
   rates: readonly number[] = [1]; skips = true;
+  readonly ready = Infinity; readonly pick = '';
   /** It never says. */
   readonly audible = true;
   heights: readonly Height[] = [];
@@ -236,21 +238,27 @@ class TubePlayer implements Player {
 }
 
 /** A video file, played by the browser itself from wherever it is kept. */
-class FilePlayer implements Player {
+export class FilePlayer implements Player {
   readonly el = document.createElement('div');
-  private video = document.createElement('video');
-  readonly title = ''; readonly tracks: Track[] = []; readonly heights: readonly Height[] = []; readonly box = { w: 1920, h: 1080 };
+  protected video = document.createElement('video');
+  readonly heights: readonly Height[] = []; readonly box = { w: 1920, h: 1080 };
   readonly translations: readonly Track[] = []; readonly rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   private volume = 1;
 
-  constructor(private ref: string, at: number, private on: PlayerEvents) {
+  /** Nothing is loaded before `reload`. */
+  constructor(private ref: string, protected on: PlayerEvents) {
     const v = this.video;
     v.playsInline = true; v.muted = true; v.preload = 'auto';
-    v.addEventListener('error', () => { if (this.video.getAttribute('src')) this.on.failed('That video stopped working'); });
+    v.addEventListener('error', () => this.broke());
     v.addEventListener('ended', () => this.on.ended());
     this.el.append(v);
-    this.reload(at);
   }
+
+  protected broke(): void { if (this.video.getAttribute('src')) this.on.failed('That video stopped working'); }
+  get title(): string { return ''; }
+  get tracks(): readonly Track[] { return []; }
+  get ready(): number { return Infinity; }
+  get pick(): string { return ''; }
 
   get state(): PlayerState {
     const v = this.video;
@@ -276,7 +284,7 @@ class FilePlayer implements Player {
   setRate(rate: number): void { this.video.defaultPlaybackRate = this.video.playbackRate = rate; }
   setVolume(volume: number): void { this.volume = volume; this.video.volume = volume; }
   hush(on: boolean): void { this.video.muted = on; this.video.volume = this.volume; }
-  setSubtitles(): void { /* It has none. */ }
+  setSubtitles(_: Subtitles): void { /* It has none. */ }
   setHeight(): void { /* It is what it is. */ }
   dispose(): void { this.video.removeAttribute('src'); this.video.load(); this.el.remove(); }
 }

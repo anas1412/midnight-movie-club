@@ -1,0 +1,18 @@
+// Cloudflare Worker that keeps the films people put on from their own computers (films.js).
+// Deployed from this folder with `npx wrangler deploy -c films.jsonc`; the bucket is made once with
+// `npx wrangler r2 bucket create midnight-movie-club-films`. Locally: `npm run films`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "midnight-movie-club-films",
+  "main": "films.js",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [{ "binding": "FILMS", "bucket_name": "midnight-movie-club-films" }],
+  "durable_objects": { "bindings": [{ "name": "BOOKS", "class_name": "Books" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Books"] }],
+  // Its own lines and errors only: Cloudflare's per-request logs would carry the films' secret names.
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } },
+  "vars": {
+    // Pages allowed to use it, comma-separated. Empty: any origin, for local use only.
+    "ALLOWED_ORIGINS": "https://midnight-movie-club.vercel.app"
+  }
+}

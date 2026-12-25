@@ -6,6 +6,10 @@ export const PATIENCE = 6000;
 export const EXCUSED = 60000;
 /** How long somebody may be out of the room and still have what they put on when they come back: long enough to change host, or mend a line. */
 export const AWAY = 30000;
+/** How far ahead, in seconds, a film that is still being sent has to be before it goes on after running dry, and how close to its end a skip may go. */
+export const LEAD = 12, EDGE = 8;
+/** How long a film that has run dry is waited for with nothing more of it coming, in milliseconds. */
+export const GIVEN_UP = 60000;
 /** How many clips may stand in line. */
 export const LINE = 20;
 
@@ -33,6 +37,9 @@ export class Programme {
   private excused = new Map<number, number>();
   /** Since when each guest who has something on or in line has been out of the room. */
   private away = new Map<number, number>();
+  /** Seconds of the clip that have been sent, and since when it has stood still for want of more; 0 while it does not. */
+  private ready = Infinity;
+  private dry = 0;
 
   /** `tell` is called with every change; `everyone` is who is in the room. */
   constructor(private tell: () => void, private everyone: () => number[]) {}
@@ -62,7 +69,7 @@ export class Programme {
     else if (ask.do === 'play') this.set({ at, t: now, paused: false });
     else if (ask.do === 'rate') this.set({ at, t: now, rate: ask.rate });
     else if (r.live) return false;
-    else this.skip(Math.max(0, r.long > 0 ? Math.min(ask.at, Math.max(0, r.long - 1)) : ask.at), now);
+    else this.skip(Math.max(0, Math.min(ask.at, r.long > 0 ? r.long - 1 : Infinity, this.ready - EDGE)), now);
     return true;
   }
 
@@ -88,15 +95,32 @@ export class Programme {
     for (const [i, since] of this.away) if (now - since > AWAY) { this.away.delete(i); this.disown(i); }
     const r = this.reel;
     if (!r) return;
+    if (this.awaits(r, now)) return;
     if (r.hold && now - this.since > PATIENCE) this.release(now);
     // Past its end by a little: every player has shown the last picture.
     else if (!r.live && r.long > 0 && !r.paused && !r.hold && r.at + ((now - r.t) / 1000) * r.rate > r.long + 1) this.advance(now);
   }
 
+  /** Keeps everyone where they are when a film has not come in as far as they have watched. Answers whether it does. */
+  private awaits(r: Reel, now: number): boolean {
+    const at = placeOf(r, now);
+    if (!this.dry) {
+      if (r.paused || at < this.ready - 1) return false;
+      this.dry = now;
+    }
+    if (this.ready >= (r.long > 0 ? Math.min(r.long - 1, at + LEAD) : at + LEAD)) {
+      this.dry = 0;
+      if (r.hold) this.release(now);
+    } else if (now - this.dry > GIVEN_UP) this.advance(now);
+    else if (!r.paused && !r.hold) this.set({ at, t: now, hold: true });
+    return true;
+  }
+
   /** What the host's own player has found out about clip `id`. */
-  learn(id: string, about: { title?: string; long?: number; live?: boolean }): void {
+  learn(id: string, about: { title?: string; long?: number; live?: boolean; ready?: number }, now = 0): void {
     const r = this.reel;
     if (!r || r.clip.id !== id) return;
+    if (about.ready !== undefined && about.ready !== this.ready) { this.ready = about.ready; if (this.dry) this.dry = now; }
     const title = r.clip.title || about.title || '', live = about.live ?? r.live, long = live ? 0 : about.long || r.long;
     if (title === r.clip.title && live === r.live && Math.abs(long - r.long) < 1) return;
     this.reel = { ...r, clip: { ...r.clip, title }, live, long };
@@ -120,6 +144,7 @@ export class Programme {
     this.mark = Math.max(this.mark, reel?.mark ?? 0);
     this.reel = reel && { ...reel, at: placeOf(reel, now), t: now, hold: false };
     this.waiting.clear(); this.excused.clear(); this.away.clear();
+    this.ready = Infinity; this.dry = 0;
   }
 
   /** Who is here now. Whoever has left is not waited for, and what they put on is before long the host's to run. */
@@ -149,12 +174,14 @@ export class Programme {
   }
 
   private start(clip: Clip, now: number): void {
+    this.ready = Infinity; this.dry = 0;
     this.reel = { clip, at: clip.from, t: now, rate: 1, paused: false, hold: true, mark: ++this.mark, live: false, long: 0 };
     this.wait(now);
     this.tell();
   }
 
   private skip(at: number, now: number): void {
+    this.dry = 0;
     // Everyone sets off together again; a clip that is paused has nobody to wait for.
     if (!this.reel!.paused) this.wait(now);
     this.set({ at, t: now, mark: ++this.mark, hold: !this.reel!.paused });

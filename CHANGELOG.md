@@ -8,7 +8,9 @@ Everyone in a room has to refresh the page after this update.
 
 ### Added
 - Watch YouTube, or a link straight to a video, together: press T and paste the link. Everyone's own browser plays it at full quality, and all of them stay at the same moment.
-- Controls for it, under the picture while watching (V): pause, 10 seconds back or ahead, the timeline and the speed for whoever put it on and for the host; subtitles, their size, the picture's quality and the volume for each guest alone.
+- Watch a video from your own computer together: press T and choose it. It starts for everyone while the rest is still being sent, and films in H.265 or with Dolby or DTS sound are converted on the way.
+- Subtitles for it, from its own file or from an .srt, .vtt, .ass or .ssa file beside it. Whoever puts it on chooses what everyone starts with; each guest can change theirs.
+- Controls for all of these, under the picture while watching (V): pause, 10 seconds back or ahead, the timeline and the speed for whoever put it on and for the host; subtitles, their size, the picture's quality and the volume for each guest alone.
 - Up next: anyone in the room can add what to watch after this.
 
 ### Fixed
@@ -16,7 +18,7 @@ Everyone in a room has to refresh the page after this update.
 - The controls under a video offer only what that video has: its own sizes, speeds, subtitles and languages to translate them into, and skipping only where it can be skipped in. A quality that is picked is now the one that comes.
 
 ### Changed
-- T opens a box to choose what goes on the big screen: a link, or your own screen as before.
+- T opens a box to choose what goes on the big screen: a link, a video from your computer, or your own screen as before.
 - Shared screens go out in H.264 for everyone, at up to 12 Mb/s. The picture no longer stops for some seconds when somebody joins who cannot play H.265.
 - When what was on ends, the screen goes blank. The countdown used to show for a moment.
 

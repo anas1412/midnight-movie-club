@@ -30,6 +30,15 @@ In the game, walk up to the set and press the interact key; left and right turn 
 
 ## Film and voices
 
+Videos from people's own computers are kept by a Cloudflare Worker of their own, `server/films.js`, in an R2 bucket. It is set up once, from `server/`, on an account with R2 switched on:
+
+1. `npx wrangler r2 bucket create midnight-movie-club-films`
+2. `npx wrangler r2 bucket lifecycle add midnight-movie-club-films leftovers --expire-days 2`, for anything the Worker itself loses sight of.
+3. `npm run films:deploy`
+4. Put the address it prints in `VITE_FILM_SERVER` on Vercel, and deploy the page. Without it the page does not offer videos from the computer.
+
+It holds at most 9 GB at once and refuses more, which keeps it within R2's free 10 GB. A video goes when it ends, or half an hour after the last room that had it on is gone. Locally: `npm run films`, `npm run films:check`, and `VITE_FILM_SERVER=http://127.0.0.1:9001`.
+
 The shared screen and the voices go through [Cloudflare Realtime](https://developers.cloudflare.com/realtime/sfu/): whoever shares sends one copy, and Cloudflare passes it on. `api/studio.mjs` asks it on the players' behalf, and needs two environment variables on Vercel, from an app made in the Cloudflare dashboard under Realtime, Serverless SFU: `REALTIME_APP_ID` and `REALTIME_APP_SECRET`. The first 1,000 GB a month are free, shared with the relay (`api/turn.mjs`); after that Cloudflare charges by the gigabyte.
 
 Without them, or for anyone who cannot get in, browsers link to each other directly, as chat and movement always do. `src/net/session.ts` decides that pair by pair, and `src/net/studio.ts` is the browser's side of the studio.

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isMessage, type Clip } from '../src/net/protocol';
-import { AWAY, EXCUSED, LINE, PATIENCE, placeOf, Programme } from '../src/show/programme';
+import { AWAY, EDGE, EXCUSED, GIVEN_UP, LEAD, LINE, PATIENCE, placeOf, Programme } from '../src/show/programme';
 
 const clip = (n: number, by = -1): Clip => ({ id: String(n).padStart(16, '0'), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: `Clip ${n}`, by, from: 0 });
 const HOST = 0;
@@ -11,6 +11,39 @@ const at = (now: number): number => placeOf(p.reel!, now);
 const ready = (now: number): void => { for (const i of here) p.cue(i, p.reel!.mark, true, now); };
 
 beforeEach(() => { told = 0; here = [0, 1, 2]; p = new Programme(() => { told++; }, () => here); });
+
+describe('a film that is still being sent', () => {
+  const start = (): void => { ask(1, { do: 'add', clip: clip(1) }); p.learn(clip(1).id, { long: 100, ready: 20 }); ready(0); };
+  it('stands still where it runs dry, and goes on once enough more is there', () => {
+    start();
+    p.tick(18000); expect(p.reel!.hold).toBe(false);
+    p.tick(19500); expect(p.reel).toMatchObject({ hold: true, at: 19.5 });
+    // Longer than anybody is waited for.
+    p.learn(clip(1).id, { ready: 28 }, 30000); p.tick(30000);
+    expect(p.reel!.hold).toBe(true);
+    p.learn(clip(1).id, { ready: 19.5 + LEAD }, 40000); p.tick(40000);
+    expect(p.reel!.hold).toBe(false);
+    expect(at(41000)).toBeCloseTo(20.5);
+  });
+  it('is given up when nothing more comes', () => {
+    start();
+    p.tick(19500); p.tick(19500 + GIVEN_UP - 1); expect(p.reel).not.toBeNull();
+    p.tick(19500 + GIVEN_UP + 1); expect(p.reel).toBeNull();
+  });
+  it('cannot be skipped past what is there', () => {
+    start();
+    ask(1, { do: 'seek', at: 90 }, 1000); expect(p.reel!.at).toBe(20 - EDGE);
+    p.learn(clip(1).id, { ready: Infinity }, 2000);
+    ask(1, { do: 'seek', at: 90 }, 3000); expect(p.reel!.at).toBe(90);
+  });
+  it('can be paused and played while it is dry', () => {
+    start();
+    p.tick(19500);
+    ask(1, { do: 'pause' }, 20000); p.tick(20200); expect(p.reel).toMatchObject({ paused: true, hold: false });
+    ask(1, { do: 'play' }, 21000); p.tick(21200); expect(p.reel!.hold).toBe(true);
+    p.learn(clip(1).id, { ready: Infinity }, 22000); p.tick(22000); expect(p.reel!.hold).toBe(false);
+  });
+});
 
 describe('what is on the big screen', () => {
   it('starts once everybody has a picture', () => {
