@@ -18,7 +18,7 @@ Everyone in a room has to refresh the page after this update.
 - Repeat: whoever has the remote can have a video start over each time it ends, for everyone.
 - The Dragon wears a black fedora, long and tall, cut to sit between the horns and to lie along the back of the head.
 - Emotes: hold G and point at one, or press 1 to wave, 2 to applaud and 3 to laugh, standing or seated. Applause goes on while 2 is held, and walking ends any of them. Whoever is watching (V) reads who is doing what.
-- Every guest has a dance of their own, on 4 or the wheel, that goes on until they move: a foxtrot for the Fox, the Grizzly Bear for the Bear, the Charleston for the Rabbit, the Black Bottom for the Raccoon, the shimmy for the Cat, the Turkey Trot for the Rat, the Buzzard Lope for the Crow and a tango for the Dragon. The Owl does not dance. Everyone in a room keeps the same beat.
+- Every guest has a dance of their own, on 4 or the wheel, that goes on until they move: a foxtrot for the Fox, the Grizzly Bear for the Bear, the Charleston for the Rabbit, the Black Bottom for the Raccoon, the shimmy for the Cat, the Turkey Trot for the Rat, a cakewalk for the Crow, Truckin' for the Owl and the Snakehips for the Dragon. Everyone in a room keeps the same beat.
 - The house can be heard: the hall clock, ticking and striking your own hour, the front door shutting behind you, gloved hands applauding, and laughter: each guest laughs in the call their own kind makes. The street is silent. Each comes from where it is, faint through walls and floors. "House sounds" in the menu sets how loud, from a quiet 30%.
 
 ### Fixed

@@ -1,5 +1,5 @@
 import { Euler, Quaternion, Vector3 } from 'three';
-import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import { Emoter, type Doing } from './emotes';
 import type { Face } from './face';
 import type { Stance } from './gesture';
@@ -73,6 +73,8 @@ export class Animator {
   private trail = new Spring(110, 13);
   private wingLag = new Spring(150, 15);
   private leap: Leap = { ...STILL };
+  /** How far round a dance has turned. */
+  private spun = 0;
   private emoter: Emoter;
   set onClap(fn: (() => void) | null) { this.emoter.onClap = fn; }
   set onLaugh(fn: ((on: boolean) => void) | null) { this.emoter.onLaugh = fn; }
@@ -347,12 +349,12 @@ export class Animator {
       }
     }
 
-    // A dance carries all of it off the spot, feet and hips alike.
+    // A dance turns all of it on the spot, feet and hips alike. Broken off, it comes back the short way, and never swaps sides on it.
     if (dance) {
-      const { by } = dance;
-      hips.position.applyAxisAngle(UP, by.turn * k).add(v.set(by.x, 0, by.z).multiplyScalar(k));
-      hips.quaternion.premultiply(q1.setFromAxisAngle(UP, by.turn * k));
-    }
+      this.spun = k < 1 ? this.spun + angleDelta(this.spun, dance.turn) : angleDelta(0, dance.turn);
+      hips.position.applyAxisAngle(UP, this.spun * k);
+      hips.quaternion.premultiply(q1.setFromAxisAngle(UP, this.spun * k));
+    } else this.spun = 0;
 
     // Blink: a quick close and a slower open, at uneven intervals.
     this.blinkIn -= dt;

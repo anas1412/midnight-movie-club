@@ -31,8 +31,8 @@ export interface Stance {
   pitch: number; yaw: number; roll: number;
   /** The left foot, and the right one. */
   feet: [Step, Step];
-  /** The whole guest, carried off the spot: to the left, forward, and turned. */
-  by: { x: number; z: number; turn: number };
+  /** How far the whole guest has turned on the spot, to the left. */
+  turn: number;
 }
 
 /** What a guest's arms have to work with, seen from the chest bone. */
