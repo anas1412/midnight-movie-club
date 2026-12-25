@@ -19,6 +19,8 @@ export interface StripActions {
   skip(by: number): void;
   seek(at: number): void;
   rate(rate: number): void;
+  /** Whether it starts over when it ends. */
+  repeat(on: boolean): void;
   volume(volume: number): void;
   subtitles(s: Subtitles): void;
   height(h: number): void;
@@ -63,6 +65,7 @@ export class Strip {
   private time: HTMLElement;
   private toggle: HTMLButtonElement;
   private runs: HTMLElement[] = [];
+  private again: HTMLButtonElement;
   private buttons: Record<Choice, { root: HTMLButtonElement; label: HTMLElement }>;
   private sound: HTMLInputElement;
   private mute: HTMLElement;
@@ -94,6 +97,7 @@ export class Strip {
     this.toggle = this.button(row, 'pause', '', 'Space', () => on.toggle());
     this.toggle.classList.add('strip-play');
     this.runs = [this.toggle, this.button(row, 'back', '10 s', '←', () => on.skip(-10)), this.button(row, 'ahead', '10 s', '→', () => on.skip(10))];
+    this.again = this.button(row, 'repeat', 'Repeat', '', () => on.repeat(!this.view?.reel.again));
     this.time = el('span', 'strip-time', row);
     el('span', 'row-what', row);
     const choice = (c: Choice, name: IconName, key: string): { root: HTMLButtonElement; label: HTMLElement } => {
@@ -162,6 +166,11 @@ export class Strip {
     // Only what this clip has to offer is offered.
     const { reel, at, here, mine } = view, skips = !reel.live && here?.skips !== false;
     for (const b of this.runs) b.classList.toggle('off', !mine || (!skips && b !== this.toggle));
+    // Whoever has no say over it is still told why it starts over.
+    this.again.classList.toggle('off', !skips || (!mine && !reel.again));
+    this.again.classList.toggle('lit', reel.again);
+    this.again.disabled = !mine;
+    this.again.ariaPressed = String(reel.again);
     const sign = reel.paused ? 'play' : 'pause';
     if (this.toggle.dataset.sign !== sign) {
       this.toggle.dataset.sign = sign; this.toggle.ariaLabel = reel.paused ? 'Play' : 'Pause';

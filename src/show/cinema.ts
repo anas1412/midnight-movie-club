@@ -102,7 +102,14 @@ export class Cinema {
     if (reel) this.programme.adopt({ ...reel, t: reel.t - ahead }, next, performance.now());
     this.changed();
   }
-  roster(everyone: number[]): void { if (this.house.master()) this.programme.present(everyone, this.house.now()); }
+  roster(everyone: number[]): void {
+    if (this.house.master()) { this.programme.present(everyone, this.house.now()); return; }
+    // It was this browser's to run until now: what was on goes on, until the new host has the say.
+    const { reel, next } = this.programme;
+    if (!reel && !next.length) return;
+    this.told = { reel, next };
+    this.programme.adopt(null, [], 0);
+  }
   swapped(from: number, to: number): void { if (this.house.master()) this.programme.rename(from, to); }
   /** Someone's own screen takes the place of what is on, whoever put it on. */
   giveWay(): void { if (this.house.master()) this.programme.stop(); }
@@ -190,7 +197,7 @@ export class Cinema {
 
   private load({ clip }: Reel): void {
     const p = this.player = playerFor(clip, Math.max(0, this.at), {
-      ended: () => { if (this.house.master()) this.programme.over(clip.id, this.house.now()); },
+      ended: () => { if (this.house.master()) this.programme.ended(clip.id, this.house.now()); },
       failed: (why) => this.failed(clip, why),
     });
     p.setHeight(this.height); p.setVolume(this.volume); this.hand();

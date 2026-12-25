@@ -15,8 +15,11 @@ Everyone in a room has to refresh the page after this update.
 - One remote for what is on. Whoever put it on has it, and can hand it to anyone from the film's controls or from the list of people in the menu. Everyone sees who has it. The host and whoever put the video on can always take it back, and stop the video.
 - Subtitles can be added at any time to a video from a computer or a direct link: Subtitles (C), then Add a file. From whoever put the video on they reach everyone; anyone else adds them for themselves.
 - Subtitles can be shown earlier or later, half a second at a time.
+- Repeat: whoever has the remote can have a video start over each time it ends, for everyone.
 
 ### Fixed
+- A guest no longer loses their head, or vanishes altogether, after the browser's clock has stepped back.
+- When the room gets another host, everybody stays where they are, and what is on the big screen carries on. They used to vanish and come back one by one.
 - A guest at the mirror no longer vanishes for whoever comes into the room meanwhile, and nobody vanishes for the one at the mirror by coming in as the guest being tried on.
 - YouTube live streams play. They used to stop after a few seconds.
 - The controls under a video offer only what that video has: its own sizes, speeds, subtitles and languages to translate them into, and skipping only where it can be skipped in. A quality that is picked is now the one that comes.

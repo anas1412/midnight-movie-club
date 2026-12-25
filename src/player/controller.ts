@@ -33,6 +33,9 @@ const eye = new Vector3();
 const one: Box[] = [];
 const REST = { x: 0, z: 0 };
 
+/** Seconds without a word from the browser that plays a guest before they stand still. */
+const SILENT = 0.5;
+
 /**
  * One guest in the room: where they stand or sit. The guest the player is
  * controlling reads the keyboard; the others stay put and watch.
@@ -47,6 +50,9 @@ export class Player {
   others: Player[] = [];
   /** Set while someone in another browser plays this guest: where they last said they were. */
   remote: { x: number; z: number; yaw: number; speed: number; gazeYaw: number; gazePitch: number; y: number; jump?: number } | null = null;
+  /** The last word from the other browser, and for how many seconds nothing newer has come. */
+  private last: Player['remote'] = null;
+  private silence = 0;
   /** How loudly this guest is speaking, 0..1. */
   talking = 0;
   /** Set while the player is watching the film full-window: the guest stays exactly where they are. */
@@ -282,6 +288,8 @@ export class Player {
     const before = this.yaw;
     const far = this.remote;
     if (this.leap !== null && ((this.leap += dt) >= JUMP || this.seat)) this.leap = null;
+    this.silence = far && far === this.last ? this.silence + dt : 0;
+    this.last = far;
     if (far) {
       // Another jump has begun over there when they are in one and were not, or are less far into it than they were.
       if (far.jump !== undefined && (this.heard === undefined || far.jump < this.heard) && !this.seat) this.leap = Math.max(0, far.jump - BEHIND);
@@ -297,7 +305,8 @@ export class Player {
       this.x = lerp(this.x, far.x, k);
       this.z = lerp(this.z, far.z, k);
       this.yaw += angleDelta(this.yaw, far.yaw) * k;
-      this.speed = lerp(this.speed, far.speed, damp(10, dt));
+      // Nobody walks on the spot because their line is slow, or the room is changing hosts.
+      this.speed = lerp(this.speed, this.silence < SILENT ? far.speed : 0, damp(10, dt));
     } else if (this.seat) {
       const k = damp(9, dt);
       this.x = lerp(this.x, this.seat.x, k);

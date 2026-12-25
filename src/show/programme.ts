@@ -85,6 +85,12 @@ export class Programme {
     }
     if (ask.do === 'stop') { this.stop(); return true; }
     if (ask.do === 'next') { this.advance(now); return true; }
+    if (ask.do === 'repeat') {
+      // A live stream has no end to start over from.
+      if (r.live) return false;
+      this.set({ again: ask.on });
+      return true;
+    }
     // From here on the clip carries on from where it has got to.
     const at = placeOf(r, now);
     if (ask.do === 'pause') this.set({ at, t: now, paused: true, hold: false });
@@ -120,7 +126,7 @@ export class Programme {
     if (this.awaits(r, now)) return;
     if (r.hold && now - this.since > PATIENCE) this.release(now);
     // Past its end by a little: every player has shown the last picture.
-    else if (!r.live && r.long > 0 && !r.paused && !r.hold && r.at + ((now - r.t) / 1000) * r.rate > r.long + 1) this.advance(now);
+    else if (!r.live && r.long > 0 && !r.paused && !r.hold && r.at + ((now - r.t) / 1000) * r.rate > r.long + 1) this.ended(r.clip.id, now);
   }
 
   /** Keeps everyone where they are when a film has not come in as far as they have watched. Answers whether it does. */
@@ -149,7 +155,13 @@ export class Programme {
     this.tell();
   }
 
-  /** Clip `id` cannot be played, or has ended: on to the one after it. */
+  /** Clip `id` has been played to its end: over again if it is to be repeated, and otherwise on to the one after it. */
+  ended(id: string, now: number): void {
+    if (this.reel?.clip.id !== id) return;
+    if (this.reel.again && !this.reel.live) this.skip(0, now); else this.advance(now);
+  }
+
+  /** Clip `id` cannot be played: on to the one after it, repeated or not. */
   over(id: string, now: number): void {
     if (this.reel?.clip.id === id) this.advance(now);
   }
@@ -197,7 +209,7 @@ export class Programme {
 
   private start(clip: Clip, now: number): void {
     this.ready = Infinity; this.dry = 0;
-    this.reel = { clip, at: clip.from, t: now, rate: 1, paused: false, hold: true, mark: ++this.mark, live: false, long: 0, run: -1, words: '', shifts: [] };
+    this.reel = { clip, at: clip.from, t: now, rate: 1, paused: false, hold: true, again: false, mark: ++this.mark, live: false, long: 0, run: -1, words: '', shifts: [] };
     this.wait(now);
     this.tell();
   }

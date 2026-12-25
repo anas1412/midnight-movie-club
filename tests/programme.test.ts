@@ -171,6 +171,30 @@ describe('subtitles added to what is on', () => {
   });
 });
 
+describe('a clip that is repeated', () => {
+  const start = (): void => { ask(1, { do: 'add', clip: clip(1) }); ask(2, { do: 'add', clip: clip(2) }); p.learn(clip(1).id, { long: 100 }); ready(0); };
+  it('starts over for everyone each time it ends, until it is told not to', () => {
+    start();
+    expect(ask(2, { do: 'repeat', on: true })).toBe(false);
+    expect(ask(1, { do: 'repeat', on: true })).toBe(true);
+    const { mark } = p.reel!;
+    p.tick(101500); expect(p.reel).toMatchObject({ clip: { by: 1 }, at: 0, hold: true, again: true, mark: mark + 1 });
+    ready(102000); expect(at(112000)).toBeCloseTo(10);
+    p.ended(clip(1).id, 202000); expect(p.reel).toMatchObject({ at: 0, mark: mark + 2 });
+    ready(202000); ask(1, { do: 'repeat', on: false }, 203000);
+    p.ended(clip(1).id, 302000); expect(p.reel).toMatchObject({ clip: { by: 2 }, again: false });
+  });
+  it('makes way when it is skipped, or cannot be played', () => {
+    start(); ask(1, { do: 'repeat', on: true });
+    ask(1, { do: 'next' }); expect(p.reel!.clip.by).toBe(2);
+    ask(2, { do: 'repeat', on: true }); p.over(clip(2).id, 0); expect(p.reel).toBeNull();
+  });
+  it('is never a live stream', () => {
+    start(); p.learn(clip(1).id, { live: true });
+    expect(ask(1, { do: 'repeat', on: true })).toBe(false);
+  });
+});
+
 describe('what comes next', () => {
   it('follows when the one before has run out, or is skipped, and then the screen goes dark', () => {
     for (const n of [1, 2, 3]) ask(1, { do: 'add', clip: clip(n) });
@@ -217,7 +241,7 @@ describe('who is in the room', () => {
 });
 
 it('lets through only messages that are what they say', () => {
-  const reel = { clip: clip(1, 1), at: 0, t: 5, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] };
+  const reel = { clip: clip(1, 1), at: 0, t: 5, rate: 1, paused: false, hold: false, again: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] };
   expect(isMessage({ t: 'reel', reel, next: [clip(2)], h: 1 })).toBe(true);
   expect(isMessage({ t: 'reel', reel: null, next: [], h: 1 })).toBe(true);
   for (const bad of [{ run: 'x' }, { words: '../../film.json' }, { shifts: [['en', 1e9]] }, { rate: 50 }, { at: NaN }, { clip: { ...clip(1), ref: 'x"><script>' } }, { clip: { ...clip(1), kind: 'link', ref: 'javascript:alert(1)' } }, { clip: { ...clip(1), kind: 'link', ref: 'http://a.b/c.mp4' } }]) expect(isMessage({ t: 'reel', reel: { ...reel, ...bad }, next: [], h: 1 })).toBe(false);

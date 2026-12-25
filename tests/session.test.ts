@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe('the film everybody plays for themselves', () => {
-  const reel: Reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] };
+  const reel: Reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, again: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] };
 
   it('is known to everyone, latecomers included, by one clock', async () => {
     const [a, b, c] = await room();
@@ -470,6 +470,34 @@ describe('a host who goes', () => {
     expect(a.s.me).toBe(0);
     settled([a, b, c], 1, [0, 1, 2]);
     hearing([a, b, c]);
+  });
+});
+
+describe('a change of host', () => {
+  const since = (p: Player, from: number): string[] => p.log.slice(from).filter((l) => l.startsWith('roster'));
+  it('keeps everybody in the room for everybody while the room is handed over', async () => {
+    const all = await room(), [a, b, c] = all, from = all.map((p) => p.log.length);
+    a.s.giveHost(2);
+    await run(20000);
+    settled(all, 2, [0, 1, 2]);
+    hearing(all);
+    all.forEach((p, i) => { for (const l of since(p, from[i])) expect(l.split(' ')[1].split(',').sort().join(), p.name).toBe('0,1,2'); });
+    expect([a, b, c].map((p) => p.s.nameOf(0))).toEqual(['A', 'A', 'A']);
+  });
+  it('lets only the host go when it leaves, and at once', async () => {
+    const [a, b, c] = await room(), from = b.log.length;
+    a.s.close();
+    await run(100);
+    expect(b.roster).toEqual([1, 2]); expect(c.roster).toEqual([1, 2]);
+    await run(20000);
+    settled([b, c], 1, [1, 2]);
+    for (const l of since(b, from)) expect(l).toBe('roster 1,2');
+  });
+  it('lets go before long of somebody who does not come back', async () => {
+    const [a, b, c] = await room();
+    a.s.giveHost(1); net.cut(c.browser, true);
+    await run(6000); expect(b.roster).toEqual([0, 1, 2]);
+    await run(20000); expect(b.roster).toEqual([0, 1]); expect(a.roster).toEqual([0, 1]);
   });
 });
 

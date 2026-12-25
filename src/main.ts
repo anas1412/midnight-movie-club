@@ -1249,7 +1249,7 @@ const chooseSubtitles = (s: Subtitles): void => { settings.subtitles = s.code; s
 const strip = new Strip(hud.element, {
   toggle: toggleFilm, skip: skipBy,
   seek: (at) => { if (at > (cinema.here?.ready ?? Infinity)) hud.say('That part of the video is not here yet'); run({ do: 'seek', at }); },
-  rate: (rate) => run({ do: 'rate', rate }),
+  rate: (rate) => run({ do: 'rate', rate }), repeat: (on) => run({ do: 'repeat', on }),
   volume: (v) => { settings.volume = v; settings.muted = false; saveSettings(settings); applySound(); },
   subtitles: chooseSubtitles,
   height: (h) => { settings.height = h; saveSettings(settings); wishes(); },

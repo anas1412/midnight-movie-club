@@ -30,6 +30,10 @@ const KNOCK = 12000;
 const OPEN_LIMIT = 8000;
 /** How many fresh codes a new room tries if its code is already in use. */
 const CODE_TRIES = 3;
+/** How long, once this browser is back in a room that changed hosts, the others keep their places while they find their way back too. */
+const EXPECT = 10000;
+/** How long a host who closes the room keeps its lines open for the goodbye to go out. */
+const GOODBYE = 250;
 
 /** A knock that got an answer: the peer, its link to the host and the broker it went through. */
 interface Answer { peer: Peer; conn: DataConnection; broker: Broker; first: unknown }
@@ -40,6 +44,7 @@ export interface SessionEvents {
   /** This browser now plays guest `i`. */
   assigned(i: number): void;
   /** Everyone in the room right now, this browser's guest included. */
+  /** Who is in the room, those included who are on their way back in while its host changes. */
   roster(guests: number[]): void;
   state(s: GuestState): void;
   /** Someone else's shared screen arrived, or stopped (`null`). */
@@ -113,6 +118,11 @@ export class Session {
   /** When each link last said anything, by the same keys as `links`. */
   private heard = new Map<number, number>();
   private everyone = new Set<number>();
+  /**
+   * Those who were in the room when its host changed and have not come back in yet. The room goes on without a
+   * hub for a moment, not without its people: they keep their places, names and voices until it is clear that they left.
+   */
+  private expected = new Set<number>();
   private calls: MediaConnection[] = [];
   /** Everyone's address on the broker, by the guest they play. */
   private ids = new Map<number, string>();
@@ -190,6 +200,9 @@ export class Session {
   nameOf(i: number): string {
     return i === this.me ? this.myName : this.names.get(i) ?? NOBODY;
   }
+
+  /** Everyone in the room, by the guest they play. */
+  private get here(): number[] { return [...new Set([...this.everyone, ...this.expected])]; }
 
   get online(): boolean {
     return this.peer !== null || this.returning;
@@ -321,6 +334,9 @@ export class Session {
 
   close(): void {
     if (!this.isHost) this.on.ownTime(this.clock.reset());
+    // The others cannot tell a host who leaves from a line that broke, unless they are told.
+    const told = this.isHost && this.links.size > 0;
+    if (told) this.send({ t: 'leave', i: this.me });
     this.noteOut();
     this.epoch++;
     clearTimeout(this.timer);
@@ -328,9 +344,10 @@ export class Session {
     this.endVoices();
     this.studio.leave(); this.den = this.entering = ''; this.lost = 0;
     this.ids.clear(); this.keys.clear(); this.names.clear(); this.media.clear(); this.met.clear();
-    this.peer?.destroy();
+    const { peer } = this;
+    if (told) window.setTimeout(() => peer?.destroy(), GOODBYE); else peer?.destroy();
     this.peer = null; this.broker = null;
-    this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear();
+    this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear(); this.expected.clear();
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false;
@@ -415,15 +432,16 @@ export class Session {
   private tune(): void {
     if (this.me < 0) return;
     const now = Date.now();
-    for (const i of this.everyone) if (!this.met.has(i)) this.met.set(i, now);
-    for (const i of [...this.met.keys()]) if (!this.everyone.has(i)) this.met.delete(i);
+    const here = this.here;
+    for (const i of here) if (!this.met.has(i)) this.met.set(i, now);
+    for (const i of [...this.met.keys()]) if (!here.includes(i)) this.met.delete(i);
     // Asked for by name, so that nothing is received that is not played: above all no screen the host has not named.
-    const near = [...this.everyone].filter((i) => i !== this.me && this.way(this.me, i) === 'studio'), by = this.isHost ? this.sharer : this.film;
+    const near = here.filter((i) => i !== this.me && this.way(this.me, i) === 'studio'), by = this.isHost ? this.sharer : this.film;
     this.studio.want(near.map((i) => this.media.get(i)!), near.includes(by) ? this.media.get(by)! : null);
-    const heard = (i: number): MediaStream | null => (i !== this.me && this.everyone.has(i) && this.way(this.me, i) === 'studio' ? this.studio.voice(this.media.get(i)!) : null);
+    const heard = (i: number): MediaStream | null => (i !== this.me && here.includes(i) && this.way(this.me, i) === 'studio' ? this.studio.voice(this.media.get(i)!) : null);
     for (const [i, s] of this.playing) if (heard(i) !== s) { this.playing.delete(i); this.on.voice(i, null); }
     this.linkVoices();
-    for (const i of this.everyone) {
+    for (const i of here) {
       const s = heard(i);
       if (s && !this.playing.has(i)) { this.playing.set(i, s); this.on.voice(i, s); }
     }
@@ -463,6 +481,10 @@ export class Session {
   private endVoices(): void {
     for (const i of this.playing.keys()) this.on.voice(i, null);
     this.playing.clear();
+    this.endCalled();
+  }
+  /** Ends the voices that come over direct links. */
+  private endCalled(): void {
     for (const [i, call] of this.voices) { call.close(); this.on.voice(i, null); }
     this.voices.clear();
   }
@@ -531,12 +553,13 @@ export class Session {
         this.everyone = new Set([this.me]);
         this.ids = new Map([[this.me, peer.id]]);
         this.keys = new Map([[this.me, this.key]]);
-        this.names = new Map([[this.me, this.myName]]);
-        this.media.clear(); this.met.clear();
+        this.names = new Map([...this.kept(this.names), [this.me, this.myName]]);
+        this.media = this.kept(this.media); this.met.clear();
         if (!this.den) this.den = newKey();
         this.enterStudio();
-        this.on.roster([...this.everyone]);
+        this.on.roster(this.here);
         this.on.changed();
+        this.expectOthers(epoch);
         return;
       } catch (e) {
         if (e === 'cancelled') throw e;
@@ -546,6 +569,28 @@ export class Session {
       }
     }
     throw why;
+  }
+
+  /** What is known of those who are expected back. */
+  private kept<T>(map: Map<number, T>): Map<number, T> {
+    return new Map([...map].filter(([i]) => this.expected.has(i)));
+  }
+
+  /** Back in the room: whoever is not in it too before long has left. */
+  private expectOthers(epoch: number): void {
+    if (!this.expected.size) return;
+    window.setTimeout(() => {
+      if (epoch !== this.epoch || !this.expected.size) return;
+      const gone = [...this.expected];
+      this.expected.clear();
+      for (const i of gone) {
+        this.names.delete(i); this.media.delete(i);
+        // The host's word goes for everyone, those included who came back in later and are still waiting.
+        if (this.isHost) this.relay({ t: 'leave', i }, i);
+      }
+      this.tune();
+      this.on.roster(this.here);
+    }, EXPECT);
   }
 
   /**
@@ -627,8 +672,9 @@ export class Session {
 
   private admit(conn: DataConnection): void {
     conn.on('open', () => {
-      const taken = (): number[] => [...this.everyone];
-      if (pickFree(taken(), this.castSize) < 0) { void conn.send({ t: 'full' } satisfies Message); setTimeout(() => conn.close(), 500); return; }
+      // Those on their way back are taken to be here, so that nobody new is offered their guest. They get it back by asking for it.
+      const taken = (): number[] => this.here;
+      if (pickFree(this.everyone, this.castSize) < 0) { void conn.send({ t: 'full' } satisfies Message); setTimeout(() => conn.close(), 500); return; }
       // They wait at the door until they have chosen a guest nobody else plays.
       this.atDoor.add(conn);
       void conn.send({ t: 'hello', v: PROTOCOL, taken: taken() } satisfies Message);
@@ -659,7 +705,8 @@ export class Session {
   /** A newcomer becomes guest `i`. */
   private seat(i: number, conn: DataConnection, key: string): void {
     const others = [...this.everyone];
-    this.media.delete(i); this.met.delete(i);
+    // Whoever was expected back is still in the studio, and goes on being heard.
+    if (!this.expected.delete(i)) { this.media.delete(i); this.met.delete(i); }
     this.links.set(i, conn);
     this.heard.set(i, Date.now());
     this.everyone.add(i);
@@ -667,7 +714,7 @@ export class Session {
     this.welcome(i, conn, others);
     this.ids.set(i, conn.peer);
     this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
-    this.on.roster([...this.everyone]);
+    this.on.roster(this.here);
     this.on.arrived(i);
     // A latecomer gets the screen that is already playing.
     this.tune();
@@ -710,7 +757,7 @@ export class Session {
 
   /** Host: lets guest `from` become `to` if nobody plays `to`, and tells the whole room. */
   private grant(from: number, to: number): void {
-    if (to >= this.castSize || to === from || this.everyone.has(to) || !this.everyone.has(from)) {
+    if (to >= this.castSize || to === from || this.here.includes(to) || !this.everyone.has(from)) {
       if (from === this.me) this.on.swapped(from, from);
       else void this.links.get(from)?.send({ t: 'swap', from, to: from } satisfies Message);
       return;
@@ -729,6 +776,7 @@ export class Session {
     };
     move(this.links); move(this.heard); move(this.ids); move(this.voices); move(this.keys); move(this.names); move(this.media); move(this.met); move(this.playing);
     if (this.everyone.delete(from)) this.everyone.add(to);
+    this.expected.delete(to);
     if (this.sharer === from) this.sharer = to;
     if (this.film === from) this.film = to;
     if (this.hostIndex === from) this.hostIndex = to;
@@ -736,7 +784,7 @@ export class Session {
     if (wasMe) this.me = to;
     if (this.me >= 0) {
       this.on.swapped(from, to);
-      this.on.roster([...this.everyone]);
+      this.on.roster(this.here);
       this.on.changed();
     } else if (!this.returning) this.on.door([...this.everyone], false);
   }
@@ -750,7 +798,7 @@ export class Session {
     this.names.delete(i); this.media.delete(i);
     this.tune();
     this.relay({ t: 'leave', i }, i);
-    this.on.roster([...this.everyone]);
+    this.on.roster(this.here);
     if (this.sharer === i) this.shareEnded(i);
   }
 
@@ -811,6 +859,8 @@ export class Session {
     if (data.t === 'mismatch' || (data.t === 'hello' && data.v !== PROTOCOL)) { this.fail(MISMATCH); return; }
     if (data.t === 'hello') {
       this.everyone = new Set(data.taken);
+      // Whom the host no longer expects has left.
+      for (const i of this.expected) if (!this.everyone.has(i)) this.expected.delete(i);
       if (this.returning && !this.asked) { this.pick(this.me); return; }
       if (this.returning) {
         // Someone else has our guest now: choose another, like anyone at the door.
@@ -822,9 +872,10 @@ export class Session {
       this.me = data.you; this.hostIndex = data.host; this.locked = data.lock;
       this.asked = false; this.returning = false; this.plan = null;
       this.everyone = new Set([...data.taken, data.you]);
+      for (const i of this.everyone) this.expected.delete(i);
       this.ids = new Map(data.ids);
-      this.names = new Map(data.names);
-      this.media = new Map(data.media); this.met.clear();
+      this.names = new Map([...this.kept(this.names), ...data.names]);
+      this.media = new Map([...this.kept(this.media), ...data.media]); this.met.clear();
       this.film = data.sharing;
       if (this.den !== data.studio) { this.studio.leave(); this.entering = ''; this.den = data.studio; }
       this.on.note('');
@@ -833,8 +884,9 @@ export class Session {
       this.on.show(data.show);
       this.tuned = data.channel;
       this.on.channel(data.channel);
-      this.on.roster([...this.everyone]);
+      this.on.roster(this.here);
       this.on.changed();
+      this.expectOthers(this.epoch);
       this.enterStudio();
       this.tune();
       this.askTime();
@@ -844,9 +896,10 @@ export class Session {
     else if (data.t === 'state') { if (data.s.i !== this.me) this.on.state(data.s); }
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'join' || data.t === 'leave') {
+      this.expected.delete(data.i);
       if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); }
       this.tune();
-      if (this.me >= 0) this.on.roster([...this.everyone]);
+      if (this.me >= 0) this.on.roster(this.here);
       else if (!this.returning) this.on.door([...this.everyone], false);
     } else if (data.t === 'swap') {
       if (data.to === data.from) this.on.swapped(data.from, data.from); else this.rename(data.from, data.to);
@@ -913,18 +966,20 @@ export class Session {
     const epoch = ++this.epoch;
     clearTimeout(this.timer);
     this.endCalls();
-    this.endVoices();
-    this.ids.clear(); this.keys.clear(); this.names.clear();
+    // Voices in the studio need no host, and go on.
+    this.endCalled();
+    this.ids.clear(); this.keys.clear();
+    // Let go of first: a link that closes because this browser hangs up is nobody leaving the room.
+    this.links.clear(); this.heard.clear();
     this.peer?.destroy();
     this.peer = null;
-    this.links.clear(); this.heard.clear();
     if (this.stream && !wasSharing) this.on.screen(null);
     if (wasSharing) this.studio.sendFilm(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
-    this.media.clear(); this.met.clear();
     if (wasSharing) this.on.unshare();
+    this.expected = new Set(this.here.filter((i) => i !== me));
     this.everyone = new Set([me]);
-    this.on.roster([me]);
+    this.on.roster(this.here);
     this.on.note(note);
     this.returning = true;
     this.plan = new Rejoin(line, me, Date.now());

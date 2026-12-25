@@ -18,7 +18,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 24;
+export const PROTOCOL = 25;
 
 /** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
 export const NAME_LIMIT = 14;
@@ -57,6 +57,8 @@ export interface Reel {
   at: number; t: number;
   rate: number;
   paused: boolean; hold: boolean;
+  /** Starts over when it ends, instead of making way for what comes next. */
+  again: boolean;
   /** Goes up with every start and every skip. */
   mark: number;
   /** A live stream: it has no length, and nobody can skip in it. */
@@ -79,6 +81,7 @@ export type Ask =
   | { do: 'play' } | { do: 'pause' } | { do: 'stop' } | { do: 'next' }
   | { do: 'seek'; at: number }
   | { do: 'rate'; rate: number }
+  | { do: 'repeat'; on: boolean }
   /** Hands the remote to guest `to`. */
   | { do: 'give'; to: number }
   /** Subtitles for everyone, for clip `id`: where they are, or how many seconds later one set of them is shown. */
@@ -157,7 +160,7 @@ const isClip = (v: unknown): v is Clip => {
 const isReel = (v: unknown): v is Reel => {
   const r = v as Record<string, unknown> | null;
   return typeof r === 'object' && r !== null && isClip(r.clip) && some(r.at, AGES) && num(r.t) && num(r.rate) && r.rate >= 0.25 && r.rate <= 2
-    && typeof r.paused === 'boolean' && typeof r.hold === 'boolean' && typeof r.live === 'boolean' && some(r.mark, AGES) && some(r.long, AGES)
+    && typeof r.paused === 'boolean' && typeof r.hold === 'boolean' && typeof r.again === 'boolean' && typeof r.live === 'boolean' && some(r.mark, AGES) && some(r.long, AGES)
     && index(r.run) && isWords(r.words) && Array.isArray(r.shifts) && r.shifts.length <= MOVED && r.shifts.every((s) => Array.isArray(s) && s.length === 2 && isCode(s[0]) && isShift(s[1]));
 };
 const isAsk = (v: unknown): v is Ask => {
@@ -169,6 +172,7 @@ const isAsk = (v: unknown): v is Ask => {
     case 'drop': return validKey(a.id);
     case 'seek': return some(a.at, AGES);
     case 'rate': return num(a.rate) && a.rate >= 0.25 && a.rate <= 2;
+    case 'repeat': return typeof a.on === 'boolean';
     case 'give': return index(a.to) && a.to >= 0;
     case 'words': return validKey(a.id) && isWords(a.ref) && a.ref !== '';
     case 'shift': return validKey(a.id) && isCode(a.code) && isShift(a.by);
