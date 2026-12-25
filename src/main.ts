@@ -19,6 +19,7 @@ import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
 import { Sightlines } from './render/sightlines';
 import { quality } from './render/quality';
+import { affordable, middle, sharpness } from './render/sharpness';
 import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
@@ -76,7 +77,7 @@ const progress = (done: number, what: string): void => {
 const loaded: Record<string, number> = { street: 0, house: 0, lastShaders: 0, shown: 0 };
 const mark = (what: string): void => { loaded[what] = Math.round(performance.now() - started); };
 
-const renderer = createRenderer(canvas, quality, params.get('gl') === '1');
+const renderer = createRenderer(canvas, params.get('gl') === '1');
 // WebGPU, or WebGL 2 where there is none and with ?gl=1: settled and started here, before anything is drawn or compiled.
 await renderer.init();
 const scene = new Scene();
@@ -121,8 +122,11 @@ const menuActions: MenuActions = {
   host: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, giveHost: () => {},
 };
 
+/** How many pixels the graphics card can draw in time, once it has been tried (`tryOut`, below). Loading goes by the best, so that a card that keeps up is never resized. */
+let afford = Infinity;
 // The resolution only changes with the window: resizing rebuilds every render buffer, and doing it during play shows as a stutter.
 const resize = (): void => {
+  renderer.setPixelRatio(sharpness(innerWidth, innerHeight, devicePixelRatio, afford));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -1502,6 +1506,41 @@ const warmLights = (): void => {
   hide();
 };
 
+/**
+ * Draws the full cinema a few times behind the loading screen, as finely as the screen shows it, to time
+ * the graphics card, and settles how finely the house is drawn from then on. One picture a frame.
+ */
+const tryOut = (then: () => void): ((dt: number, time: number) => void) => {
+  const times: number[] = [], began = performance.now();
+  let drawn = 0, asked = false;
+  // A card that cannot be timed draws one pixel for each of the browser's, as every card once did.
+  if (!gpu.available) { afford = 0; resize(); return then; }
+  const pixels = renderer.domElement.width * renderer.domElement.height;
+  return () => {
+    const waited = performance.now() - began;
+    if (times.length >= 8 || (times.length >= 3 && waited > 1000) || waited > 4000) {
+      afford = times.length ? affordable(pixels, middle(times)) : 0;
+      // Resized only for another size: it rebuilds every buffer.
+      if (sharpness(innerWidth, innerHeight, devicePixelRatio, afford) !== renderer.getPixelRatio()) resize();
+      loaded.trial = middle(times) ?? 0;
+      then();
+      return;
+    }
+    const hide = revealAll();
+    camera.position.set(-1, UP + 1.9, 3.4);
+    camera.lookAt(0.1, UP + 1.5, -4);
+    camera.updateMatrixWorld();
+    lights.castShadows();
+    post.render(1, 1);
+    hide();
+    drawn++;
+    if (asked) return;
+    asked = true;
+    const from = drawn;
+    renderer.resolveTimestampsAsync('render').then((ms) => { asked = false; if (from > 2 && ms) times.push(ms); }, () => { asked = false; });
+  };
+};
+
 // The last of the shaders, inside the frame, so the picture the warming drew is drawn over before it is seen.
 // Then frames are drawn behind the loading screen until they come steadily (the first few upload
 // textures and settle the driver), and only then does it fade, with the camera starting up the path.
@@ -1511,7 +1550,7 @@ step = (dt, time) => {
   loaded.lastShaders = Math.round(performance.now() - t0);
   progress(1, 'Doors open');
   let steady = 0, waited = 0;
-  step = (dt, time) => {
+  const settle = (dt: number, time: number): void => {
     frame(dt, time);
     waited += dt;
     steady = dt < 1 / 40 ? steady + 1 : 0;
@@ -1525,6 +1564,7 @@ step = (dt, time) => {
     loaded.shown = Math.round(performance.now() - started);
     console.info('Loaded (ms):', loaded);
   };
+  step = tryOut(() => { loaded.triedOut = Math.round(performance.now() - t0); step = settle; });
   frame(dt, time);
 };
 engine.start();

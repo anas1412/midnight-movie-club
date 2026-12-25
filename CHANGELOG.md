@@ -17,6 +17,8 @@ Everyone in a room has to refresh the page after this update.
 - Jump with Space, standing, walking or running. Everyone in the room sees it. Not from a seat or on the stairs.
 
 ### Changed
+- The game is drawn at the screen's own sharpness, where it used to be a little soft on screens that show things larger (Windows at 125%, most laptops). A graphics card that cannot keep up draws it coarser by itself.
+- Shared films go out in H.265 when everyone in the room can play it: cleaner in fast scenes for the same data. With anyone in the room who cannot, as in Edge, they go out in H.264 as before.
 - Closing the browser's share window without picking anything leaves the screen as it was. It used to start a countdown film.
 - The loading screen is the icon's moon, and it fills as the game loads. The bar that used to show it had stopped appearing.
 - The television comes on at a random channel. Everyone in a room still watches the same one.
@@ -51,6 +53,7 @@ Everyone in a room has to refresh the page after this update.
 - Loading prepares far fewer shaders. All cloth shares one, and so does each kind of fur; before, every guest's every garment had its own copy of the same one. The house is also no longer prepared twice.
 
 ### Fixed
+- Shared films no longer drop to a small picture that stands still, start sharper, and are made by the graphics card, not the processor.
 - The front door no longer flickers: its panels hold their lines, the frame has no more bright specks along it, and the handle's plate is whole.
 - The red sofas stand on feet that are under them, with a frame below the hide and brass nails all round. Their leather is one even red: no more chequer, stretched grain or hard dark patches.
 - Small and thin things are lit as they should be, such as lamp fringes, cords and nails. Before, many were black.

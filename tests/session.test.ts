@@ -168,6 +168,24 @@ describe('the studio', () => {
   const heard = (p: Player): string[] => [...p.voices].sort(([a], [b]) => a - b).map(([, s]) => (s as { name: string }).name);
   const shown = (p: Player): string | null => (p.screen as { name: string } | null)?.name ?? null;
 
+  it('lets films go out in H.265 only while everyone else in it can play that', async () => {
+    const [a, b, c] = await room();
+    expect([a, b, c].map((p) => p.studio.allHevc)).toEqual([true, true, true]);
+    // C's graphics card turns out not to play it. C itself may still send it: the others can.
+    c.studio.hevc = false; c.studio.onChange();
+    await run(1000);
+    expect([a, b, c].map((p) => p.studio.allHevc)).toEqual([false, false, true]);
+    // Whoever comes later is told, and C under another face is still C.
+    const d = player('D', 3);
+    d.s.join(a.s.code);
+    await run(2000);
+    c.s.change(6);
+    await run(4000);
+    expect([a, b, c, d].map((p) => p.studio.allHevc)).toEqual([false, false, true, false]);
+    c.s.close();
+    await run(1000);
+    expect([a, b, d].map((p) => p.studio.allHevc)).toEqual([true, true, true]);
+  });
   it('carries every voice and the screen when everyone is in it, with no direct call at all', async () => {
     const [a, b, c] = await room();
     await speak([a, b, c]);

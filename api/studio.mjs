@@ -138,8 +138,6 @@ export default async function handler(req, res) {
       const out = await cloud('POST', `${line.session}/tracks/new`, {
         tracks: ask.map(({ w, name }) => ({
           location: 'remote', sessionId: w.session, trackName: name,
-          // 'a' is the full picture and 'b' the small one: Cloudflare goes down the alphabet when a viewer's line is short.
-          ...(name.startsWith('film-') && { simulcast: { preferredRid: 'a', priorityOrdering: 'asciibetical', ridNotAvailable: 'asciibetical' } }),
         })),
       });
       const got = (out.tracks ?? []).filter((t) => !t.errorCode && isMid(t.mid)).flatMap((t) => {

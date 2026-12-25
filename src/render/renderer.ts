@@ -1,6 +1,5 @@
 import { ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator, Scene, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
 import { placeEnvironment } from './ambience';
-import type { Quality } from './quality';
 import { houseReflections } from './reflections';
 
 /**
@@ -10,11 +9,10 @@ import { houseReflections } from './reflections';
  * must be started (`await renderer.init()`) before it draws or compiles anything: that is when it is
  * known which of the two draws.
  */
-export function createRenderer(canvas: HTMLCanvasElement, quality: Quality, webgl = false): WebGPURenderer {
+export function createRenderer(canvas: HTMLCanvasElement, webgl = false): WebGPURenderer {
   const renderer = new WebGPURenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', trackTimestamp: true, forceWebGL: webgl });
   // The canvas can be seen through in one place only: the television's screen, where its picture sits behind.
   renderer.setClearColor(0x000000, 1);
-  renderer.setPixelRatio(quality.pixelRatio);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.3;

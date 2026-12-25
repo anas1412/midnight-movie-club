@@ -13,8 +13,6 @@ export interface MirrorProp {
    * a frame with the camera the room is drawn with: the reflection sees what it sees.
    */
   setActive(on: boolean, camera: Camera): void;
-  /** Sets the height of the reflected picture, in pixels, for a window `screenHeight` pixels high. */
-  setPixels(pixels: number, screenHeight: number): void;
   /**
    * Builds, in the background, the shaders of everything in `scene` as the reflection draws it:
    * into its own picture, one colour and no multisampling, so not one is the room's own. Left to
@@ -84,8 +82,8 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
   pane.closePath();
   // The reflection is one more drawing of the whole room: once a frame (bounces: false makes it a
   // per-frame update, not one for every pass that draws the glass), and only while the glass is drawn.
-  // Its size is a share of the window's (resolutionScale), set from the quality's height in pixels.
-  const reflection = reflector({ resolutionScale: 0.5, bounces: false, generateMipmaps: false, samples: 0 });
+  // It is `pixels` tall for the whole window, however finely that is drawn.
+  const reflection = reflector({ bounces: false, generateMipmaps: false, samples: 0 });
   const base = reflection.reflector;
   // The reflection is drawn only where the glass is in the picture. three's draws it for the whole
   // window, and all of the house and guests in it, though the glass is a sliver of that from across the
@@ -95,7 +93,8 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
   const corners = [[-R, foot], [R, foot], [R, spring + R], [-R, spring + R]].map(([x, y]) => ({ x, y, at: new Vector3() }));
   reflection.uvNode = vec2(part.x.add(part.z).sub(screenUV.x), screenUV.y.sub(part.y)).div(part.zw);
   (base as unknown as { _updateResolution(target: { setSize(w: number, h: number): void }, renderer: WebGPURenderer): void })._updateResolution = (target, renderer) => {
-    renderer.getDrawingBufferSize(size).multiplyScalar(base.resolutionScale);
+    renderer.getDrawingBufferSize(size);
+    size.multiplyScalar(Math.min(1, pixels / Math.max(1, size.y)));
     target.setSize(Math.max(1, Math.round(size.x * crop.w)), Math.max(1, Math.round(size.y * crop.h)));
   };
   const drawReflection = base.updateBefore.bind(base);
@@ -127,10 +126,6 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
   holder.add(glass);
   g.add(holder);
 
-  const setPixels = (tall: number, screenHeight: number): void => {
-    reflection.reflector.resolutionScale = Math.min(1, tall / Math.max(1, screenHeight));
-  };
-  setPixels(pixels, innerHeight * devicePixelRatio);
   /** The reflection's camera draws every layer the room's camera does, and the player's own guest when that one does not. */
   const reflected = (camera: Camera): Camera => {
     const view = base.getVirtualCamera(camera);
@@ -144,7 +139,6 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
       glass.visible = on;
       if (on) reflected(camera);
     },
-    setPixels,
     async compileAsync(renderer, scene, camera) {
       // As the reflection draws (above): its camera and picture, no extra outputs, and the glass itself left out.
       const view = reflected(camera);

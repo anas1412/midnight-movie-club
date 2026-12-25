@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler, { slip } from '../api/studio.mjs';
 import { FakeCloud, FakePC, FakeStream } from './fake-cloud';
-import { filmLayers, sharpFirst, startFast, Studio, tuneOpus } from '../src/net/studio';
+import { filmSize, fromStudio, sharpFirst, startFast, Studio, toStudio, tuneOpus } from '../src/net/studio';
 
 const ROOM = 'a'.repeat(32), OTHER = 'b'.repeat(32), SECRET = 'not a real one';
 let cloud: FakeCloud;
@@ -58,7 +58,7 @@ describe('the studio, by way of its server function', () => {
     expect(a.voice(b.id)).toBe(a.voice(b.id));
     expect(a.film(b.id)).toBe(null);
   });
-  it('brings the film with its sound, in two sizes and stereo, and stops when it does', async () => {
+  it('brings the film with its sound, in one size and stereo, and stops when it does', async () => {
     const a = await enter(), b = await enter();
     b.want([a.id], a.id);
     await run(1000);
@@ -67,14 +67,14 @@ describe('the studio, by way of its server function', () => {
     await run(5000);
     expect(b.film(a.id)!.getTracks().map((t) => t.kind).sort()).toEqual(['audio', 'video']);
     const up = FakePC.all[0], video = up.getTransceivers().find((t) => t.kind === 'video')!;
-    expect(video.init.sendEncodings).toHaveLength(2);
+    expect(video.init.sendEncodings).toHaveLength(1);
     expect(up.remote.at(-1)).toContain('stereo=1');
     // The voice keeps its own setting through every change the film makes.
     expect(up.remote.every((sdp) => sdp.includes('maxaveragebitrate=48000'))).toBe(true);
-    // It starts at full speed, and comes down in pictures a second before it comes down in size.
-    expect(up.remote.at(-1)).toContain('x-google-start-bitrate=8000');
+    // It starts at a rate the line takes without choking, and comes down in pictures a second before it comes down in size.
+    expect(up.remote.at(-1)).toContain('x-google-start-bitrate=2500');
     expect(video.sender.getParameters().degradationPreference).toBe('maintain-resolution');
-    expect(cloud.requests.find((r) => JSON.stringify(r.body).includes('"preferredRid":"a"'))).toBeDefined();
+    expect(JSON.stringify(cloud.requests)).not.toContain('simulcast');
     a.sendFilm(null); b.want([a.id], null);
     await run(1000);
     expect(b.film(a.id)).toBe(null);
@@ -169,6 +169,60 @@ describe('the studio, by way of its server function', () => {
   });
 });
 
+describe('a film in H.265', () => {
+  /** What the film was last offered in. */
+  const format = (n = 0): string => (FakePC.all[n].getTransceivers().filter((t) => t.kind === 'video').at(-1)! as unknown as { wants: { mimeType: string }[] }).wants[0].mimeType;
+  const films = (): string[] => cloud.requests.filter((r) => JSON.stringify(r.body).includes('"location":"local"') && JSON.stringify(r.body).includes('film-')).map((r) => r.path);
+  beforeEach(() => {
+    const codecs = ['H264', 'H265', 'VP8'].map((n) => ({ mimeType: `video/${n}` })), getCapabilities = (): object => ({ codecs });
+    vi.stubGlobal('RTCRtpSender', { getCapabilities }); vi.stubGlobal('RTCRtpReceiver', { getCapabilities });
+  });
+  it('goes out when everybody can play it', async () => {
+    const a = await enter();
+    expect(a.hevc).toBe(true);
+    a.sendFilm(film()); await run(1000);
+    expect(format()).toBe('video/H264');
+    // Nobody is made to wait for a better format in the middle of a film.
+    a.allowHevc(true); await run(10000);
+    expect([format(), films().length]).toEqual(['video/H264', 1]);
+    a.sendFilm(film()); await run(10000);
+    expect([format(), films().length]).toEqual(['video/H265', 2]);
+  });
+  it('is sent again in H.264 when someone comes who cannot, and those already watching see it again', async () => {
+    const a = await enter(), b = await enter();
+    a.allowHevc(true); a.sendFilm(film()); b.want([], a.id);
+    await run(4000);
+    const before = b.film(a.id);
+    expect([format(), before !== null]).toEqual(['video/H265', true]);
+    a.allowHevc(false);
+    await run(9000);
+    expect(format()).toBe('video/H264');
+    expect(b.film(a.id)).not.toBe(before);
+    expect(cloud.names('film')).toHaveLength(1);
+  });
+  it('is given up by a graphics card that makes none of it', async () => {
+    const a = await enter();
+    FakePC.all[0].unmade = true;
+    a.allowHevc(true); a.sendFilm(film());
+    await run(3000);
+    expect(format()).toBe('video/H265');
+    await run(8000);
+    expect([format(), films().length]).toEqual(['video/H264', 2]);
+    await run(20000);
+    expect(films()).toHaveLength(2);
+  });
+  it('is said to be of no use by a browser that gets it and plays none', async () => {
+    const a = await enter(), b = await enter();
+    a.allowHevc(true); a.sendFilm(film()); b.want([], a.id);
+    await run(3000);
+    expect(b.hevc).toBe(true);
+    FakePC.all.at(-1)!.unplayed = true;
+    let told = 0; b.onChange = () => { told++; };
+    await run(8000);
+    expect([b.hevc, told]).toEqual([false, 1]);
+  });
+});
+
 describe('what the server function lets through', () => {
   const sdp = 'v=0\r\nm=audio 9 X 111\r\n';
   it('answers only this site, only by POST, only a room by its secret name, and only when set up', async () => {
@@ -211,17 +265,29 @@ describe('what the server function lets through', () => {
 });
 
 describe('the film', () => {
-  it('goes out at its own size and 60 pictures a second, with a small copy that stays small', () => {
-    const [full, small] = filmLayers(1920, 1080), [large, smallOfLarge] = filmLayers(3840, 2160);
-    expect([full.maxFramerate, full.scaleResolutionDownBy, full.maxBitrate]).toEqual([60, undefined, 8_000_000]);
-    expect([small.scaleResolutionDownBy, small.maxFramerate]).toEqual([2, 30]);
-    expect([large.maxBitrate, smallOfLarge.scaleResolutionDownBy]).toEqual([12_000_000, 4]);
-    // A browser that does not say how large the picture is.
-    expect(filmLayers()[1].scaleResolutionDownBy).toBe(2);
+  it('goes out at its own size and 60 pictures a second', () => {
+    expect(filmSize(1920, 1080)).toEqual({ maxFramerate: 60, maxBitrate: 8_000_000 });
+    expect(filmSize(3840, 2160)).toEqual({ maxFramerate: 60, maxBitrate: 12_000_000 });
   });
   it('is offered in H.264 first, and in everything else behind it', () => {
     const names = ['VP8', 'rtx', 'H264', 'AV1', 'H264', 'VP9'].map((n, i) => ({ mimeType: `video/${n}`, i }));
     expect(sharpFirst(names).map((f) => f.i)).toEqual([2, 4, 0, 1, 3, 5]);
+  });
+  it('is offered in H.265 before all when everyone can play it, and otherwise not at all', () => {
+    const names = ['VP8', 'H264', 'H265'].map((n, i) => ({ mimeType: `video/${n}`, i }));
+    expect(sharpFirst(names, true).map((f) => f.i)).toEqual([2, 1, 0]);
+    expect(sharpFirst(names).map((f) => f.i)).toEqual([1, 0]);
+  });
+  it('asks Chrome for the H.264 its graphics card makes, under the name Cloudflare knows it by', () => {
+    const h264 = (id: string): { mimeType: string; sdpFmtpLine: string } => ({ mimeType: 'video/H264', sdpFmtpLine: `packetization-mode=1;profile-level-id=${id}` });
+    const [card, processor] = [h264('42001f'), h264('42e01f')];
+    expect(sharpFirst([processor, card])).toEqual([card]);
+    // Firefox and Safari know only the one, and keep it, as it is.
+    expect(sharpFirst([processor])).toEqual([processor]);
+    const said = toStudio(`a=fmtp:103 ${card.sdpFmtpLine}\r\n`);
+    expect(said).toBe(`a=fmtp:103 ${processor.sdpFmtpLine}\r\n`);
+    expect(fromStudio(said, `a=fmtp:103 ${card.sdpFmtpLine}\r\n`)).toContain('42001f');
+    expect(fromStudio(said, said)).toBe(said);
   });
   it('starts fast in its own section only, whatever format is agreed', () => {
     const video = (mid: string): string => `m=video 9 X 96 97 98\r\na=mid:${mid}\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1\r\na=rtpmap:97 rtx/90000\r\na=fmtp:97 apt=96\r\na=rtpmap:98 VP8/90000\r\n`;
