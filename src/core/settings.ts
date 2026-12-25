@@ -8,7 +8,7 @@ export interface Settings {
   volume: number;
   muted: boolean;
   /** Loudness of the house itself, 0..1: the clock, the front door, applause and laughter. */
-  house: number;
+  houseSounds: number;
   /** How loud each other person's voice is played here, by `person ` and what they are called. */
   voices: Record<string, { volume: number; muted: boolean }>;
   /** Animate characters at 12 poses a second, like stop motion. */
@@ -29,14 +29,16 @@ export interface Settings {
 const KEY = 'midnight-movie-club.settings.v1';
 /** Where settings were kept before the game was renamed; read once, so nobody loses theirs. */
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, house: 0.7, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, guest: '', name: '' };
+const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
     if (!raw) return { ...DEFAULTS };
-    const parsed = JSON.parse(raw) as Partial<Settings> & { quality?: unknown };
+    const parsed = JSON.parse(raw) as Partial<Settings> & { quality?: unknown; house?: unknown };
     delete parsed.quality;
+    // The house's loudness as first kept, when it began at 70%: everyone starts over from where it begins now.
+    delete parsed.house;
     return { ...DEFAULTS, ...parsed };
   } catch {
     return { ...DEFAULTS };

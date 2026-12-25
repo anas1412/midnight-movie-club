@@ -948,7 +948,7 @@ const hud = new Hud(document.body, input.bindings, menuActions, (volume, muted) 
   saveSettings(settings);
   applySound();
 }, (volume) => {
-  settings.house = volume;
+  settings.houseSounds = volume;
   saveSettings(settings);
   applySound();
 }, (i, volume, muted) => {
@@ -1394,7 +1394,7 @@ const applySound = (): void => {
   const loud = settings.muted ? 0 : settings.volume;
   share.setSound(settings.volume, settings.muted); hud.setSound(settings.volume, settings.muted);
   cinema.setVolume(loud); strip.setSound(loud);
-  sounds.setVolume(settings.house); hud.setHouse(settings.house);
+  sounds.setVolume(settings.houseSounds); hud.setHouse(settings.houseSounds);
 };
 /** What is heard in the house: the clock, the front door, applause and laughter. */
 const sounds = new HouseSounds();
