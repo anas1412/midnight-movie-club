@@ -1,8 +1,9 @@
-import type { Ask, Clip, Reel } from '../net/protocol';
+import { fetchLate, languageIn, type Added, type Late } from '../film/late';
+import { FURTHEST, type Ask, type Clip, type Reel } from '../net/protocol';
 import { Follower } from './follow';
 import { FilmPlayer } from './film';
 import { FilePlayer, TubePlayer, type Height, type Player, type PlayerEvents, type Subtitles } from './player';
-import { mayRun, placeOf, Programme } from './programme';
+import { holderOf, may, placeOf, Programme } from './programme';
 import type { Stage } from './stage';
 
 export interface House {
@@ -40,11 +41,19 @@ export class Cinema {
   private player: Player | null = null;
   private follower: Follower | null = null;
   private playing = '';
+  /** The clip `own` and `moved` belong to. */
+  private addedTo = '';
   private volume = 1;
   private subtitles: Subtitles = { code: '', size: 0 };
   /** The clip the person here has chosen subtitles for themselves. */
   private chose = '';
   private worn = '';
+  /** Subtitles added for everyone since the clip started, where they came from, and those the person here added for themselves. */
+  private late: Late = { tracks: [], pick: '' };
+  private lateFrom = '';
+  private own: Added[] = [];
+  /** Sets of subtitles moved in time here, by code, in seconds. */
+  private moved = new Map<string, number>();
   private height: Height = 720;
   private on = false;
   /** The clip that would not play here. */
@@ -59,15 +68,19 @@ export class Cinema {
   get next(): readonly Clip[] { return this.house.master() ? this.programme.next : this.told.next; }
   /** This browser's own player, for what only it knows: the subtitles there are, the height of the picture. */
   get here(): Player | null { return this.player; }
-  /** Whether the person here may pause, skip and stop. */
-  get mine(): boolean { return mayRun(this.reel, this.house.me(), this.house.host()); }
+  /** Whether the person here has the remote: they may pause, skip and change the speed. */
+  get mine(): boolean { return this.may('pause'); }
+  /** Whether the person here may do this to what is on. */
+  may(ask: Ask['do']): boolean { return may(this.reel, this.house.me(), this.house.host(), this.house.everyone(), ask); }
+  /** The guest who has the remote, or -1 with nothing on. */
+  get holder(): number { return this.reel ? holderOf(this.reel, this.house.host(), this.house.everyone()) : -1; }
   /** How far in the room is, in seconds. */
   get at(): number { return this.reel ? placeOf(this.reel, this.house.now()) : 0; }
 
   /** The person here wants something done. Answers false when it is known at once that they may not. */
   ask(ask: Ask): boolean {
     if (this.house.master()) return this.programme.ask(this.house.me(), this.house.host(), this.house.locked(), ask, this.house.now());
-    if (ask.do === 'add' ? this.house.locked() : ask.do !== 'drop' && !this.mine) return false;
+    if (ask.do === 'add' ? this.house.locked() : ask.do !== 'drop' && !this.may(ask.do)) return false;
     this.house.askHost(ask);
     return true;
   }
@@ -101,31 +114,77 @@ export class Cinema {
   /** Whether the film may be played here at all: not from the street. */
   setOn(on: boolean): void { if (on !== this.on) { this.on = on; this.changed(); } }
   setVolume(volume: number): void { this.volume = volume; this.player?.setVolume(volume); }
+  /** Subtitles the person here has added, on at once. For everyone else to have them, see `lend`. */
+  addOwn(tracks: Added[]): void {
+    this.own.push(...tracks);
+    this.hand();
+  }
+  /** Counts `tracks` among those everyone has, and answers with all of them. */
+  lend(tracks: Added[]): Late { return (this.late = { tracks: [...this.late.tracks, ...tracks], pick: tracks.at(-1)?.code ?? this.late.pick }); }
+  /** How many seconds later than written the subtitles on now are shown. */
+  get shift(): number { const { code } = this.words; return this.moved.get(code) ?? this.reel?.shifts.find(([c]) => c === code)?.[1] ?? 0; }
+  /** Moves the subtitles on now: for everyone, by whoever put the clip on, and otherwise for the person here. */
+  setShift(seconds: number): void {
+    const { code } = this.words, by = Math.max(-FURTHEST, Math.min(FURTHEST, seconds));
+    if (!code || !this.reel) return;
+    this.moved.set(code, by);
+    this.player?.setShift(by);
+    if (this.may('shift')) this.ask({ do: 'shift', id: this.reel.clip.id, code, by });
+  }
+  /** Gives the player all that was added, each set once. */
+  private hand(): void {
+    const { tracks } = this.late;
+    this.player?.setAdded([...tracks, ...this.own.filter((t) => !tracks.some((l) => l.code === t.code))]);
+    this.dress();
+  }
+  /** Brings in the subtitles somebody has added for everyone. */
+  private bring(id: string, ref: string, fresh: boolean, again = 3): void {
+    this.lateFrom = ref;
+    if (!ref) return;
+    void fetchLate(ref).then((late) => {
+      if (this.playing !== id || this.lateFrom !== ref) return;
+      this.late = late;
+      this.hand();
+      if (fresh && !this.may('words')) this.house.say('New subtitles were added');
+    }, () => { window.setTimeout(() => { if (again && this.playing === id && this.lateFrom === ref) this.bring(id, ref, fresh, again - 1); }, 3000); });
+  }
   /** `chosen`: the person here picked them just now, rather than some time before. */
   setSubtitles(s: Subtitles, chosen = false): void { this.subtitles = s; if (chosen) this.chose = this.playing; this.dress(); }
-  /** The subtitles on now: the person's own, or, where what is on has none of theirs, those that whoever put it on chose for everyone. */
+  /**
+   * The subtitles on now: those the person has chosen for this clip, or else those in the language they chose before,
+   * the ones added last first, or else those that whoever put it on chose for everyone.
+   */
   get words(): Subtitles {
-    const p = this.player, own = this.subtitles;
-    if (!p?.pick || this.chose === this.playing || p.tracks.some((t) => t.code === own.code)) return own;
-    return { code: p.pick, size: own.size };
+    const p = this.player, own = this.subtitles, language = languageIn(own.code), added = this.late.pick;
+    if (!p || this.chose === this.playing) return own;
+    if (added && languageIn(added) === language) return { code: added, size: own.size };
+    if (p.tracks.some((t) => t.code === own.code)) return own;
+    const same = language && p.tracks.find((t) => languageIn(t.code) === language);
+    return { code: same ? same.code : added || p.pick || own.code, size: own.size };
   }
   private dress(): void {
-    const s = this.words, now = JSON.stringify([this.playing, s]);
+    const s = this.words, now = JSON.stringify([this.playing, s, this.shift]);
     if (now === this.worn) return;
     this.worn = now;
     this.player?.setSubtitles(s);
+    this.player?.setShift(this.shift);
   }
   setHeight(h: Height): void { this.height = h; this.player?.setHeight(h); }
 
   private changed(): void {
     const reel = this.on ? this.reel : null, id = reel?.clip.id ?? '';
-    if (id !== this.playing) {
+    const started = id !== this.playing;
+    if (started) {
       this.player?.dispose();
       this.player = this.follower = null;
       this.playing = id;
+      this.late = { tracks: [], pick: '' }; this.lateFrom = '';
+      // What was added or moved belongs to the clip it was added to, not to a moment without one.
+      if (id && id !== this.addedTo) { this.addedTo = id; this.own = []; this.moved.clear(); }
       if (reel) this.load(reel);
       this.stage.show(this.player);
     }
+    if (reel && reel.words !== this.lateFrom) this.bring(id, reel.words, !started);
     this.house.changed();
   }
 
@@ -134,7 +193,7 @@ export class Cinema {
       ended: () => { if (this.house.master()) this.programme.over(clip.id, this.house.now()); },
       failed: (why) => this.failed(clip, why),
     });
-    p.setHeight(this.height); p.setVolume(this.volume); this.dress();
+    p.setHeight(this.height); p.setVolume(this.volume); this.hand();
     this.follower = new Follower(p, (mark, ok) => { if (this.house.master()) this.programme.cue(this.house.me(), mark, ok, this.house.now()); else this.house.tellCue(mark, ok); });
   }
 

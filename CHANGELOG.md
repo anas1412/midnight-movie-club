@@ -10,10 +10,14 @@ Everyone in a room has to refresh the page after this update.
 - Watch YouTube, or a link straight to a video, together: press T and paste the link. Everyone's own browser plays it at full quality, and all of them stay at the same moment.
 - Watch a video from your own computer together: press T and choose it. It starts for everyone while the rest is still being sent, and films in H.265 or with Dolby or DTS sound are converted on the way.
 - Subtitles for it, from its own file or from an .srt, .vtt, .ass or .ssa file beside it. Whoever puts it on chooses what everyone starts with; each guest can change theirs.
-- Controls for all of these, under the picture while watching (V): pause, 10 seconds back or ahead, the timeline and the speed for whoever put it on and for the host; subtitles, their size, the picture's quality and the volume for each guest alone.
+- Controls for all of these, under the picture while watching (V): pause, 10 seconds back or ahead, the timeline and the speed for whoever has the remote; subtitles, their size, the picture's quality and the volume for each guest alone.
 - Up next: anyone in the room can add what to watch after this.
+- One remote for what is on. Whoever put it on has it, and can hand it to anyone from the film's controls or from the list of people in the menu. Everyone sees who has it. The host and whoever put the video on can always take it back, and stop the video.
+- Subtitles can be added at any time to a video from a computer or a direct link: Subtitles (C), then Add a file. From whoever put the video on they reach everyone; anyone else adds them for themselves.
+- Subtitles can be shown earlier or later, half a second at a time.
 
 ### Fixed
+- A guest at the mirror no longer vanishes for whoever comes into the room meanwhile, and nobody vanishes for the one at the mirror by coming in as the guest being tried on.
 - YouTube live streams play. They used to stop after a few seconds.
 - The controls under a video offer only what that video has: its own sizes, speeds, subtitles and languages to translate them into, and skipping only where it can be skipped in. A quality that is picked is now the one that comes.
 - Fur no longer looks speckled from a few steps away. Up close every hair is still drawn.

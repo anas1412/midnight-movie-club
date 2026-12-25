@@ -94,7 +94,7 @@ export class Hud {
     el('span', 'volume-of', film).textContent = 'Screen volume';
     this.volume = slider('Volume of the big screen and the television', (v) => onSound(v, false));
     film.append(this.volume);
-    this.people = new People(menu, onVoice, (i) => actions.giveHost(i));
+    this.people = new People(menu, onVoice, (i) => actions.giveHost(i), (i) => actions.giveRemote(i));
     const keys = el('div', 'menu-keys', menu);
     this.lockRow = this.menuRow(keys, 'Who can share', 'lock');
     this.lockLabel = el('span', 'menu-value');

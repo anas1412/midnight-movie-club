@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe('the film everybody plays for themselves', () => {
-  const reel: Reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0 };
+  const reel: Reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] };
 
   it('is known to everyone, latecomers included, by one clock', async () => {
     const [a, b, c] = await room();

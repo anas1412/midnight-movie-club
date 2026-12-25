@@ -1,4 +1,4 @@
-import type { Ask, Clip, Reel } from '../net/protocol';
+import { MOVED, type Ask, type Clip, type Reel } from '../net/protocol';
 
 /** The longest everyone waits for somebody whose picture is still loading, in milliseconds. */
 export const PATIENCE = 6000;
@@ -19,8 +19,17 @@ export const placeOf = (r: Reel, now: number): number => {
   return r.long > 0 && !r.live ? Math.min(at, r.long) : at;
 };
 
-/** Whether guest `by` may pause, skip and stop `reel`: whoever put it on, and the host. */
-export const mayRun = (reel: Reel | null, by: number, host: number): boolean => reel !== null && (by === host || by === reel.clip.by);
+/** Whose `reel` is: whoever put it on, or the host while they are out of the room. */
+export const ownerOf = (reel: Reel, host: number, here: readonly number[]): number => (here.includes(reel.clip.by) ? reel.clip.by : host);
+/** Who has the remote, and with it the say over pausing, skipping and speed: one person at a time. It is its owner's until handed on, and again while whoever has it is out. */
+export const holderOf = (reel: Reel, host: number, here: readonly number[]): number => (here.includes(reel.run) ? reel.run : ownerOf(reel, host, here));
+/** Whether guest `by` may do `ask` to what is on. The host and its owner may always stop it, and hand the remote on or take it back. */
+export const may = (reel: Reel | null, by: number, host: number, here: readonly number[], ask: Ask['do']): boolean => {
+  if (!reel) return false;
+  const owner = ownerOf(reel, host, here);
+  if (ask === 'words' || ask === 'shift') return by === owner;
+  return by === holderOf(reel, host, here) || ((ask === 'give' || ask === 'stop' || ask === 'next') && (by === host || by === owner));
+};
 
 /**
  * What is on the big screen and what comes after it. The host's browser alone decides it (so does the
@@ -60,7 +69,20 @@ export class Programme {
       return true;
     }
     const r = this.reel;
-    if (!r || !mayRun(r, by, host)) return false;
+    const here = this.everyone();
+    if (!r || !may(r, by, host, here, ask.do)) return false;
+    if (ask.do === 'give') {
+      if (!here.includes(ask.to)) return false;
+      this.set({ run: ask.to === r.clip.by ? -1 : ask.to });
+      return true;
+    }
+    if (ask.do === 'words' || ask.do === 'shift') {
+      // What was on when it was asked for may be over.
+      if (ask.id !== r.clip.id) return false;
+      if (ask.do === 'words') this.set({ words: ask.ref });
+      else this.set({ shifts: [...r.shifts.filter(([code]) => code !== ask.code), [ask.code, ask.by] as [string, number]].slice(-MOVED) });
+      return true;
+    }
     if (ask.do === 'stop') { this.stop(); return true; }
     if (ask.do === 'next') { this.advance(now); return true; }
     // From here on the clip carries on from where it has got to.
@@ -152,12 +174,12 @@ export class Programme {
     const here = new Set(everyone);
     for (const i of this.waiting) if (!here.has(i)) this.waiting.delete(i);
     for (const i of this.excused.keys()) if (!here.has(i)) this.excused.delete(i);
-    for (const c of [...this.next, ...(this.reel ? [this.reel.clip] : [])]) if (c.by >= 0 && !here.has(c.by) && !this.away.has(c.by)) this.away.set(c.by, now);
+    for (const i of [...this.next.map((c) => c.by), ...(this.reel ? [this.reel.clip.by, this.reel.run] : [])]) if (i >= 0 && !here.has(i) && !this.away.has(i)) this.away.set(i, now);
     for (const i of here) this.away.delete(i);
     if (this.reel?.hold && this.waiting.size === 0) this.release(now);
   }
 
-  /** What guest `i` put on belongs to nobody now. */
+  /** What guest `i` put on belongs to nobody now, and the remote they had goes back. */
   private disown(i: number): void {
     this.rename(i, -1);
   }
@@ -166,7 +188,7 @@ export class Programme {
   rename(from: number, to: number): void {
     const same = (c: Clip): Clip => (c.by === from ? { ...c, by: to } : c);
     this.next = this.next.map(same);
-    if (this.reel) this.reel = { ...this.reel, clip: same(this.reel.clip) };
+    if (this.reel) this.reel = { ...this.reel, clip: same(this.reel.clip), run: this.reel.run === from ? to : this.reel.run };
     if (this.waiting.delete(from)) this.waiting.add(to);
     const e = this.excused.get(from);
     if (e !== undefined) { this.excused.delete(from); this.excused.set(to, e); }
@@ -175,7 +197,7 @@ export class Programme {
 
   private start(clip: Clip, now: number): void {
     this.ready = Infinity; this.dry = 0;
-    this.reel = { clip, at: clip.from, t: now, rate: 1, paused: false, hold: true, mark: ++this.mark, live: false, long: 0 };
+    this.reel = { clip, at: clip.from, t: now, rate: 1, paused: false, hold: true, mark: ++this.mark, live: false, long: 0, run: -1, words: '', shifts: [] };
     this.wait(now);
     this.tell();
   }

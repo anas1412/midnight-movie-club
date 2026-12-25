@@ -2,6 +2,7 @@ import type { Reel } from '../net/protocol';
 import type { Player, Subtitles } from '../show/player';
 import { icon, type IconName } from './icons';
 import { slider } from './people';
+import { SUBTITLE_FILES } from '../film/subs';
 
 /** `4:09`, or `1:02:09` from an hour up. */
 export function clockFace(seconds: number): string {
@@ -21,17 +22,27 @@ export interface StripActions {
   volume(volume: number): void;
   subtitles(s: Subtitles): void;
   height(h: number): void;
+  /** Subtitle files chosen from this computer. */
+  add(files: File[]): void;
+  /** Shows the subtitles so many seconds later than written. */
+  shift(seconds: number): void;
+  /** Hands the remote to guest `i`. */
+  give(i: number): void;
   /** The share box: what comes next, and stopping. */
   list(): void;
   room(): void;
 }
 export interface StripView {
   reel: Reel; at: number; here: Player | null;
-  /** Whether the person here may run it, and who else to ask. */
-  mine: boolean; runner: string;
-  subtitles: Subtitles; height: number;
+  /** Whether the person here has the remote, and may hand it on or take it back. */
+  mine: boolean; gives: boolean;
+  /** Everyone in the room, and who of them has the remote; nobody for someone alone in the house. */
+  people: { i: number; name: string }[]; holder: number;
+  subtitles: Subtitles; shift: number; height: number;
 }
-type Choice = 'subtitles' | 'speed' | 'height';
+type Choice = 'subtitles' | 'speed' | 'height' | 'remote';
+/** How far one press moves the subtitles, in seconds. */
+const NUDGE = 0.5;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -56,9 +67,12 @@ export class Strip {
   private sound: HTMLInputElement;
   private mute: HTMLElement;
   private roomKey: HTMLElement;
+  private files: HTMLInputElement;
   private open: Choice | null = null;
   /** The subtitle list shows the languages to translate into. */
   private translating = false;
+  /** A file is being chosen: the list stays until it is. */
+  private adding = false;
   private drawn = '';
   private dragging = false;
   private touchedAt = 0;
@@ -86,7 +100,7 @@ export class Strip {
       const b = this.button(row, name, ' ', key, () => this.choose(c));
       return { root: b, label: b.querySelector('span:not(.icon)')! };
     };
-    this.buttons = { subtitles: choice('subtitles', 'captions', 'C'), speed: choice('speed', 'speed', ''), height: choice('height', 'picture', '') };
+    this.buttons = { subtitles: choice('subtitles', 'captions', 'C'), speed: choice('speed', 'speed', ''), height: choice('height', 'picture', ''), remote: choice('remote', 'remote', '') };
     const sound = el('label', 'item', row);
     sound.append(icon('sound'));
     this.sound = slider('Volume of the big screen', (v) => on.volume(v));
@@ -97,6 +111,10 @@ export class Strip {
     this.mute.textContent = 'No sound';
     this.button(row, 'list', 'Up next', 'T', () => on.list());
     this.roomKey = this.button(row, 'watch', 'Back to the room', 'V', () => on.room());
+    const files = this.files = el('input', 'off', root);
+    files.type = 'file'; files.multiple = true; files.accept = SUBTITLE_FILES;
+    // Emptied, so that the same file can be chosen again.
+    files.addEventListener('change', () => { const chosen = [...files.files ?? []]; files.value = ''; if (chosen.length) { this.choose(null); on.add(chosen); } });
     new ResizeObserver(() => { this.height = root.offsetHeight; }).observe(root);
     for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, () => { this.touchedAt = performance.now(); }, { passive: true });
   }
@@ -113,12 +131,14 @@ export class Strip {
 
   /** Opens what there is to choose from, or closes it. */
   choose(c: Choice | null): void {
-    const none = (c === 'subtitles' && !this.view?.here?.tracks.length) || (c === 'height' && !this.sizes);
+    const none = (c === 'subtitles' && !this.reads) || (c === 'height' && !this.sizes) || (c === 'remote' && !this.view?.gives);
     this.translating = false;
     this.open = c === this.open || none ? null : c;
     this.touchedAt = performance.now();
     this.draw();
   }
+  /** Whether there are subtitles to choose from, or a way to add some. */
+  private get reads(): boolean { const p = this.view?.here; return !!p && (p.draws || p.tracks.length > 0); }
   /** Whether there is more than one height to choose from. */
   private get sizes(): boolean { return (this.view?.here?.heights.length ?? 0) > 1; }
   get choosing(): boolean { return this.open !== null; }
@@ -156,7 +176,7 @@ export class Strip {
       this.sayTime(at);
     }
     const track = here && [...here.tracks, ...here.translations].find((t) => t.code === view.subtitles.code);
-    this.buttons.subtitles.root.classList.toggle('off', !here?.tracks.length);
+    this.buttons.subtitles.root.classList.toggle('off', !this.reads);
     this.buttons.subtitles.root.classList.toggle('lit', !!track);
     say(this.buttons.subtitles.label, track?.name ?? 'Subtitles');
     this.buttons.speed.root.classList.toggle('off', !mine || reel.live || (here?.rates.length ?? 0) < 2);
@@ -169,15 +189,21 @@ export class Strip {
     this.buttons.height.root.disabled = !this.sizes;
     if (this.open === 'height' && !this.sizes) this.open = null;
     say(this.buttons.height.label, `${here?.height ?? 0}p`);
+    const { people, holder, gives } = view, who = people.find((p) => p.i === holder);
+    this.buttons.remote.root.classList.toggle('off', !who);
+    this.buttons.remote.root.classList.toggle('lit', mine);
+    this.buttons.remote.root.disabled = !gives;
+    if (this.open === 'remote' && !(who && gives)) this.open = null;
+    say(this.buttons.remote.label, mine ? 'You have the remote' : `${who?.name ?? ''} has the remote`);
     this.draw();
   }
 
   private fill(): void { this.line.style.setProperty('--at', `${(Number(this.line.value) / Number(this.line.max)) * 100}%`); }
 
   private sayTime(at: number): void {
-    const { reel, mine, runner } = this.view!;
+    const { reel, mine } = this.view!;
     const where = reel.live ? 'Live' : reel.long ? `${clockFace(at)} / ${clockFace(reel.long)}` : clockFace(at);
-    say(this.time, reel.hold && !reel.paused ? (this.view!.here && at > this.view!.here.ready - 3 ? 'Waiting for more of the video' : 'Waiting for everyone') : reel.paused && !mine ? `${where} · Paused` : mine ? where : `${where} · ${runner} can pause and skip`);
+    say(this.time, reel.hold && !reel.paused ? (this.view!.here && at > this.view!.here.ready - 3 ? 'Waiting for more of the video' : 'Waiting for everyone') : reel.paused && !mine ? `${where} · Paused` : where);
   }
 
   private draw(): void {
@@ -185,26 +211,32 @@ export class Strip {
     if (!v || !this.open) { if (this.drawn) { this.choices.replaceChildren(); this.drawn = ''; } return; }
     const language = (t: { code: string; name: string }): [string, boolean, () => void] => [t.name, t.code === v.subtitles.code, () => this.on.subtitles({ ...v.subtitles, code: t.code })];
     const own = v.here?.tracks ?? [], more = (v.here?.translations ?? []).filter((t) => !own.some((o) => o.code === t.code)), into = more.find((t) => t.code === v.subtitles.code);
-    const options: [string, boolean, () => void][] = this.open === 'speed'
+    const options: [string, boolean, () => void][] = this.open === 'remote'
+      ? v.people.map((p) => [p.name, p.i === v.holder, () => this.on.give(p.i)])
+      : this.open === 'speed'
       ? (v.here?.rates ?? []).map((r) => [`${r}×`, r === v.reel.rate, () => this.on.rate(r)])
       : this.open === 'height'
         ? [['Best for this screen', v.height === 0, () => this.on.height(0)], ...(v.here?.heights ?? []).map((h, _, all): [string, boolean, () => void] => [`${h}p`, v.height > 0 && h === (all.find((x) => x <= v.height) ?? all.at(-1)), () => this.on.height(h)])]
-        : this.translating ? more.map(language) : [['Off', !v.subtitles.code, () => this.on.subtitles({ ...v.subtitles, code: '' })],
+        : this.translating ? more.map(language) : [['Off', ![...own, ...more].some((t) => t.code === v.subtitles.code), () => this.on.subtitles({ ...v.subtitles, code: '' })],
           ...own.map(language),
-          ...(more.length ? [[into ? `Translated: ${into.name}` : 'Translate', !!into, () => { this.translating = true; }] as [string, boolean, () => void]] : [])];
+          ...(more.length ? [[into ? `Translated: ${into.name}` : 'Translate', !!into, () => { this.translating = true; }] as [string, boolean, () => void]] : []),
+          ...(v.here?.draws ? [['Add a file', false, () => { this.adding = true; this.files.click(); }] as [string, boolean, () => void]] : [])];
+    const by = Math.abs(v.shift);
+    const times: typeof options = this.open === 'subtitles' && v.here?.draws && own.some((t) => t.code === v.subtitles.code)
+      ? [['Show earlier', false, () => this.on.shift(v.shift - NUDGE)], [by ? `${by} s ${v.shift > 0 ? 'later' : 'earlier'}` : 'On time', by > 0, () => this.on.shift(0)], ['Show later', false, () => this.on.shift(v.shift + NUDGE)]] : [];
     const sizes: typeof options = this.open === 'subtitles' && v.subtitles.code ? SIZES.map(([name, size]) => [name, size === v.subtitles.size, () => this.on.subtitles({ ...v.subtitles, size })]) : [];
-    const now = JSON.stringify([this.open, options, sizes]);
+    const now = JSON.stringify([this.open, options, sizes, times]);
     if (now === this.drawn) return;
     this.drawn = now;
     this.choices.replaceChildren();
-    for (const list of [sizes, options]) {
+    for (const list of [sizes, times, options]) {
       if (!list.length) continue;
       const row = el('div', 'strip-options', this.choices);
       for (const [name, lit, pick] of list) {
         const b = el('button', lit ? 'press lit' : 'press', row);
         b.type = 'button'; b.textContent = name; b.ariaPressed = String(lit);
-        // A size is tried against the last; anything else is chosen once.
-        b.addEventListener('click', () => { { const was = this.translating; pick(); if (list !== sizes && this.translating === was) this.choose(null); else this.draw(); } });
+        // Sizes and times are tried one after another; anything else is chosen once.
+        b.addEventListener('click', () => { const was = this.translating; this.adding = false; pick(); if (list === options && this.translating === was && !this.adding) this.choose(null); else this.draw(); });
       }
     }
   }

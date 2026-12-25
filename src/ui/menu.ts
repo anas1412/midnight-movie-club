@@ -15,6 +15,8 @@ export interface MenuActions {
   leave(): void;
   /** Host only: hand the room to guest `i`. */
   giveHost(i: number): void;
+  /** Hands the film's remote to guest `i`, or takes it back. */
+  giveRemote(i: number | null): void;
 }
 
 /** What a prop's plates show. */

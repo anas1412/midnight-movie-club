@@ -30,8 +30,9 @@ import { ScreenShare } from './show/share';
 import { Cinema } from './show/cinema';
 import { lookUp, readLink } from './show/clip';
 import { ACCEPT, isSubtitles, Sending } from './film/sending';
-import { STORE, wantFilm } from './film/store';
-import { HEIGHTS } from './show/player';
+import { Giving, readFiles } from './film/late';
+import { Refusal, STORE, wantFilm } from './film/store';
+import { HEIGHTS, type Subtitles } from './show/player';
 import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
 import { loudnessAt, Tube } from './show/tube';
@@ -127,7 +128,7 @@ const post = new Post(renderer, scene, camera, quality);
 
 // What the hall's props and the pause screen do; filled in once the house is ready.
 const menuActions: MenuActions = {
-  host: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, giveHost: () => {},
+  host: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, giveHost: () => {}, giveRemote: () => {},
 };
 
 /** How many pixels the graphics card can draw in time, once it has been tried (`tryOut`, below). Loading goes by the best, so that a card that keeps up is never resized. */
@@ -920,6 +921,7 @@ Object.assign(menuActions, {
   },
   copyLink,
   giveHost: (i: number) => session.giveHost(i),
+  giveRemote: (i: number | null) => run({ do: 'give', to: i ?? session.me }),
   leave: () => {
     // Out of the room and back to the street. In a shared room the others stay, and see you go;
     // if this was the host, the next guest in line takes the room over once you are out.
@@ -968,7 +970,7 @@ const MIC_SAYS: Record<Mic, string> = {
 };
 /** Starts sound for a shared room. Called from the click that hosts or joins. */
 const armVoice = (): void => { voice.arm(); session.setVoice(voice.out); };
-const listPeople = (): void => hud.people.show(session.online && session.me >= 0 ? [...taken].sort((a, b) => a - b).map((i) => ({ i, name: nameOf(i), guest: players[i].character.name, host: i === session.hostIndex, you: players[i] === player, ...voiceOf(i) })) : [], session.isHost);
+const listPeople = (): void => hud.people.show(session.online && session.me >= 0 ? [...taken].sort((a, b) => a - b).map((i) => ({ i, name: nameOf(i), guest: players[i].character.name, host: i === session.hostIndex, you: i === session.me, ...voiceOf(i) })) : [], session.isHost, cinema.reel && { holder: cinema.holder, may: cinema.may('give') });
 const state = new StateMachine('title');
 hud.setState('title');
 hud.setTaught(settings.taught);
@@ -1033,12 +1035,13 @@ const session = new Session(players.length, {
       session.pick(mine);
       return;
     }
+    if (dressing) stopDressing();
     const other = free(mine, 1);
     if (other < 0) { callSays('That room is full', true); session.close(); return; }
     const was = player.character.name;
     wear(other);
-    if (using !== calling) {
-      // Rung by the house, with no prop in hand to choose on: ask for the next free guest. The mirror changes it later.
+    if (!calling || using !== calling) {
+      // Rung by the house, or back after a lost line, with no prop in hand to choose on: ask for the next free guest. The mirror changes it later.
       cameAs = `Someone there was already the ${was}, so you came as the ${player.character.name}: the mirror in the hall changes that. `;
       where.show({ step: 'busy', text: `Asking for the ${player.character.name}` });
       session.pick(other);
@@ -1048,7 +1051,9 @@ const session = new Session(players.length, {
     where.show({ step: 'pick', name: player.character.name, go: 'Ask for them' });
   },
   assigned: (i) => {
+    // Whatever was being tried on, or had been asked for before the line was lost, this is who you are.
     if (players[i] !== player) wear(i);
+    if (dressing) stopDressing();
     player.remote = null;
     hud.setOnline(true);
     // Through on the telephone: you are in the room, and they see you once you go up.
@@ -1084,6 +1089,9 @@ const session = new Session(players.length, {
     for (const i of guests) taken.add(i);
     cinema.roster(guests);
     attend();
+    remoteWas = { id: cinema.reel?.clip.id ?? '', holder: cinema.holder };
+    // Someone has come in as the guest being tried on at the mirror: it is theirs, so step on to the next one.
+    if (dressing && !dressing.asked && players.indexOf(player) !== dressing.from && taken.has(players.indexOf(player))) turnDressing(1);
     netLine();
     listPeople();
   },
@@ -1131,11 +1139,11 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze;
-  return { i: players.indexOf(player), x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, speed: walk ? walk.speed : player.pace, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
-// Nothing is sent while a guest is only being tried on: the room still knows you as who you were.
-setInterval(() => { if (session.online && session.me >= 0 && !dressing) session.sendState(snapshot()); }, 66);
+// While another guest is only being tried on, the room goes on seeing you as who you were.
+setInterval(() => { if (session.online && session.me >= 0) session.sendState(snapshot()); }, 66);
 const roomParam = (params.get('room') ?? '').toUpperCase();
 // Chat: Enter opens the line, Enter sends it. Your own words show at once; the room gets them over the link.
 const talkers = new Talkers(hud.element, sight);
@@ -1190,6 +1198,16 @@ const turnChannel = (by: -1 | 1): void => {
 const stage = new Stage(document.body, canvas);
 const bigScreen = screen.corners();
 let reelWas = '';
+/** The clip that was on and who had its remote, as last seen here. */
+let remoteWas = { id: '', holder: -1 };
+/** Tells the person here when the film's remote changes hands. */
+const sayRemote = (id: string): void => {
+  const was = remoteWas, holder = cinema.holder;
+  if (id === was.id && holder === was.holder) return;
+  remoteWas = { id, holder };
+  listPeople();
+  if (session.online && id && id === was.id) hud.say(cinema.mine ? 'You have the remote' : `${nameOf(holder)} has the remote`);
+};
 const cinema = new Cinema({
   now: () => session.clock.now(),
   master: () => !session.online || session.isHost,
@@ -1202,6 +1220,7 @@ const cinema = new Cinema({
   tellReel: (reel, next) => session.tellReel(reel, next),
   changed: () => {
     const id = cinema.reel?.clip.id ?? '';
+    sayRemote(id);
     if (id === reelWas) return;
     reelWas = id;
     // It takes the place of any screen being shared: the host ends a guest's, everyone their own.
@@ -1223,24 +1242,47 @@ const skipBy = (by: number): void => {
 };
 /** Something done to the film by the person here, who may not be the one to do it. */
 const run = (ask: Parameters<Cinema['ask']>[0]): void => {
-  if (!cinema.ask(ask)) hud.say(cinema.reel?.live && cinema.mine ? 'This is live: there is nothing to skip to' : `Only ${runner()} can do that`);
-};
-/** Who may pause and skip, in words. */
-const runner = (): string => {
-  const by = cinema.reel?.clip.by ?? -1, host = session.hostIndex;
-  return by < 0 || by === host ? 'the host' : `${nameOf(by)} or the host`;
+  if (!cinema.ask(ask)) hud.say(cinema.reel?.live && cinema.mine ? 'This is live: there is nothing to skip to' : `${nameOf(cinema.holder)} has the remote${cinema.may('give') ? '. Take it back in the film\'s controls' : ''}`);
 };
 const toggleFilm = (): void => run({ do: cinema.reel?.paused ? 'play' : 'pause' });
+const chooseSubtitles = (s: Subtitles): void => { settings.subtitles = s.code; settings.subtitleSize = s.size; saveSettings(settings); wishes(); cinema.setSubtitles(s, true); };
 const strip = new Strip(hud.element, {
   toggle: toggleFilm, skip: skipBy,
   seek: (at) => { if (at > (cinema.here?.ready ?? Infinity)) hud.say('That part of the video is not here yet'); run({ do: 'seek', at }); },
   rate: (rate) => run({ do: 'rate', rate }),
   volume: (v) => { settings.volume = v; settings.muted = false; saveSettings(settings); applySound(); },
-  subtitles: (s) => { settings.subtitles = s.code; settings.subtitleSize = s.size; saveSettings(settings); wishes(); cinema.setSubtitles(s, true); },
+  subtitles: chooseSubtitles,
   height: (h) => { settings.height = h; saveSettings(settings); wishes(); },
+  add: (files) => void addSubtitles(files), shift: (s) => cinema.setShift(s),
+  give: (i) => { if (i !== cinema.holder) run({ do: 'give', to: i }); },
   list: () => toggleShow(),
   room: () => act('view'),
 });
+/** Ways this person has of giving subtitles to everyone, by the clip they put on. */
+const givings = new Map<string, Giving>();
+/**
+ * Subtitles from this computer for what is on now. The person here has them at once; if they put it on, everyone
+ * gets them too, and otherwise they are theirs alone.
+ */
+const addSubtitles = async (files: File[]): Promise<void> => {
+  const reel = cinema.reel, here = cinema.here;
+  if (!reel || !here?.draws) return;
+  const { id } = reel.clip, { tracks, why } = await readFiles(files, here.tracks.map((t) => t.name));
+  if (cinema.reel?.clip.id !== id) return;
+  if (!tracks.length) { hud.say(why); return; }
+  cinema.addOwn(tracks);
+  chooseSubtitles({ code: tracks.at(-1)!.code, size: settings.subtitleSize });
+  if (!cinema.may('words')) { hud.say(why || 'Subtitles added, for you alone'); return; }
+  // Alone in the house too: whoever comes in later finds them there.
+  const others = session.online;
+  if (!others) hud.say(why || 'Subtitles added');
+  const giving = givings.get(id) ?? new Giving(() => films.get(id)?.film.place ?? null);
+  givings.set(id, giving);
+  try {
+    const ref = await giving.give(cinema.lend(tracks));
+    if (cinema.ask({ do: 'words', id, ref }) && others) hud.say(why || 'Subtitles added for everyone');
+  } catch (e) { if (others) hud.say(`Only you have these subtitles. ${e instanceof Refusal ? e.message : 'They could not be sent to the others'}`, true); }
+};
 /** This person's own video, from the choosing of its file until it starts. */
 let draft: Sending | null = null, draftNote = '';
 /** Those of theirs that are on or in line, by the clip they became, and when each was last seen there. */
@@ -1279,16 +1321,19 @@ setInterval(() => {
   for (const [id, f] of films) {
     if (here.has(id)) f.seen = now; else if (now - f.seen > FORGET) { f.film.stop(); films.delete(id); }
   }
+  for (const [id, g] of givings) if (here.has(id)) g.seen = now; else if (now - g.seen > FORGET) { g.stop(); givings.delete(id); }
 }, 1000);
 // The host speaks for the room: what is on and in line is kept, whoever put it there.
 setInterval(() => {
   if (session.online && !session.isHost) return;
-  for (const c of [cinema.reel?.clip, ...cinema.next]) if (c?.kind === 'film') wantFilm(c.ref);
+  const wanted = new Set([cinema.reel?.clip, ...cinema.next].flatMap((c) => (c?.kind === 'film' ? [c.ref] : [])));
+  if (cinema.reel?.words) wanted.add(cinema.reel.words.split('/')[0]);
+  for (const id of wanted) wantFilm(id);
 }, 300_000);
 // Closing the page cuts off a film that is still going up, for everyone.
 addEventListener('beforeunload', (e) => { if ([...films.values()].some((f) => f.film.state === 'sending')) e.preventDefault(); });
 // With nobody left to watch them they go at once; the store clears away any others in time.
-addEventListener('pagehide', () => { draft?.stop(); if (!session.online || taken.size < 2) for (const { film } of films.values()) film.stop(); });
+addEventListener('pagehide', () => { draft?.stop(); if (!session.online || taken.size < 2) { for (const { film } of films.values()) film.stop(); for (const g of givings.values()) g.stop(); } });
 
 const shareBox = new ShareBox(hud.element, STORE ? ACCEPT : '', {
   files: (files) => {
@@ -1298,7 +1343,11 @@ const shareBox = new ShareBox(hud.element, STORE ? ACCEPT : '', {
       if (!mayAdd()) { hud.say('The host has locked sharing in this room'); return; }
       draft?.stop();
       const d = draft = new Sending(video, () => { if (d === draft) showDraft(); else if (d.state === 'failed' && d.why) { hud.say(d.why); d.why = ''; } });
-    } else if (!draft) { hud.say('Pick the video too, not only its subtitles'); return; }
+    } else if (!draft) {
+      // On their own they are for what is on already, where it can show them.
+      if (cinema.here?.draws) void addSubtitles(words); else hud.say('Pick the video too, not only its subtitles');
+      return;
+    }
     const d = draft!;
     showDraft();
     if (words.length) void d.add(words).then((why) => { if (d === draft) { draftNote = why; showDraft(); } });
@@ -1641,9 +1690,9 @@ const frame = (dt: number, time: number): void => {
   stripRoom = lerp(stripRoom, out ? strip.height : 0, damp(10, dt));
   if (reel && performance.now() - drawnAt > 200) {
     drawnAt = performance.now();
-    strip.update({ reel, at: cinema.at, here: cinema.here, mine: cinema.mine, runner: runner(), subtitles: cinema.words, height: settings.height }, leanIn);
+    strip.update({ reel, at: cinema.at, here: cinema.here, mine: cinema.mine, gives: cinema.may('give'), people: session.online && taken.size > 1 ? [...taken].sort((a, b) => a - b).map((i) => ({ i, name: i === session.me ? 'You' : nameOf(i) })) : [], holder: cinema.holder, subtitles: cinema.words, shift: cinema.shift, height: settings.height }, leanIn);
   } else if (!reel) strip.update(null, false);
-  if (shareBox.open) shareBox.update(reel, cinema.next, cinema.mine, (c) => session.me === c.by || !session.online || session.isHost, nameOf, (c) => { const f = films.get(c.id)?.film; return f?.state === 'sending' ? `${f.percent}% sent, keep this page open` : ''; });
+  if (shareBox.open) shareBox.update(reel, cinema.next, cinema.may('stop'), (c) => session.me === c.by || !session.online || session.isHost, nameOf, (c) => { const f = films.get(c.id)?.film; return f?.state === 'sending' ? `${f.percent}% sent, keep this page open` : ''; });
   if (bare && reel) {
     for (const p of players) p.character.group.visible = false;
     stage.fit(innerWidth - boxRoom, innerHeight - stripRoom);

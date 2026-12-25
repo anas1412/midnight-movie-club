@@ -29,14 +29,19 @@ export class People {
   private root: HTMLElement;
   private rows = new Map<number, HTMLElement>();
 
-  constructor(parent: HTMLElement, private change: (i: number, volume: number, muted: boolean) => void, private give: (i: number) => void) {
+  constructor(parent: HTMLElement, private change: (i: number, volume: number, muted: boolean) => void, private give: (i: number) => void,
+    /** Hands the remote to guest `i`, or takes it back. */
+    private hand: (i: number | null) => void) {
     this.root = document.createElement('div');
     this.root.className = 'people';
     parent.appendChild(this.root);
   }
 
-  /** `hosting`: this browser hosts the room, so each other person gets a crown that hands it to them. */
-  show(list: Person[], hosting = false): void {
+  /**
+   * `hosting`: this browser hosts the room, so each other person gets a crown that hands it to them.
+   * `remote`: a film is on. Whoever has its remote is marked, and if the person here `may`, they hand it on or take it back with it.
+   */
+  show(list: Person[], hosting = false, remote: { holder: number; may: boolean } | null = null): void {
     this.root.replaceChildren();
     this.rows.clear();
     for (const p of list) {
@@ -52,6 +57,18 @@ export class People {
       volume.value = String(p.muted ? 0 : Math.round(p.volume * 100));
       volume.style.setProperty('--at', `${volume.value}%`);
       row.append(face, name, volume);
+      if (remote && (remote.may || remote.holder === p.i)) {
+        const has = remote.holder === p.i, mark = remote.may ? document.createElement('button') : icon('remote');
+        mark.classList.add('crown');
+        mark.classList.toggle('lit', has);
+        mark.title = has ? `${p.name} has the remote${remote.may ? '. Take it back' : ''}` : `Give ${p.name} the remote`;
+        if (mark instanceof HTMLButtonElement) {
+          mark.type = 'button'; mark.classList.add('press'); mark.ariaLabel = mark.title;
+          mark.append(icon('remote'));
+          mark.addEventListener('click', () => { mark.blur(); this.hand(has ? null : p.i); });
+        }
+        row.append(mark);
+      }
       if (hosting) {
         const crown = document.createElement('button');
         crown.type = 'button'; crown.className = 'press crown';

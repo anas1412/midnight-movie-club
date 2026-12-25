@@ -18,7 +18,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 23;
+export const PROTOCOL = 24;
 
 /** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
 export const NAME_LIMIT = 14;
@@ -63,6 +63,12 @@ export interface Reel {
   live: boolean;
   /** How long it is in seconds, or 0 while nobody knows. */
   long: number;
+  /** The guest the remote was handed to, or -1 while it is with whoever put the clip on (see `holderOf`). */
+  run: number;
+  /** Where the subtitles are that were added for everyone since it started (see `film/late.ts`), or ''. */
+  words: string;
+  /** How many seconds later than written each set of subtitles is shown to everyone, by its code. */
+  shifts: [string, number][];
 }
 
 /** What someone wants done with the big screen. The host decides whether they may. */
@@ -72,7 +78,12 @@ export type Ask =
   | { do: 'drop'; id: string }
   | { do: 'play' } | { do: 'pause' } | { do: 'stop' } | { do: 'next' }
   | { do: 'seek'; at: number }
-  | { do: 'rate'; rate: number };
+  | { do: 'rate'; rate: number }
+  /** Hands the remote to guest `to`. */
+  | { do: 'give'; to: number }
+  /** Subtitles for everyone, for clip `id`: where they are, or how many seconds later one set of them is shown. */
+  | { do: 'words'; id: string; ref: string }
+  | { do: 'shift'; id: string; code: string; by: number };
 
 export type Message =
   /** Host to someone at the door: which guests are already taken. Sent again if their pick was just taken. */
@@ -132,6 +143,12 @@ const some = (v: unknown, max: number): v is number => num(v) && v >= 0 && v <= 
 /** A week, in seconds: longer than any film, though a live stream's clock may run past it. */
 const AGES = 1e9;
 
+/** The furthest subtitles can be moved, in seconds, and how many sets of them are remembered as moved. */
+export const FURTHEST = 600, MOVED = 20;
+const isWords = (v: unknown): v is string => typeof v === 'string' && /^([a-z0-9]{32}\/\d{2})?$/.test(v);
+const isCode = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 40;
+const isShift = (v: unknown): v is number => num(v) && Math.abs(v) <= FURTHEST;
+
 const isClip = (v: unknown): v is Clip => {
   const c = v as Record<string, unknown> | null;
   return typeof c === 'object' && c !== null && validKey(c.id) && index(c.by) && some(c.from, 86400) && typeof c.title === 'string' && c.title.length <= 240
@@ -140,7 +157,8 @@ const isClip = (v: unknown): v is Clip => {
 const isReel = (v: unknown): v is Reel => {
   const r = v as Record<string, unknown> | null;
   return typeof r === 'object' && r !== null && isClip(r.clip) && some(r.at, AGES) && num(r.t) && num(r.rate) && r.rate >= 0.25 && r.rate <= 2
-    && typeof r.paused === 'boolean' && typeof r.hold === 'boolean' && typeof r.live === 'boolean' && some(r.mark, AGES) && some(r.long, AGES);
+    && typeof r.paused === 'boolean' && typeof r.hold === 'boolean' && typeof r.live === 'boolean' && some(r.mark, AGES) && some(r.long, AGES)
+    && index(r.run) && isWords(r.words) && Array.isArray(r.shifts) && r.shifts.length <= MOVED && r.shifts.every((s) => Array.isArray(s) && s.length === 2 && isCode(s[0]) && isShift(s[1]));
 };
 const isAsk = (v: unknown): v is Ask => {
   const a = v as Record<string, unknown> | null;
@@ -151,6 +169,9 @@ const isAsk = (v: unknown): v is Ask => {
     case 'drop': return validKey(a.id);
     case 'seek': return some(a.at, AGES);
     case 'rate': return num(a.rate) && a.rate >= 0.25 && a.rate <= 2;
+    case 'give': return index(a.to) && a.to >= 0;
+    case 'words': return validKey(a.id) && isWords(a.ref) && a.ref !== '';
+    case 'shift': return validKey(a.id) && isCode(a.code) && isShift(a.by);
     default: return false;
   }
 };

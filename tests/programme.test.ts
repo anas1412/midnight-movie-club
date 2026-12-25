@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isMessage, type Clip } from '../src/net/protocol';
-import { AWAY, EDGE, EXCUSED, GIVEN_UP, LEAD, LINE, PATIENCE, placeOf, Programme } from '../src/show/programme';
+import { AWAY, EDGE, EXCUSED, GIVEN_UP, holderOf, LEAD, LINE, PATIENCE, placeOf, Programme } from '../src/show/programme';
 
 const clip = (n: number, by = -1): Clip => ({ id: String(n).padStart(16, '0'), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: `Clip ${n}`, by, from: 0 });
 const HOST = 0;
@@ -64,13 +64,15 @@ describe('what is on the big screen', () => {
     here = [0, 1]; p.present(here, 10200);
     expect(p.reel!.hold).toBe(false);
   });
-  it('is run by whoever put it on and by the host, and by nobody else', () => {
+  it('is run by whoever put it on, and stopped by them and the host', () => {
     ask(1, { do: 'add', clip: clip(1) }); ready(0);
     for (const a of [{ do: 'pause' }, { do: 'stop' }, { do: 'next' }, { do: 'seek', at: 9 }, { do: 'rate', rate: 2 }] as const) expect(ask(2, a, 1000)).toBe(false);
     expect(ask(1, { do: 'pause' }, 4000)).toBe(true);
     expect(at(9000)).toBeCloseTo(4);
-    expect(ask(0, { do: 'play' }, 9000)).toBe(true);
+    expect(ask(0, { do: 'play' }, 9000)).toBe(false);
+    expect(ask(1, { do: 'play' }, 9000)).toBe(true);
     expect(at(10000)).toBeCloseTo(5);
+    expect(ask(0, { do: 'stop' }, 11000)).toBe(true);
   });
   it('keeps its place when its speed changes', () => {
     ask(0, { do: 'add', clip: clip(1) }); ready(0);
@@ -111,6 +113,61 @@ describe('what is on the big screen', () => {
     ready(0); ask(0, { do: 'seek', at: 30 }, 1000);
     for (const i of here) p.cue(i, old, true, 1100);
     expect(p.reel!.hold).toBe(true);
+  });
+});
+
+describe('the remote', () => {
+  const holder = (): number => holderOf(p.reel!, HOST, here);
+  beforeEach(() => { ask(1, { do: 'add', clip: clip(1) }); ready(0); });
+  it('is with one person at a time, and handed on by whoever has it', () => {
+    expect(holder()).toBe(1);
+    expect(ask(2, { do: 'give', to: 2 })).toBe(false);
+    expect(ask(1, { do: 'give', to: 2 })).toBe(true);
+    expect(holder()).toBe(2);
+    expect(ask(1, { do: 'pause' }, 1000)).toBe(false);
+    expect(ask(2, { do: 'pause' }, 1000)).toBe(true);
+    expect(ask(2, { do: 'give', to: 0 })).toBe(true);
+    expect(holder()).toBe(0);
+  });
+  it('can be taken back by the host and by whoever put the clip on, and goes to nobody who is not here', () => {
+    ask(1, { do: 'give', to: 2 });
+    expect(ask(0, { do: 'give', to: 0 })).toBe(true); expect(holder()).toBe(0);
+    expect(ask(1, { do: 'give', to: 1 })).toBe(true); expect(holder()).toBe(1);
+    expect(ask(1, { do: 'give', to: 5 })).toBe(false);
+  });
+  it('goes back while whoever has it is out, and for good once they stay away', () => {
+    ask(1, { do: 'give', to: 2 });
+    here = [0, 1]; p.present(here, 1000); expect(holder()).toBe(1);
+    here = [0, 1, 2]; p.present(here, 2000); p.tick(3000 + AWAY); expect(holder()).toBe(2);
+    here = [0, 1]; p.present(here, 50000); p.tick(50001 + AWAY);
+    here = [0, 1, 2]; p.present(here, 90000); expect(holder()).toBe(1);
+  });
+  it('is the host\'s when whoever put the clip on is out too', () => { here = [0, 2]; p.present(here, 1000); expect(holder()).toBe(0); });
+  it('stays with the person when they change guest', () => { ask(1, { do: 'give', to: 2 }); here = [0, 1, 7]; p.rename(2, 7); expect(holder()).toBe(7); });
+  it('starts again with whoever put the next clip on', () => {
+    ask(0, { do: 'add', clip: clip(2) }); ask(1, { do: 'give', to: 2 }); ask(2, { do: 'next' }, 1000);
+    expect(p.reel!.clip.by).toBe(0); expect(holder()).toBe(0);
+  });
+});
+
+describe('subtitles added to what is on', () => {
+  const ref = `${'a'.repeat(32)}/50`;
+  beforeEach(() => { ask(1, { do: 'add', clip: clip(1) }); ready(0); });
+  it('come for everyone from whoever put it on, whoever has the remote', () => {
+    ask(1, { do: 'give', to: 2 });
+    expect(ask(2, { do: 'words', id: clip(1).id, ref })).toBe(false);
+    expect(ask(1, { do: 'words', id: clip(1).id, ref })).toBe(true);
+    expect(p.reel!.words).toBe(ref);
+  });
+  it('are not taken for those of the clip after it', () => {
+    ask(1, { do: 'add', clip: clip(2) }); ask(1, { do: 'words', id: clip(1).id, ref }); ask(1, { do: 'next' }, 1000);
+    expect(p.reel!.words).toBe('');
+    expect(ask(1, { do: 'words', id: clip(1).id, ref })).toBe(false);
+  });
+  it('move in time, each set by itself', () => {
+    const move = (code: string, by: number): boolean => ask(1, { do: 'shift', id: clip(1).id, code, by });
+    move('en', 1); move('fr', -0.5); move('en', 1.5);
+    expect(p.reel!.shifts).toEqual([['fr', -0.5], ['en', 1.5]]);
   });
 });
 
@@ -160,11 +217,14 @@ describe('who is in the room', () => {
 });
 
 it('lets through only messages that are what they say', () => {
-  const reel = { clip: clip(1, 1), at: 0, t: 5, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0 };
+  const reel = { clip: clip(1, 1), at: 0, t: 5, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] };
   expect(isMessage({ t: 'reel', reel, next: [clip(2)], h: 1 })).toBe(true);
   expect(isMessage({ t: 'reel', reel: null, next: [], h: 1 })).toBe(true);
-  for (const bad of [{ rate: 50 }, { at: NaN }, { clip: { ...clip(1), ref: 'x"><script>' } }, { clip: { ...clip(1), kind: 'link', ref: 'javascript:alert(1)' } }, { clip: { ...clip(1), kind: 'link', ref: 'http://a.b/c.mp4' } }]) expect(isMessage({ t: 'reel', reel: { ...reel, ...bad }, next: [], h: 1 })).toBe(false);
+  for (const bad of [{ run: 'x' }, { words: '../../film.json' }, { shifts: [['en', 1e9]] }, { rate: 50 }, { at: NaN }, { clip: { ...clip(1), ref: 'x"><script>' } }, { clip: { ...clip(1), kind: 'link', ref: 'javascript:alert(1)' } }, { clip: { ...clip(1), kind: 'link', ref: 'http://a.b/c.mp4' } }]) expect(isMessage({ t: 'reel', reel: { ...reel, ...bad }, next: [], h: 1 })).toBe(false);
   expect(isMessage({ t: 'ask', ask: { do: 'seek', at: 5 } })).toBe(true);
   expect(isMessage({ t: 'ask', ask: { do: 'seek' } })).toBe(false);
   expect(isMessage({ t: 'ask', ask: { do: 'explode' } })).toBe(false);
+  expect(isMessage({ t: 'ask', ask: { do: 'give', to: 3 } })).toBe(true);
+  expect(isMessage({ t: 'ask', ask: { do: 'give', to: -1 } })).toBe(false);
+  expect(isMessage({ t: 'ask', ask: { do: 'words', id: clip(1).id, ref: 'https://a.b/c' } })).toBe(false);
 });

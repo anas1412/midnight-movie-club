@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { listUpTo } from '../src/film/list';
 import { mkvCues, mkvTracks } from '../src/film/mkv';
+import { languageIn, readFiles, readLate } from '../src/film/late';
 import { planFor, type Given } from '../src/film/plan';
 import { assText, decodeText, languageCode, languageOfFile, nameTracks, parseSubtitles } from '../src/film/subs';
 
@@ -77,4 +78,21 @@ describe('how a film is sent', () => {
   });
   it('4K comes down to full HD', () => { expect(planFor({ ...film, bytes: 20e9, width: 3840, height: 2160, plays: false, long: 3600 })).toMatchObject({ copy: false, height: 1080, rate: 6e6 }); });
   it('a wide film keeps its lines', () => { expect(planFor({ ...film, plays: false, long: 3600, height: 800 })).toMatchObject({ height: 800, rate: 6e6 }); });
+});
+
+describe('subtitles added later', () => {
+  const file = (name: string, text = '1\n00:00:01,000 --> 00:00:02,000\nHello'): File => new File([text], name);
+  it('get a name unlike those there already, and a code nobody else has', async () => {
+    const { tracks, why } = await readFiles([file('Film.en.srt'), file('Film.en.srt'), file('words.srt')], ['English']);
+    expect(why).toBe('');
+    expect(tracks.map((t) => t.name)).toEqual(['English 2', 'English 3', 'Subtitles']);
+    expect(tracks.map((t) => languageIn(t.code))).toEqual(['en', 'en', '']);
+    expect(new Set(tracks.map((t) => t.code)).size).toBe(3);
+    expect(tracks[0].cues).toEqual([{ a: 1, b: 2, t: 'Hello' }]);
+  });
+  it('say so when there are none in the file', async () => { expect(await readFiles([file('a.srt', 'nothing')], [])).toEqual({ tracks: [], why: 'There are no subtitles in a.srt' }); });
+  it('are looked at before they are believed', () => {
+    expect(readLate(null)).toEqual({ tracks: [], pick: '' });
+    expect(readLate({ tracks: [{ code: 'en~1', name: 'English', cues: [{ a: 1, b: 2, t: 'x' }, { a: 'no' }] }, { code: 5 }, null], pick: 'fr' })).toEqual({ tracks: [{ code: 'en~1', name: 'English', cues: [{ a: 1, b: 2, t: 'x' }] }], pick: '' });
+  });
 });

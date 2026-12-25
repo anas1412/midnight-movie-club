@@ -1,4 +1,7 @@
+import { cuesIn, type Added } from '../film/late';
+import type { Cue } from '../film/subs';
 import { tidyTitle } from './clip';
+import { Words } from './words';
 
 /** Subtitles a clip comes with. */
 export interface Track { code: string; name: string }
@@ -30,6 +33,8 @@ export interface Player {
   readonly ready: number;
   /** The subtitles whoever put it on chose for everyone, or ''. */
   readonly pick: string;
+  /** Whether this page draws its subtitles, so that it can be given more of them and show them earlier or later. */
+  readonly draws: boolean;
   /** False once it is known to have no sound this browser can play. */
   readonly audible: boolean;
   /** The height of the picture as it comes in now, or 0 when it does not say. */
@@ -49,6 +54,10 @@ export interface Player {
   /** Silences it while its picture is being brought up. */
   hush(on: boolean): void;
   setSubtitles(s: Subtitles): void;
+  /** Subtitles added since it started, besides its own. */
+  setAdded(tracks: readonly Added[]): void;
+  /** How many seconds later than written the subtitles on now are shown; fewer than none for earlier. */
+  setShift(seconds: number): void;
   setHeight(h: Height): void;
   dispose(): void;
 }
@@ -103,7 +112,7 @@ export class TubePlayer implements Player {
   private goal: number | null;
   long = 0; live = false; title = ''; height = 0; tracks: Track[] = []; translations: Track[] = [];
   rates: readonly number[] = [1]; skips = true;
-  readonly ready = Infinity; readonly pick = '';
+  readonly ready = Infinity; readonly pick = ''; readonly draws = false;
   /** It never says. */
   readonly audible = true;
   heights: readonly Height[] = [];
@@ -230,6 +239,8 @@ export class TubePlayer implements Player {
   setVolume(volume: number): void { if (volume !== this.volume) { this.volume = volume; this.sound(); } }
   hush(on: boolean): void { this.silent = on; this.sound(); }
   setSubtitles(s: Subtitles): void { this.subtitles = s; this.sayTracks(); }
+  setAdded(): void { /* It shows only its own. */ }
+  setShift(): void { /* They are where they are. */ }
   setHeight(h: Height): void {
     this.box = boxFor(h, devicePixelRatio);
     this.frame.width = String(this.box.w); this.frame.height = String(this.box.h);
@@ -243,7 +254,16 @@ export class FilePlayer implements Player {
   protected video = document.createElement('video');
   readonly heights: readonly Height[] = []; readonly box = { w: 1920, h: 1080 };
   readonly translations: readonly Track[] = []; readonly rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  readonly draws = true;
   private volume = 1;
+  private words = new Words();
+  private wish: Subtitles = { code: '', size: 0 };
+  private added: readonly Added[] = [];
+  private cues: Cue[] = [];
+  /** The subtitles `cues` are of. */
+  private reading = '';
+  private shift = 0;
+  private readonly drawing: number;
 
   /** Nothing is loaded before `reload`. */
   constructor(private ref: string, protected on: PlayerEvents) {
@@ -251,12 +271,15 @@ export class FilePlayer implements Player {
     v.playsInline = true; v.muted = true; v.preload = 'auto';
     v.addEventListener('error', () => this.broke());
     v.addEventListener('ended', () => this.on.ended());
-    this.el.append(v);
+    this.el.append(v, this.words.el);
+    this.drawing = window.setInterval(() => this.draw(), 80);
   }
 
   protected broke(): void { if (this.video.getAttribute('src')) this.on.failed('That video stopped working'); }
   get title(): string { return ''; }
-  get tracks(): readonly Track[] { return []; }
+  /** The subtitles it came with. */
+  protected get inside(): readonly Track[] { return []; }
+  get tracks(): readonly Track[] { return [...this.inside, ...this.added]; }
   get ready(): number { return Infinity; }
   get pick(): string { return ''; }
 
@@ -284,7 +307,30 @@ export class FilePlayer implements Player {
   setRate(rate: number): void { this.video.defaultPlaybackRate = this.video.playbackRate = rate; }
   setVolume(volume: number): void { this.volume = volume; this.video.volume = volume; }
   hush(on: boolean): void { this.video.muted = on; this.video.volume = this.volume; }
-  setSubtitles(_: Subtitles): void { /* It has none. */ }
+  setSubtitles(s: Subtitles): void {
+    this.wish = s;
+    this.words.size = s.size;
+    const code = this.tracks.some((t) => t.code === s.code) ? s.code : '';
+    if (code === this.reading) return;
+    this.reading = code; this.cues = [];
+    if (!code) return;
+    const added = this.added.find((t) => t.code === code);
+    if (added) { this.cues = added.cues; return; }
+    void this.fetchCues(code).then((cues) => { if (this.reading === code) this.cues = cuesIn(cues); }, () => {
+      // Tried again before long, if they are still wanted.
+      window.setTimeout(() => { if (this.reading === code) { this.reading = ''; this.setSubtitles(this.wish); } }, 3000);
+    });
+  }
+  /** The lines of a set it came with. */
+  protected fetchCues(_: string): Promise<unknown> { return Promise.resolve([]); }
+  /** There may be more of them than before: the ones wished for, perhaps. */
+  protected found(): void { this.setSubtitles(this.wish); }
+  setAdded(tracks: readonly Added[]): void { this.added = tracks; this.found(); }
+  setShift(seconds: number): void { this.shift = seconds; }
+  private draw(): void {
+    const at = this.position() - this.shift;
+    this.words.say(this.cues.filter((c) => c.a <= at && at < c.b));
+  }
   setHeight(): void { /* It is what it is. */ }
-  dispose(): void { this.video.removeAttribute('src'); this.video.load(); this.el.remove(); }
+  dispose(): void { clearInterval(this.drawing); this.reading = ''; this.video.removeAttribute('src'); this.video.load(); this.el.remove(); }
 }

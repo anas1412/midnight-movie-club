@@ -1,14 +1,14 @@
 import { titleOf } from '../show/clip';
 import type { FromPack, Look, Sound, ToPack } from './pack.worker';
 import { planFor } from './plan';
-import { closeFilm, freeRoom, measure, openFilm, Refusal } from './store';
-import { decodeText, languageOfFile, nameTracks, parseSubtitles, type Cue } from './subs';
+import { closeFilm, freeRoom, measure, openFilm, Refusal, type Place } from './store';
+import { languageOfFile, nameTracks, readSubtitles, SUBTITLE_FILES, type Cue } from './subs';
 
 /** Seconds of a film that must be there before it starts, so that nobody catches up with it at once. */
 const START = 16;
 const SUBTITLES = /\.(srt|vtt|ass|ssa)$/i;
 /** What the file chooser offers. */
-export const ACCEPT = 'video/*,.mkv,.ts,.m2ts,.srt,.vtt,.ass,.ssa';
+export const ACCEPT = `video/*,.mkv,.ts,.m2ts,${SUBTITLE_FILES}`;
 export const isSubtitles = (f: File): boolean => SUBTITLES.test(f.name);
 
 interface Track { code: string; name: string; n?: number; cues?: Cue[] }
@@ -83,7 +83,7 @@ export class Sending {
   async add(files: File[]): Promise<string> {
     let why = '';
     for (const f of files) {
-      const cues = f.size < 2e7 ? parseSubtitles(decodeText(new Uint8Array(await f.arrayBuffer()))) : [];
+      const cues = await readSubtitles(f);
       if (!cues.length) { why = `There are no subtitles in ${f.name}`; continue; }
       const code = languageOfFile(f.name);
       this.tracks.unshift({ code, name: code ? '' : 'Subtitles', cues });
@@ -128,6 +128,9 @@ export class Sending {
       return this.why;
     }
   }
+
+  /** Where it is kept, for what is added to it later. */
+  get place(): Place | null { return this.id && this.state !== 'failed' ? { id: this.id, key: this.key } : null; }
 
   /** It is no longer wanted: nothing more goes up, and what did comes out again. */
   stop(): void {

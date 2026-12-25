@@ -63,9 +63,11 @@ function noise(size: number): Blob {
   return new Blob(parts);
 }
 
-export async function openFilm(size: number): Promise<{ id: string; key: string }> {
+/** A film's place in the store: its name, and the key only its sender has. */
+export interface Place { id: string; key: string }
+export async function openFilm(size: number): Promise<Place> {
   const res = await fetch(`${STORE}/films`, { method: 'POST', body: JSON.stringify({ size }), signal: AbortSignal.timeout(10000) });
-  if (res.ok) return (await res.json()) as { id: string; key: string };
+  if (res.ok) return (await res.json()) as Place;
   throw new Refusal(WHY[((await res.json().catch(() => ({}))) as { why?: string }).why ?? ''] ?? 'Videos cannot be sent right now');
 }
 

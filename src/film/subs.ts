@@ -1,3 +1,5 @@
+/** What the file chooser offers as subtitles. */
+export const SUBTITLE_FILES = '.srt,.vtt,.ass,.ssa';
 /** Something to read on the picture: from second `a` to second `b`. `<i>` and `</i>` are the only marks in `t`; `top` when it belongs at the top. */
 export interface Cue { a: number; b: number; t: string; top?: boolean }
 
@@ -114,14 +116,22 @@ export function languageOfFile(name: string): string {
 export function nameTracks<T extends { code: string; name: string }>(tracks: T[]): T[] {
   const codes = new Set<string>(), names = new Set<string>();
   return tracks.map((t) => {
-    const language = t.code ? languageName(t.code) : '', base = t.code || 'xx';
+    const base = t.code || 'xx';
     let code = base;
     for (let n = 2; codes.has(code); n++) code = `${base}-${n}`;
     codes.add(code);
-    const own = t.name.trim().slice(0, 40), plain = !language ? own || 'Subtitles' : own && !own.toLowerCase().includes(language.toLowerCase()) ? `${language} (${own})` : own || language;
-    let name = plain;
-    for (let n = 2; names.has(name); n++) name = `${plain} ${n}`;
-    names.add(name);
-    return { ...t, code, name };
+    return { ...t, code, name: nameTrack(t, names) };
   });
 }
+/** What the menu calls a set of subtitles, unlike any of `names`, which it joins. */
+export function nameTrack(t: { code: string; name: string }, names: Set<string>): string {
+  const language = t.code ? languageName(t.code) : '', own = t.name.trim().slice(0, 40);
+  const plain = !language ? own || 'Subtitles' : own && !own.toLowerCase().includes(language.toLowerCase()) ? `${language} (${own})` : own || language;
+  let name = plain;
+  for (let n = 2; names.has(name); n++) name = `${plain} ${n}`;
+  names.add(name);
+  return name;
+}
+
+/** What a subtitle file says, or nothing when it is none. */
+export const readSubtitles = async (f: File): Promise<Cue[]> => (f.size < 2e7 ? parseSubtitles(decodeText(new Uint8Array(await f.arrayBuffer()))) : []);
