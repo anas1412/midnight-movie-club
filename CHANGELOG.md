@@ -27,6 +27,7 @@ Everyone in a room has to refresh the page after this update.
 - The ceilings are evenly painted, without the brown smears, and the lamps' light on them fades out softly.
 
 ### Changed
+- Sharing a window sends only that window's sound, and sharing a whole screen leaves out the sound of the house, so nobody hears their own voice come back. Where the browser cannot do this, sharing works as before.
 - T opens a box to choose what goes on the big screen: a link, a video from your computer, or your own screen as before.
 - Shared screens go out in H.264 for everyone, at up to 12 Mb/s. The picture no longer stops for some seconds when somebody joins who cannot play H.265.
 - When what was on ends, the screen goes blank. The countdown used to show for a moment.

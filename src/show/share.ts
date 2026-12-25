@@ -4,6 +4,22 @@ export function contain(aspect: number, frame: number): { x: number; y: number }
 }
 
 /**
+ * What the browser is asked for. All of it is wished for, none of it demanded: a browser that does not know a wish
+ * passes over it, and one that is made to keep it may refuse to share at all.
+ */
+export const WISHES: DisplayMediaStreamOptions & { windowAudio: 'exclude' | 'window' | 'system'; systemAudio: 'include' | 'exclude' } = {
+  // As large as it is, and up to 60 pictures a second. Unasked, browsers capture 30.
+  video: { frameRate: { ideal: 60 } },
+  // The film's own sound, both sides of it, without the clean-up meant for a voice at a microphone. A whole screen
+  // comes with everything the computer plays: the house itself is left out of that, or everyone in the room
+  // would hear their own voice come back.
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, restrictOwnAudio: true } as MediaTrackConstraints,
+  // A window comes with its own sound alone, not with the computer's.
+  windowAudio: 'window',
+  systemAudio: 'include',
+};
+
+/**
  * Shows a tab, window or display the player picks on the big screen. The browser's own
  * picker chooses what is shared. This is the host's half only: sending the picture to
  * other guests belongs to the network layer.
@@ -50,12 +66,7 @@ export class ScreenShare {
     if (!ScreenShare.supported) return { failed: 'this browser cannot share a screen' };
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        // As large as it is, and up to 60 pictures a second. Unasked, browsers capture 30.
-        video: { frameRate: { ideal: 60 } },
-        // The film's own sound, both sides of it, without the clean-up meant for a voice at a microphone.
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
-      });
+      stream = await navigator.mediaDevices.getDisplayMedia(WISHES);
     } catch (e) {
       const err = e as DOMException;
       console.warn('Screen share refused:', err.name, err.message);
