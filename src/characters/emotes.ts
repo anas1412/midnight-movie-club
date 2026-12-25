@@ -171,6 +171,9 @@ export class Emoter {
   private met = 0;
   /** Called as the hands meet. */
   onClap: (() => void) | null = null;
+  private laughing = false;
+  /** Called as a laugh begins, and again as it is over or broken off. One already well under way when first seen is not begun. */
+  onLaugh: ((on: boolean) => void) | null = null;
   private qUpper = new Quaternion(); private qFore = new Quaternion(); private qHand = new Quaternion();
   private g: Gesture = { uses: [true, true], arms: [arm(), arm()], spine: new Vector3(), head: new Vector3(), shut: 0, ears: 0, wag: 0, wings: 0 };
 
@@ -188,6 +191,8 @@ export class Emoter {
       this.weight = max(0, this.weight - dt / EASE);
       if (this.weight === 0) this.doing = null; else this.doing!.t += dt;
     }
+    const laughs = now?.what === 'laugh' && this.doing?.what === 'laugh';
+    if (laughs !== this.laughing && (!laughs || now.t < 0.6)) { this.laughing = laughs; this.onLaugh?.(laughs); }
     if (!this.doing) return null;
     const met = this.doing.what === 'applaud' ? claps(this.doing.t, this.own) : 0;
     if (met > this.met && this.weight > 0.7) this.onClap?.();

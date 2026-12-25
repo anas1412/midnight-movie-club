@@ -14,8 +14,6 @@ export interface Seat {
   arm: number;
   /** A stool or a small chair: how far out its cushion ends. A sitter's tail hangs down past it. */
   open?: number;
-  /** A big leather cushion, which creaks. */
-  leather?: true;
   occupant: string | null;
   /** Where a sitter comes to it from, and gets up to, if not from in front of it. */
   stand?: { x: number; z: number };

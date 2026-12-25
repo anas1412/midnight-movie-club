@@ -103,7 +103,7 @@ export function place(prop: Prop, x: number, z: number, yaw: number, room: Pick<
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for (const b of prop.boxes) room.boxes.push(boxAt(x + b.x * c + b.z * s, z - b.x * s + b.z * c, b.w, b.d, b.h, yaw));
   for (const seat of prop.seats) {
-    room.seats.push({ id: room.seats.length + 1, x: x + seat.x * c + seat.z * s, y: seat.y, z: z - seat.x * s + seat.z * c, yaw, tail: seat.tail, width: seat.width, front: seat.front, arm: seat.arm, open: seat.open, leather: seat.leather, occupant: null,
+    room.seats.push({ id: room.seats.length + 1, x: x + seat.x * c + seat.z * s, y: seat.y, z: z - seat.x * s + seat.z * c, yaw, tail: seat.tail, width: seat.width, front: seat.front, arm: seat.arm, open: seat.open, occupant: null,
       ...(seat.from && { stand: { x: x + (seat.x + seat.from[0]) * c + (seat.z + seat.from[1]) * s, z: z - (seat.x + seat.from[0]) * s + (seat.z + seat.from[1]) * c } }) });
   }
 }

@@ -41,7 +41,6 @@ import { loadPeer } from './net/peer-loader';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
 import { HouseSounds } from './world/sounds';
-import type { Seat } from './player/seats';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
@@ -63,7 +62,7 @@ import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
-import { loadCarpets, RUGS } from './world/props/carpets';
+import { loadCarpets } from './world/props/carpets';
 import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
@@ -1397,25 +1396,17 @@ const applySound = (): void => {
   cinema.setVolume(loud); strip.setSound(loud);
   sounds.setVolume(settings.house); hud.setHouse(settings.house);
 };
-/** The house itself: steps, the fire, the clock, the door, the street. */
-const sounds = new HouseSounds(RUGS);
+/** What is heard in the house: the clock, the front door, applause and laughter. */
+const sounds = new HouseSounds();
 for (const on of ['pointerdown', 'keydown'] as const) addEventListener(on, () => sounds.arm(), { capture: true, passive: true });
 /** Whoever is out on their own step yet, before their own front door, is not heard any more than seen. */
 const near = (p: Player): boolean => p === player || (p.present && p.remote !== null && p.remote.z <= INNER);
 for (const p of players) {
-  const at = p.character.group.position;
-  p.character.listen({ step: (hard) => { if (near(p)) sounds.step(at, hard); }, clap: () => { if (near(p)) sounds.clap(at); } });
+  const at = p.character.group.position, who = p.character.name;
+  p.character.listen({ clap: () => { if (near(p)) sounds.clap(at); }, laugh: (on) => { if (!on) sounds.hush(who); else if (near(p)) sounds.laugh(who, at); } });
 }
-/** Where everybody sat a moment ago: leather is heard as they sit down on it and get up. */
-const sat = new Map<Player, Seat | null>();
 const right = new Vector3();
 const listen = (time: number): void => {
-  for (const p of players) {
-    if (!near(p)) { sat.delete(p); continue; }
-    const was = sat.get(p);
-    if (was !== undefined && was !== p.seat && (p.seat ?? was)?.leather) sounds.sofa(p.character.group.position, p.seat !== null);
-    sat.set(p, p.seat);
-  }
   right.setFromMatrixColumn(camera.matrixWorld, 0);
   sounds.update({ at: player.character.group.position, right, door: doorOpen, film: showLevel }, time, new Date());
 };

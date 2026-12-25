@@ -4,11 +4,6 @@ All from freesound.org under Creative Commons 0 (public domain). Cut, levelled a
 
 | Files | Freesound sound |
 | --- | --- |
-| fire | 679405 |
 | tick, tock, strike | 658589 |
-| wood1 to wood6 | 565716 |
-| stone1 to stone6 | 205748 |
-| sofa | 397847 |
-| door-open, door-shut | 222443 |
-| gutters | 846446 |
+| door-shut | 222443 |
 | clap1 to clap4 | 218214 |

@@ -99,7 +99,7 @@ export class Hud {
     film.append(this.volume);
     const house = el('label', 'row', menu);
     el('span', 'volume-of', house).textContent = 'House sounds';
-    this.house = slider('Volume of the house: steps, the fire, the clock, the door and the street', onHouse);
+    this.house = slider('Volume of the house: the clock, the front door, applause and laughter', onHouse);
     house.append(this.house);
     this.people = new People(menu, onVoice, (i) => actions.giveHost(i), (i) => actions.giveRemote(i));
     const keys = el('div', 'menu-keys', menu);

@@ -2,12 +2,12 @@ import { smoothstep } from '../core/math';
 import { ARCH, GROUND_FLOOR, HALL, UP } from './layout';
 
 /**
- * What the house sounds like: the fire, the clock, the front door, the street after rain, and everybody's steps.
- * Each comes from where it is, through the walls and floors between, and gives way to a film.
+ * What is heard in the house: the clock, the front door shutting, applause, and each guest's own call as they laugh.
+ * Each comes from where it is, through the walls and floors between, and gives way to a film. Nothing drones on:
+ * between them the house is silent.
  */
 
 export type Zone = 'street' | 'hall' | 'bar' | 'cinema';
-export type Ground = 'stone' | 'wood' | 'carpet';
 /** Somewhere in the house; `y` is the height of the floor there. */
 export interface Spot { x: number; y: number; z: number }
 const ZONES: Zone[] = ['street', 'hall', 'bar', 'cinema'];
@@ -16,9 +16,10 @@ const ZONES: Zone[] = ['street', 'hall', 'bar', 'cinema'];
 const THROUGH: Record<Zone, Partial<Record<Zone, [much: number, pitch: number]>>> = {
   // Behind shut windows the street is barely there.
   street: { hall: [0.05, 500], bar: [0.03, 400], cinema: [0.04, 700] },
-  hall: { street: [0.1, 500], bar: [0.4, 3500], cinema: [0.3, 1400] },
-  bar: { street: [0.05, 400], hall: [0.45, 3500], cinema: [0.1, 600] },
-  cinema: { street: [0.07, 500], hall: [0.4, 1800], bar: [0.16, 700] },
+  // Out on the street, with the door shut, the house is silent.
+  hall: { street: [0, 500], bar: [0.4, 3500], cinema: [0.3, 1400] },
+  bar: { street: [0, 400], hall: [0.45, 3500], cinema: [0.1, 600] },
+  cinema: { street: [0, 500], hall: [0.4, 1800], bar: [0.16, 700] },
 };
 const CLEAR = 16000;
 /** The one part of the house a spot is in most. */
@@ -55,15 +56,6 @@ export function carried(from: Zone, ear: Record<Zone, number>, door: number): { 
 /** What is left of a sound `d` metres off. */
 export const distant = (d: number): number => 1 / (1 + Math.max(0, d - 0.5) * 0.42);
 
-/** Where the carpets lie: their middle and size. The stairs' own is all along them. */
-export interface Rug { x: number; z: number; w: number; d: number; y: number }
-/** What is underfoot at a spot. */
-export function ground(p: Spot, rugs: readonly Rug[]): Ground {
-  if (p.z > GROUND_FLOOR.z1) return 'stone';
-  if (p.y > 0.05 && p.y < UP - 0.05) return 'carpet';
-  return rugs.some((r) => Math.abs(p.y - r.y) < 0.1 && Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.z - r.z) < r.d / 2) ? 'carpet' : 'wood';
-}
-
 /** How often the clock strikes as the time goes from `was` to `now`: the hour, once, as it comes; never for time that was skipped. */
 export function strikes(was: Date | null, now: Date): number {
   if (!was || now.getHours() === was.getHours() || now.getTime() - was.getTime() > 5000 || now < was) return 0;
@@ -76,11 +68,11 @@ export const beatOf = (seconds: number): number => Math.floor(seconds - 0.5);
 /** Every recording, by its file's name. All are in the public domain (CC0, from freesound.org): see src/assets/sounds/SOURCES.md. */
 const FILES = Object.entries(import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url] as const);
 /** How loud each is. */
-const LEVEL = { fire: 0.5, clock: 0.4, strike: 0.3, wood: 0.3, carpet: 0.45, stone: 0.35, door: 0.5, sofa: 0.45, street: 0.6, clap: 0.4 };
+const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9 };
 /** How much of each a film leaves. */
-const DURING = { fire: 0.5, street: 0.5, clock: 0.3, strike: 0, door: 0.6, steps: 0.5, sofa: 0.5, clap: 1 };
-/** Everything together, for a slider at 70%; and seconds a change takes to come through. */
-const ALL = 0.4, EASE = 0.09;
+const DURING = { clock: 0.3, strike: 0, door: 0.6, clap: 1, call: 1 };
+/** Everything together, for a slider at 70%. */
+const ALL = 0.4;
 /** Seconds from one stroke of the hour to the next. */
 const STROKE = 1.65;
 
@@ -90,7 +82,6 @@ export interface Listener { at: Spot; right: { x: number; z: number }; door: num
 /** The way a sound leaves by: how dull, how loud, and from which side. */
 interface Way { into: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode }
 
-export const HEARTH_AT: Spot = { x: GROUND_FLOOR.x0 + 0.3, y: 0, z: -2.87 };
 export const CLOCK_AT: Spot = { x: 3.92, y: 0, z: HALL.z0 + 0.2 };
 const DOOR_AT: Spot = { x: 0, y: 0, z: GROUND_FLOOR.z1 - 0.05 };
 
@@ -99,10 +90,8 @@ export class HouseSounds {
   private out!: GainNode;
   private wet!: GainNode;
   private buffers = new Map<string, AudioBuffer>();
-  /** What never stops, the fire and the street: these alone are kept up as the listener moves. All else is over in a moment. */
-  private always: Record<'fire' | 'street', Way> | null = null;
-  /** What each dial was last turned to. */
-  private set = new Map<AudioParam, number>();
+  /** Whoever is laughing, by name: their call, to be broken off if they stop. */
+  private calls = new Map<string, { source: AudioBufferSourceNode; gain: GainNode }>();
   /** Strokes of the hour still to come, and when the next one does. */
   private toStrike = 0;
   private strikeAt = 0;
@@ -115,8 +104,6 @@ export class HouseSounds {
   private last = new Map<string, number>();
   private files: Promise<Map<string, ArrayBuffer>> | null = null;
 
-  constructor(private rugs: readonly Rug[]) {}
-
   /** Fetches the sounds, all of them small, once the page has nothing better to do. One that fails is simply not heard. */
   fetch(): void {
     this.files ??= Promise.all(FILES.map(async ([n, url]) => {
@@ -128,7 +115,7 @@ export class HouseSounds {
   arm(): void {
     if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume(); return; }
     const ctx = (this.ctx = new AudioContext());
-    // Nothing gets louder than it should however many walk about at once.
+    // Nothing gets louder than it should however many clap and laugh at once.
     const limit = new DynamicsCompressorNode(ctx, { threshold: -8, ratio: 8 });
     this.out = new GainNode(ctx, { gain: 0 });
     this.out.connect(limit).connect(ctx.destination);
@@ -137,15 +124,12 @@ export class HouseSounds {
     for (let c = 0; c < 2; c++) { const d = echo.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; }
     this.wet = new GainNode(ctx, { gain: 0 });
     this.wet.connect(new ConvolverNode(ctx, { buffer: echo })).connect(this.out);
-    this.always = { fire: this.way(), street: this.way() };
     // Away in another tab nobody is in the house to hear it.
     document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
     this.fetch();
     void this.files!.then(async (files) => {
       await Promise.all([...files].map(async ([name, data]) => { try { this.buffers.set(name, await ctx.decodeAudioData(data)); } catch { /* not heard */ } }));
       this.files = null;
-      this.loop('fire', this.always!.fire);
-      this.loop('gutters', this.always!.street);
     });
   }
 
@@ -165,33 +149,18 @@ export class HouseSounds {
     return { gain: c.much * distant(d), pitch: c.pitch, pan: ((dx * right.x + dz * right.z) / Math.max(d, 0.8)) * 0.7 };
   }
 
-  /** Turns a dial to `to`, smoothly; left alone while it is there already, so that nothing piles up in it. */
-  private turn(dial: AudioParam, to: number): void {
-    const was = this.set.get(dial);
-    if (was !== undefined && Math.abs(was - to) <= Math.max(1e-4, Math.abs(was) * 0.01)) return;
-    this.set.set(dial, to);
-    dial.setTargetAtTime(to, this.ctx!.currentTime, EASE);
-  }
-
-  private loop(name: string, p: Way): void {
-    const buffer = this.buffers.get(name);
-    if (!buffer) return;
-    const b = new AudioBufferSourceNode(this.ctx!, { buffer, loop: true });
-    b.connect(p.into);
-    b.start();
-  }
-
   /** A sound heard once, from anywhere in the house; nothing at all for one too faint to hear. */
-  private at(name: string, spot: Spot, level: number, during: number, rate = 1, zone = mostly(whereabouts(spot))): void {
+  private at(name: string, spot: Spot, level: number, during: number, rate = 1, zone = mostly(whereabouts(spot))): { source: AudioBufferSourceNode; gain: GainNode } | null {
     const buffer = this.buffers.get(name);
-    if (!this.awake || !buffer) return;
+    if (!this.awake || !buffer) return null;
     const h = this.heard(spot, zone), gain = h.gain * level * (1 - this.ear.film * (1 - during));
-    if (gain < 0.002) return;
+    if (gain < 0.002) return null;
     const p = this.way(), b = new AudioBufferSourceNode(this.ctx!, { buffer, playbackRate: rate });
     p.into.frequency.value = h.pitch; p.gain.gain.value = gain; p.pan.pan.value = h.pan;
     b.connect(p.into);
     b.onended = () => p.pan.disconnect();
     b.start();
+    return { source: b, gain: p.gain };
   }
 
   private get awake(): boolean { return this.ctx?.state === 'running'; }
@@ -205,43 +174,42 @@ export class HouseSounds {
     return kind + n;
   }
 
-  /** A foot comes down at `spot`. `hard` is 1 for a walk, more for a run or a landing. */
-  step(spot: Spot, hard = 1): void {
-    const on = ground(spot, this.rugs);
-    this.at(this.one(on, 6), spot, LEVEL[on] * hard * (0.8 + Math.random() * 0.35), DURING.steps, 0.95 + Math.random() * 0.1);
-  }
-
   /** Gloved hands meet at `spot`. */
   clap(spot: Spot): void {
     this.at(this.one('clap', 4), spot, LEVEL.clap * (0.75 + Math.random() * 0.35), DURING.clap, 0.94 + Math.random() * 0.12);
   }
 
-  /** Somebody sits down on leather at `spot`, or gets up from it. */
-  sofa(spot: Spot, down: boolean): void {
-    this.at('sofa', spot, LEVEL.sofa * (down ? 1 : 0.6), DURING.sofa, down ? 1 : 1.12);
+  /** `who` laughs, at `spot`: the call their kind makes. */
+  laugh(who: string, spot: Spot): void {
+    this.hush(who);
+    const call = this.at(`call-${who.toLowerCase()}`, spot, LEVEL.call, DURING.call, 0.97 + Math.random() * 0.06);
+    if (call) this.calls.set(who, call);
+  }
+
+  /** `who` has stopped laughing: what is left of the call dies away. */
+  hush(who: string): void {
+    const call = this.calls.get(who);
+    if (!call) return;
+    this.calls.delete(who);
+    const t = this.ctx!.currentTime;
+    call.gain.gain.setTargetAtTime(0, t, 0.06);
+    call.source.stop(t + 0.4);
   }
 
   /** Once a frame. `seconds` is the clock its pendulum swings by, and `now` the time on its face. */
   update(ear: Listener, seconds: number, now: Date): void {
     this.ear = ear;
     this.zones = whereabouts(ear.at);
-    const strike = strikes(this.told, now), beat = beatOf(seconds), ticks = beat === this.beat + 1, opens = this.doorWas === 0 && ear.door > 0, shuts = this.doorWas > 0 && ear.door === 0;
+    const strike = strikes(this.told, now), beat = beatOf(seconds), ticks = beat === this.beat + 1, shuts = this.doorWas > 0 && ear.door === 0;
     this.told = now; this.beat = beat; this.doorWas = ear.door;
-    if (!this.always || !this.awake) return;
-    const { fire, street } = this.always, { film } = ear;
-    this.turn(this.out.gain, ALL * (this.loud / 0.7) ** 2);
-    this.turn(this.wet.gain, 0.1 * (1 - this.zones.street));
-    const f = this.heard(HEARTH_AT, 'bar');
-    this.turn(fire.gain.gain, f.gain * LEVEL.fire * (1 - film * (1 - DURING.fire)));
-    this.turn(fire.into.frequency, f.pitch);
-    this.turn(fire.pan.pan, f.pan);
-    // The street is all along the house, and no nearer from one end of a room than from the other.
-    const s = carried('street', this.zones, ear.door);
-    this.turn(street.gain.gain, s.much * LEVEL.street * (1 - film * (1 - DURING.street)));
-    this.turn(street.into.frequency, s.pitch);
+    if (!this.awake) return;
+    // Out on the street there is nothing to hear at all.
+    // Set outright, and only as they change: a change over time does not run while nothing sounds, and would pile up.
+    const all = Math.fround(this.zones.street ? 0 : ALL * (this.loud / 0.7) ** 2), echo = Math.fround(0.1 * (1 - this.zones.street));
+    if (this.out.gain.value !== all) this.out.gain.value = all;
+    if (this.wet.gain.value !== echo) this.wet.gain.value = echo;
     if (ticks) this.at(beat % 2 ? 'tick' : 'tock', CLOCK_AT, LEVEL.clock, DURING.clock);
-    // The door is as much the street's as the hall's: heard as well from either side of it.
-    if (opens || shuts) this.at(opens ? 'door-open' : 'door-shut', DOOR_AT, LEVEL.door, DURING.door, 1, this.zones.street > 0.5 ? 'street' : 'hall');
+    if (shuts) this.at('door-shut', DOOR_AT, LEVEL.door, DURING.door);
     if (strike) { this.toStrike = strike; this.strikeAt = seconds; }
     if (this.toStrike && seconds >= this.strikeAt) { this.at('strike', CLOCK_AT, LEVEL.strike, DURING.strike); this.toStrike--; this.strikeAt += STROKE; }
   }

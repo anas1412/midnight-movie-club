@@ -15,8 +15,6 @@ export interface LocalSeat {
   arm: number;
   /** A stool or a small chair, with no room for a tail beside the sitter: how far out its cushion ends, for the tail to hang down past. */
   open?: number;
-  /** A big leather cushion, which gives and creaks under a sitter. */
-  leather?: true;
   /** Where a sitter comes to it from and gets up to, off its middle (x, z), if not from in front: a table or a piano is there. */
   from?: [x: number, z: number];
 }

@@ -5,8 +5,7 @@ import { CAST } from '../src/characters/cast';
 import { LASTS } from '../src/characters/emotes';
 import { Rig } from '../src/characters/rig';
 import { ARCH, HALL, STAIR_PATH, UP } from '../src/world/layout';
-import { RUGS } from '../src/world/props/carpets';
-import { beatOf, carried, CLOCK_AT, distant, ground, HEARTH_AT, strikes, whereabouts } from '../src/world/sounds';
+import { beatOf, carried, CLOCK_AT, distant, strikes, whereabouts } from '../src/world/sounds';
 
 const STREET = { x: 1, y: 0, z: 5 }, IN_HALL = { x: 0.3, y: 0, z: 1.4 }, IN_BAR = { x: -1, y: 0, z: -3 }, IN_CINEMA = { x: 0, y: UP, z: 0 };
 
@@ -17,7 +16,6 @@ describe('where a sound is heard', () => {
     expect(whereabouts(IN_BAR).bar).toBe(1);
     expect(whereabouts({ x: -3.6, y: 0, z: 2 }).bar).toBe(1);
     expect(whereabouts(IN_CINEMA).cinema).toBe(1);
-    expect(whereabouts(HEARTH_AT).bar).toBe(1);
     expect(whereabouts(CLOCK_AT).hall).toBe(1);
     for (const p of STAIR_PATH) expect(Object.values(whereabouts({ x: p.x, y: p.y ?? 0, z: p.z })).reduce((a, b) => a + b)).toBeCloseTo(1);
   });
@@ -37,24 +35,13 @@ describe('where a sound is heard', () => {
     expect(open.pitch).toBeGreaterThan(shut.pitch * 4);
     expect(carried('hall', hall, 1)).toEqual(carried('hall', hall, 0));
   });
-  it('hears the fire loudest beside it, less from the hall, least from upstairs', () => {
-    const at = (p: { x: number; y: number; z: number }): number => carried('bar', whereabouts(p), 0).much * distant(Math.hypot(p.x - HEARTH_AT.x, p.y - HEARTH_AT.y, p.z - HEARTH_AT.z));
-    expect(at({ x: -3, y: 0, z: -2.9 })).toBeGreaterThan(at(IN_HALL) * 2);
-    expect(at(IN_HALL)).toBeGreaterThan(at(IN_CINEMA) * 2);
+  it('hears nothing of the house from the street while the door is shut', () => {
+    for (const from of ['hall', 'bar', 'cinema'] as const) expect(carried(from, whereabouts(STREET), 0).much).toBe(0);
   });
-});
-
-describe('what is underfoot', () => {
-  it('is stone outside, carpet on the rugs and the stairs, and boards elsewhere', () => {
-    expect(ground(STREET, RUGS)).toBe('stone');
-    expect(ground({ x: 0.2, y: 0, z: 2 }, RUGS)).toBe('carpet');
-    expect(ground({ x: -2, y: 0, z: 2 }, RUGS)).toBe('wood');
-    expect(ground({ x: -0.9, y: 0, z: -2.38 }, RUGS)).toBe('carpet');
-    expect(ground({ x: 4, y: 1, z: 1 }, RUGS)).toBe('carpet');
-    expect(ground(IN_CINEMA, RUGS)).toBe('carpet');
-    // Each floor has its own: under the cinema's rug, the hall's boards.
-    expect(ground({ x: 2, y: UP, z: 0 }, RUGS)).toBe('carpet');
-    expect(ground({ x: 2, y: 0, z: 0 }, RUGS)).toBe('wood');
+  it('hears the clock loudest beside it, less from the bar, least from upstairs', () => {
+    const at = (p: { x: number; y: number; z: number }): number => carried('hall', whereabouts(p), 0).much * distant(Math.hypot(p.x - CLOCK_AT.x, p.y - CLOCK_AT.y, p.z - CLOCK_AT.z));
+    expect(at({ x: 3.7, y: 0, z: -0.8 })).toBeGreaterThan(at(IN_BAR) * 2);
+    expect(at(IN_BAR)).toBeGreaterThan(at(IN_CINEMA));
   });
 });
 
@@ -83,26 +70,19 @@ describe('what is heard of a guest', () => {
     const at = (bone: string, to: Vector3): Vector3 => { rig.root.updateMatrixWorld(true); return rig.bone(bone).getWorldPosition(to); };
     return { spec, rig, a, m, at, v, w };
   };
-  it('is a step each time a foot comes down in front, left and right by turns, and none standing', () => {
-    for (const speed of [1.4, 3.6]) {
-      const { a, m, at, v } = make(), steps: string[] = [];
-      for (let i = 0; i < 120; i++) a.update(1 / 60, m);
-      a.onStep = () => { steps.push(at('footL', v).z > at('footR', v).z ? 'L' : 'R'); };
-      for (let i = 0; i < 60; i++) a.update(1 / 60, m);
-      expect(steps).toEqual([]);
-      for (let i = 0; i < 240; i++) a.update(1 / 60, { ...m, speed });
-      expect(steps.length).toBeGreaterThan(6);
-      // The first may fall while the walk is only starting.
-      for (let i = 2; i < steps.length; i++) expect(steps[i]).not.toBe(steps[i - 1]);
-    }
-  });
-  it('is one landing after a jump on the spot', () => {
-    const { a, m } = make();
-    let heard = 0;
-    for (let i = 0; i < 60; i++) a.update(1 / 60, m);
-    a.onStep = () => heard++;
-    for (let i = 0; i < 90; i++) a.update(1 / 60, { ...m, jump: i / 60 < 1.2 ? i / 60 : null });
-    expect(heard).toBe(1);
+  it('is a laugh once as it begins and once as it is over, broken off or not, and none for one long begun', () => {
+    const { a, m } = make(), heard: boolean[] = [], DT = 1 / 60;
+    a.onLaugh = (on) => heard.push(on);
+    const run = (what: 'laugh' | 'wave' | null, from: number, to: number): void => { for (let t = from; t < to; t += DT) a.update(DT, { ...m, emote: what && { what, t } }); };
+    run(null, 0, 1); run('wave', 0, LASTS.wave); run(null, 0, 1);
+    expect(heard).toEqual([]);
+    run('laugh', 0, LASTS.laugh); run(null, 0, 1);
+    expect(heard).toEqual([true, false]);
+    run('laugh', 0, 0.8); run(null, 0, 1);
+    expect(heard).toEqual([true, false, true, false]);
+    // Seen first when nearly over, as by somebody who has only just come in.
+    run('laugh', 2, LASTS.laugh); run(null, 0, 1);
+    expect(heard).toHaveLength(4);
   });
   it('is a clap just as the hands meet', () => {
     for (let c = 0; c < CAST.length; c++) {

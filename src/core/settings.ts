@@ -7,7 +7,7 @@ export interface Settings {
   /** Loudness of the film's sound, 0..1. */
   volume: number;
   muted: boolean;
-  /** Loudness of the house itself, 0..1: steps, the fire, the clock, the door, the street. */
+  /** Loudness of the house itself, 0..1: the clock, the front door, applause and laughter. */
   house: number;
   /** How loud each other person's voice is played here, by `person ` and what they are called. */
   voices: Record<string, { volume: number; muted: boolean }>;

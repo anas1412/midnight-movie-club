@@ -111,10 +111,10 @@ export class Character {
     this.buildTime = performance.now() - start;
   }
 
-  /** Tells of what can be heard of this guest: each foot as it comes down, and how hard; and hands as they clap. */
-  listen(to: { step(hard: number): void; clap(): void }): void {
-    this.animator.onStep = (hard) => to.step(hard);
+  /** Tells of what can be heard of this guest: hands as they clap, and a laugh as it begins and as it is over. */
+  listen(to: { clap(): void; laugh(on: boolean): void }): void {
     this.animator.onClap = () => to.clap();
+    this.animator.onLaugh = (on) => to.laugh(on);
   }
 
   update(dt: number, motion: Motion): void {
