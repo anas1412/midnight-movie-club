@@ -12,7 +12,7 @@ import { PALETTE, type Prop } from './prop';
 import { framed, painting, type Painting, type PaintingImages } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
 import { float } from 'three/tsl';
-import { carpet, type CarpetImages } from './props/carpets';
+import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { pierGlass, type MirrorProp } from './props/mirror';
 import { clock, hatStand } from './props/comforts';
 import { DESK, hallLantern, lectern, phoneCard } from './props/entry';
@@ -89,7 +89,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
     group.add(w);
   }
   // A runner from the door down the hall: the Harshang carpet (props/carpets.ts).
-  carpet(group, carpets, 'runner', 1.3, { x: 0.2, z: 1.85 });
+  carpet(group, carpets, LAID.hall.which, LAID.hall.width, LAID.hall);
 
   const boxes: Box[] = [], seats: Seat[] = [];
   stairs(mats, group, boxes);

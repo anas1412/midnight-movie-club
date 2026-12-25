@@ -71,6 +71,12 @@ export class Animator {
   private wingLag = new Spring(150, 15);
   private leap: Leap = { ...STILL };
   private emoter: Emoter;
+  /** Called as a foot comes down: 1 for a walk, more at a run, most for both feet after a jump. */
+  onStep: ((hard: number) => void) | null = null;
+  set onClap(fn: (() => void) | null) { this.emoter.onClap = fn; }
+  /** How far round each foot was in its step, and whether the guest was off the floor. */
+  private round: [number, number] = [0, 0];
+  private aloft = false;
   /** The foot in front when a jump leaves the floor, which stays in front and lands first: 1 the left, -1 the right. */
   private lead: 1 | -1 = 1;
 
@@ -209,6 +215,10 @@ export class Animator {
       const s = side === 1 ? 'L' : 'R';
       hip.copy(rig.rest(`thigh${s}`)).sub(rest).applyQuaternion(qHips).add(hips.position);
       const down = TAU * duty, f = (ph + (side === 1 ? 0 : Math.PI) + TAU - Math.PI * (0.5 - duty)) % TAU;
+      // A round begins as the foot meets the floor.
+      const i = side === 1 ? 0 : 1;
+      if (this.round[i] - f > Math.PI && walk > 0.25 && !this.aloft && !j.air) this.onStep?.(1 + 0.5 * run);
+      this.round[i] = f;
       let z: number, lift = 0, pitch = 0;
       if (f < down) z = stride * (1 - (2 * f) / down);
       else {
@@ -245,6 +255,9 @@ export class Animator {
       rot(lerp(pitch * walk + point, -1.15, sit), 0, 0, qFoot);
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
     }
+
+    if (this.aloft && !j.air && !m.seated) this.onStep?.(1.8);
+    this.aloft = j.air > 0;
 
     if (this.skirt) {
       // The cloth between the legs goes half with each, and on a seat dips between them.

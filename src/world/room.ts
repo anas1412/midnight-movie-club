@@ -14,7 +14,7 @@ import { ottoman } from './props/bar';
 import type { HouseLights } from './lights';
 import { framed, nightWindow, painting, projector, type Painting, type PaintingImages, type ProjectorProp } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
-import { carpet, type CarpetImages } from './props/carpets';
+import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { drawnCurtains, palm, sideTable } from './props/comforts';
 import { dimmer } from '../render/lightmap';
 import { futon } from './props/futon';
@@ -103,7 +103,7 @@ export function place(prop: Prop, x: number, z: number, yaw: number, room: Pick<
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for (const b of prop.boxes) room.boxes.push(boxAt(x + b.x * c + b.z * s, z - b.x * s + b.z * c, b.w, b.d, b.h, yaw));
   for (const seat of prop.seats) {
-    room.seats.push({ id: room.seats.length + 1, x: x + seat.x * c + seat.z * s, y: seat.y, z: z - seat.x * s + seat.z * c, yaw, tail: seat.tail, width: seat.width, front: seat.front, arm: seat.arm, open: seat.open, occupant: null,
+    room.seats.push({ id: room.seats.length + 1, x: x + seat.x * c + seat.z * s, y: seat.y, z: z - seat.x * s + seat.z * c, yaw, tail: seat.tail, width: seat.width, front: seat.front, arm: seat.arm, open: seat.open, leather: seat.leather, occupant: null,
       ...(seat.from && { stand: { x: x + (seat.x + seat.from[0]) * c + (seat.z + seat.from[1]) * s, z: z - (seat.x + seat.from[0]) * s + (seat.z + seat.from[1]) * c } }) });
   }
 }
@@ -134,7 +134,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     group.add(w);
   }
   // The Vase Carpet, across the room, all four sofas' front feet on it (props/carpets.ts).
-  carpet(group, carpets, 'rug', 4.2, { x: 0, z: -0.5, lengthwise: true });
+  carpet(group, carpets, LAID.cinema.which, LAID.cinema.width, LAID.cinema);
 
   const fill = lights.fill;
   group.add(fill);

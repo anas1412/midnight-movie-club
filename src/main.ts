@@ -40,6 +40,8 @@ import { warm } from './net/broker';
 import { loadPeer } from './net/peer-loader';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
+import { HouseSounds } from './world/sounds';
+import type { Seat } from './player/seats';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
@@ -61,7 +63,7 @@ import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
-import { loadCarpets } from './world/props/carpets';
+import { loadCarpets, RUGS } from './world/props/carpets';
 import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
@@ -946,6 +948,10 @@ const hud = new Hud(document.body, input.bindings, menuActions, (volume, muted) 
   settings.volume = volume; settings.muted = muted;
   saveSettings(settings);
   applySound();
+}, (volume) => {
+  settings.house = volume;
+  saveSettings(settings);
+  applySound();
 }, (i, volume, muted) => {
   // One person's voice, for this listener only, remembered by what they are called.
   const setting = { volume, muted };
@@ -1389,6 +1395,29 @@ const applySound = (): void => {
   const loud = settings.muted ? 0 : settings.volume;
   share.setSound(settings.volume, settings.muted); hud.setSound(settings.volume, settings.muted);
   cinema.setVolume(loud); strip.setSound(loud);
+  sounds.setVolume(settings.house); hud.setHouse(settings.house);
+};
+/** The house itself: steps, the fire, the clock, the door, the street. */
+const sounds = new HouseSounds(RUGS);
+for (const on of ['pointerdown', 'keydown'] as const) addEventListener(on, () => sounds.arm(), { capture: true, passive: true });
+/** Whoever is out on their own step yet, before their own front door, is not heard any more than seen. */
+const near = (p: Player): boolean => p === player || (p.present && p.remote !== null && p.remote.z <= INNER);
+for (const p of players) {
+  const at = p.character.group.position;
+  p.character.listen({ step: (hard) => { if (near(p)) sounds.step(at, hard); }, clap: () => { if (near(p)) sounds.clap(at); } });
+}
+/** Where everybody sat a moment ago: leather is heard as they sit down on it and get up. */
+const sat = new Map<Player, Seat | null>();
+const right = new Vector3();
+const listen = (time: number): void => {
+  for (const p of players) {
+    if (!near(p)) { sat.delete(p); continue; }
+    const was = sat.get(p);
+    if (was !== undefined && was !== p.seat && (p.seat ?? was)?.leather) sounds.sofa(p.character.group.position, p.seat !== null);
+    sat.set(p, p.seat);
+  }
+  right.setFromMatrixColumn(camera.matrixWorld, 0);
+  sounds.update({ at: player.character.group.position, right, door: doorOpen, film: showLevel }, time, new Date());
 };
 applySound();
 attend();
@@ -1748,6 +1777,7 @@ const frame = (dt: number, time: number): void => {
   else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
   camera.updateMatrixWorld();
+  listen(time);
   // The ground floor is out of sight from the street while the door is shut, and from most of the cinema.
   hall.show((indoors > 0.001 || doorOpen > 0.001) && groundInView());
   // Who is talking, and whom you are looking at: their name over their head.
@@ -1858,7 +1888,7 @@ engine.start();
 // The link for shared rooms comes in the background, once the house is up and the network is quiet.
 const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
 // Our broker is asked whether it is up at the same time, so opening a room does not wait for the answer.
-whenIdle(() => { warm(); void loadPeer().catch(() => { /* fetched again when a room is opened or joined */ }); });
+whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => { /* fetched again when a room is opened or joined */ }); });
 
 /** Resolves when the graphics card has drawn all it was given; at once with WebGL, which cannot say. */
 const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
@@ -1866,7 +1896,7 @@ const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?
 // Handles for testing from the console.
 Object.assign(window, {
   game: {
-    loaded, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene,
+    loaded, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, sounds,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, plates, door, outside, lights, hall,
     get using() { return using; },

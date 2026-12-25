@@ -111,6 +111,12 @@ export class Character {
     this.buildTime = performance.now() - start;
   }
 
+  /** Tells of what can be heard of this guest: each foot as it comes down, and how hard; and hands as they clap. */
+  listen(to: { step(hard: number): void; clap(): void }): void {
+    this.animator.onStep = (hard) => to.step(hard);
+    this.animator.onClap = () => to.clap();
+  }
+
   update(dt: number, motion: Motion): void {
     const lift = motion.seated && motion.seat ? motion.seat.y + this.spec.seatRise - this.rig.rest('thighL').y : 0;
     this.lift += (lift - this.lift) * damp(7, dt);

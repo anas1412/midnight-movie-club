@@ -8,7 +8,7 @@ import { PALETTE } from './prop';
 import { BAR, bar, bentwood, cardTable, stool } from './props/bar';
 import { bookshelf } from './props/bookshelf';
 import { wingback } from './props/chairs';
-import { carpet, type CarpetImages } from './props/carpets';
+import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { drawnCurtains, palm } from './props/comforts';
 import type { Bulb, FittingPlaces } from './props/fittings';
 import { FIRE, hearth } from './props/hearth';
@@ -86,7 +86,7 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   drawnCurtains(mats, front, 1.36, 2.62); drawnCurtains(mats, street, 1.36, 2.62);
   group.add(front, street);
 
-  carpet(group, carpets, 'runner', 0.95, { x: -0.9, z: -2.38, lengthwise: true });
+  carpet(group, carpets, LAID.bar.which, LAID.bar.width, LAID.bar);
 
   // A green glass lamp hung low over the cards.
   const LOW = 1.72, lamp = new Group();

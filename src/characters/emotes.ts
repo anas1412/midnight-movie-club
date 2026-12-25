@@ -93,6 +93,10 @@ function put(a: Arm, r: Reach, side: number, at: Vector3, pole: Vector3): void {
 
 const at = new Vector3(), pole = new Vector3();
 
+/** How many times a guest of this `own` claps a second, and how many times the hands have met `t` seconds in. */
+const rate = (own: number): number => 3.3 + own * 0.7;
+export const claps = (t: number, own: number): number => Math.floor(t * rate(own) + own);
+
 /** The pose of `what`, `t` seconds in. `own` is a number between 0 and 1 of the guest's own: no two clap or laugh in step. */
 function gestureAt(what: Emote, t: number, own: number, seated: boolean, r: Reach, g: Gesture): Gesture {
   g.spine.set(0, 0, 0); g.head.set(0, 0, 0);
@@ -111,7 +115,7 @@ function gestureAt(what: Emote, t: number, own: number, seated: boolean, r: Reac
     g.ears = 0.14; g.wag = 0.7;
   } else if (what === 'applaud') {
     // The left hand is held out, and the right one comes down across it. They meet hard and part softly.
-    const beat = 3.3 + own * 0.7, open = abs(sin(PI * (t * beat + own))) ** 0.8, y = r.shoulder.y - 0.075;
+    const beat = rate(own), open = abs(sin(PI * (t * beat + own))) ** 0.8, y = r.shoulder.y - 0.075;
     const z = max(r.front(y), r.front(y - 0.06)) + 0.115;
     for (const [i, side] of [[0, 1], [1, -1]] as const) {
       const a = g.arms[i], gap = r.thick + 0.008 + open * (i ? 0.075 : 0.03);
@@ -164,6 +168,9 @@ export class Emoter {
   private weight = 0;
   private reach: Reach;
   private own: number;
+  private met = 0;
+  /** Called as the hands meet. */
+  onClap: (() => void) | null = null;
   private qUpper = new Quaternion(); private qFore = new Quaternion(); private qHand = new Quaternion();
   private g: Gesture = { uses: [true, true], arms: [arm(), arm()], spine: new Vector3(), head: new Vector3(), shut: 0, ears: 0, wag: 0, wings: 0 };
 
@@ -182,6 +189,9 @@ export class Emoter {
       if (this.weight === 0) this.doing = null; else this.doing!.t += dt;
     }
     if (!this.doing) return null;
+    const met = this.doing.what === 'applaud' ? claps(this.doing.t, this.own) : 0;
+    if (met > this.met && this.weight > 0.7) this.onClap?.();
+    this.met = met;
     return { k: smoothstep(0, 1, this.weight), g: gestureAt(this.doing.what, this.doing.t, this.own, seated, this.reach, this.g) };
   }
 

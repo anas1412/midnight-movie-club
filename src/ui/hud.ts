@@ -47,6 +47,7 @@ export class Hud {
   private promptText: HTMLElement;
   private readout: HTMLElement;
   private volume: HTMLInputElement;
+  private house: HTMLInputElement;
   private roomRow: HTMLElement;
   private code: HTMLElement;
   private lockRow: HTMLElement;
@@ -77,7 +78,7 @@ export class Hud {
     return this.root;
   }
 
-  constructor(parent: HTMLElement, private bindings: Bindings, actions: MenuActions, onSound: (volume: number, muted: boolean) => void, onVoice: (i: number, volume: number, muted: boolean) => void) {
+  constructor(parent: HTMLElement, private bindings: Bindings, actions: MenuActions, onSound: (volume: number, muted: boolean) => void, onHouse: (volume: number) => void, onVoice: (i: number, volume: number, muted: boolean) => void) {
     this.root = el('div', 'hud', parent);
     this.corner = el('div', 'corner-talk', this.root);
 
@@ -96,6 +97,10 @@ export class Hud {
     el('span', 'volume-of', film).textContent = 'Screen volume';
     this.volume = slider('Volume of the big screen and the television', (v) => onSound(v, false));
     film.append(this.volume);
+    const house = el('label', 'row', menu);
+    el('span', 'volume-of', house).textContent = 'House sounds';
+    this.house = slider('Volume of the house: steps, the fire, the clock, the door and the street', onHouse);
+    house.append(this.house);
     this.people = new People(menu, onVoice, (i) => actions.giveHost(i), (i) => actions.giveRemote(i));
     const keys = el('div', 'menu-keys', menu);
     this.lockRow = this.menuRow(keys, 'Who can share', 'lock');
@@ -312,6 +317,12 @@ export class Hud {
   setSound(volume: number, muted: boolean): void {
     this.volume.value = String(muted ? 0 : Math.round(volume * 100));
     this.volume.style.setProperty('--at', `${this.volume.value}%`);
+  }
+
+  /** Shows how loud the house is set. */
+  setHouse(volume: number): void {
+    this.house.value = String(Math.round(volume * 100));
+    this.house.style.setProperty('--at', `${this.house.value}%`);
   }
 
   /** The room's code, in the menu beside its invite. `null` hides both. */

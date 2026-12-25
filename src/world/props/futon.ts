@@ -68,6 +68,6 @@ export function futon(mats: Materials): Prop {
   return {
     object: g,
     boxes: [{ x: 0, z: 0, w: 2.16, d: 1.0, h: 0.78 }],
-    seats: [{ x: -0.5, y: 0.43, z: -0.02, tail: -1, width: 0.36, front: 0.47, arm: 0.17 }, { x: 0.5, y: 0.43, z: -0.02, tail: 1, width: 0.36, front: 0.47, arm: 0.17 }],
+    seats: [{ x: -0.5, y: 0.43, z: -0.02, tail: -1, width: 0.36, front: 0.47, arm: 0.17, leather: true }, { x: 0.5, y: 0.43, z: -0.02, tail: 1, width: 0.36, front: 0.47, arm: 0.17, leather: true }],
   };
 }

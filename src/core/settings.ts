@@ -7,6 +7,8 @@ export interface Settings {
   /** Loudness of the film's sound, 0..1. */
   volume: number;
   muted: boolean;
+  /** Loudness of the house itself, 0..1: steps, the fire, the clock, the door, the street. */
+  house: number;
   /** How loud each other person's voice is played here, by `person ` and what they are called. */
   voices: Record<string, { volume: number; muted: boolean }>;
   /** Animate characters at 12 poses a second, like stop motion. */
@@ -27,7 +29,7 @@ export interface Settings {
 const KEY = 'midnight-movie-club.settings.v1';
 /** Where settings were kept before the game was renamed; read once, so nobody loses theirs. */
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, guest: '', name: '' };
+const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, house: 0.7, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {

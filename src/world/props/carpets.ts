@@ -1,6 +1,7 @@
 import { BoxGeometry, MeshStandardMaterial, type Group, type Texture } from 'three';
 import { add } from '../../render/geometry';
 import { loadPhotos } from '../../render/photos';
+import { UP } from '../layout';
 
 // The house's carpets: photographs of real ones, laid at their own proportions. Both are in the
 // public domain (The Metropolitan Museum of Art, Open Access, isPublicDomain checked 2026-12-18),
@@ -14,6 +15,18 @@ export const CARPETS = {
 } as const;
 export type Carpet = keyof typeof CARPETS;
 export type CarpetImages = Record<Carpet, Texture>;
+
+/** Where each lies: which one, how wide (x, or z if `lengthwise`), its middle, and the height of the floor under it. */
+export const LAID = {
+  hall: { which: 'runner', width: 1.3, x: 0.2, z: 1.85, lengthwise: false, y: 0 },
+  bar: { which: 'runner', width: 0.95, x: -0.9, z: -2.38, lengthwise: true, y: 0 },
+  cinema: { which: 'rug', width: 4.2, x: 0, z: -0.5, lengthwise: true, y: UP },
+} as const;
+/** The floor each covers, for whoever walks on it: its middle, and its size along x and z. */
+export const RUGS = Object.values(LAID).map(({ which, width, x, z, y, lengthwise }) => {
+  const long = width * CARPETS[which].aspect;
+  return { x, z, y, w: lengthwise ? long : width, d: lengthwise ? width : long };
+});
 
 /** Every carpet's photograph, loaded before the rooms are built. */
 export function loadCarpets(base: string): Promise<CarpetImages> {
