@@ -2,6 +2,20 @@
 
 What changed in Midnight Movie Club, newest first. Every change goes live at https://midnight-movie-club.vercel.app, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
 
+## 2026-12-25
+
+Everyone in a room has to refresh the page after this update.
+
+### Added
+- Watch YouTube, or a link straight to a video, together: press T and paste the link. Everyone's own browser plays it at full quality, and all of them stay at the same moment.
+- Controls for it, under the picture while watching (V): pause, 10 seconds back or ahead, the timeline and the speed for whoever put it on and for the host; subtitles, their size, the picture's quality and the volume for each guest alone.
+- Up next: anyone in the room can add what to watch after this.
+
+### Changed
+- T opens a box to choose what goes on the big screen: a link, or your own screen as before.
+- Shared screens go out in H.264 for everyone, at up to 12 Mb/s. The picture no longer stops for some seconds when somebody joins who cannot play H.265.
+- When what was on ends, the screen goes blank. The countdown used to show for a moment.
+
 ## 2026-12-24
 
 Everyone in a room has to refresh the page after this update.

@@ -18,7 +18,7 @@ export interface GuestState {
  * Goes up whenever the messages change. A host and a guest on different numbers cannot
  * understand each other, which happens when one of them has an older copy of the page open.
  */
-export const PROTOCOL = 21;
+export const PROTOCOL = 22;
 
 /** The longest name a person may go by, in letters: what fits the line on the door's plate (ui/arrival.ts). */
 export const NAME_LIMIT = 14;
@@ -33,6 +33,46 @@ export function cleanName(raw: unknown): string {
 /** A name as it may arrive from another browser: already clean, and not empty. */
 export const validName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= NAME_LIMIT * 2 && cleanName(v) === v;
 
+/**
+ * Something every browser plays for itself, so that no picture is sent through the room: a YouTube video
+ * (`ref` is its id) or a link straight to a video file (`ref` is its address).
+ */
+export interface Clip {
+  /** Its own, made by whoever put it on. */
+  id: string;
+  kind: 'youtube' | 'link';
+  ref: string;
+  /** '' until somebody knows it. */
+  title: string;
+  /** The guest who put it on, or -1 once they have left. */
+  by: number;
+  /** Seconds into it where it starts. */
+  from: number;
+}
+
+/** What is on the big screen: `clip` was `at` seconds in when the host's clock said `t`, and has run on from there unless it is `paused`, or on `hold` while somebody's picture loads. */
+export interface Reel {
+  clip: Clip;
+  at: number; t: number;
+  rate: number;
+  paused: boolean; hold: boolean;
+  /** Goes up with every start and every skip. */
+  mark: number;
+  /** A live stream: it has no length, and nobody can skip in it. */
+  live: boolean;
+  /** How long it is in seconds, or 0 while nobody knows. */
+  long: number;
+}
+
+/** What someone wants done with the big screen. The host decides whether they may. */
+export type Ask =
+  | { do: 'add'; clip: Clip }
+  /** Takes a clip back out of the line. */
+  | { do: 'drop'; id: string }
+  | { do: 'play' } | { do: 'pause' } | { do: 'stop' } | { do: 'next' }
+  | { do: 'seek'; at: number }
+  | { do: 'rate'; rate: number };
+
 export type Message =
   /** Host to someone at the door: which guests are already taken. Sent again if their pick was just taken. */
   | { t: 'hello'; v?: number; taken: number[] }
@@ -44,8 +84,8 @@ export type Message =
   | { t: 'pick'; v?: number; i: number; k: string; name: string }
   /** Host to someone at the door whose copy of the game is a different version. */
   | { t: 'mismatch' }
-  /** Host to a newcomer: the guest is yours, and who else is here. `studio` is the secret name of the room's studio, told only to those let in; `media` is what each guest is called in there, and `plain` names those of them who cannot play H.265. */
-  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][]; plain: string[] }
+  /** Host to a newcomer: the guest is yours, and who else is here. `studio` is the secret name of the room's studio, told only to those let in; `media` is what each guest is called in there. */
+  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][] }
   /** Host to a newcomer when every guest is taken. */
   | { t: 'full' }
   | { t: 'state'; s: GuestState }
@@ -61,8 +101,8 @@ export type Message =
   | { t: 'handover'; to: number }
   /** Guest `by` started (`on`) or stopped sharing a screen. */
   | { t: 'share'; on: boolean; by: number }
-  /** What guest `by` is called in the studio, where the screen and voices travel; '' when they could not get in and need a direct link. `hevc`: they can play a film sent in H.265. */
-  | { t: 'media'; by: number; id: string; hevc: boolean }
+  /** What guest `by` is called in the studio, where the screen and voices travel; '' when they could not get in and need a direct link. */
+  | { t: 'media'; by: number; id: string }
   /** Guest `by` said something. */
   | { t: 'chat'; by: number; text: string }
   /** Host to everyone: the show on the big screen is running (`on`) or stopped. */
@@ -70,13 +110,49 @@ export type Message =
   /** The television's channel, `i` in the channel list. Anyone may turn it: a guest tells the host, the host tells everyone. */
   | { t: 'channel'; i: number }
   /** Host to everyone: only the host may share a screen (`on`), or anyone may. */
-  | { t: 'lock'; on: boolean };
+  | { t: 'lock'; on: boolean }
+  /** Host to everyone, and to each newcomer: what is on the big screen, what comes next, and the host's clock `h` as this was sent. */
+  | { t: 'reel'; reel: Reel | null; next: Clip[]; h: number }
+  /** A guest to the host. */
+  | { t: 'ask'; ask: Ask }
+  /** A guest to the host: my picture is up at `mark`, or has stopped to load. */
+  | { t: 'cue'; mark: number; ok: boolean }
+  /** What does your clock say? `c` is the asker's own, sent back with the answer. */
+  | { t: 'ping'; c: number }
+  | { t: 'pong'; c: number; h: number };
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const address = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80;
 const studioName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{32}$/.test(v);
 const mediaId = (v: unknown): v is string => typeof v === 'string' && /^([A-Za-z0-9_-]{8,80}\.[A-Za-z0-9_-]{32})?$/.test(v);
 const index = (v: unknown): v is number => num(v) && Number.isInteger(v) && v >= -1 && v < 64;
+
+const some = (v: unknown, max: number): v is number => num(v) && v >= 0 && v <= max;
+/** A week, in seconds: longer than any film, though a live stream's clock may run past it. */
+const AGES = 1e9;
+
+const isClip = (v: unknown): v is Clip => {
+  const c = v as Record<string, unknown> | null;
+  return typeof c === 'object' && c !== null && validKey(c.id) && index(c.by) && some(c.from, 86400) && typeof c.title === 'string' && c.title.length <= 240
+    && typeof c.ref === 'string' && ((c.kind === 'youtube' && /^[\w-]{11}$/.test(c.ref)) || (c.kind === 'link' && c.ref.length <= 2000 && /^https:\/\/[^/]/.test(c.ref)));
+};
+const isReel = (v: unknown): v is Reel => {
+  const r = v as Record<string, unknown> | null;
+  return typeof r === 'object' && r !== null && isClip(r.clip) && some(r.at, AGES) && num(r.t) && num(r.rate) && r.rate >= 0.25 && r.rate <= 2
+    && typeof r.paused === 'boolean' && typeof r.hold === 'boolean' && typeof r.live === 'boolean' && some(r.mark, AGES) && some(r.long, AGES);
+};
+const isAsk = (v: unknown): v is Ask => {
+  const a = v as Record<string, unknown> | null;
+  if (typeof a !== 'object' || a === null) return false;
+  switch (a.do) {
+    case 'play': case 'pause': case 'stop': case 'next': return true;
+    case 'add': return isClip(a.clip);
+    case 'drop': return validKey(a.id);
+    case 'seek': return some(a.at, AGES);
+    case 'rate': return num(a.rate) && a.rate >= 0.25 && a.rate <= 2;
+    default: return false;
+  }
+};
 
 /** Checks something received from another browser before it is trusted. */
 export function isMessage(v: unknown): v is Message {
@@ -91,14 +167,19 @@ export function isMessage(v: unknown): v is Message {
     case 'swap': return index(m.from) && m.from >= 0 && index(m.to) && m.to >= 0;
     case 'join': return index(m.i) && m.i >= 0 && address(m.id) && validName(m.name);
     case 'share': return typeof m.on === 'boolean' && index(m.by) && m.by >= 0;
-    case 'media': return index(m.by) && m.by >= 0 && mediaId(m.id) && typeof m.hevc === 'boolean';
+    case 'media': return index(m.by) && m.by >= 0 && mediaId(m.id);
     case 'lock': case 'show': return typeof m.on === 'boolean';
     case 'channel': return index(m.i) && m.i >= 0;
+    case 'reel': return (m.reel === null || isReel(m.reel)) && Array.isArray(m.next) && m.next.length <= 64 && m.next.every(isClip) && num(m.h);
+    case 'ask': return isAsk(m.ask);
+    case 'cue': return some(m.mark, AGES) && typeof m.ok === 'boolean';
+    case 'ping': return num(m.c);
+    case 'pong': return num(m.c) && num(m.h);
     case 'chat': return index(m.by) && m.by >= 0 && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 200;
     case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && typeof m.lock === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
       && Array.isArray(m.ids) && m.ids.length < 64 && m.ids.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && address(p[1]))
       && Array.isArray(m.names) && m.names.length < 64 && m.names.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validName(p[1]))
-      && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.plain) && m.plain.length < 64 && m.plain.every(mediaId) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
+      && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
     case 'state': {
       const s = m.s as Record<string, unknown> | null;
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)

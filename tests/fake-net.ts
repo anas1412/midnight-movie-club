@@ -106,9 +106,6 @@ export class FakeStudio {
   film(id: string): never { return ((this.wantFilm === id && this.find(id)?.myFilm) || null) as never; }
   sendVoice(t: unknown): void { this.myVoice = t; this.stir(); }
   sendFilm(s: unknown): void { this.myFilm = s; this.stir(); }
-  hevc = true;
-  allHevc = false;
-  allowHevc(all: boolean): void { this.allHevc = all; }
 }
 
 export class FakeNet {

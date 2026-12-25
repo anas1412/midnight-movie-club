@@ -10,9 +10,20 @@ import leave from 'lucide-static/icons/log-out.svg?raw';
 import crown from 'lucide-static/icons/crown.svg?raw';
 import watch from 'lucide-static/icons/eye.svg?raw';
 import full from 'lucide-static/icons/maximize.svg?raw';
+import link from 'lucide-static/icons/link.svg?raw';
+import film from 'lucide-static/icons/film.svg?raw';
+import play from 'lucide-static/icons/play.svg?raw';
+import pause from 'lucide-static/icons/pause.svg?raw';
+import back from 'lucide-static/icons/rotate-ccw.svg?raw';
+import ahead from 'lucide-static/icons/rotate-cw.svg?raw';
+import captions from 'lucide-static/icons/captions.svg?raw';
+import speed from 'lucide-static/icons/gauge.svg?raw';
+import picture from 'lucide-static/icons/monitor.svg?raw';
+import list from 'lucide-static/icons/list-video.svg?raw';
+import remove from 'lucide-static/icons/x.svg?raw';
 
 /** Lucide icons (ISC), inlined so their strokes take the text colour. */
-const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, leave, crown, watch, full };
+const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, leave, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, remove };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {

@@ -27,6 +27,10 @@ import { castAsOne } from './render/merge';
 import type { Fittings } from './world/props/fittings';
 import { SCREEN, showScreen } from './show/screen';
 import { ScreenShare } from './show/share';
+import { Cinema } from './show/cinema';
+import { lookUp, readLink } from './show/clip';
+import type { Height } from './show/player';
+import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
 import { loudnessAt, Tube } from './show/tube';
 import { warm } from './net/broker';
@@ -35,9 +39,11 @@ import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
-import { cleanName, validCode, type GuestState } from './net/protocol';
+import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
 import { Plates } from './ui/plates';
 import { Hud } from './ui/hud';
+import { ShareBox } from './ui/sharebox';
+import { Strip } from './ui/strip';
 import type { MenuActions, MenuStep } from './ui/menu';
 import type { PropName } from './world/hall';
 import '@fontsource-variable/cabin/index.css';
@@ -761,6 +767,7 @@ const finishWalk = (): void => {
     // Out on the step, with the door shut behind: the room is let go of now, after the others saw you leave.
     shot.from.copy(camera.position); shot.at.copy(lookAt); arrival = 1;
     if (session.online) session.close();
+    cinema.clear();
     for (const name of Object.keys(plates) as PropName[]) plates[name].show(RESTING[name]);
     hud.setOnline(false); hud.setHost(false, false); hud.setRoom(null);
     voice.detachAll();
@@ -917,6 +924,7 @@ Object.assign(menuActions, {
     stopUsing();
     cancelDressing();
     stopTuning();
+    shareBox.close();
     if (share.active) share.stop();
     showOn = false; leanIn = false; lean = 0; showLevel = 0;
     input.unlock();
@@ -982,7 +990,9 @@ let testCamera: { from: [number, number, number]; at: [number, number, number] }
 const share = new ScreenShare();
 share.onChange = (active) => {
   screen.setSource(active ? share : null);
-  showOn = active;
+  // Our own screen takes the place of what is on. A guest's does so when it reaches the host.
+  if (active) cinema.giveWay();
+  showOn = active || cinema.reel !== null;
   session.setShow(showOn);
   if (share.own && share.source) session.startShare(share.source);
   else if (!active) session.stopShare();
@@ -1070,13 +1080,20 @@ const session = new Session(players.length, {
   roster: (guests) => {
     taken.clear();
     for (const i of guests) taken.add(i);
+    cinema.roster(guests);
     attend();
     netLine();
     listPeople();
   },
-  show: (on) => { showOn = on || share.active; },
+  show: (on) => { showOn = on || share.active || cinema.reel !== null; },
+  arrived: (i) => session.tellReel(cinema.reel, [...cinema.next], i),
+  reel: (reel, next) => cinema.hear(reel, next),
+  ask: (by, ask) => cinema.asked(by, ask),
+  cue: (by, mark, ok) => cinema.cued(by, mark, ok),
+  ownTime: (ahead) => cinema.takeOver(ahead),
   channel: (i) => { offAir = 0; tuneTo(i, false); },
   swapped: (from, to) => {
+    if (to !== from) cinema.swapped(from, to);
     if (dressing?.asked && from === dressing.from) {
       if (to === from) { dressing.asked = false; wear(from); showDressing('Someone just took that guest'); }
       else stopDressing();
@@ -1101,7 +1118,7 @@ const session = new Session(players.length, {
     p.remote = { x: s.x, z: s.z, yaw: s.yaw, speed: s.speed, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j };
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
-  screen: (stream) => { if (stream) share.watch(stream); else if (!share.own) share.stop(); },
+  screen: (stream) => { if (stream) { cinema.giveWay(); share.watch(stream); } else if (!share.own) share.stop(); },
   note: (text) => { hud.say(text, true); netLine(); },
 });
 /** The room as it stands: its code, who hosts, who may share. */
@@ -1167,12 +1184,94 @@ const turnChannel = (by: -1 | 1): void => {
   room.tv.turnKnob(by > 0 ? 0 : 1);
   tuneTo(channel + by, true);
 };
+// What every browser plays for itself on the big screen: a YouTube video, or a link to a video.
+const stage = new Stage(document.body, canvas);
+const bigScreen = screen.corners();
+let reelWas = '';
+const cinema = new Cinema({
+  now: () => session.clock.now(),
+  master: () => !session.online || session.isHost,
+  me: () => (session.online ? session.me : players.indexOf(player)),
+  host: () => (session.online ? session.hostIndex : players.indexOf(player)),
+  locked: () => session.online && session.locked,
+  everyone: () => (session.online ? [...taken] : [players.indexOf(player)]),
+  askHost: (ask) => session.askHost(ask),
+  tellCue: (mark, ok) => session.tellCue(mark, ok),
+  tellReel: (reel, next) => session.tellReel(reel, next),
+  changed: () => {
+    const id = cinema.reel?.clip.id ?? '';
+    if (id === reelWas) return;
+    reelWas = id;
+    // It takes the place of any screen being shared: the host ends a guest's, everyone their own.
+    if (id && share.active) { if (share.own) share.stop(); else session.endShare(); }
+    showOn = share.active || id !== '';
+    session.setShow(showOn);
+  },
+  say: (text) => hud.say(text),
+}, stage);
+const wishes = (): void => {
+  cinema.setSubtitles({ code: settings.subtitles, size: settings.subtitleSize });
+  // YouTube goes by the size of its player. The full height is worth its data only where it can be seen.
+  cinema.setHeight((settings.height || (innerWidth * devicePixelRatio >= 1700 ? 1080 : 720)) as Height);
+};
+const skipBy = (by: number): void => { run({ do: 'seek', at: Math.max(0, cinema.at + by) }); };
+/** Something done to the film by the person here, who may not be the one to do it. */
+const run = (ask: Parameters<Cinema['ask']>[0]): void => {
+  if (!cinema.ask(ask)) hud.say(cinema.reel?.live && cinema.mine ? 'This is live: there is nothing to skip to' : `Only ${runner()} can do that`);
+};
+/** Who may pause and skip, in words. */
+const runner = (): string => {
+  const by = cinema.reel?.clip.by ?? -1, host = session.hostIndex;
+  return by < 0 || by === host ? 'the host' : `${nameOf(by)} or the host`;
+};
+const toggleFilm = (): void => run({ do: cinema.reel?.paused ? 'play' : 'pause' });
+const strip = new Strip(hud.element, {
+  toggle: toggleFilm, skip: skipBy,
+  seek: (at) => run({ do: 'seek', at }),
+  rate: (rate) => run({ do: 'rate', rate }),
+  volume: (v) => { settings.volume = v; settings.muted = false; saveSettings(settings); applySound(); },
+  subtitles: (s) => { settings.subtitles = s.code; settings.subtitleSize = s.size; saveSettings(settings); wishes(); },
+  height: (h) => { settings.height = h; saveSettings(settings); wishes(); },
+  list: () => toggleShow(),
+  room: () => act('view'),
+});
+const shareBox = new ShareBox(hud.element, {
+  add: async (line) => {
+    const found = readLink(line, newKey());
+    if ('why' in found) return found.why;
+    const known = await lookUp(found.clip);
+    if ('why' in known) return known.why;
+    const first = cinema.reel === null;
+    if (!cinema.ask({ do: 'add', clip: known.clip })) return session.online && session.locked && !session.isHost ? 'The host has locked sharing in this room' : 'The list is full';
+    if (first) shareBox.close();
+    return '';
+  },
+  screen: () => shareScreen(),
+  stop: () => { run({ do: 'stop' }); shareBox.close(); },
+  next: () => run({ do: 'next' }),
+  drop: (id) => run({ do: 'drop', id }),
+  closed: () => {
+    hud.setSharing(false);
+    canvas.focus();
+    // The mouse goes back to looking around, unless the film is being watched: there it works the controls.
+    if (state.current === 'room' && !using && !(leanIn && cinema.reel)) { mouseFree = false; carryOn(); }
+  },
+});
+stage.onClick = () => { if (cinema.reel && cinema.mine) toggleFilm(); };
+wishes();
+addEventListener('resize', wishes);
 /** 0 when the set is off, 1 when its picture is fully up. */
 let tvPower = 0;
-const applySound = (): void => { share.setSound(settings.volume, settings.muted); hud.setSound(settings.volume, settings.muted); };
+const applySound = (): void => {
+  const loud = settings.muted ? 0 : settings.volume;
+  share.setSound(settings.volume, settings.muted); hud.setSound(settings.volume, settings.muted);
+  cinema.setVolume(loud); strip.setSound(loud);
+};
 applySound();
 attend();
 let wasBare = false;
+/** How much of the window the film leaves to its controls and to the share box, in pixels, and when they were last brought up to date. */
+let stripRoom = 0, boxRoom = 0, drawnAt = 0;
 // Watching: the picture itself laid over the window, pixel for pixel. Nothing of the 3D room touches it.
 const theatre = document.createElement('div');
 theatre.className = 'theatre';
@@ -1205,6 +1304,8 @@ canvas.addEventListener('click', () => {
 });
 /** The player let the mouse go with Alt. The room carries on; Alt again, or a click in it, takes the mouse back. */
 let mouseFree = false;
+/** Lets the mouse go without a word, for something on the page to be clicked. */
+const freeMouse = (): void => { mouseFree = true; input.unlock(); };
 const toggleMouse = (): void => {
   if (state.current !== 'room') return;
   if (!input.locked) { input.lock(); return; }
@@ -1234,6 +1335,15 @@ const act = (action: Action): void => {
   // At a prop its plates take the keys, Escape included.
   if (using) return;
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
+  if (shareBox.open && (action === 'pause' || action === 'share')) { shareBox.close(); return; }
+  if (strip.choosing && action === 'pause') { strip.choose(null); return; }
+  // While the film's controls are at hand, the keys that move a guest about move the film.
+  if (cinema.reel && !share.active && state.current === 'room' && (leanIn || shareBox.open)) {
+    if (action === 'jump') { toggleFilm(); return; }
+    if (action === 'left' || action === 'right') { skipBy(action === 'left' ? -10 : 10); return; }
+    if (action === 'subtitles') { strip.choose('subtitles'); return; }
+  }
+  if (shareBox.open && !['mic', 'chat', 'lock'].includes(action)) return;
   if (action === 'mouse') { toggleMouse(); return; }
   if (action === 'pause') {
     cancelDressing();
@@ -1281,25 +1391,38 @@ const act = (action: Action): void => {
   }
   else if (action === 'chat') { if (session.online) chat.open(); else hud.say(ALONE.chat); }
   else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); hud.say(`The television is ${settings.music ? 'on' : 'off'}`); }
-  else if (action === 'view') leanIn = !leanIn;
+  else if (action === 'view') {
+    leanIn = !leanIn;
+    // The film's controls want the mouse; the room wants it back.
+    if (leanIn && cinema.reel && !share.active) freeMouse();
+    else if (!leanIn && mouseFree) { mouseFree = false; input.lock(); }
+  }
 };
 input.onAction(act);
 hud.onPress = act;
 /**
  * The show's one key. Running: sharing your screen, it stops the share and the show with it;
- * otherwise it stops the show. Not running: it asks for a screen to share, which starts the show;
- * closing the picker leaves everything as it was. In a shared room only the host stops the show;
+ * somebody else sharing theirs, it stops the show. Otherwise it opens the box where what goes on the
+ * big screen is chosen, and what comes after it. In a shared room only the host stops the show;
  * anyone may share unless the host has locked sharing.
  */
 const toggleShow = (): void => {
   if (share.own && share.active) { share.stop(); return; }
-  if (showOn) {
+  if (showOn && !(cinema.reel && !share.active)) {
     if (session.online && !session.isHost) { hud.say('Only the host stops the show'); return; }
     showOn = false;
     session.setShow(false);
     return;
   }
   // Only a guest, never the host, can be kept from sharing: the host has locked it.
+  if (!session.mayShare && !cinema.reel) { hud.say('The host has locked sharing in this room'); return; }
+  if (state.current === 'paused') state.go('room');
+  hud.setSharing(true);
+  shareBox.show();
+  freeMouse();
+};
+/** Asks the browser for a screen to share. Called from the click that asks for it. */
+const shareScreen = (): void => {
   if (!session.mayShare) { hud.say('The host has locked sharing in this room'); return; }
   void share.start().then((result) => {
     if (typeof result === 'object') hud.say(`The browser would not share the screen (${result.failed})`, true);
@@ -1348,7 +1471,11 @@ const frame = (dt: number, time: number): void => {
   // It is switched on only inside the room, after the click that let the player in: browsers keep a page silent until then.
   const inRoom = state.current === 'room' || state.current === 'paused';
   const live = settings.music && inRoom && showLevel < 0.5;
-  tube.setOn(settings.music && inRoom);
+  // Two players of YouTube's never run at once: the set waits while the big screen has one.
+  const reel = share.active ? null : cinema.reel;
+  tube.setOn(settings.music && inRoom && !reel);
+  cinema.setOn(inRoom && !share.active);
+  screen.setOpen(reel !== null);
   tvPower = lerp(tvPower, live ? 1 : 0, damp(live ? 3.2 : 6, dt));
   room.tv.setPower(tvPower, time);
   // Heard from where the guest stands, not from where the camera floats behind them.
@@ -1376,9 +1503,9 @@ const frame = (dt: number, time: number): void => {
     // Watching the film: the mouse and the walk keys do nothing until the view is left.
     // In the menu too: the room goes on beside it, but your own guest stays put.
     const look = input.consumeLook();
-    player.still = leanIn || dressing !== null || tuning || using !== null;
+    player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null;
     player.facing = dressing ? Math.atan2(MIRROR.x - player.x, MIRROR.z - player.z) : null;
-    if (!leanIn && !using && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
+    if (!leanIn && !using && !shareBox.open && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);
@@ -1428,9 +1555,26 @@ const frame = (dt: number, time: number): void => {
     room.group.visible = !bare;
     screen.setBare(bare);
     post.setGlow(!bare);
-    theatre.classList.toggle('on', bare);
   }
-  if (bare) {
+  theatre.classList.toggle('on', bare && !reel);
+  stage.setFront(bare && reel !== null);
+  // The controls are out while the box is open, and while watching for as long as the mouse or a key is being used.
+  if (leanIn && reel && input.locked) freeMouse();
+  const awake = strip.awake(performance.now()), out = reel !== null && inRoom && (shareBox.open || (leanIn && awake && state.current === 'room'));
+  hud.setRunning(out);
+  document.body.classList.toggle('watching-idle', bare && reel !== null && !awake && !shareBox.open);
+  shareBox.setAside(bare && reel !== null);
+  boxRoom = lerp(boxRoom, bare && reel ? shareBox.room : 0, damp(10, dt));
+  stripRoom = lerp(stripRoom, out ? strip.height : 0, damp(10, dt));
+  if (reel && performance.now() - drawnAt > 200) {
+    drawnAt = performance.now();
+    strip.update({ reel, at: cinema.at, here: cinema.here, mine: cinema.mine, runner: runner(), subtitles: { code: settings.subtitles, size: settings.subtitleSize }, height: settings.height }, leanIn);
+  } else if (!reel) strip.update(null, false);
+  if (shareBox.open) shareBox.update(reel, cinema.next, cinema.mine, (c) => session.me === c.by || !session.online || session.isHost, nameOf);
+  if (bare && reel) {
+    for (const p of players) p.character.group.visible = false;
+    stage.fit(innerWidth - boxRoom, innerHeight - stripRoom);
+  } else if (bare) {
     for (const p of players) p.character.group.visible = false;
     const media = screen.media();
     if (media.parentElement !== theatre) theatre.replaceChildren(media);
@@ -1446,10 +1590,10 @@ const frame = (dt: number, time: number): void => {
     camera.lookAt(...testCamera.at);
   }
 
-  const idle = state.current === 'room' && !leanIn && !dressing && !tuning && !using;
+  const idle = state.current === 'room' && !leanIn && !shareBox.open && !dressing && !tuning && !using;
   const seat = idle ? player.seatInReach() : null;
   hud.setSeated(player.seat !== null);
-  hud.setShow(showOn, share.own && share.active);
+  hud.setShow(showOn, share.own && share.active, reel !== null);
   hud.setWatching(lean > 0.5);
   const propHere = idle ? atProp() : null;
   const atStep = street && !walk && step === frame;
@@ -1471,6 +1615,7 @@ const frame = (dt: number, time: number): void => {
 
   // While the film covers the window the room is not drawn at all: the graphics card rests.
   if (tvPower > 0.01 && !wasBare) { camera.updateMatrixWorld(); tube.place(tvCorners, camera, innerWidth, innerHeight); }
+  if (reel && !wasBare) stage.place(bigScreen, camera, innerWidth, innerHeight);
   gpu.active = readout;
   gpu.collect();
   if (!wasBare) {
@@ -1581,7 +1726,7 @@ Object.assign(window, {
   game: {
     loaded, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
-    setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, plates, door, outside, lights, hall,
+    setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, plates, door, outside, lights, hall,
     get using() { return using; },
     use: (name: PropName) => startUsing(name),
     setLean: (on: boolean) => (leanIn = on),

@@ -127,3 +127,55 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 
 .readout { position: absolute; right: 12px; top: 10px; margin: 0; font: 12px/1.45 Consolas, monospace; color: #cfe8cf; background: #000a; padding: 6px 9px; display: none; }
 .readout.on { display: block; }
+
+/* The big screen's own player: behind the canvas, seen through the screen, or in front of it all while watching. */
+.stage { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
+.stage.on { display: block; }
+.stage.front { z-index: 2; background: #000; pointer-events: auto; }
+.stage > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; background: #000; }
+.stage iframe, .stage video { display: block; border: 0; pointer-events: none; }
+.stage video { width: 100%; height: 100%; object-fit: contain; }
+
+/* What goes on the big screen. */
+.share-shade { position: absolute; inset: 0; display: grid; place-items: center; background: #0006; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+/* There at once, only fading in: a field that is still hidden cannot be typed in. */
+.share-shade.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s; }
+.hud.sharing .bar, .hud.sharing .hints, .hud.sharing .prompt, .hud.sharing .name-tag { opacity: 0; visibility: hidden; }
+.share-box { width: 33em; max-width: calc(100vw - 2em); max-height: calc(100vh - 10em); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; padding: .7em 1.5em .8em; }
+.share-top { justify-content: space-between; }
+.share-shade.aside { background: none; place-items: center end; padding-right: 1.4em; }
+.share-shade.aside .share-box { width: 26em; }
+.share-title { font-size: 1.3em; }
+.share-option { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 1em; padding: .85em 0; text-align: left; border-top: 1px solid #f1e6cf1f; }
+.share-now:empty + .share-option { border-top: 0; }
+.share-option > .icon { width: 1.9em; height: 1.9em; }
+.share-what { flex: 1; min-width: 0; }
+.share-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-hint { font-weight: 500; font-size: .92em; color: #f1e6cfb8; }
+.share-next { padding: .7em 0 .3em; border-top: 1px solid #f1e6cf1f; }
+.share-next ~ .share-option { padding: .35em 0; border: 0; }
+.share-next ~ .share-option:last-child { padding-bottom: .85em; }
+.share-line { display: flex; align-items: center; gap: 1em; margin-top: .55em; }
+.share-field { flex: 1; min-width: 0; box-sizing: border-box; font: inherit; font-weight: 500; color: var(--paper); background: #f1e6cf14; border: 0; border-radius: .5em; padding: .5em .8em; outline: none; user-select: text; }
+.share-field:focus { box-shadow: 0 0 0 2px var(--lamp); }
+.share-field::placeholder { color: var(--paper); opacity: .5; }
+.share-note { margin-top: .5em; font-weight: 500; }
+.share-note:empty { display: none; }
+
+/* The film's controls: along the bottom, under the picture, never on it (show/stage.ts makes it room). */
+.strip { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; padding: .5em 2.2em .8em; text-shadow: none; transform: translateY(100%); visibility: hidden; transition: transform .3s, visibility .3s; }
+.hud.running .strip.on { transform: none; visibility: visible; pointer-events: auto; }
+.hud.sharing .strip { background: var(--dark); }
+.strip-row { display: flex; align-items: center; gap: .5em 1.6em; flex-wrap: wrap; }
+.strip-line { display: block; width: 100%; --paper: var(--lamp); }
+.strip-line:disabled { cursor: default; }
+.strip-line:disabled::-webkit-slider-thumb { visibility: hidden; }
+.strip-line:disabled::-moz-range-thumb { visibility: hidden; }
+.strip-play .icon { width: 1.8em; height: 1.8em; }
+.strip-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.strip-sound { width: 6em; flex: none; }
+.strip-options { display: flex; flex-wrap: wrap; gap: .35em 1.5em; padding: .35em 0; }
+.strip-options + .strip-options { border-top: 1px solid #f1e6cf1f; }
+.strip-choices { max-height: 40vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; }
+.hud.running .corner-talk { bottom: 7em; }
+.watching-idle { cursor: none; }

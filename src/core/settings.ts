@@ -11,6 +11,11 @@ export interface Settings {
   voices: Record<string, { volume: number; muted: boolean }>;
   /** Animate characters at 12 poses a second, like stop motion. */
   stepped: boolean;
+  /** The language of the subtitles on the big screen, as its code, or '' for none; and their size, -1 to 2. */
+  subtitles: string;
+  subtitleSize: number;
+  /** The height of picture asked of YouTube, or 0 for what suits this screen. */
+  height: number;
   /** The player has walked and looked around before, so the first-steps hints stay away. */
   taught: boolean;
   /** The guest last chosen, outside or at the mirror, by name: who waits at the door next time. */
@@ -22,7 +27,7 @@ export interface Settings {
 const KEY = 'midnight-movie-club.settings.v1';
 /** Where settings were kept before the game was renamed; read once, so nobody loses theirs. */
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, taught: false, guest: '', name: '' };
+const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {

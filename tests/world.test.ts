@@ -23,10 +23,10 @@ describe('room protocol', () => {
     expect(successors([4, 0, 2, 7], 0)).toEqual([2, 4, 7]);
     expect(successors([7, 2, 4, 0], 0)).toEqual([2, 4, 7]);
     expect(successors([3], 3)).toEqual([]);
-    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, 'Ana']], studio: 'a'.repeat(32), media: [[0, '']], plain: [] })).toBe(true);
-    expect(isMessage({ t: 'media', by: 1, id: `d6f73f6f0c6645a7bb8f74e3fcb00a2f.${'a'.repeat(32)}`, hevc: true })).toBe(true);
-    expect(isMessage({ t: 'media', by: 1, id: 'someone', hevc: true })).toBe(false);
-    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, '']], studio: 'a'.repeat(32), media: [], plain: [] })).toBe(false);
+    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, 'Ana']], studio: 'a'.repeat(32), media: [[0, '']] })).toBe(true);
+    expect(isMessage({ t: 'media', by: 1, id: `d6f73f6f0c6645a7bb8f74e3fcb00a2f.${'a'.repeat(32)}` })).toBe(true);
+    expect(isMessage({ t: 'media', by: 1, id: 'someone' })).toBe(false);
+    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, '']], studio: 'a'.repeat(32), media: [] })).toBe(false);
     expect(isMessage({ t: 'lock', on: 'yes' })).toBe(false);
   });
   it('makes room codes that pass its own check', () => {
@@ -39,7 +39,7 @@ describe('room protocol', () => {
     expect(isMessage({ t: 'state', s: { ...s, x: Infinity } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, i: -1 } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, y: 99 } })).toBe(false);
-    expect(isMessage({ t: 'welcome', you: 1, taken: ['x'], sharing: -1, host: 0, lock: false, show: false, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [], plain: [] })).toBe(false);
+    expect(isMessage({ t: 'welcome', you: 1, taken: ['x'], sharing: -1, host: 0, lock: false, show: false, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [] })).toBe(false);
     expect(isMessage({ t: 'hello', taken: [0, 3] })).toBe(true);
     expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: 'Ana' })).toBe(true);
     expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef' })).toBe(false);

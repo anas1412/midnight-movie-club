@@ -1,7 +1,7 @@
-import { CanvasTexture, CylinderGeometry, Group, NoBlending, PlaneGeometry, SpotLight, SRGBColorSpace, VideoTexture } from 'three';
+import { CanvasTexture, CylinderGeometry, Group, NoBlending, PlaneGeometry, SpotLight, SRGBColorSpace, Vector3, VideoTexture } from 'three';
 import { MeshStandardNodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { float } from 'three/tsl';
-import { SCREEN_MARK } from '../render/window';
+import { float, mix, output, uniform, vec4 } from 'three/tsl';
+import { opensWindow, SCREEN_MARK } from '../render/window';
 import { contain, type ScreenShare } from './share';
 import { FilmColour } from './tint';
 import { add, rbox } from '../render/geometry';
@@ -16,6 +16,10 @@ export interface ShowScreen {
   update(time: number, level: number): void;
   /** Shows a shared screen in place of the test reel; `null` brings the reel back. */
   setSource(share: ScreenShare | null): void;
+  /** Opens the screen onto a player lying behind the page's canvas (show/stage.ts), in place of a picture painted on it. */
+  setOpen(open: boolean): void;
+  /** The screen's corners in the world: top-left, top-right, bottom-right, bottom-left. */
+  corners(): Vector3[];
   /** Width and height of the picture as shown right now, in metres. */
   pictureSize(): { w: number; h: number };
   /** The picture itself, untouched: the shared video, or the reel's canvas. */
@@ -45,6 +49,9 @@ export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScree
   // Its alpha marks it so the post chain leaves its cloth out of the glow. It must not blend.
   const film = new MeshStandardNodeMaterial({ color: 0xcfcabd, roughness: 0.95, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0, blending: NoBlending });
   film.opacityNode = float(SCREEN_MARK);
+  // Always part of its shader, so that opening it builds nothing while the house is running.
+  const open = uniform(0);
+  film.outputNode = mix(vec4(output.rgb, SCREEN_MARK), opensWindow(output.rgb, float(1)), open);
 
   // The screen lights the room in front of it.
   const spill = new SpotLight(0xdfe6ff, 0, 9, 1.15, 1, 1.3);
@@ -55,10 +62,10 @@ export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScree
   mergeStatic(g);
   // Added after the merge: this one changes shape to fit whatever is shared.
   const picture = add(g, new PlaneGeometry(W, H), film, { y: Y, z: 0.072, cast: false });
-  let share: ScreenShare | null = null, live: VideoTexture | null = null;
+  let behind = false, share: ScreenShare | null = null, live: VideoTexture | null = null;
   const colour = new FilmColour(renderer);
 
-  let lastFrame = -1;
+  let lastFrame = -1, lastLevel = 0;
   const draw = (time: number): void => {
     const frame = Math.floor(time * 12);
     if (frame === lastFrame) return;
@@ -80,6 +87,11 @@ export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScree
   return {
     object: g,
     spill,
+    setOpen(on) { behind = on; },
+    corners() {
+      g.updateWorldMatrix(true, false);
+      return ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([x, y]) => new Vector3((x * W) / 2, Y + (y * H) / 2, 0.072).applyMatrix4(g.matrixWorld));
+    },
     pictureSize: () => ({ w: W * picture.scale.x, h: H * picture.scale.y }),
     media: () => share?.video ?? canvas,
     setBare(bare) {
@@ -95,6 +107,7 @@ export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScree
       if (!next) { picture.scale.set(1, 1, 1); spill.color.set(0xdfe6ff); }
     },
     update(time, level) {
+      open.value = behind && !share ? level : 0;
       if (share) {
         if (live && share.aspect) colour.update(live, time);
         // The whole picture, uncropped; the dark felt behind shows as the bars.
@@ -102,10 +115,13 @@ export function showScreen(mats: Materials, renderer: WebGPURenderer): ShowScree
         picture.scale.set(fit.x, fit.y, 1);
         const t = colour.value;
         spill.color.setRGB(0.25 + t.r, 0.25 + t.g, 0.25 + t.b);
-      } else if (level > 0.01) draw(time);
+      } else if (level > 0.01 && !behind) draw(time);
+      // Whatever was on has ended and the lights are coming up: the screen is blank, the reel is only for waiting.
+      const over = !share && !behind && level < lastLevel;
+      lastLevel = level;
       // Only the reel flickers: a shared picture is shown steady.
-      const flicker = share ? 1 : 0.94 + 0.06 * Math.sin(time * 71) * Math.sin(time * 13);
-      film.emissiveIntensity = 1.05 * level * flicker;
+      const flicker = share || behind ? 1 : 0.94 + 0.06 * Math.sin(time * 71) * Math.sin(time * 13);
+      film.emissiveIntensity = over ? 0 : 1.05 * level * flicker;
       film.color.setScalar(0.62 * (1 - level));
       // Enough to pick the audience out of the dark, not enough to light the room.
       // Dimmed, never hidden: a hidden light changes the count of lights, and with it the shader

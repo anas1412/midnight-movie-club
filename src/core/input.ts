@@ -43,6 +43,8 @@ export class Input {
     if (e.repeat) return;
     this.held.add(action);
     for (const fn of this.listeners) fn(action);
+    // A key that has just opened a field to type in is not its first letter.
+    if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text') e.preventDefault();
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {

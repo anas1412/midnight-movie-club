@@ -5,7 +5,8 @@ import { hasRelay, iceServers } from './relay';
 import { reportVisit } from './visits';
 import { Rejoin, type Outcome, type Step } from './rejoin';
 import { Studio, type StudioLike } from './studio';
-import { cleanName, isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type GuestState, type Message } from './protocol';
+import { localTime, RoomClock } from './clock';
+import { cleanName, isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type Ask, type Clip, type GuestState, type Message, type Reel } from './protocol';
 
 const MISMATCH = 'This room is running a different version of the game. Everyone should refresh the page, the host first.';
 
@@ -57,6 +58,16 @@ export interface SessionEvents {
   unshare(): void;
   /** Who hosts, or whether sharing is locked, has changed. */
   changed(): void;
+  /** Host side: guest `i` has just been let in, or is back. */
+  arrived(i: number): void;
+  /** Guest side: what the host says is on the big screen, and what comes next. */
+  reel(reel: Reel | null, next: Clip[]): void;
+  /** Host side: guest `by` wants something done with the big screen. */
+  ask(by: number, ask: Ask): void;
+  /** Host side: guest `by`'s own picture is up at `mark`, or has stopped to load. */
+  cue(by: number, mark: number, ok: boolean): void;
+  /** The room's time is this browser's own from now on; until now it was reckoned `ahead` milliseconds ahead of it. */
+  ownTime(ahead: number): void;
   /** Something worth a line on screen while it lasts; empty clears it. */
   note(text: string): void;
   /** The room is gone or could not be reached. */
@@ -86,6 +97,8 @@ export class Session {
   hostIndex = -1;
   /** True when only the host may share a screen. */
   locked = false;
+  /** The host's clock, which everyone's film keeps to. */
+  readonly clock = new RoomClock();
   /** Whether the show is running, as the host last said. */
   private showing = false;
   /** The television's channel, as last agreed. */
@@ -132,10 +145,6 @@ export class Session {
   private entering = '';
   /** What each guest is called in the studio, this browser's included: '' when they are not in it, nothing until they have said. */
   private media = new Map<number, string>();
-  /** Those of them, by what they are called in the studio, who cannot play H.265. */
-  private plain = new Set<string>();
-  /** What this browser last said of itself: that it can play H.265. */
-  private saidHevc = false;
   /** When each guest was first seen here. */
   private met = new Map<number, number>();
   /** Voices now playing that come through the studio. */
@@ -153,7 +162,7 @@ export class Session {
 
   /** `load` fetches PeerJS; tests pass a pretend one. */
   constructor(private castSize: number, private on: SessionEvents, private load: () => Promise<typeof Peer> = loadPeer, private studio: StudioLike = new Studio()) {
-    studio.onChange = () => { if (this.me >= 0 && studio.id && studio.hevc !== this.saidHevc) this.tellMedia(studio.id); else this.tune(); };
+    studio.onChange = () => this.tune();
     // Let go by the studio: say so, and the others link to this browser directly.
     studio.onGone = () => {
       if (this.me < 0) return;
@@ -255,6 +264,33 @@ export class Session {
     if (this.online) this.send({ t: 'channel', i });
   }
 
+  /** Tells the room, or guest `to` alone, what is on the big screen. Host only. */
+  tellReel(reel: Reel | null, next: Clip[], to?: number): void {
+    if (!this.isHost) return;
+    const m = { t: 'reel', reel, next, h: this.clock.now() } satisfies Message;
+    if (to === undefined) this.send(m); else void this.links.get(to)?.send(m);
+  }
+
+  /** A guest's wish for the big screen, to the host. */
+  askHost(ask: Ask): void {
+    if (!this.isHost && this.me >= 0) this.send({ t: 'ask', ask });
+  }
+
+  /** Tells the host that this browser's picture is up at `mark`, or has stopped to load. */
+  tellCue(mark: number, ok: boolean): void {
+    if (!this.isHost && this.me >= 0) this.send({ t: 'cue', mark, ok });
+  }
+
+  /** Host only: ends whatever screen a guest is sharing. */
+  endShare(): void {
+    if (this.isHost && this.sharer >= 0 && this.sharer !== this.me) this.shareEnded(this.sharer);
+  }
+
+  /** Asks the host for the time: a few times in quick succession on the way in, then now and then, as clocks drift apart. */
+  private askTime(): void {
+    if (!this.isHost && this.me >= 0 && !this.returning) this.send({ t: 'ping', c: localTime() });
+  }
+
   /** Host only: whether guests may share their screens. */
   setLock(locked: boolean): void {
     if (!this.isHost || this.locked === locked) return;
@@ -284,13 +320,14 @@ export class Session {
   }
 
   close(): void {
+    if (!this.isHost) this.on.ownTime(this.clock.reset());
     this.noteOut();
     this.epoch++;
     clearTimeout(this.timer);
     this.endCalls();
     this.endVoices();
     this.studio.leave(); this.den = this.entering = ''; this.lost = 0;
-    this.ids.clear(); this.keys.clear(); this.names.clear(); this.media.clear(); this.plain.clear(); this.met.clear();
+    this.ids.clear(); this.keys.clear(); this.names.clear(); this.media.clear(); this.met.clear();
     this.peer?.destroy();
     this.peer = null; this.broker = null;
     this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear();
@@ -368,16 +405,9 @@ export class Session {
     });
   }
 
-  /** Guest `i` is called `id` in the studio, and can play a film in H.265 or not. */
-  private know(i: number, id: string, hevc: boolean): void {
-    this.media.set(i, id);
-    if (hevc || !id) this.plain.delete(id); else this.plain.add(id);
-  }
-
   private tellMedia(id: string): void {
-    const hevc = this.saidHevc = this.studio.hevc;
-    this.know(this.me, id, hevc);
-    this.send({ t: 'media', by: this.me, id, hevc });
+    this.media.set(this.me, id);
+    this.send({ t: 'media', by: this.me, id });
     this.tune();
   }
 
@@ -390,8 +420,6 @@ export class Session {
     // Asked for by name, so that nothing is received that is not played: above all no screen the host has not named.
     const near = [...this.everyone].filter((i) => i !== this.me && this.way(this.me, i) === 'studio'), by = this.isHost ? this.sharer : this.film;
     this.studio.want(near.map((i) => this.media.get(i)!), near.includes(by) ? this.media.get(by)! : null);
-    // The studio passes a film on in the format it was sent in, so H.265 goes out only when everyone there can play it.
-    this.studio.allowHevc(!near.some((i) => this.plain.has(this.media.get(i)!)));
     const heard = (i: number): MediaStream | null => (i !== this.me && this.everyone.has(i) && this.way(this.me, i) === 'studio' ? this.studio.voice(this.media.get(i)!) : null);
     for (const [i, s] of this.playing) if (heard(i) !== s) { this.playing.delete(i); this.on.voice(i, null); }
     this.linkVoices();
@@ -499,11 +527,12 @@ export class Session {
         if (epoch !== this.epoch) { peer.destroy(); throw 'cancelled'; }
         this.peer = peer; this.broker = b;
         this.isHost = true; this.hostIndex = this.me; this.locked = false; this.showing = false;
+        this.on.ownTime(this.clock.reset());
         this.everyone = new Set([this.me]);
         this.ids = new Map([[this.me, peer.id]]);
         this.keys = new Map([[this.me, this.key]]);
         this.names = new Map([[this.me, this.myName]]);
-        this.media.clear(); this.plain.clear(); this.met.clear();
+        this.media.clear(); this.met.clear();
         if (!this.den) this.den = newKey();
         this.enterStudio();
         this.on.roster([...this.everyone]);
@@ -589,6 +618,7 @@ export class Session {
       // At the door the host has nothing to say yet; silence there means nothing.
       else if (this.me >= 0 && !this.returning) this.hostLost();
     }
+    this.askTime();
     // Whoever has still not said whether they are in the studio is linked to directly.
     this.tune();
   }
@@ -638,6 +668,7 @@ export class Session {
     this.ids.set(i, conn.peer);
     this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
     this.on.roster([...this.everyone]);
+    this.on.arrived(i);
     // A latecomer gets the screen that is already playing.
     this.tune();
   }
@@ -656,11 +687,12 @@ export class Session {
     this.welcome(i, conn, [...this.everyone].filter((g) => g !== i));
     this.ids.set(i, conn.peer);
     this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
+    this.on.arrived(i);
     this.tune();
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i), plain: [...this.plain] } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
   }
 
   /** Which guest the browser on this link plays, or -1. */
@@ -728,8 +760,11 @@ export class Session {
     if (data.t === 'state' && data.s.i === i) { this.on.state(data.s); this.relay(data, i); }
     else if (data.t === 'chat' && data.by === i) { this.on.chat(i, data.text); this.relay(data, i); }
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
-    else if (data.t === 'media' && data.by === i) { this.know(i, data.id, data.hevc); this.relay(data, i); this.tune(); }
+    else if (data.t === 'media' && data.by === i) { this.media.set(i, data.id); this.relay(data, i); this.tune(); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); this.relay(data, i); }
+    else if (data.t === 'ping') void this.links.get(i)?.send({ t: 'pong', c: data.c, h: this.clock.now() } satisfies Message);
+    else if (data.t === 'ask') this.on.ask(i, data.ask);
+    else if (data.t === 'cue') this.on.cue(i, data.mark, data.ok);
     else if (data.t === 'share' && data.by === i) {
       if (data.on && this.locked) void this.links.get(i)?.send({ t: 'share', on: false, by: i } satisfies Message);
       else if (data.on) {
@@ -789,7 +824,7 @@ export class Session {
       this.everyone = new Set([...data.taken, data.you]);
       this.ids = new Map(data.ids);
       this.names = new Map(data.names);
-      this.media = new Map(data.media); this.plain = new Set(data.plain); this.met.clear();
+      this.media = new Map(data.media); this.met.clear();
       this.film = data.sharing;
       if (this.den !== data.studio) { this.studio.leave(); this.entering = ''; this.den = data.studio; }
       this.on.note('');
@@ -802,7 +837,10 @@ export class Session {
       this.on.changed();
       this.enterStudio();
       this.tune();
-    } else if (data.t === 'full') this.fail('The house is full');
+      this.askTime();
+    } else if (data.t === 'reel') { this.clock.hint(data.h); if (this.me >= 0) this.on.reel(data.reel, data.next); }
+    else if (data.t === 'pong') { this.clock.answer(data.c, data.h); if (!this.clock.sure) this.askTime(); }
+    else if (data.t === 'full') this.fail('The house is full');
     else if (data.t === 'state') { if (data.s.i !== this.me) this.on.state(data.s); }
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'join' || data.t === 'leave') {
@@ -812,7 +850,7 @@ export class Session {
       else if (!this.returning) this.on.door([...this.everyone], false);
     } else if (data.t === 'swap') {
       if (data.to === data.from) this.on.swapped(data.from, data.from); else this.rename(data.from, data.to);
-    } else if (data.t === 'media') { this.know(data.by, data.id, data.hevc); this.tune(); }
+    } else if (data.t === 'media') { this.media.set(data.by, data.id); this.tune(); }
     else if (data.t === 'show') { this.on.show(data.on); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); }
     else if (data.t === 'handover') {
@@ -883,7 +921,7 @@ export class Session {
     if (this.stream && !wasSharing) this.on.screen(null);
     if (wasSharing) this.studio.sendFilm(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
-    this.media.clear(); this.plain.clear(); this.met.clear();
+    this.media.clear(); this.met.clear();
     if (wasSharing) this.on.unshare();
     this.everyone = new Set([me]);
     this.on.roster([me]);

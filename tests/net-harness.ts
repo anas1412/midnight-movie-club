@@ -25,7 +25,7 @@ const session = new Session(CAST, {
   state: (s) => heard.set(s.i, { x: s.x, at: Date.now() }),
   screen: () => {}, voice: () => {}, show: () => {}, channel: () => {}, chat: (by, text) => note(`chat ${by}: ${text}`),
   swapped: (from, to) => note(`swapped ${from}->${to}`),
-  unshare: () => {},
+  unshare: () => {}, arrived: () => {}, reel: () => {}, ask: () => {}, cue: () => {}, ownTime: () => {},
   changed: () => note(`changed host=${session.hostIndex} isHost=${session.isHost} broker=${session.brokerName}`),
   note: (t) => { if (t) note(`note ${t}`); },
   closed: (why) => note(`closed ${why}`),

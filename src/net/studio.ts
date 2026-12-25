@@ -21,10 +21,6 @@ export interface StudioLike {
   /** What this browser sends, from now on or as soon as it is in; null for nothing. */
   sendVoice(track: MediaStreamTrack | null): void;
   sendFilm(stream: MediaStream | null): void;
-  /** Whether this browser can play a film in H.265. Goes false, with a call of onChange, if it says it can and then does not. */
-  readonly hevc: boolean;
-  /** Whether everybody who watches from in there can play H.265. A film already going out changes format only when it has to. */
-  allowHevc(all: boolean): void;
   /** Something arrived or went. */
   onChange: () => void;
   /** The studio let this browser go, or it can no longer be reached. */
@@ -35,8 +31,12 @@ export interface StudioLike {
 const LIMIT = 8000;
 /** How long a line may be down before it is given up. Short breaks mend by themselves. */
 const PATIENCE = 8000;
-/** The film at up to full HD, and above it: 3.6 and 5.4 GB an hour for each viewer. */
-const FILM = 8_000_000, LARGE = 12_000_000;
+/**
+ * The most a film may take: 5.4 GB an hour for each viewer. In H.264 full HD at 60 pictures a second needs this
+ * much to stay clean in fast scenes; it then looks as good as H.265 does at 8 Mb/s, which not every browser plays.
+ * Whoever shares on a slower line sends less.
+ */
+const FILM = 12_000_000;
 /**
  * What it starts at, in kilobits a second. Started at its full rate, the first picture alone floods the line; the
  * browser takes that for a line of 1.5 Mb/s and needs 20 s to climb back.
@@ -44,24 +44,19 @@ const FILM = 8_000_000, LARGE = 12_000_000;
 const START = 2500;
 
 /**
- * How a film of this size is sent: as it is, 60 pictures a second. In one size only: with a small copy beside it
- * (simulcast), Cloudflare moved viewers with good lines onto the copy, and in H.264 and H.265 alike their picture
- * all but stood still from then on.
+ * How a film is sent: at its own size, 60 pictures a second. In one size only: with a small copy beside it
+ * (simulcast), Cloudflare moved viewers with good lines onto the copy, and their picture all but stood still
+ * from then on.
  */
-export function filmSize(width = 0, height = 0): RTCRtpEncodingParameters {
-  return { maxBitrate: width * height > 1920 * 1200 ? LARGE : FILM, maxFramerate: 60 };
-}
-const isH265 = (f: { mimeType: string }): boolean => /^video\/h265$/i.test(f.mimeType);
+export const FILM_SENT: RTCRtpEncodingParameters = { maxBitrate: FILM, maxFramerate: 60 };
 /**
  * The browser's video formats in the order to offer them: H.264 first, the rest behind it for whoever lacks it.
- * Left to itself Chrome sends VP8, slower to make at this size and softer for the same data. With `hevc`, H.265
- * before them all: cleaner in fast scenes for the same data, where everybody can play it. The studio passes a
- * film on as it comes, so whoever cannot play the format it is sent in sees nothing. Hence, too, no H.265 behind
- * the others: nothing may be agreed on that was not chosen.
+ * Left to itself Chrome sends VP8, slower to make at this size and softer for the same data. H.265 is left out: the
+ * studio passes a film on as it comes, so whoever cannot play it, as in Edge, would see nothing.
  */
-export function sharpFirst<T extends { mimeType: string; sdpFmtpLine?: string }>(formats: T[], hevc = false): T[] {
+export function sharpFirst<T extends { mimeType: string; sdpFmtpLine?: string }>(formats: T[]): T[] {
   const h264 = formats.filter((f) => /^video\/h264$/i.test(f.mimeType)), plain = h264.some((f) => f.sdpFmtpLine?.includes(PLAIN));
-  return [...(hevc ? formats.filter(isH265) : []), ...h264.filter((f) => !plain || !f.sdpFmtpLine?.includes(STRICT)), ...formats.filter((f) => !h264.includes(f) && !isH265(f))];
+  return [...h264.filter((f) => !plain || !f.sdpFmtpLine?.includes(STRICT)), ...formats.filter((f) => !/^video\/h26[45]$/i.test(f.mimeType))];
 }
 /**
  * H.264 Baseline, and Constrained Baseline: the same but for three tools of Baseline's that no browser uses.
@@ -73,8 +68,6 @@ const PLAIN = 'profile-level-id=42001f', STRICT = 'profile-level-id=42e01f';
 export const toStudio = (sdp: string): string => sdp.replaceAll(PLAIN, STRICT);
 /** The studio's answer to `offer`, in the words `offer` used. */
 export const fromStudio = (sdp: string, offer: string): string => (offer.includes(PLAIN) ? sdp.replaceAll(STRICT, PLAIN) : sdp);
-/** Whether this browser can send, or play, H.265. It lists the format only where the graphics card does the work, and not in its first moments: ask when it matters. */
-const knows = (end: 'RTCRtpSender' | 'RTCRtpReceiver'): boolean => globalThis[end]?.getCapabilities?.('video')?.codecs.some(isH265) ?? false;
 /** How often the lines are looked at, and how long nothing may arrive before the studio is asked why. */
 const LOOK = 2000, FILM_STILL = 4000, VOICE_STILL = 12000;
 /** Cloudflare forgets a track that was silent for 30 s. One that starts again after this long is sent afresh. */
@@ -117,7 +110,7 @@ export function startFast(sdp: string, mids: string[], kbps: number): string {
 
 /** A connection to the studio. `own` proves to the server that it is this browser's. */
 interface Line { pc: RTCPeerConnection; session: string; own: string }
-interface Pulled { name: string; stream: MediaStream; mids: string[]; bytes: number; at: number; since: number; kind: 'voice' | 'film'; id: string }
+interface Pulled { name: string; stream: MediaStream; mids: string[]; bytes: number; at: number; kind: 'voice' | 'film'; id: string }
 interface Pull { session: string; own: string; same: { id: string; kind: string }[]; got: { id: string; kind: string; name: string; mid: string }[]; sdp: string | null }
 
 /** The work was overtaken: this browser left, or came in again, while it was under way. */
@@ -140,7 +133,6 @@ async function gathered(pc: RTCPeerConnection): Promise<string> {
 
 export class Studio implements StudioLike {
   id = '';
-  get hevc(): boolean { return !this.unplayed && knows('RTCRtpReceiver'); }
   onChange: () => void = () => {};
   onGone: () => void = () => {};
   private room = '';
@@ -151,11 +143,7 @@ export class Studio implements StudioLike {
   private wantFilm: MediaStream | null = null;
   private mouth: RTCRtpTransceiver | null = null;
   /** `stream` is null once what is sent has to be sent afresh. */
-  private sentFilm: { stream: MediaStream | null; parts: RTCRtpTransceiver[]; hevc: boolean; at: number } | null = null;
-  private allHevc = false;
-  /** H.265 did not come out of this browser's graphics card, or did not play here, though it said it would. */
-  private unmade = false;
-  private unplayed = false;
+  private sentFilm: { stream: MediaStream | null; parts: RTCRtpTransceiver[] } | null = null;
   private wanted = new Map<string, { id: string; kind: 'voice' | 'film' }>();
   private pulled = new Map<string, Pulled>();
   /** Goes up with every way in or out, so that late answers to earlier work are dropped. */
@@ -291,17 +279,10 @@ export class Studio implements StudioLike {
     return startFast(tuneOpus(tuneOpus(sdp, [this.mouth!.mid!], SPEECH), sounds, MUSIC), films, START);
   }
 
-  allowHevc(all: boolean): void {
-    if (all === this.allHevc) return;
-    this.allHevc = all;
-    // Sent afresh, the picture stands still for some seconds: for someone who could not see it at all, never just for a better format.
-    if (!all && this.sentFilm?.hevc) this.sendFilm(this.wantFilm);
-  }
-
   private async syncFilm(epoch: number): Promise<void> {
     this.check(epoch);
-    const up = this.up!, { pc } = up, film = this.wantFilm, hevc = this.allHevc && !this.unmade && knows('RTCRtpSender');
-    if (this.sentFilm && (this.sentFilm.stream !== film || (this.sentFilm.hevc && !hevc))) {
+    const up = this.up!, { pc } = up, film = this.wantFilm;
+    if (this.sentFilm && this.sentFilm.stream !== film) {
       const mids = this.sentFilm.parts.map((t) => t.mid!);
       for (const t of this.sentFilm.parts) t.stop();
       this.sentFilm = null;
@@ -320,12 +301,12 @@ export class Studio implements StudioLike {
       if (track.kind === 'audio') return pc.addTransceiver(track, { direction: 'sendonly' });
       // A film, not a page of slides, which is what a browser takes a shared screen for.
       track.contentHint = 'motion';
-      const { width, height } = track.getSettings(), t = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: [filmSize(width, height)] });
+      const t = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: [{ ...FILM_SENT }] });
       const formats = globalThis.RTCRtpSender?.getCapabilities?.('video')?.codecs;
-      if (formats) t.setCodecPreferences(sharpFirst(formats, hevc));
+      if (formats) t.setCodecPreferences(sharpFirst(formats));
       return t;
     });
-    this.sentFilm = { stream: film, parts, hevc, at: Infinity };
+    this.sentFilm = { stream: film, parts };
     await pc.setLocalDescription(await pc.createOffer());
     const sdp = await gathered(pc);
     this.check(epoch);
@@ -342,8 +323,6 @@ export class Studio implements StudioLike {
       how.degradationPreference = 'maintain-resolution';
       await t.sender.setParameters(how).catch(() => {});
     }
-    this.check(epoch);
-    this.sentFilm.at = Date.now();
   }
 
   // Receiving.
@@ -438,7 +417,7 @@ export class Studio implements StudioLike {
       const tracks = parts.flatMap((x) => pc.getTransceivers().find((t) => t.mid === x.mid)?.receiver.track ?? []);
       old.push(...(this.pulled.get(key)?.mids ?? []));
       // A stream of its own each time: whoever plays it sees that it is another.
-      this.pulled.set(key, { id: g.id, kind, name: g.name, stream: new MediaStream(tracks), mids: parts.map((x) => x.mid), bytes: -1, at: Date.now(), since: Date.now() });
+      this.pulled.set(key, { id: g.id, kind, name: g.name, stream: new MediaStream(tracks), mids: parts.map((x) => x.mid), bytes: -1, at: Date.now() });
     }
     this.onChange();
     await this.dropDown(old);
@@ -453,13 +432,6 @@ export class Studio implements StudioLike {
     const [sent, got] = await Promise.all([up.pc.getStats(), down?.pc.getStats()]).catch(() => [null, null]);
     if (!sent || epoch !== this.epoch) return;
     const now = Date.now(), packets = new Map<string, number>(), bytes = new Map<string, number>();
-    // A graphics card can offer H.265 and then not make it, with too much else to encode. Not one picture by now: H.264 instead.
-    if (this.sentFilm?.hevc && now - this.sentFilm.at > FILM_STILL) {
-      const mids = this.sentFilm.parts.map((t) => t.mid);
-      let made = 0;
-      sent.forEach((r: { type: string; mid?: string; framesEncoded?: number }) => { if (r.type === 'outbound-rtp' && mids.includes(r.mid ?? '')) made += r.framesEncoded ?? 0; });
-      if (!made) { this.unmade = true; this.sendFilm(this.wantFilm); return; }
-    }
     sent.forEach((r: { type: string; mid?: string; packetsSent?: number }) => { if (r.type === 'outbound-rtp' && r.mid) packets.set(r.mid, (packets.get(r.mid) ?? 0) + (r.packetsSent ?? 0)); });
     for (const [mid, n] of packets) {
       const was = this.flow.get(mid);
@@ -470,15 +442,7 @@ export class Studio implements StudioLike {
       if (this.sentFilm?.parts.some((t) => t.mid === mid)) { this.sentFilm.stream = null; this.sendFilm(this.wantFilm); } else this.gone();
       return;
     }
-    const dark = new Set<string>();
-    got?.forEach((r: { type: string; mid?: string; kind?: string; bytesReceived?: number; framesDecoded?: number; codecId?: string }) => {
-      if (r.type !== 'inbound-rtp' || !r.mid) return;
-      bytes.set(r.mid, r.bytesReceived ?? 0);
-      if (r.kind === 'video' && r.bytesReceived && !r.framesDecoded && r.codecId && isH265(got.get(r.codecId) as { mimeType: string })) dark.add(r.mid);
-    });
-    // It comes in H.265 and has not once been played here: say so, and it is sent in H.264.
-    const film = [...this.pulled.values()].find((p) => p.kind === 'film' && dark.has(p.mids[0]));
-    if (film && this.hevc && now - film.since > FILM_STILL) { this.unplayed = true; this.onChange(); }
+    got?.forEach((r: { type: string; mid?: string; bytesReceived?: number }) => { if (r.type === 'inbound-rtp' && r.mid) bytes.set(r.mid, r.bytesReceived ?? 0); });
     const still: { id: string; kind: string; have: string }[] = [];
     for (const p of this.pulled.values()) {
       const n = bytes.get(p.mids[0]) ?? 0;

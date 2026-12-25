@@ -106,8 +106,6 @@ class FakeTransceiver {
     this.sender = { track, replaceTrack: (t) => { this.sender.track = t; return Promise.resolve(); }, getParameters: () => ({ ...how }), setParameters: (p) => { how = p; return Promise.resolve(); } };
   }
   stop(): void { this.stopped = true; }
-  wants: { mimeType: string }[] = [];
-  setCodecPreferences(formats: { mimeType: string }[]): void { this.wants = formats; }
 }
 
 /** One browser's line. Everything sent flows at 50 packets a second once it is connected, unless `still`. */
@@ -121,10 +119,6 @@ export class FakePC extends EventTarget {
   iceGatheringState = 'complete';
   localDescription: { type: string; sdp: string } | null = null;
   still = false;
-  /** The format films come in, and cards that make or play none of it though they said they would. */
-  format = 'video/H265';
-  unmade = false;
-  unplayed = false;
   private list: FakeTransceiver[] = [];
   private nextMid = 0;
   private blocked = FakePC.blocked;
@@ -170,11 +164,11 @@ export class FakePC extends EventTarget {
   private connect(): void { if (this.connectionState === 'new' && !this.blocked) setTimeout(() => { if (this.connectionState === 'new') this.turn('connected'); }, HOP); }
   turn(state: string): void { this.connectionState = state; this.dispatchEvent(new Event('connectionstatechange')); }
   close(): void { this.connectionState = 'closed'; this.signalingState = 'closed'; }
-  getStats(): Promise<Map<string, object>> {
-    return Promise.resolve(new Map<string, object>([['format', { mimeType: this.format }], ...this.list.flatMap((t): [string, object][] => [
-      ...(t.sender.track ? [[`out${t.mid}`, { type: 'outbound-rtp', mid: t.mid, packetsSent: t.packets, framesEncoded: this.unmade ? 0 : t.packets }] as [string, object]] : []),
-      ...(t.receiver.track.mid ? [[`in${t.mid}`, { type: 'inbound-rtp', kind: t.kind, mid: t.mid, codecId: 'format', framesDecoded: this.unplayed ? 0 : 1, bytesReceived: FakePC.cloud.bytes(this, t.mid!) }] as [string, object]] : []),
-    ])]));
+  getStats(): Promise<object[]> {
+    return Promise.resolve(this.list.flatMap((t) => [
+      ...(t.sender.track ? [{ type: 'outbound-rtp', mid: t.mid, packetsSent: t.packets }] : []),
+      ...(t.receiver.track.mid ? [{ type: 'inbound-rtp', mid: t.mid, bytesReceived: FakePC.cloud.bytes(this, t.mid!) }] : []),
+    ]));
   }
 }
 

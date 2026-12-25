@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeNet, FakePeer, FakeStudio, FakeStudios, type Browser, type FakeConn } from './fake-net';
 import type { Session as SessionType, SessionEvents } from '../src/net/session';
-import { pickFree } from '../src/net/protocol';
+import { pickFree, type Reel } from '../src/net/protocol';
 
 // The session finds the relay and the brokers through these modules; the tests give it pretend ones.
 // PeerJS itself is handed to each session, one pretend copy per browser.
@@ -37,6 +37,8 @@ interface Player {
   screen: unknown;
   voices: Map<number, unknown>;
   x: number;
+  /** What this browser takes to be on the big screen. */
+  reel: Reel | null;
   peer(): FakePeer;
   link(): FakeConn;
 }
@@ -46,7 +48,7 @@ let studios: FakeStudios;
 let players: Player[];
 
 function player(name: string, want: number): Player {
-  const p = { name, log: [], channel: -1, closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, studio: new FakeStudio(studios), screen: null, voices: new Map(), x: want } as unknown as Player;
+  const p = { name, log: [], channel: -1, closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, studio: new FakeStudio(studios), reel: null, screen: null, voices: new Map(), x: want } as unknown as Player;
   const Peer = net.peerClass(p.browser);
   const ev: SessionEvents = {
     door: (taken, refused) => { p.log.push(`door ${taken.join(',')}${refused ? ' refused' : ''}`); p.s.pick(taken.includes(want) ? pickFree(taken, CAST) : want); },
@@ -54,6 +56,7 @@ function player(name: string, want: number): Player {
     roster: (g) => { p.roster = [...g].sort((a, b) => a - b); p.log.push(`roster ${p.roster.join(',')}`); },
     state: (st) => p.seen.set(st.i, { at: Date.now(), x: st.x }),
     screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: () => {}, channel: (i) => { p.channel = i; }, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: () => {}, unshare: () => {},
+    arrived: (i) => p.s.tellReel(p.reel, [], i), reel: (r) => { p.reel = r; }, ask: (by, ask) => p.log.push(`ask ${by} ${ask.do}`), cue: (by, mark, ok) => p.log.push(`cue ${by} ${mark} ${ok}`), ownTime: () => p.log.push('own time'),
     changed: () => {},
     note: (t) => { if (t) p.log.push(`note ${t}`); },
     closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
@@ -112,6 +115,40 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the film everybody plays for themselves', () => {
+  const reel: Reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, mark: 1, live: false, long: 0 };
+
+  it('is known to everyone, latecomers included, by one clock', async () => {
+    const [a, b, c] = await room();
+    a.reel = reel; a.s.tellReel(reel, []);
+    await run(100);
+    expect(b.reel).toEqual(reel); expect(c.reel).toEqual(reel);
+    const d = player('D', 3);
+    d.s.join(a.s.code);
+    await run(2000);
+    expect(d.reel).toEqual(reel);
+    // The pretend browsers share one real clock, so each guest should find no difference.
+    for (const p of [b, c, d]) { expect(p.s.clock.sure).toBe(true); expect(Math.abs(p.s.clock.offset)).toBeLessThan(2); }
+  });
+
+  it('is asked for through the host, who alone may say what is on', async () => {
+    const [a, b, c] = await room();
+    b.s.askHost({ do: 'pause' }); b.s.tellCue(4, true); b.s.tellReel(reel, []);
+    await run(100);
+    expect(a.log).toContain('ask 1 pause'); expect(a.log).toContain('cue 1 4 true');
+    expect(c.reel).toBeNull();
+  });
+
+  it('keeps time by the new host once the old one has gone', async () => {
+    const [a, b, c] = await room();
+    b.log.length = 0;
+    a.s.close();
+    await run(30000);
+    settled([b, c], 1, [1, 2]);
+    expect(b.log).toContain('own time'); expect(b.s.clock.offset).toBe(0);
+  });
+});
+
 describe('a room', () => {
   it('opens on our broker and lets two guests in, each as the guest they asked for', async () => {
     const [a, b, c] = await room();
@@ -168,24 +205,6 @@ describe('the studio', () => {
   const heard = (p: Player): string[] => [...p.voices].sort(([a], [b]) => a - b).map(([, s]) => (s as { name: string }).name);
   const shown = (p: Player): string | null => (p.screen as { name: string } | null)?.name ?? null;
 
-  it('lets films go out in H.265 only while everyone else in it can play that', async () => {
-    const [a, b, c] = await room();
-    expect([a, b, c].map((p) => p.studio.allHevc)).toEqual([true, true, true]);
-    // C's graphics card turns out not to play it. C itself may still send it: the others can.
-    c.studio.hevc = false; c.studio.onChange();
-    await run(1000);
-    expect([a, b, c].map((p) => p.studio.allHevc)).toEqual([false, false, true]);
-    // Whoever comes later is told, and C under another face is still C.
-    const d = player('D', 3);
-    d.s.join(a.s.code);
-    await run(2000);
-    c.s.change(6);
-    await run(4000);
-    expect([a, b, c, d].map((p) => p.studio.allHevc)).toEqual([false, false, true, false]);
-    c.s.close();
-    await run(1000);
-    expect([a, b, d].map((p) => p.studio.allHevc)).toEqual([true, true, true]);
-  });
   it('carries every voice and the screen when everyone is in it, with no direct call at all', async () => {
     const [a, b, c] = await room();
     await speak([a, b, c]);

@@ -204,10 +204,20 @@ export class Hud {
     this.root.classList.toggle('taught', taught);
   }
 
-  /** Lights the show's key while the show is running, and says what the key does now. */
-  setShow(running: boolean, sharing: boolean): void {
+  /** While something is being chosen for the big screen, the rest gets out of the way. */
+  setSharing(on: boolean): void {
+    this.root.classList.toggle('sharing', on);
+  }
+
+  /** Whether the film's controls are out. */
+  setRunning(on: boolean): void {
+    this.root.classList.toggle('running', on);
+  }
+
+  /** Lights the show's key while the show is running, and says what the key does now. `reel`: it opens what is on the big screen. */
+  setShow(running: boolean, sharing: boolean, reel: boolean): void {
     this.share.root.classList.toggle('lit', running);
-    const label = sharing ? 'Stop sharing' : running ? 'Stop the screen' : 'Share';
+    const label = sharing ? 'Stop sharing' : reel ? 'On screen' : running ? 'Stop the screen' : 'Share';
     if (this.share.label.textContent !== label) this.share.label.textContent = label;
   }
 
