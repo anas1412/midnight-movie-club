@@ -3,6 +3,7 @@ import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
 import type { DanceName } from '../characters/dances';
 import { LASTS, type Doing, type Emote } from '../characters/emotes';
+import type { Hold } from '../characters/holding';
 import { DOWN, JUMP, riseAt } from '../characters/jump';
 import type { Touch } from '../characters/tail';
 import type { Input } from '../core/input';
@@ -85,7 +86,7 @@ export class Player {
   private motion: Motion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 
   constructor(
-    readonly character: Character, private input: Input, private view: FollowCamera,
+    public character: Character, private input: Input, private view: FollowCamera,
     private boxes: readonly Box[], private bounds: Bounds, private seats: Seat[],
     spawn: { x: number; z: number; yaw: number },
   ) {
@@ -101,9 +102,18 @@ export class Player {
     this.character.group.visible = present;
     if (present) return;
     this.setSeat(null);
+    this.hold = null;
     this.remote = null; this.leap = null; this.heard = undefined; this.doing = null; this.seen = undefined;
     this.speed = 0; this.rising = 0;
     this.x = this.spawn.x; this.z = this.spawn.z; this.yaw = this.spawn.yaw;
+  }
+
+  /** The same guest in other clothes, from where they are. */
+  change(into: Character): void {
+    into.stepped = this.character.stepped;
+    into.group.visible = this.character.group.visible;
+    into.group.position.copy(this.character.group.position); into.group.quaternion.copy(this.character.group.quaternion);
+    this.character = into;
   }
 
   /** Puts the guest on this spot at once, standing. */
@@ -179,6 +189,9 @@ export class Player {
     this.launch = this.speed;
     this.doing = null;
   }
+
+  /** What this guest has in their hands (characters/holding.ts). For one played elsewhere, what that browser says. */
+  hold: Hold | null = null;
 
   /** The emote under way, for telling other browsers. */
   get emoting(): Doing | null {
@@ -414,6 +427,7 @@ export class Player {
     m.jump = this.leap;
     m.emote = this.doing;
     m.beat = this.rhythm?.() ?? 0;
+    m.hold = this.hold;
     // The tail stays off the steps: lifted by the rise of the ground under it, behind the guest.
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));

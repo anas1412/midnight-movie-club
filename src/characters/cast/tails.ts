@@ -76,7 +76,7 @@ export function coverts(f: Fan, color: number): Prim {
 /** A bird's tail: flat feathers laid over one another, the middle one on top, all on one bone. */
 export function tailFan(rig: Rig, f: Fan): void {
   const bone = rig.bone('tail0'), rest = rig.rest('tail0'), half = (f.count - 1) / 2, back = new Vector3(0, -sin(f.drop), -cos(f.drop)), up = new Vector3(0, cos(f.drop), -sin(f.drop)), across = new Vector3(-1, 0, 0);
-  const vanes = new MeshStandardMaterial({ map: vane(f.color, f.edge, f.bars ?? null), roughness: 0.62 }), quill = new MeshStandardMaterial({ color: new Color(f.color).lerp(new Color(0xffffff), 0.16), roughness: 0.5 });
+  const vanes = new MeshStandardMaterial({ map: vane(f.color, f.edge, f.bars ?? null), roughness: 0.62 }), quill = new MeshStandardMaterial({ color: new Color(f.color).multiplyScalar(1.5).addScalar(0.006), roughness: 0.7 });
   for (let i = 0; i < f.count; i++) {
     const o = i - half, k = Math.abs(o) / half, long = f.long * (1 - f.step * k * k), turn = -o * f.spread;
     // Narrow at the root, widest near the end, and rounded off there.

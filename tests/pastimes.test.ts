@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { BOOKS } from '../src/play/books';
+import { Dealer, isTable, isTwentyOne, mayAt, pack, PURSE, STAKE, total } from '../src/play/cards';
+import { DRINKS, liquid } from '../src/play/drinks';
+import { NOISES, noise } from '../src/play/noises';
+import { HIGHEST, isBlack, keyAt, KEY_OF, KEY_WIDTH, line, LOWEST, NOTE_OF, noteOf, string, TUNES } from '../src/play/piano';
+import { hearHold, tellHold } from '../src/play/pastimes';
+import { typeset } from '../src/play/reader';
+import { isMessage } from '../src/net/protocol';
+
+describe('twenty-one', () => {
+  it('counts an ace as eleven until that would break the hand', () => {
+    expect(total([0, 9])).toEqual({ points: 21, soft: true });
+    expect(total([0, 9, 5])).toEqual({ points: 17, soft: false });
+    expect(total([0, 13]).points).toBe(12);
+    expect(total([10, 11, 12]).points).toBe(30);
+  });
+  it('has every card in the pack once', () => { for (const s of [1, 2, 99]) expect([...pack(s)].sort((a, b) => a - b)).toEqual(Array.from({ length: 52 }, (_, i) => i)); });
+
+  it('plays thousands of hands by the rules, for one and for two, and never makes or loses a chip', () => {
+    let seed = 0;
+    const d = new Dealer(() => ++seed), seen = { won: 0, lost: 0, drew: 0, natural: 0, double: 0 };
+    d.seat([true, true]);
+    for (let hand = 0; hand < 3000; hand++) {
+      if (hand === 1500) d.seat([false, true]);
+      const before = d.table.sides.map((s) => (s ? (s.chips < STAKE ? PURSE : s.chips) : 0)), first = d.table.sides[0] ? 0 : 1;
+      expect(d.move(first, 'deal')).toBe(true);
+      for (let guard = 0; d.table.turn >= 0; guard++) {
+        expect(guard).toBeLessThan(30);
+        const by = d.table.turn as 0 | 1, s = d.table.sides[by]!, may = mayAt(d.table, by), other = (1 - by) as 0 | 1;
+        expect(d.table.hidden).toBe(true);
+        expect(mayAt(d.table, other)).toEqual([]);
+        expect(d.move(other, 'hit')).toBe(false);
+        const p = total(s.cards).points;
+        if (may.includes('double') && p === 11) { d.move(by, 'double'); seen.double++; } else d.move(by, p < 16 ? 'hit' : 'stand');
+      }
+      const t = d.table, cards = [...t.house, ...t.sides.flatMap((s) => s?.cards ?? [])];
+      expect(new Set(cards).size).toBe(cards.length);
+      expect(t.hidden).toBe(false);
+      expect(isTable(JSON.parse(JSON.stringify(t)))).toBe(true);
+      const house = total(t.house).points;
+      t.sides.forEach((s, i) => {
+        if (!s) return;
+        const mine = total(s.cards).points;
+        expect(s.chips).toBe(before[i] + s.won!);
+        if (mine > 21) expect(s.won).toBe(-s.bet);
+        else if (isTwentyOne(s.cards) && !isTwentyOne(t.house)) { expect(s.won).toBe(s.bet * 1.5); seen.natural++; }
+        else if (!isTwentyOne(t.house) && !isTwentyOne(s.cards)) { expect(house).toBeGreaterThanOrEqual(17); expect(Math.sign(s.won!)).toBe(house > 21 ? 1 : Math.sign(mine - house)); }
+        seen[s.won! > 0 ? 'won' : s.won! < 0 ? 'lost' : 'drew']++;
+      });
+    }
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(20);
+  });
+
+  it('goes on when a player gets up in the middle of a hand, and when another host takes it over', () => {
+    let seed = 40;
+    const d = new Dealer(() => ++seed);
+    d.seat([true, true]);
+    do d.move(0, 'deal'); while (d.table.turn !== 0);
+    d.seat([false, true]);
+    const turn = (): number => d.table.turn;
+    expect(turn() === 1 || !d.table.hidden).toBe(true);
+    do { while (turn() >= 0) d.move(1, 'stand'); d.move(1, 'deal'); } while (turn() !== 1);
+    const next = new Dealer(() => 7);
+    next.adopt(d.table);
+    next.move(1, 'hit');
+    while (next.table.turn >= 0) next.move(1, 'stand');
+    const all = [...next.table.house, ...next.table.sides[1]!.cards];
+    expect(new Set(all).size).toBe(all.length);
+    next.seat([false, false]);
+    expect(next.table.house).toEqual([]);
+  });
+});
+
+describe('the piano', () => {
+  it('has a key of the keyboard for every note it shows, white ones evenly spaced and black ones between', () => {
+    for (let n = LOWEST; n <= HIGHEST; n++) expect(KEY_OF.has(n), String(n)).toBe(true);
+    expect(new Set(NOTE_OF.values()).size).toBe(NOTE_OF.size);
+    expect(keyAt(21)).toBeCloseTo(-25.5 * KEY_WIDTH); expect(keyAt(108)).toBeCloseTo(25.5 * KEY_WIDTH);
+    for (let n = 22; n < 108; n++) expect(keyAt(n), String(n)).toBeGreaterThan(keyAt(n - 1));
+    expect(isBlack(61)).toBe(true); expect(isBlack(64)).toBe(false);
+  });
+  it('sounds the note it is asked for', () => {
+    const rate = 22050;
+    for (const n of [45, 60, 69, 76]) {
+      const s = string(n, rate), at = (f: number): number => { let a = 0, b = 0; for (let i = 2000; i < 12000; i++) { a += s[i] * Math.cos((2 * Math.PI * f * i) / rate); b += s[i] * Math.sin((2 * Math.PI * f * i) / rate); } return Math.hypot(a, b); };
+      const f = 440 * 2 ** ((n - 69) / 12);
+      expect(at(f), String(n)).toBeGreaterThan(8 * at(f * 2 ** (1 / 12)));
+      expect(Math.max(...s)).toBeLessThanOrEqual(0.81);
+      expect(Math.abs(s[s.length - 1])).toBeLessThan(0.001);
+    }
+  });
+  it('reads music', () => {
+    expect(noteOf('C4')).toBe(60); expect(noteOf('A4')).toBe(69); expect(noteOf('Bb3')).toBe(58);
+    expect(line('C4:1 -:.5 E4+G4:2')).toEqual([[0, 60, 1], [1.5, 64, 2], [1.5, 67, 2]]);
+  });
+  it('keeps both hands of every tune to the same length, on the piano', () => {
+    for (const t of TUNES) {
+      for (const [, n] of t.notes) { expect(n).toBeGreaterThanOrEqual(21); expect(n).toBeLessThanOrEqual(108); }
+      const end = (low: boolean): number => Math.max(...t.notes.filter(([, n]) => n < 60 === low).map(([at, , held]) => at + held));
+      expect(Math.abs(end(true) - end(false)), t.name).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+it('makes every small sound, none of them louder than another or cut off', () => {
+  for (const k of NOISES) { const s = noise(k, 22050); expect(Math.max(...s.map(Math.abs))).toBeCloseTo(0.7, 1); expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01); expect(s.every(Number.isFinite)).toBe(true); }
+});
+
+it('leaves less in a glass the more is drunk, and never spills', () => {
+  for (const g of ['tumbler', 'coupe'] as const) { const top = (k: number): number => liquid(g, k)[liquid(g, k).length - 1][1]; for (let k = 0.1; k <= 1; k += 0.1) expect(top(k)).toBeGreaterThan(top(k - 0.1)); expect(top(1)).toBeLessThan(g === 'tumbler' ? 0.078 : 0.116); }
+});
+
+it('sets every book in pages that hold it', () => {
+  for (const b of BOOKS) {
+    const pages = typeset(b.text, (l, title) => l.length * (title ? 27 : 17), (c) => c.replace(/^(Key|Digit)/, ''));
+    expect(pages.length, b.title).toBeGreaterThan(3);
+    expect(pages.length, b.title).toBeLessThan(40);
+    for (const p of pages) { expect(p.lines.length, b.title).toBeGreaterThan(0); for (const l of p.lines) { expect(l.y).toBeLessThan(1030); expect(l.text).not.toMatch(/\[|undefined/); } }
+    // Nothing is lost on the way to the page.
+    const words = (s: string): string => s.replace(/\s+/g, '');
+    expect(words(pages.flatMap((p) => p.lines.map((l) => l.text)).join(''))).toBe(words(b.text.map((t) => t.replace(/^# /, '').replace(/\[(?:Key|Digit)(\w)\]/g, '$1')).join('')));
+  }
+});
+
+it('tells other browsers what is in the hands, and trusts nothing it cannot be', () => {
+  const state = (h: unknown): unknown => ({ t: 'state', s: { i: 1, x: 0, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0, h } });
+  for (const h of [{ what: 'glass', which: DRINKS.length - 1, left: 0.4, sip: 0.5, toast: null }, { what: 'book', which: 2 }, { what: 'shaker' }] as const) {
+    const told = tellHold(h);
+    expect(isMessage(state(told))).toBe(true);
+    expect(hearHold(told, null)).toEqual(h);
+  }
+  expect(hearHold(tellHold({ what: 'piano', at: [0, 0], down: [0, 0] }), null)?.what).toBe('piano');
+  expect(hearHold([1, 99, 1], null)).toBeNull(); expect(hearHold([9], null)).toBeNull(); expect(hearHold(undefined, null)).toBeNull();
+  for (const h of [[], ['1'], [1, 2, 3, 4, 5, 6], 'glass', [NaN]]) expect(isMessage(state(h))).toBe(false);
+  expect(isMessage({ t: 'notes', by: 1, n: [[60, 0.8, 0], [108, 0, 900]] })).toBe(true);
+  for (const n of [[], [[12, 0.5, 0]], [[60, 2, 0]], [[60, 0.5]], [[60.5, 0.5, 0]]]) expect(isMessage({ t: 'notes', by: 1, n })).toBe(false);
+  expect(isMessage({ t: 'play', move: 3 })).toBe(true); expect(isMessage({ t: 'play', move: 4 })).toBe(false);
+  expect(isMessage({ t: 'table', table: { hand: 1, sides: [null, null], house: [60], hidden: false, turn: -1 } })).toBe(false);
+});

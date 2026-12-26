@@ -3,7 +3,7 @@ import { add } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, sockets, teeth } from './heads';
 import { paws } from './paws';
@@ -59,21 +59,24 @@ const WEAR: Wear = {
 };
 
 /** Round spectacles, nose, whiskers, bow tie and fingers. */
-function dress(rig: Rig, mats: Materials, prims: Prim[]): void {
+function dress(rig: Rig, mats: Materials, prims: Prim[], hat?: Hat | null): void {
   const h = rig.rest('head');
   // The arms lie along the sides of the head, in the fur, and hook down behind.
   spectacles(rig.bone('head'), mats.brass, [0.066, 1.21 - h.y, 0.176 - h.z], 0.041, 0.34, [[1.222, 0.11, 0.013], [1.227, 0.07, 0.011], [1.23, 0.03, 0.01], [1.226, -0.02, 0.009], [1.205, -0.055, 0.004], [1.18, -0.07, -0.006]].map(([y, z, off]): V3 => [temple(prims, y, z) + off, y - h.y, z - h.z]));
   snub(rig, [0, 1.164, 0.204], 0.0145, 0xc98a8a, 1.3);
   mouth(rig, prims, { from: [0, 1.134, 0.11], nose: -0.17, part: 0.1, sag: 0.07, lift: 0.22, round: 0.9, out: 0.0035, thick: 0.0016 });
   teeth(rig, [0, 1.115, 0.186], 0.0085, 0.015, mats.paper);
-  // A ribbon tied round the root of one ear.
-  const e = rig.rest('earL'), ribbon = mats.felt(0x3a5f92), tie = earTie(prims, [0.071, 1.352, -0.0325], new Vector3(0.129, 0.987, -0.1).normalize(), new Vector3(Math.sin(0.3), 0, Math.cos(0.3)), 0.014, 0.0065), knot = new Group();
-  knot.position.set(-e.x, -e.y, -e.z);
-  add(knot, tie.band, ribbon);
-  const bow = softBow(ribbon, 0.042, 0.03);
-  bow.position.copy(tie.bow); bow.quaternion.copy(tie.turn);
-  knot.add(bow);
-  rig.bone('earL').add(knot);
+  if (hat) hat.put(rig, mats);
+  else if (hat === undefined) {
+    // A ribbon tied round the root of one ear.
+    const e = rig.rest('earL'), ribbon = mats.felt(0x3a5f92), tie = earTie(prims, [0.071, 1.352, -0.0325], new Vector3(0.129, 0.987, -0.1).normalize(), new Vector3(Math.sin(0.3), 0, Math.cos(0.3)), 0.014, 0.0065), knot = new Group();
+    knot.position.set(-e.x, -e.y, -e.z);
+    add(knot, tie.band, ribbon);
+    const bow = softBow(ribbon, 0.042, 0.03);
+    bow.position.copy(tie.bow); bow.quaternion.copy(tie.turn);
+    knot.add(bow);
+    rig.bone('earL').add(knot);
+  }
   whiskers(rig, [0.042, 1.138, 0.176], 0.1, 0xb9aea0);
 }
 
@@ -94,6 +97,6 @@ export function rabbit(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.1,
     tailBones: 1,
-    dress: (rig, mats) => dress(rig, mats, prims),
+    dress: (rig, mats, hat) => dress(rig, mats, prims, hat),
   };
 }

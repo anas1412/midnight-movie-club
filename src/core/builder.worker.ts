@@ -1,7 +1,7 @@
 // The heavy arithmetic of loading, off the main thread: textures pixel by pixel, and each guest's
 // body and clothes from their shapes. The street stays smooth to look at while it runs.
-import { buildCharacter } from '../characters/body';
-import { CAST } from '../characters/cast';
+import { Bench, buildCharacter } from '../characters/body';
+import { dressed } from '../characters/wardrobe';
 import { lighterReady } from '../characters/lighter';
 import { Rig } from '../characters/rig';
 import { packCharacter } from '../characters/transfer';
@@ -27,13 +27,16 @@ function buffersIn(value: unknown, into = new Set<ArrayBuffer>()): ArrayBuffer[]
   return [...into];
 }
 
+/** For the mirror, where one guest is built again and again. */
+const bench = new Bench();
+
 /** Read back from an earlier visit, or else built here and kept for the next. */
-async function made<T>(key: string, build: () => T): Promise<T> {
+async function made<T>(key: string, build: () => T, store = true): Promise<T> {
   const kept = VERSION ? await recall<T>(VERSION, key) : undefined;
   if (kept !== undefined) return kept;
   const value = build();
   // Copied into the store before it is handed over, which empties its buffers here.
-  if (VERSION) await keep(VERSION, key, value);
+  if (VERSION && store) await keep(VERSION, key, value);
   return value;
 }
 
@@ -45,10 +48,10 @@ async function run(job: BuildJob | 'close'): Promise<void> {
     const baked = await made(`texture:${job.name}`, () => TEXTURES[job.name]());
     post({ id: job.id, kind: 'texture', baked }, buffersIn(baked));
   } else {
-    const built = await made(`guest:${job.index}:${job.cell}`, () => {
-      const spec = CAST[job.index]();
-      return packCharacter(buildCharacter(spec, new Rig(spec.bones), job.cell)).packed;
-    });
+    const built = await made(`guest:${job.index}:${job.look.join('.')}:${job.cell}`, () => {
+      const spec = dressed(job.index, job.look);
+      return packCharacter(buildCharacter(spec, new Rig(spec.bones), job.cell, job.keep ? undefined : bench)).packed;
+    }, job.keep);
     post({ id: job.id, kind: 'guest', built }, buffersIn(built));
   }
 }

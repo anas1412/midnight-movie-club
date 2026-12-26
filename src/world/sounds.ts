@@ -1,4 +1,6 @@
 import { smoothstep } from '../core/math';
+import { NOISES, noise, type Noise } from '../play/noises';
+import { madeFrom, string } from '../play/piano';
 import { ARCH, GROUND_FLOOR, HALL, UP } from './layout';
 
 /**
@@ -70,9 +72,9 @@ export const callOf = (who: string): string => `call-${who.toLowerCase()}`;
 /** Every recording, by its file's name. All are in the public domain (CC0, from freesound.org): see src/assets/sounds/SOURCES.md. */
 export const FILES = Object.entries(import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url] as const);
 /** How loud each is. */
-const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9 };
+const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9, piano: 0.8, small: 0.5 };
 /** How much of each a film leaves. */
-const DURING = { clock: 0.3, strike: 0, door: 0.6, clap: 1, call: 1 };
+const DURING = { clock: 0.3, strike: 0, door: 0.6, clap: 1, call: 1, piano: 0.5, small: 0.5 };
 /** Everything together, for a slider at 70%. */
 const ALL = 0.4;
 /** Seconds from one stroke of the hour to the next. */
@@ -196,6 +198,28 @@ export class HouseSounds {
     const t = this.ctx!.currentTime;
     call.gain.gain.setTargetAtTime(0, t, 0.06);
     call.source.stop(t + 0.4);
+  }
+
+  private give(name: string, make: (rate: number) => Float32Array<ArrayBuffer>): void {
+    if (!this.ctx || this.buffers.has(name)) return;
+    const data = make(this.ctx.sampleRate), b = this.ctx.createBuffer(1, data.length, this.ctx.sampleRate);
+    b.copyToChannel(data, 0);
+    this.buffers.set(name, b);
+  }
+
+  /** One of the small sounds of the bar, the books and the cards. */
+  noise(kind: Noise, spot: Spot, level: number): void {
+    this.give(kind, (rate) => noise(kind, rate));
+    this.at(kind, spot, LEVEL.small * level, DURING.small, 0.95 + Math.random() * 0.1);
+  }
+  static readonly noises = NOISES;
+
+  /** A string of the piano, struck `hard` (0 to 1). `off` lets the damper down on it. */
+  note(n: number, hard: number, spot: Spot): { off(): void } | null {
+    const made = madeFrom(n);
+    this.give(`string${made}`, (rate) => string(made, rate));
+    const s = this.at(`string${made}`, spot, LEVEL.piano * hard ** 1.4, DURING.piano, 2 ** ((n - made) / 12));
+    return s && { off: () => { const t = this.ctx!.currentTime; s.gain.gain.setTargetAtTime(0, t, 0.11); s.source.stop(t + 0.8); } };
   }
 
   /** Once a frame. `seconds` is the clock its pendulum swings by, and `now` the time on its face. */

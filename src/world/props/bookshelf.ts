@@ -118,3 +118,22 @@ export function bookshelf(mats: Materials): Prop {
   }
   return { object: g, boxes: [{ x: 0, z: 0, w: W + 0.1, d: 0.46, h: TOP + 0.07 }], seats: [] };
 }
+
+/** A little round table with books on it: a pile lying on their sides, one propped open on its face. */
+export function bookTable(mats: Materials): Prop {
+  const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), TOP = 0.54;
+  add(g, turned([[0, 0.1], [0.018, 0.1], [0.03, 0.115], [0.032, 0.15], [0.02, 0.17], [0.016, 0.2], [0.026, 0.26], [0.028, 0.3], [0.016, 0.38], [0.014, 0.46], [0.024, 0.49], [0.05, 0.515], [0, 0.516]], 20), wood);
+  add(g, turned([[0, 0.515], [0.17, 0.516], [0.194, 0.521], [0.2, 0.53], [0.197, TOP + 0.006], [0.19, TOP + 0.008], [0.184, TOP], [0, TOP]], 40), wood);
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; add(g, rbox(0.2, 0.022, 0.03, 0.008), wood, { x: Math.cos(a) * 0.09, y: 0.075, z: -Math.sin(a) * 0.09, ry: a, rz: -0.55 }); }
+  let y = TOP;
+  for (const [hide, t, h, d, turn] of [[0x24402f, 0.036, 0.215, 0.155, 0.15], [0x5e1a15, 0.028, 0.2, 0.145, -0.2], [0x222a40, 0.033, 0.19, 0.14, 0.32], [0x6e4726, 0.022, 0.175, 0.125, 0.05]] as const) {
+    const lying = new Group();
+    lying.position.set(-0.045, 0, -0.03); lying.rotation.y = turn;
+    book(mats, lying, mats.leather(hide), mats.leather(0x1c140f), 4, t, h, d, h / 2, y + t / 2, 0, Math.PI / 2);
+    g.add(lying);
+    y += t;
+  }
+  // One left open on its face, to keep the place.
+  for (const s of [-1, 1]) add(g, rbox(0.105, 0.005, 0.15, 0.002), mats.leather(0x3a2519), { x: 0.09 + s * 0.047 * 0.72, y: TOP + 0.022, z: 0.095, rz: -s * 0.36, ry: 0 });
+  return { object: g, boxes: [{ x: 0, z: 0, w: 0.4, d: 0.4, h: TOP }], seats: [] };
+}

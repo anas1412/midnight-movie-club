@@ -4,7 +4,7 @@ import type { Materials } from '../../render/materials/library';
 import { felted, perch, pressed, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { bipedBones, limbs, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, sockets } from './heads';
 import { paws } from './paws';
@@ -63,16 +63,19 @@ const WEAR: Wear = {
 };
 
 /** Fez with a tassel, bow tie, nose and fingers. */
-function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
+function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[], hat?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
-  const fez = seat(head, h, fit, 0.004);
-  fez.rotation.set(-0.05, 0, -0.08);
-  const shape: [number, number][] = [[0, 0], [0.08, 0], [0.066, 0.092], [0.06, 0.096], [0, 0.096]];
-  add(fez, felted(turned(shape, 40), shape), mats.felt(OXBLOOD));
-  const black = mats.felt(0x15120f);
-  // The cord is sewn to the middle of the top, and falls over the edge to a tassel.
-  add(fez, new CylinderGeometry(0.006, 0.007, 0.006, 12), black, { y: 0.098 });
-  tassel(fez, black, [[0, 0.1, 0], [0.03, 0.101, 0.012], [0.058, 0.1, 0.022], [0.0685, 0.085, 0.026], [0.074, 0.055, 0.028], [0.0765, 0.044, 0.029]], 0.034);
+  if (hat) hat.put(rig, mats);
+  else if (hat === undefined) {
+    const fez = seat(head, h, fit, 0.004);
+    fez.rotation.set(-0.05, 0, -0.08);
+    const shape: [number, number][] = [[0, 0], [0.08, 0], [0.066, 0.092], [0.06, 0.096], [0, 0.096]];
+    add(fez, felted(turned(shape, 40), shape), mats.felt(OXBLOOD));
+    const black = mats.felt(0x15120f);
+    // The cord is sewn to the middle of the top, and falls over the edge to a tassel.
+    add(fez, new CylinderGeometry(0.006, 0.007, 0.006, 12), black, { y: 0.098 });
+    tassel(fez, black, [[0, 0.1, 0], [0.03, 0.101, 0.012], [0.058, 0.1, 0.022], [0.0685, 0.085, 0.026], [0.074, 0.055, 0.028], [0.0765, 0.044, 0.029]], 0.034);
+  }
   snub(rig, [0, 1.41, 0.286], 0.033, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.36, 0.16], nose: -0.13, part: 0.13, sag: 0.05, lift: 0.14, round: 1.15, out: 0.0045, thick: 0.0028 });
 }
@@ -95,6 +98,6 @@ export function bear(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.12,
     tailBones: 1,
-    dress: (rig, mats) => dress(rig, mats, fit, prims),
+    dress: (rig, mats, hat) => dress(rig, mats, fit, prims, hat),
   };
 }

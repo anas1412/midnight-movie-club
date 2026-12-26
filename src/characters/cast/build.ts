@@ -24,6 +24,14 @@ export interface Build {
   skirt?: boolean;
 }
 
+/** The bones a skirt or a long coat hangs on: one between the legs, and to each side its back, hem and front. */
+export function skirtBones(x: number, hip: number, knee: number): BoneSpec[] {
+  return [{ name: 'between', parent: 'hips', pos: [0, hip, 0] }, ...([['L', x], ['R', -x]] as const).flatMap(([s, at]): BoneSpec[] => [
+    { name: `skirt${s}`, parent: 'hips', pos: [at, hip, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [at, knee, 0] },
+    { name: `lap${s}`, parent: `thigh${s}`, pos: [at, hip, 0] }, { name: `drape${s}`, parent: `shin${s}`, pos: [at, knee, 0] },
+  ])];
+}
+
 /** The standard two-legged skeleton, sized by `b`. */
 export function bipedBones(b: Build): BoneSpec[] {
   const list: BoneSpec[] = [
@@ -46,8 +54,7 @@ export function bipedBones(b: Build): BoneSpec[] {
       { name: `foot${s}`, parent: `shin${s}`, pos: [side * b.hipX, b.ankleY, 0] },
     );
   }
-  if (b.skirt) list.push({ name: 'between', parent: 'hips', pos: [0, b.hipY, 0] });
-  if (b.skirt) for (const [s, side] of [['L', 1], ['R', -1]] as const) list.push({ name: `skirt${s}`, parent: 'hips', pos: [side * b.hipX, b.hipY, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [side * b.hipX, b.kneeY, 0] }, { name: `lap${s}`, parent: `thigh${s}`, pos: [side * b.hipX, b.hipY, 0] }, { name: `drape${s}`, parent: `shin${s}`, pos: [side * b.hipX, b.kneeY, 0] });
+  if (b.skirt) list.push(...skirtBones(b.hipX, b.hipY, b.kneeY));
   for (let i = 0; i < b.tail.length - 1; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: b.tail[i] });
   return list;
 }

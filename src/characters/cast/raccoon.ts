@@ -1,6 +1,7 @@
+import type { Materials } from '../../render/materials/library';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub } from './heads';
 import { tailOf } from './tails';
@@ -65,7 +66,8 @@ const WEAR: Wear = {
 };
 
 /** Nose, whiskers and fingers. A gentleman takes his hat off indoors, and the mask is better seen without. */
-function dress(rig: Rig, prims: Prim[]): void {
+function dress(rig: Rig, mats: Materials, prims: Prim[], hat?: Hat | null): void {
+  hat?.put(rig, mats);
   snub(rig, [0, 1.124, 0.248], 0.02, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.1, 0.145], nose: -0.06, part: 0.13, sag: 0.05, lift: 0.17, round: 1.3, out: 0.0035 });
   whiskers(rig, [0.036, 1.1, 0.202], 0.1);
@@ -88,6 +90,6 @@ export function raccoon(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.095,
     tailBones: TAIL.length - 1,
-    dress: (rig) => dress(rig, prims),
+    dress: (rig, mats, hat) => dress(rig, mats, prims, hat),
   };
 }

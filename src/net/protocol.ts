@@ -1,4 +1,5 @@
 /** What every browser in a room tells the others about its guest. Sent many times a second. */
+import { isTable, type Table } from '../play/cards';
 export interface GuestState {
   /** Which guest in the cast this is. */
   i: number;
@@ -15,6 +16,13 @@ export interface GuestState {
   e?: number; et?: number;
   /** Which dance that is, by its place in the list (characters/dances.ts); left out when it is the guest's usual one, or none. */
   d?: number;
+  /**
+   * What is in their hands, left out when nothing is: [1, drink, how much is left, seconds since a sip began or -1, and since
+   * it was raised or -1], [2, book], [3] for the bar's shaker, [4] for the piano's keys (characters/holding.ts).
+   */
+  h?: number[];
+  /** What they have on, as places in the wardrobe (characters/wardrobe.ts): hat, clothes, gloves, shoes. Left out for what they came in. */
+  w?: number[];
 }
 
 /**
@@ -125,6 +133,12 @@ export type Message =
   | { t: 'chat'; by: number; text: string }
   /** Host to everyone: the show on the big screen is running (`on`) or stopped. */
   | { t: 'show'; on: boolean }
+  /** Guest `by` is at the piano: keys pressed and let go, as [note, how hard (0 is let go), milliseconds after the first of them]. */
+  | { t: 'notes'; by: number; n: [number, number, number][] }
+  /** A guest at the card table to the host: what they do. */
+  | { t: 'play'; move: number }
+  /** Host to everyone, and to each newcomer: how the card table stands (play/cards.ts). */
+  | { t: 'table'; table: Table }
   /** The television's channel, `i` in the channel list. Anyone may turn it: a guest tells the host, the host tells everyone. */
   | { t: 'channel'; i: number }
   /** Host to everyone: only the host may share a screen (`on`), or anyone may. */
@@ -201,6 +215,10 @@ export function isMessage(v: unknown): v is Message {
     case 'channel': return index(m.i) && m.i >= 0;
     case 'reel': return (m.reel === null || isReel(m.reel)) && Array.isArray(m.next) && m.next.length <= 64 && m.next.every(isClip) && num(m.h);
     case 'ask': return isAsk(m.ask);
+    case 'notes': return index(m.by) && m.by >= 0 && Array.isArray(m.n) && m.n.length > 0 && m.n.length <= 32
+      && m.n.every((p) => Array.isArray(p) && p.length === 3 && num(p[0]) && Number.isInteger(p[0]) && p[0] >= 21 && p[0] <= 108 && some(p[1], 1) && some(p[2], 1000));
+    case 'play': return index(m.move) && m.move >= 0 && m.move < 4;
+    case 'table': return isTable(m.table);
     case 'cue': return some(m.mark, AGES) && typeof m.ok === 'boolean';
     case 'ping': return num(m.c);
     case 'pong': return num(m.c) && num(m.h);
@@ -216,6 +234,8 @@ export function isMessage(v: unknown): v is Message {
         && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
         && (s.e === undefined ? s.et === undefined : index(s.e) && s.e >= 0 && s.e < 64 && num(s.et) && s.et >= 0)
         && (s.d === undefined || (s.e !== undefined && index(s.d) && s.d >= 0 && s.d < 64))
+        && (s.w === undefined || (Array.isArray(s.w) && s.w.length === 4 && s.w.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 100)))
+        && (s.h === undefined || (Array.isArray(s.h) && s.h.length > 0 && s.h.length <= 5 && s.h.every((n) => num(n) && n >= -1 && n < 1000)))
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;
     }
     default: return false;

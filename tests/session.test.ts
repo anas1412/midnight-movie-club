@@ -59,7 +59,7 @@ function player(name: string, want: number): Player {
     arrived: (i) => p.s.tellReel(p.reel, [], i), reel: (r) => { p.reel = r; }, ask: (by, ask) => p.log.push(`ask ${by} ${ask.do}`), cue: (by, mark, ok) => p.log.push(`cue ${by} ${mark} ${ok}`), ownTime: () => p.log.push('own time'),
     changed: () => {},
     note: (t) => { if (t) p.log.push(`note ${t}`); },
-    closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
+    notes: () => {}, play: () => {}, table: () => {}, closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
   };
   // This browser's timers, paused while it sleeps.
   const real = globalThis.setInterval;

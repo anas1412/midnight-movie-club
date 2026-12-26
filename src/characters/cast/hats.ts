@@ -27,6 +27,14 @@ function reach(f: Field, x: number, y: number, z: number, dx: number, dz: number
   return inside;
 }
 
+/** How high the head stands over its middle line at a depth. */
+export function topOf(body: Prim[], z: number): number {
+  const f = skull(body);
+  let y = 2.2;
+  while (y > 0.5 && fieldAt(f, 0, y, z) > 0) y -= 0.002;
+  return y;
+}
+
 /** Measures the head at height `y`. `z` is any point inside the head at that height. */
 export function brow(body: Prim[], y: number, z = 0.02): Brow {
   const f = skull(body);

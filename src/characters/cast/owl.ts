@@ -1,7 +1,7 @@
 import type { Materials } from '../../render/materials/library';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { along, bipedBones, mirror, type Build, type LimbLook, type Part } from './build';
 import { bill } from './heads';
 import { coverts, tailFan, type Fan } from './tails';
@@ -71,7 +71,8 @@ const WEAR: Wear = {
 };
 
 /** Hooked beak, monocle on a chain, bow tie and claws. */
-function dress(rig: Rig, mats: Materials): void {
+function dress(rig: Rig, mats: Materials, hat?: Hat | null): void {
+  hat?.put(rig, mats);
   const head = rig.bone('head'), h = rig.rest('head');
   tailFan(rig, FAN);
   bill(rig, { at: [0, 1.118, 0.15], long: 0.072, wide: 0.021, deep: 0.026, hook: 0.03, pitch: 0.85, color: 0x4b453e, low: 0.012 });

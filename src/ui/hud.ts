@@ -2,6 +2,7 @@ import { Vector3, type Camera } from 'three';
 import type { Action, Bindings } from '../core/bindings';
 import { isFullscreen } from '../core/fullscreen';
 import { labelFor, type Layout } from '../core/keyboard-layout';
+import { PianoKeys } from './keys';
 import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
 import { Arrival, type ArrivalActions } from './arrival';
@@ -56,6 +57,11 @@ export class Hud {
   arrival!: Arrival;
   private dress: HTMLElement;
   private dressName: HTMLElement;
+  private dressTurn: HTMLElement[];
+  private dressMore: HTMLElement;
+  private dressRows = new Map<Action, HTMLElement>();
+  private use: Item;
+  private drop: Item;
   private dressNote: HTMLElement;
   private dressLabel: HTMLElement;
   private dressConfirm: HTMLElement;
@@ -113,16 +119,21 @@ export class Hud {
     leave.addEventListener('click', () => { leave.blur(); actions.leave(); });
 
     // First steps: how to move and look. Shown until the player has moved and looked, then never again.
-    this.hints = el('div', 'hints', this.root);
+    this.bar = el('div', 'bar', this.root);
+    this.hints = el('div', 'hints', this.bar);
     const move = el('div', 'item', this.hints);
     for (const a of ['forward', 'left', 'back', 'right'] as const) this.keycap(a, move);
     move.append('Move');
     const look = el('div', 'item', this.hints);
     look.append(icon('mouse'), 'Look around');
 
-    this.bar = el('div', 'bar', this.root);
     this.stand = this.item('armchair', 'Stand up', 'interact');
     this.stand.root.classList.add('stand');
+    // What is in hand has a line of its own, over the rest of the bar.
+    const hands = el('div', 'hands', this.bar);
+    this.use = this.item('glass', 'Sip', 'use', hands);
+    this.drop = this.item('drop', 'Put it down', 'drop', hands);
+    this.setHolding(null);
     this.mic = this.item('mic', 'Mic off', 'mic');
     this.share = this.item('share', 'Share', 'share');
     this.item('watch', 'Watch', 'view');
@@ -143,13 +154,14 @@ export class Hud {
     this.dress = el('div', 'box dress', this.root);
     this.dressLabel = el('div', 'dress-label', this.dress);
     const turn = el('div', 'row', this.dress);
-    this.keycap('left', turn);
+    this.dressTurn = [this.keycap('left', turn)];
     this.dressName = el('span', 'dress-name', turn);
-    this.keycap('right', turn);
+    this.dressTurn.push(this.keycap('right', turn));
     this.dressNote = el('div', 'dress-note', this.dress);
     const confirm = el('div', 'row', this.dress);
     this.dressConfirm = el('span', '', confirm);
     this.keycap('interact', confirm);
+    this.dressMore = el('div', 'dress-more', this.dress);
     this.dressBack = el('div', 'row', this.dress);
     this.dressLeave = el('span', '', this.dressBack);
     this.keycap('back', this.dressBack);
@@ -189,8 +201,8 @@ export class Hud {
   }
 
   /** One thing in the bar. */
-  private item(name: IconName, text: string, action: Action): Item {
-    const root = el('button', 'item press', this.bar);
+  private item(name: IconName, text: string, action: Action, into = this.bar): Item {
+    const root = el('button', 'item press', into);
     this.pressing(root, action);
     root.append(icon(name));
     const label = el('span', '', root);
@@ -211,6 +223,27 @@ export class Hud {
   /** Sitting down is offered by the prompt over the seat; once seated, the bar says how to get up. */
   setSeated(seated: boolean): void {
     this.stand.root.classList.toggle('off', !seated);
+  }
+
+  /** What can be done with the thing in hand, and what putting it away is called; null with empty hands. */
+  setHolding(use: string | null, picture: IconName = 'glass', drop = ''): void {
+    if (picture !== this.held) { this.held = picture; this.use.root.querySelector('.icon')!.replaceWith(icon(picture)); }
+    for (const [item, text] of [[this.use, use], [this.drop, use && drop]] as const) {
+      item.root.classList.toggle('off', !text);
+      if (text && item.label.textContent !== text) item.label.textContent = text;
+    }
+  }
+
+  private held: IconName = 'glass';
+  private piano: PianoKeys | null = null;
+  mountPiano(on: ConstructorParameters<typeof PianoKeys>[1]): PianoKeys {
+    this.piano = new PianoKeys(this.root, on);
+    this.setLayout(this.layout);
+    return this.piano;
+  }
+  setPlaying(on: boolean): void {
+    this.root.classList.toggle('playing', on);
+    this.piano?.show(on);
   }
 
   /** Hides the first-steps hints once the player has moved and looked around. */
@@ -239,6 +272,7 @@ export class Hud {
   setLayout(layout: Layout): void {
     this.layout = layout;
     for (const k of this.keyEls) k.node.textContent = labelFor(this.bindings.primary(k.action), layout);
+    this.piano?.label(layout);
   }
 
   get currentLayout(): Layout {
@@ -273,16 +307,13 @@ export class Hud {
     this.root.classList.toggle('using', on);
   }
 
-  /** Shows the mirror's choice of guest, or hides it with `null`. */
-  setDressing(name: string | null, note = ''): void {
-    this.setChooser(name === null ? null : { name, note, confirm: 'Wear this', leave: 'Step away' });
-  }
 
   /**
    * Shows a chooser at the bottom of the screen, or hides it with `null`.
-   * `confirm` labels the interact key; `leave`, if given, labels the back key. `wide` is for long names.
+   * `confirm` labels the interact key; `leave`, if given, labels the back key. `wide` is for long names. `more` are other keys that do
+   * something, and `plain` leaves out the arrows, where there is nothing to turn through.
    */
-  setChooser(c: { label?: string; name: string; note?: string; confirm: string; leave?: string; wide?: boolean } | null): void {
+  setChooser(c: { label?: string; name: string; note?: string; confirm: string; leave?: string; wide?: boolean; plain?: boolean; more?: { action: Action; text: string }[] } | null): void {
     this.root.classList.toggle('dressing', c !== null);
     if (!c) return;
     this.dress.classList.toggle('wide', c.wide === true);
@@ -290,8 +321,54 @@ export class Hud {
     this.dressName.textContent = c.name;
     this.dressNote.textContent = c.note ?? '';
     this.dressConfirm.textContent = c.confirm;
+    this.dressConfirm.parentElement!.classList.toggle('off', !c.confirm);
+    for (const k of this.dressTurn) k.classList.toggle('off', c.plain === true);
+    for (const row of this.dressRows.values()) row.classList.add('off');
+    for (const { action, text } of c.more ?? []) {
+      let row = this.dressRows.get(action);
+      if (!row) {
+        this.dressRows.set(action, (row = el('div', 'row', this.dressMore)));
+        el('span', '', row); this.keycap(action, row); this.setLayout(this.layout);
+      }
+      row.classList.remove('off');
+      row.firstElementChild!.textContent = text;
+    }
     this.dressLeave.textContent = c.leave ?? '';
     this.dressBack.classList.toggle('off', !c.leave);
+  }
+
+  private rails: { row: HTMLElement; value: HTMLElement }[] = [];
+  private wardrobe: HTMLElement | null = null;
+  private wardrobeNote!: HTMLElement;
+  /** The mirror: who you are and everything you have on, one row each, or `null` to put it away. The row at `at` is the one that turns. */
+  setWardrobe(rows: { label: string; value: string }[] | null, at = 0, note = ''): void {
+    this.root.classList.toggle('wardrobing', rows !== null);
+    if (!rows) return;
+    if (!this.wardrobe) {
+      const box = this.wardrobe = el('div', 'box wardrobe', this.root);
+      for (const _ of rows) {
+        const row = el('div', 'rail', box);
+        el('span', 'rail-label', row);
+        this.keycap('left', row);
+        const value = el('span', 'rail-value', row);
+        this.keycap('right', row);
+        this.rails.push({ row, value });
+      }
+      this.wardrobeNote = el('div', 'rail-note', box);
+      const foot = el('div', 'rail-foot', box);
+      for (const [text, ...keys] of [['Move', 'forward', 'back'], ['Wear this', 'interact'], ['As you were', 'drop']] as [string, ...Action[]][]) {
+        const one = el('span', 'rail-key', foot);
+        for (const k of keys) this.keycap(k, one);
+        one.append(text);
+      }
+      this.setLayout(this.layout);
+    }
+    rows.forEach(({ label, value }, i) => {
+      const r = this.rails[i];
+      r.row.firstElementChild!.textContent = label; r.value.textContent = value;
+      r.row.classList.toggle('on', i === at);
+    });
+    this.wardrobeNote.textContent = note;
   }
 
   /** Whether the mouse has been let go of in the room: the same key takes hold of it again, to look around. */

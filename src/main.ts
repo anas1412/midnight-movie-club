@@ -1,6 +1,7 @@
 import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
+import { CAME_AS, dressed, isLook, nameOf as nameOnRail, RAILS, sameLook, turned, type Look } from './characters/wardrobe';
 import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
@@ -42,6 +43,7 @@ import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
 import { HouseSounds } from './world/sounds';
 import { beatAt, DANCES, type DanceName } from './characters/dances';
+import { hearHold, Pastimes, tellHold } from './play/pastimes';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
@@ -109,7 +111,9 @@ const baking = params.get('bakeLight') === '1';
 const streetPhoto = baking ? Promise.resolve({ street: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp' });
 // `?guests=6` limits how many are built, to measure a full house of six.
 const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
-const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, quality.bodyCell));
+const CAST_NAMES = CAST.map((make) => make().name);
+const looksAtFirst = CAST_NAMES.map((name): Look => { const l = settings.looks[name]; return isLook(l) ? l : CAME_AS; });
+const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, looksAtFirst[i], quality.bodyCell));
 
 const papers: { wall?: Texture } = {};
 const mats = createMaterials(papers);
@@ -486,7 +490,7 @@ for (let i = 0; i < guestCount; i++) {
   if (i === 0) mark('firstGuestMesh');
   if (i === guestCount - 1) mark('lastGuestMesh');
   await nextFrame();
-  const guest = new Character(CAST[i](), mats, quality, built);
+  const guest = new Character(dressed(i, looksAtFirst[i]), mats, quality, built);
   guest.stepped = settings.stepped;
   guest.group.visible = false;
   scene.add(guest.group);
@@ -541,31 +545,103 @@ const free = (from: number, by: number): number => {
   return -1;
 };
 
-// The dressing mirror by the door: near it, turn through the guests nobody else plays.
-// `from` is who you were when you stepped up; the room is told only once you choose to wear another.
-let dressing: { from: number; asked: boolean } | null = null;
-/** Becomes guest `i` on the spot, without moving. */
+// The mirror by the door: near it, turn through the guests nobody else plays, and through everything there is to wear.
+// `from` is who you were when you stepped up; the room is told only once you choose. `row` is what is being turned
+// through: who you are, or one of the wardrobe's rails.
+let dressing: { from: number; asked: boolean; row: number } | null = null;
+/** What is being tried on, by guest, until it is chosen or put back. */
+const trying = new Map<number, Look>();
+/** What each guest has on when this player plays them. */
+const mine = (i: number): Look => { const l = settings.looks[CAST_NAMES[i]]; return isLook(l) ? l : CAME_AS; };
+/** What each guest has on in this browser, or will once it is made. */
+const wears: Look[] = players.map((_, i) => mine(i));
+/** The clothes are made off this thread. Whoever makes them goes home when nothing has been asked for in a while. */
+let tailor: Builder | null = null, tailorLeaves = 0;
+const making = new Set<number>();
+/** Puts guest `i` in the clothes of `look`: they are made in the background and changed into once they are ready. */
+const redress = async (i: number, look: Look): Promise<void> => {
+  if (sameLook(wears[i], look)) return;
+  wears[i] = look;
+  if (making.has(i)) return;
+  making.add(i);
+  try {
+    // Whatever was asked for last while this was being made is made next.
+    for (let done: Look | null = null; !done || !sameLook(done, wears[i]);) {
+      done = wears[i];
+      window.clearTimeout(tailorLeaves);
+      const built = await (tailor ??= new Builder(2)).guest(i, done, quality.bodyCell, false);
+      if (!sameLook(done, wears[i])) continue;
+      const p = players[i], was = p.character, into = new Character(dressed(i, done), mats, quality, built);
+      scene.add(into.group);
+      p.change(into);
+      heed(p);
+      was.dispose();
+    }
+  } catch (e) { console.warn('Could not change clothes', e); } finally {
+    making.delete(i);
+    if (dressing) showDressing();
+    window.clearTimeout(tailorLeaves);
+    if (!making.size) tailorLeaves = window.setTimeout(() => { tailor?.close(); tailor = null; }, 30000);
+  }
+};
+/** Becomes guest `i` on the spot, without moving, in what this player last had them wear. */
 const wear = (i: number): void => {
   const was = player;
   if (players[i] === was) return;
   players[i].standAt(was.x, was.z, was.yaw);
+  void redress(i, trying.get(i) ?? mine(i));
   choose(i);
 };
-const showDressing = (note = ''): void => hud.setDressing(player.character.name, note);
+const showDressing = (note = ''): void => {
+  const i = players.indexOf(player), look = trying.get(i) ?? mine(i);
+  hud.setWardrobe([{ label: 'Guest', value: player.character.name }, ...RAILS.map((label, k) => ({ label, value: nameOnRail(k, look[k]) }))], dressing?.row ?? 0, note || (making.has(i) ? 'Changing' : ''));
+};
 const stopDressing = (): void => {
-  dressing = null; hud.setDressing(null); attend();
+  dressing = null; hud.setWardrobe(null); attend();
+  // What was tried on and not chosen goes back on its rail.
+  for (const i of trying.keys()) if (!taken.has(i) || players[i] === player) void redress(i, mine(i));
+  trying.clear();
+  window.clearTimeout(tailorLeaves);
+  if (!making.size) tailorLeaves = window.setTimeout(() => { tailor?.close(); tailor = null; }, 30000);
   // Whoever you wear when you step away is who waits at the door next time.
   if (settings.guest !== player.character.name) { settings.guest = player.character.name; saveSettings(settings); }
 };
 /** Inside the hall, at the front door: E leaves, as Leave on the pause screen does. */
 const atDoor = (): boolean => level === hallLevel && Math.abs(player.x) < DOOR.w * 0.8 && player.z > INNER - 0.95;
 const atMirror = (): boolean => level === hallLevel && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
+const mirrorFrom = new Vector3(), mirrorAt = new Vector3();
+/** At the mirror the camera steps out into the hall and the guest turns to it, their back in the glass: nearer for a hat or for shoes. */
+const dressingShot = (dt: number): boolean => {
+  if (!dressing) return false;
+  const tall = player.character.height, [y, far] = ([[tall * 0.52, 2.75], [tall - 0.3, 1.75], [tall * 0.52, 2.6], [tall * 0.45, 2.1], [0.32, 1.7]] as const)[dressing.row];
+  mirrorAt.set(player.x, player.floor + y, player.z - far * 0.22);
+  mirrorFrom.set(player.x + far, player.floor + Math.max(0.55, y + 0.12), player.z);
+  const k = usingView < 0.02 ? 1 : damp(6, dt);
+  propShot.from.lerp(mirrorFrom, k); propShot.at.lerp(mirrorAt, k);
+  return true;
+};
 const startDressing = (): void => {
-  dressing = { from: players.indexOf(player), asked: false };
+  const i = players.indexOf(player);
+  dressing = { from: i, asked: false, row: 0 };
+  // Whoever makes the clothes is called, and has this guest measured, before anything is asked for.
+  window.clearTimeout(tailorLeaves);
+  void (tailor ??= new Builder(2)).guest(i, wears[i], quality.bodyCell, false).catch(() => {});
   showDressing();
 };
 const turnDressing = (by: -1 | 1): void => {
   if (!dressing || dressing.asked) return;
+  if (dressing.row) {
+    const i = players.indexOf(player), look = turned(i, trying.get(i) ?? mine(i), dressing.row - 1, by);
+    trying.set(i, look);
+    void redress(i, look);
+    showDressing();
+    return;
+  }
+  nextGuest(by);
+};
+/** On to the next guest at the mirror that nobody else plays. */
+const nextGuest = (by: -1 | 1): void => {
+  if (!dressing) return;
   const n = players.length, from = dressing.from;
   for (let k = 1, i = players.indexOf(player); k <= n; k++) {
     i = (i + by + n) % n;
@@ -575,7 +651,8 @@ const turnDressing = (by: -1 | 1): void => {
 };
 const confirmDressing = (): void => {
   if (!dressing || dressing.asked) return;
-  const to = players.indexOf(player);
+  const to = players.indexOf(player), look = trying.get(to);
+  if (look) { settings.looks = { ...settings.looks, [CAST_NAMES[to]]: [...look] }; saveSettings(settings); }
   if (to === dressing.from || !session.online) { stopDressing(); return; }
   // In a shared room the host says yes or no, so two people never end up as one guest.
   dressing.asked = true;
@@ -775,6 +852,7 @@ const finishWalk = (): void => {
     shot.from.copy(camera.position); shot.at.copy(lookAt); arrival = 1;
     if (session.online) session.close();
     cinema.clear();
+    pastimes.empty();
     for (const name of Object.keys(plates) as PropName[]) plates[name].show(RESTING[name]);
     hud.setOnline(false); hud.setHost(false, false); hud.setRoom(null);
     voice.detachAll();
@@ -1099,12 +1177,15 @@ const session = new Session(players.length, {
     attend();
     remoteWas = { id: cinema.reel?.clip.id ?? '', holder: cinema.holder };
     // Someone has come in as the guest being tried on at the mirror: it is theirs, so step on to the next one.
-    if (dressing && !dressing.asked && players.indexOf(player) !== dressing.from && taken.has(players.indexOf(player))) turnDressing(1);
+    if (dressing && !dressing.asked && players.indexOf(player) !== dressing.from && taken.has(players.indexOf(player))) nextGuest(1);
     netLine();
     listPeople();
   },
   show: (on) => { showOn = on || share.active || cinema.reel !== null; },
-  arrived: (i) => session.tellReel(cinema.reel, [...cinema.next], i),
+  arrived: (i) => { session.tellReel(cinema.reel, [...cinema.next], i); pastimes.arrived(i); },
+  notes: (by, n) => pastimes.hearNotes(by, n),
+  play: (by, move) => pastimes.asked(by, move),
+  table: (t) => pastimes.hearTable(t),
   reel: (reel, next) => cinema.hear(reel, next),
   ask: (by, ask) => cinema.asked(by, ask),
   cue: (by, mark, ok) => cinema.cued(by, mark, ok),
@@ -1123,7 +1204,7 @@ const session = new Session(players.length, {
     voice.move(from, to);
     voice.set(to, voiceOf(to));
     // If that was the guest being tried on at the mirror, step on to the next one.
-    if (dressing && players[to] === player) { taken.add(to); turnDressing(1); }
+    if (dressing && players[to] === player) { taken.add(to); nextGuest(1); }
   },
   voice: (i, stream) => { if (stream) voice.attach(i, stream, voiceOf(i)); else voice.detach(i); },
   chat: (by, text) => chat.add(nameOf(by), text),
@@ -1133,6 +1214,8 @@ const session = new Session(players.length, {
   state: (s) => {
     const p = players[s.i];
     if (!p || p === player) return;
+    p.hold = hearHold(s.h, p.hold);
+    void redress(s.i, isLook(s.w) ? s.w : CAME_AS);
     p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et!, dance: s.d === undefined ? undefined : DANCES[s.d] } : undefined };
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
@@ -1147,7 +1230,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze, doing = player.emoting;
-  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }) };
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }), ...(player.hold && { h: tellHold(player.hold) }), ...(!sameLook(mine(session.me), CAME_AS) && { w: [...mine(session.me)] }) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // While another guest is only being tried on, the room goes on seeing you as who you were.
@@ -1403,10 +1486,18 @@ const sounds = new HouseSounds();
 for (const on of ['pointerdown', 'keydown'] as const) addEventListener(on, () => sounds.arm(), { capture: true, passive: true });
 /** Whoever is out on their own step yet, before their own front door, is not heard any more than seen. */
 const near = (p: Player): boolean => p === player || (p.present && p.remote !== null && p.remote.z <= INNER);
-for (const p of players) {
+/** Hears what there is to hear of a guest. */
+function heed(p: Player): void {
   const at = p.character.group.position, who = p.character.name;
   p.character.listen({ clap: () => { if (near(p)) sounds.clap(at); }, laugh: (on) => { if (!on) sounds.hush(who); else if (near(p)) sounds.laugh(who, at); } });
 }
+players.forEach(heed);
+/** What there is to do downstairs: the bar, the books, the piano, the card table. */
+const pastimes: Pastimes = new Pastimes({
+  scene, mats, hud, input, session, sounds, players, me: () => player, seats: hall.seats, near,
+  downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw,
+});
+state.on(() => { if (state.current !== 'room') pastimes.close(); });
 const right = new Vector3();
 const listen = (time: number): void => {
   right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -1443,7 +1534,7 @@ canvas.addEventListener('click', () => {
   if (!layoutKnown && settings.layout === 'auto') void detectLayout().then((l) => { if (l && !layoutKnown) useLayout(l); });
   // On the street a click does nothing: the door opens to the key on its prompt. At a prop in the hall, clicks are for its plates.
   if (state.current === 'paused') carryOn();
-  else if (state.current === 'room' && !input.locked && !using) input.lock();
+  else if (state.current === 'room' && !input.locked && !using && !pastimes.mouse) input.lock();
   share.resume();
   voice.resume();
 });
@@ -1466,13 +1557,13 @@ document.addEventListener('pointerlockchange', () => {
     return;
   }
   // Letting the mouse go to use a prop, or with Alt, is not a pause.
-  if (state.current !== 'room' || using || mouseFree) return;
+  if (state.current !== 'room' || using || mouseFree || pastimes.mouse) return;
   // The browser lets the mouse go for Escape, and also when another window or screen is used. Only
   // Escape pauses: the page still has the focus then. Away in another app, the show and the room
   // carry on, and a click back in the game takes the mouse again. The focus moves just after the
   // mouse is let go, so it is looked at a moment later.
   window.setTimeout(() => {
-    if (input.locked || state.current !== 'room' || using || !document.hasFocus() || document.hidden) return;
+    if (input.locked || state.current !== 'room' || using || pastimes.mouse || !document.hasFocus() || document.hidden) return;
     cancelDressing(); stopTuning(); state.go('paused');
   }, 120);
 });
@@ -1492,6 +1583,7 @@ const act = (action: Action): void => {
   }
   if (shareBox.open && !['mic', 'chat', 'lock'].includes(action)) return;
   if (action === 'mouse') { toggleMouse(); return; }
+  if (state.current === 'room' && !walk && !dressing && !tuning && !leanIn && pastimes.act(action, player.seatInReach())) return;
   if (action === 'pause') {
     cancelDressing();
     stopTuning();
@@ -1516,8 +1608,9 @@ const act = (action: Action): void => {
   if (dressing) {
     if (action === 'left') turnDressing(-1);
     else if (action === 'right') turnDressing(1);
+    else if (action === 'forward' || action === 'back') { if (!dressing.asked) { dressing.row = (dressing.row + (action === 'back' ? 1 : RAILS.length)) % (RAILS.length + 1); showDressing(); } }
     else if (action === 'interact') confirmDressing();
-    else if (action === 'back') cancelDressing();
+    else if (action === 'drop') cancelDressing();
     return;
   }
   if (action === 'interact') {
@@ -1682,8 +1775,9 @@ const frame = (dt: number, time: number): void => {
     // Watching the film: the mouse and the walk keys do nothing until the view is left.
     // In the menu too: the room goes on beside it, but your own guest stays put.
     const look = input.consumeLook();
-    player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null;
-    player.facing = dressing ? Math.atan2(MIRROR.x - player.x, MIRROR.z - player.z) : null;
+    pastimes.update(dt);
+    player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null || pastimes.still;
+    player.facing = dressing ? Math.PI / 2 - 0.35 : null;
     if (!leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {
@@ -1718,7 +1812,8 @@ const frame = (dt: number, time: number): void => {
   }
   for (const name of Object.keys(plates) as PropName[]) plates[name].update(dt, time);
   // At a prop, the camera comes round from behind the guest to face it square on.
-  usingView = lerp(usingView, using ? 1 : 0, damp(4, dt));
+  const nearer = !using && !leanIn && (dressingShot(dt) || pastimes.shot(propShot.from, propShot.at));
+  usingView = lerp(usingView, using || nearer ? 1 : 0, damp(4, dt));
   if (usingView > 0.002 && !walk && !street) {
     const k = ease(usingView);
     fromPos.copy(camera.position); fromQ.copy(camera.quaternion);
@@ -1761,7 +1856,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && !walk && !street && view.inside);
+    p.character.setOwnEyes(p === player && !walk && !street && !dressing && (view.inside || pastimes.eyes));
   }
 
   if (testCamera) {
@@ -1769,21 +1864,23 @@ const frame = (dt: number, time: number): void => {
     camera.lookAt(...testCamera.at);
   }
 
-  const idle = state.current === 'room' && !leanIn && !shareBox.open && !dressing && !tuning && !using;
+  const idle = state.current === 'room' && !leanIn && !shareBox.open && !dressing && !tuning && !using && !pastimes.busy;
   const seat = idle ? player.seatInReach() : null;
   hud.setSeated(player.seat !== null);
   hud.setShow(showOn, share.own && share.active, reel !== null);
   hud.setWatching(lean > 0.5);
-  const propHere = idle ? atProp() : null;
+  const propHere = idle ? atProp() : null, pastime = idle ? pastimes.prompt(seat) : null;
   const atStep = street && !walk && step === frame;
   hud.arrival.show(atStep);
   if (atStep) hud.arrival.place(camera, { line: STREET.nameLine, knob: STREET.knob, guest: { x: PORCH.x, y: 0, z: PORCH.z, height: player.character.height } });
   if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
-  else if (idle && atMirror()) hud.setPrompt('Change guest', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
+  else if (idle && atMirror()) hud.setPrompt('Change guest or clothes', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
   else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.24 + Math.sin(tvAt.yaw) * 0.3, UP + 0.12, tvAt.z - Math.sin(tvAt.yaw) * 0.24 + Math.cos(tvAt.yaw) * 0.3), camera);
+  else if (pastime) hud.setPrompt(pastime.text, pastime.at, camera);
   else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
+  pastimes.place3d(camera, dt);
   camera.updateMatrixWorld();
   listen(time);
   // The ground floor is out of sight from the street while the door is shut, and from most of the cinema.
@@ -1908,6 +2005,7 @@ Object.assign(window, {
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, plates, door, outside, lights, hall,
     get using() { return using; },
+    pastimes,
     use: (name: PropName) => startUsing(name),
     setLean: (on: boolean) => (leanIn = on),
     enter: () => stepInside(),

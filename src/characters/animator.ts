@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import { Emoter, type Doing } from './emotes';
+import type { Hold, Holder } from './holding';
 import type { Face } from './face';
 import type { Stance } from './gesture';
 import { solveLeg } from './ik';
@@ -34,6 +35,8 @@ export interface Motion {
   jump?: number | null;
   /** The emote under way (emotes.ts), if any. */
   emote?: Doing | null;
+  /** What is in their hands (holding.ts), if anything. */
+  hold?: Hold | null;
   /** The room's beat (dances.ts), the same for everyone in it. */
   beat?: number;
 }
@@ -81,7 +84,7 @@ export class Animator {
   /** The foot in front when a jump leaves the floor, which stays in front and lands first: 1 the left, -1 the right. */
   private lead: 1 | -1 = 1;
 
-  constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null, private tailReach = 0) {
+  constructor(private rig: Rig, private spec: CharacterSpec, private face: Face, private tail: TailShape | null = null, private tailReach = 0, private holder: Holder | null = null) {
     this.halfWidth = rig.rest('armL').x * 1.42;
     this.foot = soleOf(spec);
     this.emoter = new Emoter(spec, rig);
@@ -205,6 +208,7 @@ export class Animator {
     const ph = this.phase, breath = Math.sin(t * 1.7);
 
     const act = this.emoter.update(dt, m.emote ?? null, m.seated, m.beat), k = act?.k ?? 0, g = act?.g, dance = g?.body ?? null;
+    const held = this.holder?.update(dt, m.hold ?? null, m.seated) ?? null, hk = held?.k ?? 0, h = held?.g;
 
     // Hips carry the whole body.
     const rest = rig.rest('hips');
@@ -218,16 +222,16 @@ export class Animator {
     rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold + (dance ? dance.pitch * k : 0), walk * 0.1 * Math.sin(ph) + (dance ? dance.yaw * k : 0), walk * 0.04 * Math.cos(ph) + (dance ? dance.roll * k : 0), qHips);
     if (dance) this.stand(dance, k, hips.position);
     hips.quaternion.copy(qHips);
-    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0), g ? g.spine.y * k : 0, g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
-    rot(0.015 * breath + sit * 0.06 + (g ? g.chest.x * k : 0), -walk * 0.16 * Math.sin(ph) + (g ? g.chest.y * k : 0), g ? g.chest.z * k : 0, rig.bone('chest').quaternion);
+    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0) + (h ? h.spine.x * hk : 0), (g ? g.spine.y * k : 0) + (h ? h.spine.y * hk : 0), g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
+    rot(0.015 * breath + sit * 0.06 + (g ? g.chest.x * k : 0), -walk * 0.16 * Math.sin(ph) + (g ? g.chest.y * k : 0), (g ? g.chest.z * k : 0) + (h ? h.chest.z * hk : 0), rig.bone('chest').quaternion);
 
     // Head follows the gaze and nothing else: it does not look about on its own.
     this.gazeYaw = lerp(this.gazeYaw, clamp(m.gazeYaw, -1.1, 1.1), damp(5, dt));
     this.gazePitch = lerp(this.gazePitch, clamp(m.gazePitch, -0.45, 0.5), damp(5, dt));
     const nod = m.talking * 0.07 * Math.sin(t * 11) * Math.sin(t * 3.1);
     // The eyes stay on what they were on: the neck gives back what the body leans.
-    rot(this.gazePitch * 0.35 - fold * 0.5 + (g ? g.head.x * k * 0.4 : 0), this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
-    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1 - fold * 0.3 + (g ? g.head.x * k * 0.6 : 0), this.gazeYaw * 0.45 + (g ? g.head.y * k : 0), g ? g.head.z * k : 0, rig.bone('head').quaternion);
+    rot(this.gazePitch * 0.35 - fold * 0.5 + (g ? g.head.x * k * 0.4 : 0) + (h ? h.head.x * hk * 0.4 : 0), this.gazeYaw * 0.4, 0, rig.bone('neck').quaternion);
+    rot(this.gazePitch * 0.5 + nod - walk * 0.04 - run * 0.1 - fold * 0.3 + (g ? g.head.x * k * 0.6 : 0) + (h ? h.head.x * hk * 0.6 : 0), this.gazeYaw * 0.45 + (g ? g.head.y * k : 0) + (h ? h.head.y * hk : 0), (g ? g.head.z * k : 0) + (h ? h.head.z * hk : 0), rig.bone('head').quaternion);
     this.face.setGaze(this.gazeYaw * 0.15, this.gazePitch * 0.15);
 
     // Ears sweep back with speed and flick now and then.
@@ -251,7 +255,9 @@ export class Animator {
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
       rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
     }
-    if (g) this.emoter.arms(g, k);
+    if (h) this.emoter.arms(h, hk);
+    // A hand with a glass in it keeps hold of it, whatever the other one does; from anything else both are taken away.
+    if (g) this.emoter.arms(g, k, held ? [false, held.free] : undefined);
 
     const trail = this.trail.update(-j.drift * 0.6, dt);
     // Legs: place each foot, then solve the knee.

@@ -127,11 +127,31 @@ function surfaceOf(spec: CharacterSpec, cell: number, collar: number): SurfaceMe
   return { positions: join((m) => m.positions), normals: join((m) => m.normals), indices };
 }
 
-/** Generates every mesh of a character from its description. */
-export function buildCharacter(guest: CharacterSpec, rig: Rig, cell: number): BuiltCharacter {
-  const outfit = dressUp(measure(guest, rig), guest.wear, cell * 0.55), spec = { ...guest, body: bodyOf(guest) };
+/**
+ * What a tailor keeps at hand between one fitting and the next: the last few bodies and the last few suits as they were
+ * made. Another hat needs neither made again, and another suit no other body.
+ */
+export class Bench {
+  private bodies = new Map<string, SurfaceMesh>();
+  private suits = new Map<string, Outfit>();
+  private at<T>(shelf: Map<string, T>, key: string, make: () => T): T {
+    const kept = shelf.get(key), it = kept ?? make();
+    shelf.delete(key); shelf.set(key, it);
+    if (shelf.size > 6) shelf.delete(shelf.keys().next().value!);
+    return it;
+  }
+  // Copies are handed out: what is built goes to another thread, buffers and all.
+  body(key: string, make: () => SurfaceMesh): SurfaceMesh { const m = this.at(this.bodies, key, make); return { positions: m.positions.slice(), normals: m.normals.slice(), indices: m.indices.slice() }; }
+  suit(key: string, make: () => Outfit): Outfit { const o = this.at(this.suits, key, make); return { ...o, meshes: o.meshes.map((m) => ({ ...m, geometry: m.geometry.clone() })) }; }
+}
 
-  const m = surfaceOf(spec, cell, outfit.bare.collar);
+/** Generates every mesh of a character from its description. With a `bench`, what it still has of the last ones is used again. */
+export function buildCharacter(guest: CharacterSpec, rig: Rig, cell: number, bench?: Bench): BuiltCharacter {
+  const { gloves, shoes, ...cloth } = guest.wear, sew = (): Outfit => dressUp(measure(guest, rig), guest.wear, cell * 0.55);
+  const outfit = bench ? bench.suit(`${guest.name} ${cell} ${!!shoes} ${JSON.stringify(cloth)}`, sew) : sew(), spec = { ...guest, body: bodyOf(guest) };
+
+  const mould = (): SurfaceMesh => surfaceOf(spec, cell, outfit.bare.collar);
+  const m = bench ? bench.body(`${guest.name} ${cell} ${!!gloves} ${!!shoes} ${outfit.bare.collar.toFixed(5)}`, mould) : mould();
   const count = m.positions.length / 3;
   const skin = toGeometry(m, m.indices, spec.body, rig), bones = spec.bones.map((b) => b.name);
   const nearest = skin.getAttribute('skinIndex'), shoulder = rig.rest('armL'), wrist = rig.rest('handL').clone().sub(shoulder), reach = wrist.length();

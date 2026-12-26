@@ -1,3 +1,4 @@
+import type { Table } from '../play/cards';
 import type { DataConnection, MediaConnection, Peer } from 'peerjs';
 import { brokers, type Broker } from './broker';
 import { loadPeer } from './peer-loader';
@@ -59,6 +60,12 @@ export interface SessionEvents {
   swapped(from: number, to: number): void;
   /** Guest `by` said something in the room. */
   chat(by: number, text: string): void;
+  /** Guest `by` is playing the piano. */
+  notes(by: number, n: [number, number, number][]): void;
+  /** Host side: guest `by` makes a move at the card table. */
+  play(by: number, move: number): void;
+  /** Guest side: how the card table stands. */
+  table(table: Table): void;
   /** The host ended this browser's own screen share. */
   unshare(): void;
   /** Who hosts, or whether sharing is locked, has changed. */
@@ -494,6 +501,20 @@ export class Session {
     if (this.me >= 0) this.send({ t: 'chat', by: this.me, text });
   }
 
+  /** Lets the whole room hear what this browser's guest plays on the piano. */
+  playNotes(n: [number, number, number][]): void {
+    if (this.me >= 0) this.send({ t: 'notes', by: this.me, n });
+  }
+
+  /** Guest side: asks the host for a move at the card table. */
+  askPlay(move: number): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'play', move }); }
+
+  /** Host side: shows how the card table stands to everyone, or to guest `to` alone. */
+  showTable(table: Table, to?: number): void {
+    if (!this.isHost) return;
+    if (to === undefined) this.send({ t: 'table', table }); else void this.links.get(to)?.send({ t: 'table', table } satisfies Message);
+  }
+
   /** Shows this browser's captured screen to the whole room. */
   startShare(stream: MediaStream): void {
     if (!this.peer || !this.mayShare) return;
@@ -807,6 +828,8 @@ export class Session {
     // A guest speaks only for the guest they were given.
     if (data.t === 'state' && data.s.i === i) { this.on.state(data.s); this.relay(data, i); }
     else if (data.t === 'chat' && data.by === i) { this.on.chat(i, data.text); this.relay(data, i); }
+    else if (data.t === 'notes' && data.by === i) { this.on.notes(i, data.n); this.relay(data, i); }
+    else if (data.t === 'play') this.on.play(i, data.move);
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
     else if (data.t === 'media' && data.by === i) { this.media.set(i, data.id); this.relay(data, i); this.tune(); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); this.relay(data, i); }
@@ -895,6 +918,8 @@ export class Session {
     else if (data.t === 'full') this.fail('The house is full');
     else if (data.t === 'state') { if (data.s.i !== this.me) this.on.state(data.s); }
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
+    else if (data.t === 'notes') { if (data.by !== this.me) this.on.notes(data.by, data.n); }
+    else if (data.t === 'table') { if (this.me >= 0) this.on.table(data.table); }
     else if (data.t === 'join' || data.t === 'leave') {
       this.expected.delete(data.i);
       if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); }

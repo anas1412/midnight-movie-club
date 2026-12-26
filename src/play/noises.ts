@@ -1,0 +1,33 @@
+import { seeded } from '../core/math';
+
+/** The small sounds of the bar, the books and the cards, made here instead of recorded: each short, dry and quiet. */
+export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card';
+export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card'];
+
+const { sin, exp, PI, max, abs } = Math;
+export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
+  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
+  const ring = (from: number, f: number, loud: number, dies: number): void => {
+    for (let i = Math.floor(from * rate); i < n; i++) { const t = i / rate - from, a = loud * exp(-dies * t); if (a < 0.0004) break; out[i] += a * sin(2 * PI * f * t); }
+  };
+  // Noise between two pitches, as loud as `how` says.
+  const rush = (low: number, high: number, how: (t: number) => number): void => {
+    let a = 0, b = 0;
+    const ka = 1 - exp((-2 * PI * high) / rate), kb = 1 - exp((-2 * PI * low) / rate);
+    for (let i = 0; i < n; i++) { a += (r() * 2 - 1 - a) * ka; b += (a - b) * kb; out[i] += (a - b) * how(i / rate); }
+  };
+  if (kind === 'ice') {
+    // The ice strikes one end of the shaker and then the other.
+    for (let s = 0; s < 14; s++) for (let k = 0; k < 5; k++) ring(0.03 + s * 0.104 + r() * 0.03, 2300 + r() * 3800, 0.1 + r() * 0.12, 90 + r() * 90);
+    rush(1800, 7000, (t) => 0.35 * abs(sin(PI * t / 0.104)) ** 3 * max(0, 1 - t / 1.48));
+  } else if (kind === 'pour') {
+    rush(300, 1800, (t) => 0.5 * Math.min(1, t * 12) * max(0, 1 - t / 0.95));
+    for (let k = 0; k < 26; k++) { const t = 0.04 + r() * 0.8; ring(t, 420 + t * 700 + r() * 260, 0.14, 55); }
+  } else if (kind === 'clink') for (const [f, l, d] of [[2480, 0.5, 5], [2493, 0.3, 6], [5170, 0.28, 9], [8350, 0.14, 16], [3710, 0.12, 12]]) ring(0, f, l, d);
+  else if (kind === 'page') rush(900, 5200, (t) => sin(PI * Math.min(1, t / 0.32)) ** 1.6 * (0.6 + 0.4 * sin(t * 90)));
+  else rush(700, 4200, (t) => exp(-t * 60));
+  let most = 1e-6;
+  for (let i = 0; i < n; i++) { out[i] *= Math.min(1, (n - i) / (rate * 0.02)); most = max(most, abs(out[i])); }
+  for (let i = 0; i < n; i++) out[i] *= 0.7 / most;
+  return out;
+}

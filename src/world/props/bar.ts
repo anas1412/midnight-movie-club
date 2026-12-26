@@ -151,28 +151,15 @@ export function ottoman(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: 0, w: W, d: D, h: TOP }], seats: [] };
 }
 
-/** A round table with cards dealt on it, chips, and a drink apiece. */
+/** A round table with a drink apiece on it. The cards and chips are the game's own (play/table.ts). */
 export function cardTable(mats: Materials): Prop {
   const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), { bottles, crystal } = glassware(), TOP = 0.7, R = 0.38;
   add(g, turned([[0, 0.05], [0.05, 0.05], [0.058, 0.07], [0.046, 0.1], [0.036, 0.14], [0.05, 0.22], [0.056, 0.28], [0.044, 0.36], [0.03, 0.44], [0.028, 0.56], [0.044, 0.6], [0.06, 0.63], [0.2, 0.655], [0, 0.656]], 24), wood);
   for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; add(g, pad(0.24, 0.05, 0.045, 0.012, 0, (p) => { const k = p.x / 0.24 + 0.5; p.y += 0.05 * (1 - k) ** 1.5; }, 1, 0.03), wood, { x: Math.cos(a) * 0.14, y: 0.027, z: -Math.sin(a) * 0.14, ry: a }); }
   add(g, turned([[0, 0.655], [R - 0.03, 0.655], [R - 0.004, 0.662], [R, 0.676], [R - 0.002, 0.694], [R - 0.012, TOP + 0.004], [R - 0.03, TOP], [R - 0.034, TOP - 0.004], [0, TOP - 0.004]], 48), wood);
   add(g, new CylinderGeometry(R - 0.034, R - 0.034, 0.006, 48), mats.felt(PALETTE.green), { y: TOP - 0.001, cast: false });
-  const y = TOP + 0.003, red = mats.felt(0x9c1f1f), black = mats.felt(PALETTE.soot), card = rbox(0.058, 0.0012, 0.086, 0.0004);
-  const lay = (x: number, z: number, a: number, up: Material | null, lift = 0): void => {
-    const c = new Group();
-    c.position.set(x, y + lift, z); c.rotation.y = a;
-    add(c, card, mats.paper, { cast: false });
-    // Face up, a pip in the middle and one at each corner; face down, a coloured back.
-    if (up) for (const [px, pz, s] of [[0, 0, 0.011], [-0.021, -0.033, 0.005], [0.021, 0.033, 0.005]]) add(c, new CylinderGeometry(s, s, 0.0006, 4), up, { x: px, y: 0.0009, z: pz, cast: false });
-    else add(c, rbox(0.05, 0.0006, 0.078, 0.0002), red, { y: 0.0009, cast: false });
-    g.add(c);
-  };
-  [-0.3, -0.1, 0.1, 0.3].forEach((a, i) => { lay(Math.sin(a) * 0.2, -0.2 + (1 - Math.cos(a)) * 0.2, Math.PI - a, null, i * 0.0014); lay(-Math.sin(a) * 0.2, 0.2 - (1 - Math.cos(a)) * 0.2, -a, null, i * 0.0014); });
-  for (let i = 0; i < 5; i++) lay((i - 2) * 0.067, 0.005, 0.03 * (i % 2 ? 1 : -1), i % 2 ? black : red);
-  const chip = new CylinderGeometry(0.0165, 0.0165, 0.0042, 16);
-  for (const [x, z, n, m] of [[0.24, 0.13, 7, red], [0.262, 0.09, 4, black], [-0.24, -0.13, 5, red], [-0.27, -0.095, 8, mats.felt(PALETTE.mustard)]] as [number, number, number, Material][]) for (let i = 0; i < n; i++) add(g, chip, m, { x: x + Math.sin(i * 2.3) * 0.0012, y: y + 0.0022 + i * 0.0046, z, cast: false });
-  for (const [x, z] of [[-0.2, 0.2], [0.2, -0.2]]) {
+  const y = TOP + 0.003;
+  for (const [x, z] of [[-0.24, -0.2], [0.24, 0.2]]) {
     add(g, turned([[0, 0.012], [0.029, 0.012], [0.031, 0.04], [0, 0.04]], 16), bottles[1], { x, y, z, cast: false });
     add(g, turned(TUMBLER, 16), crystal, { x, y, z, cast: false });
   }

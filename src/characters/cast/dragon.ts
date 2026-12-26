@@ -3,7 +3,7 @@ import { add } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, fieldAt, type Field, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { bipedBones, limbs, type Build, type LimbLook, type Part } from './build';
 import { fangs, mouth } from './heads';
 import { tailOf } from './tails';
@@ -106,7 +106,7 @@ export const OPENING = { x: 0.055, y: 0.976, wide: 0.035, high: 0.054, deep: 0.0
 export const backAt = (x: number, y: number): number => -0.1405 + 2.1 * (x - 0.02) ** 2 + 0.2 * Math.max(0, y - 1.01);
 
 /** Hat, horns, crest, wings, back spines, tail spade and claws. */
-function dress(rig: Rig, mats: Materials, prims: Prim[], fit: Brow): void {
+function dress(rig: Rig, mats: Materials, prims: Prim[], fit: Brow, worn?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
   const bone = new MeshPhysicalMaterial({ color: 0xa8946f, roughness: 0.55, clearcoat: 0.15, envMapIntensity: 0.6 });
   mouth(rig, prims, { from: [0, 1.225, 0.2], nose: null, part: 0.02, sag: 0.02, lift: 0.12, round: 1.75, out: 0.001, thick: 0.0024, color: 0x1e1230 });
@@ -114,7 +114,7 @@ function dress(rig: Rig, mats: Materials, prims: Prim[], fit: Brow): void {
   for (const side of [1, -1]) {
     add(head, hornGeometry(HORN.map(([x, y, z]) => [side * x, y - h.y, z - h.z]), HORN_R), bone);
   }
-  const hat = fedora(head, h, fit, FEDORA, mats.felt(HAT), mats.felt(BAND));
+  const hat = worn ? worn.put(rig, mats) : worn === null ? null : fedora(head, h, fit, FEDORA, mats.felt(HAT), mats.felt(BAND));
   const dark = new MeshStandardMaterial({ color: 0x1e1230, roughness: 0.6 });
   for (const side of [1, -1]) add(head, new SphereGeometry(0.006, 8, 6), dark, { x: side * 0.036, y: 1.296 - h.y, z: 0.326 - h.z, cast: false });
 
@@ -169,7 +169,7 @@ function dress(rig: Rig, mats: Materials, prims: Prim[], fit: Brow): void {
     const lean = out.clone().add(new Vector3(0, -Math.sin(a) * 0.55, -Math.cos(a) * 0.55)).normalize();
     at.addScaledVector(lean, tall * 0.24).sub(h);
     // None where the hat is.
-    if (hat.worldToLocal(head.localToWorld(at.clone().addScaledVector(lean, tall * 0.5))).y > -0.004) continue;
+    if (hat && hat.worldToLocal(head.localToWorld(at.clone().addScaledVector(lean, tall * 0.5))).y > -0.004) continue;
     const spike = add(head, new ConeGeometry(tall * 0.36, tall, 4), spine, { x: 0, y: at.y, z: at.z });
     spike.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), lean); spike.scale.x = 0.5;
   }
@@ -218,6 +218,6 @@ export function dragon(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.1,
     tailBones: TAIL.length - 1,
-    dress: (rig, mats) => dress(rig, mats, prims, fit),
+    dress: (rig, mats, hat) => dress(rig, mats, prims, fit, hat),
   };
 }

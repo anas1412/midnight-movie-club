@@ -4,7 +4,7 @@ import type { Materials } from '../../render/materials/library';
 import { drape, flattened, type SoftFit } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { along, bipedBones, mirror, whiskers, type Build } from './build';
 import { cheeks, mouth, muzzle, roundEars, snub, teeth } from './heads';
 import { tailOf } from './tails';
@@ -67,17 +67,19 @@ const WEAR: Wear = {
 };
 
 /** Flat cap, nose, teeth and whiskers. */
-function dress(rig: Rig, mats: Materials, fit: SoftFit, prims: Prim[]): void {
+function dress(rig: Rig, mats: Materials, fit: SoftFit, prims: Prim[], hat?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
-  // Herringbone tweed in eight wedges, gathered to a button, its front sewn down to a stiff peak.
-  const weave = mats.maps('herringbone'), tweed = new MeshStandardMaterial({ color: 0x8a7550, map: weave.map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap });
-  const cap = new Group(), made = softHat(fit, { high: 0.03, panels: 8, tile: 0.062, peak: { reach: 0.062, arc: 1.1, droop: 0.012 } }), [x, y, z] = made.top;
-  cap.position.set(fit.x - h.x, fit.y - h.y, fit.z - h.z);
-  add(cap, made.crown, tweed);
-  add(cap, made.peak!, tweed);
-  add(cap, new SphereGeometry(0.0085, 14, 8), tweed, { x, y: y + 0.001, z }).scale.y = 0.55;
-  head.add(cap);
-
+  if (hat) hat.put(rig, mats);
+  else if (hat === undefined) {
+    // Herringbone tweed in eight wedges, gathered to a button, its front sewn down to a stiff peak.
+    const weave = mats.maps('herringbone'), tweed = new MeshStandardMaterial({ color: 0x8a7550, map: weave.map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap });
+    const cap = new Group(), made = softHat(fit, { high: 0.03, panels: 8, tile: 0.062, peak: { reach: 0.062, arc: 1.1, droop: 0.012 } }), [x, y, z] = made.top;
+    cap.position.set(fit.x - h.x, fit.y - h.y, fit.z - h.z);
+    add(cap, made.crown, tweed);
+    add(cap, made.peak!, tweed);
+    add(cap, new SphereGeometry(0.0085, 14, 8), tweed, { x, y: y + 0.001, z }).scale.y = 0.55;
+    head.add(cap);
+  }
   snub(rig, [0, 1.03, 0.26], 0.0155, 0xc97f80, 1.15);
   mouth(rig, prims, { from: [0, 1.008, 0.15], nose: -0.08, part: 0.12, sag: 0.04, lift: 0.2, round: 1.3, out: 0.0025 });
   teeth(rig, [0, 0.992, 0.236], 0.0105, 0.02, mats.paper);
@@ -102,6 +104,6 @@ export function rat(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.09,
     tailBones: TAIL.length - 1,
-    dress: (rig, mats) => dress(rig, mats, fit, prims),
+    dress: (rig, mats, hat) => dress(rig, mats, fit, prims, hat),
   };
 }

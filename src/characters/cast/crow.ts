@@ -1,7 +1,7 @@
 import type { Materials } from '../../render/materials/library';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { brow, dome, oval, pressed, seat, type Brow } from './hats';
 import { ARM_DROP, along, bipedBones, mirror, type Build } from './build';
 import { bill } from './heads';
@@ -75,18 +75,20 @@ const WEAR: Wear = {
 };
 
 /** Bowler hat and beak. */
-function dress(rig: Rig, mats: Materials, fit: Brow): void {
+function dress(rig: Rig, mats: Materials, fit: Brow, worn?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
-  const felt = mats.felt(0x1d1d22);
-  // A bowler the size of the head it sits on: curled brim, straight band, round crown.
-  const hat = seat(head, h, fit);
-  hat.rotation.set(-0.04, 0, 0.05);
-  oval(hat, fit, [[1, 0], [1.34, -0.003], [1.42, 0.006], [1.4, 0.019], [1.33, 0.011], [1.02, 0.012], [1.02, 0.046], ...dome(1.02, 0.046, 0.068)], felt, PAD);
-  // A deep band of crape for mourning, tied on the left. Matt, and paler than the felt, or it would not be seen at all.
-  const crape = mats.felt(0x4b4b55);
-  oval(hat, fit, [[1.03, 0.013], [1.034, 0.03], [1.028, 0.052]], crape, PAD);
-  ribbonBow(hat, crape, { x: fit.rx * 1.034 + PAD, y: 0.032, z: 0, ry: Math.PI / 2 }, 0.034, 0.066);
-
+  if (worn) worn.put(rig, mats);
+  else if (worn === undefined) {
+    const felt = mats.felt(0x1d1d22);
+    // A bowler the size of the head it sits on: curled brim, straight band, round crown.
+    const hat = seat(head, h, fit);
+    hat.rotation.set(-0.04, 0, 0.05);
+    oval(hat, fit, [[1, 0], [1.34, -0.003], [1.42, 0.006], [1.4, 0.019], [1.33, 0.011], [1.02, 0.012], [1.02, 0.046], ...dome(1.02, 0.046, 0.068)], felt, PAD);
+    // A deep band of crape for mourning, tied on the left. Matt, and paler than the felt, or it would not be seen at all.
+    const crape = mats.felt(0x4b4b55);
+    oval(hat, fit, [[1.03, 0.013], [1.034, 0.03], [1.028, 0.052]], crape, PAD);
+    ribbonBow(hat, crape, { x: fit.rx * 1.034 + PAD, y: 0.032, z: 0, ry: Math.PI / 2 }, 0.034, 0.066);
+  }
   tailFan(rig, FAN);
   bill(rig, { at: [0, 1.198, 0.142], long: 0.17, wide: 0.05, deep: 0.044, hook: 0.02, pitch: 0.03, color: 0x17171c, low: 0.027 });
 }
@@ -109,6 +111,6 @@ export function crow(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.1,
     tailBones: 1,
-    dress: (rig, mats) => dress(rig, mats, fit),
+    dress: (rig, mats, hat) => dress(rig, mats, fit, hat),
   };
 }

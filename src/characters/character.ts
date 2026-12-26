@@ -12,6 +12,7 @@ import { mergeRigid, over, reachOf, standIn } from './merge';
 import { Rig } from './rig';
 import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
+import { Holder } from './holding';
 import { putOn } from './worn';
 
 const UP = new Vector3(0, 1, 0);
@@ -41,6 +42,7 @@ export class Character {
   /** Pose 12 times a second, like stop motion, instead of every frame. */
   stepped = false;
   private animator: Animator;
+  private holder: Holder;
   private lift = 0;
   private pending = 0;
   private coat: Coat;
@@ -105,7 +107,9 @@ export class Character {
     const reach = reachOf(whole.geometry);
     for (const o of this.group.children) if (o instanceof SkinnedMesh) o.boundingSphere = reach;
     face.setBlink(0);
-    this.animator = new Animator(this.rig, spec, face, measureTail(spec, [built.skin, ...built.garments]), this.tailReach);
+    this.holder = new Holder(spec, this.rig, this.group, mats);
+    this.holder.onItem = () => { if (this.unseen) reflectedOnly(this.group, true); };
+    this.animator = new Animator(this.rig, spec, face, measureTail(spec, [built.skin, ...built.garments]), this.tailReach, this.holder);
     const tris = (g: { index: { count: number } | null }): number => (g.index ? g.index.count / 3 : 0);
     this.triangles = tris(built.skin) + tris(built.fur) * shells + built.garments.reduce((n, g) => n + tris(g), 0);
     this.buildTime = performance.now() - start;
@@ -125,10 +129,19 @@ export class Character {
       this.pending += dt;
       if (this.pending >= 1 / 12) { this.animator.update(this.pending, motion); this.pending = 0; }
     }
+    this.holder.settle();
     this.creases.forEach((c, i) => {
       const bent = 2 * Math.acos(Math.min(1, Math.abs(this.rig.bone(c.bone).quaternion.w)));
       setBend(this.flex, i, Math.min(1, bent / 1.3));
     });
+  }
+
+  /** Lets go of everything made for this guest alone; what others are drawn with too is left. */
+  dispose(): void {
+    this.group.removeFromParent();
+    for (const { full, light } of this.detail) { full.dispose(); light.dispose(); }
+    this.group.traverse((o) => { if (o instanceof Mesh && o.geometry !== BUTTON) (o.geometry as BufferGeometry).dispose(); });
+    this.rig.skeleton.dispose();
   }
 
   /** Far from the camera the guest is drawn with fewer triangles and half the fur's layers: it looks the same and costs far less. */

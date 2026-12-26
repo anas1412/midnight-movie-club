@@ -41,8 +41,8 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hud.watching[data-state='room'] .bar, .hud.dressing .bar, .hud.using .bar { opacity: 0; visibility: hidden; }
 /* In the menu E goes back to the room, so it is not offered for standing up; and the mouse is free as it is. */
 .hud[data-state='paused'] .stand, .hud[data-state='paused'] .mouse { display: none; }
-/* First steps: over the bar, until they have been done once. */
-.hints { position: absolute; left: 50%; bottom: 5em; transform: translateX(-50%); display: flex; gap: 2.2em; opacity: 0; transition: opacity .8s; }
+/* First steps: the line over the rest of the bar, until they have been done once. */
+.hints { flex: 0 0 100%; order: -2; display: flex; justify-content: center; margin-bottom: .7em; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
 .hints .key { margin-right: -.25em; }
 .hints .key:last-of-type { margin-right: .2em; }
@@ -108,7 +108,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .name-plate .icon { display: none; }
 .name-tag.talking { color: var(--lamp); }
 .name-tag.talking .icon { display: inline-flex; }
-.hud[data-state='title'] .name-tag, .hud[data-state='theatre'] .name-tag, .hud.watching .name-tag, .hud.dressing .name-tag, .hud.using .name-tag { display: none; }
+.hud[data-state='title'] .name-tag, .hud[data-state='theatre'] .name-tag, .hud.watching .name-tag, .hud.dressing .name-tag, .hud.wardrobing .name-tag, .hud.using .name-tag { display: none; }
 
 /* Choosing: at the dressing mirror, and at the television. */
 .dress { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: 22em; max-width: calc(100vw - 2em); opacity: 0; transition: opacity .2s; }
@@ -203,3 +203,36 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .strip-choices { max-height: 40vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; }
 .hud.running .corner-talk { bottom: 7em; }
 .watching-idle { cursor: none; }
+
+/* At the piano: its keys along the bottom, lettered with the keyboard's. */
+.piano { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: min(46em, calc(100vw - 2em)); padding: .7em .9em .9em; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.hud[data-state='room'] .piano.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.piano-top { display: flex; align-items: center; gap: 1.4em; margin-bottom: .7em; }
+.piano-top .press { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.piano-top .press.lit, .piano-top .press:hover { color: var(--lamp); }
+.piano-leave { margin-left: auto; display: flex; align-items: center; gap: .55em; }
+.piano-keys { position: relative; height: 7.2em; touch-action: none; cursor: pointer; }
+.pk { position: absolute; top: 0; box-sizing: border-box; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding-bottom: .5em; border-radius: 0 0 .3em .3em; background: var(--paper); border: 1px solid #24150e; color: var(--ink); font-weight: 700; font-size: .92em; }
+.pk.black { z-index: 1; height: 60%; background: #1a100b; color: var(--paper); font-size: .78em; }
+.pk.down { background: var(--lamp); color: var(--ink); }
+.hud.playing .bar, .hud.playing .hints { opacity: 0 !important; visibility: hidden; }
+.dress-more { display: flex; flex-direction: column; }
+.dress .off { display: none; }
+
+/* The mirror: who you are and what you have on, a row each. It stands to the side, clear of the glass and of the guest. */
+.wardrobe { position: absolute; right: 3vw; top: 50%; transform: translateY(-50%); width: 25em; max-width: calc(100vw - 2em); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.hud.wardrobing[data-state='room'] .wardrobe { opacity: 1; visibility: visible; }
+.rail { display: flex; align-items: center; gap: .6em; min-height: 2.3em; }
+.rail-label { width: 5.2em; opacity: .75; }
+.rail-value { flex: 1; min-width: 0; text-align: center; }
+.rail .key { visibility: hidden; }
+.rail.on .key { visibility: visible; }
+.rail.on .rail-label { opacity: 1; }
+.rail.on .rail-value { color: var(--lamp); }
+.rail-note { min-height: 1.4em; text-align: center; opacity: .8; }
+.rail-foot { display: flex; justify-content: space-between; gap: 1em; margin-top: .5em; white-space: nowrap; }
+.rail-key { display: inline-flex; align-items: center; gap: .4em; }
+.hud.wardrobing .bar, .hud.wardrobing .hints { opacity: 0 !important; visibility: hidden; }
+/* What is in hand: the bar's own first line, so it stands clear however many lines the rest takes. */
+.hands { flex: 0 0 100%; order: -1; display: flex; justify-content: center; gap: 2em; }
+.hands:not(:has(.item:not(.off))), .hud[data-state='paused'] .hands { display: none; }

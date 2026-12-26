@@ -2,6 +2,21 @@
 
 What changed in Midnight Movie Club, newest first. Every change goes live at https://midnight-movie-club.vercel.app, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
 
+## 2026-12-26
+
+### Added
+- The bar serves. Stand at the counter and choose one of eight drinks: it is mixed in front of you, and the glass goes wherever you do. R takes a sip, 5 raises it, X puts it down.
+- The piano plays. Sit on the green stool and the keyboard is its keys, and everyone in the house hears it. For those who cannot play, it knows some tunes of its own.
+- Books, on the shelves and on the table by the fire. Take one, read it there or carry it off, and turn its pages.
+- Twenty-one at the card table, against the house, alone or two together.
+- A wardrobe in the hall mirror: hats, clothes, gloves and shoes for every guest, each cut to fit whoever puts it on. Everyone in the room sees it, and it is kept for the next visit.
+
+### Changed
+- At the mirror the guest turns round to be looked at, nearer for a hat or for shoes.
+
+### Fixed
+- The shafts of the Crow's and the Owl's tail feathers no longer show as white dots from a few steps away.
+
 ## 2026-12-25
 
 Everyone in a room has to refresh the page after this update.

@@ -2,8 +2,8 @@ import type { Materials } from '../../render/materials/library';
 import { fedora, onBrow, pressed, type Brow, type Fedora } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { BoneSpec, CharacterSpec } from '../spec';
-import { along, mirror, whiskers } from './build';
+import type { BoneSpec, CharacterSpec, Hat } from '../spec';
+import { along, mirror, skirtBones, whiskers } from './build';
 import { cheeks, mouth, muzzle, pointedEars, snub, sockets } from './heads';
 import { tailOf } from './tails';
 import { paws } from './paws';
@@ -41,8 +41,7 @@ function bones(): BoneSpec[] {
     );
   }
   // The skirts of the coat hang on bones of their own (build.ts).
-  list.push({ name: 'between', parent: 'hips', pos: [0, HIP_Y, 0] });
-  for (const [s, side] of [['L', 1], ['R', -1]] as const) list.push({ name: `skirt${s}`, parent: 'hips', pos: [side * HIP_X, HIP_Y, 0] }, { name: `hem${s}`, parent: `skirt${s}`, pos: [side * HIP_X, KNEE_Y, 0] }, { name: `lap${s}`, parent: `thigh${s}`, pos: [side * HIP_X, HIP_Y, 0] }, { name: `drape${s}`, parent: `shin${s}`, pos: [side * HIP_X, KNEE_Y, 0] });
+  list.push(...skirtBones(HIP_X, HIP_Y, KNEE_Y));
   for (let i = 0; i < 5; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: TAIL[i] });
   return list;
 }
@@ -99,9 +98,9 @@ const FEDORA: Fedora = {
 };
 
 /** Fedora, nose and whiskers: rigid pieces fixed to bones. */
-function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
+function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[], hat?: Hat | null): void {
   const head = rig.bone('head'), headAt = rig.rest('head');
-  fedora(head, headAt, fit, FEDORA, mats.felt(HAT), mats.felt(0x1f1713));
+  if (hat) hat.put(rig, mats); else if (hat === undefined) fedora(head, headAt, fit, FEDORA, mats.felt(HAT), mats.felt(0x1f1713));
 
   snub(rig, [0, 1.272, 0.292], 0.021, 0x120c0a);
   mouth(rig, prims, { from: [0, 1.25, 0.175], nose: -0.06, part: 0.13, sag: 0.05, lift: 0.17, round: 1.35, out: 0.0035 });
@@ -127,6 +126,6 @@ export function fox(): CharacterSpec {
     legs: { thigh: HIP_Y - KNEE_Y, shin: KNEE_Y - ANKLE_Y, ankle: ANKLE_Y, hipWidth: HIP_X },
     seatRise: 0.1,
     tailBones: 5,
-    dress: (rig, mats) => dress(rig, mats, fit, prims),
+    dress: (rig, mats, hat) => dress(rig, mats, fit, prims, hat),
   };
 }

@@ -6,7 +6,7 @@ import { PANELLING, type Box } from './colliders';
 import { ARCH, GROUND_FLOOR, HALL, PARTITION } from './layout';
 import { PALETTE } from './prop';
 import { BAR, bar, bentwood, cardTable, stool } from './props/bar';
-import { bookshelf } from './props/bookshelf';
+import { bookshelf, bookTable } from './props/bookshelf';
 import { wingback } from './props/chairs';
 import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { drawnCurtains, palm } from './props/comforts';
@@ -30,8 +30,10 @@ export interface Parlour {
   burn(time: number): void;
 }
 
-/** Where the card table stands, by the front window. */
-const CARDS = { x: -3.93, z: 2.72 };
+/** Where the card table stands, by the front window, and how high its cloth is. */
+export const CARDS = { x: -3.93, z: 2.72, top: 0.7025 };
+/** The bookcase, the little table of books by the wing chair, before the fire, and the piano's stool. */
+export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, BOOKTABLE = { x: -2.32, z: -2.66 }, STOOL = { x: -0.62, z: GROUND_FLOOR.z0 + 1.0 };
 
 export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages): Parlour {
   const { x0, x1, z0, z1 } = GROUND_FLOOR, H = HALL.height;
@@ -67,13 +69,14 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   // The wing chair keeps the fire company, its back to the piano, turned a little into the room.
   place(wingback(mats), -2.62, -3.33, -Math.PI / 2 + 0.38, into);
   place(piano(mats), -0.62, z0, 0, into);
-  place(pianoStool(mats), -0.62, z0 + 1.0, Math.PI, into);
+  place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0.5, into);
+  place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
   place(bar(mats), ARCH.x, z0, 0, into);
   for (const x of [-0.62, 0.62]) place(stool(mats), ARCH.x + x, z0 + 0.83, 0, into);
   // The palm in the corner, between the bar's end and the panelling.
   const PALM = { x: 4.115, z: -3.55 };
   place(palm(mats, { seed: 5, spread: { x0: ARCH.x + BAR.w / 2 + 0.04 - PALM.x, x1: x1 - PANELLING - PALM.x, z0: z0 + PANELLING - PALM.z } }), PALM.x, PALM.z, 0, into);
-  place(bookshelf(mats), x0 + 0.2, 0.62, Math.PI / 2, into);
+  place(bookshelf(mats), SHELVES.x, SHELVES.z, Math.PI / 2, into);
   place(cardTable(mats), CARDS.x, CARDS.z, Math.PI / 2, into);
   // The chairs face each other over the cards; a player comes to theirs from the room's side.
   place(bentwood(mats, 1), CARDS.x, CARDS.z - 0.62, 0, into);

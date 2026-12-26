@@ -183,9 +183,9 @@ export class Emoter {
   }
 
   /** Brings the arms over to the gesture's, `k` of the way. */
-  arms(g: Gesture, k: number): void {
+  arms(g: Gesture, k: number, free: readonly [boolean, boolean] = [true, true]): void {
     for (const [i, s] of ['L', 'R'].entries()) {
-      if (!g.uses[i]) continue;
+      if (!g.uses[i] || !free[i]) continue;
       const a = g.arms[i], built = BUILT[i];
       elbow.copy(a.upper).sub(a.fore);
       aim(a.upper, elbow, this.qUpper).multiply(built.arm);

@@ -28,7 +28,7 @@ const session = new Session(CAST, {
   unshare: () => {}, arrived: () => {}, reel: () => {}, ask: () => {}, cue: () => {}, ownTime: () => {},
   changed: () => note(`changed host=${session.hostIndex} isHost=${session.isHost} broker=${session.brokerName}`),
   note: (t) => { if (t) note(`note ${t}`); },
-  closed: (why) => note(`closed ${why}`),
+  notes: () => {}, play: () => {}, table: () => {}, closed: (why) => note(`closed ${why}`),
 });
 
 session.callMe(new URLSearchParams(location.search).get('name') ?? `Tab ${want}`);

@@ -36,6 +36,7 @@ export class Input {
     if (e.target instanceof HTMLInputElement && (e.target.type !== 'range' || e.code.startsWith('Arrow'))) return;
     const hint = inferLayout(e.code, e.key);
     if (hint) for (const fn of this.layoutListeners) fn(hint);
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && this.taken?.(e.code, true, e.repeat)) { e.preventDefault(); return; }
     const action = this.bindings.actionFor(e.code);
     if (!action) return;
     // Alt by itself opens the browser's menu, and with a letter one of its shortcuts (Alt+D is the
@@ -48,7 +49,11 @@ export class Input {
     if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text') e.preventDefault();
   };
 
+  /** While something in the house has the keyboard to itself, as the piano does, it is told of every key first, and says whether it was for it. */
+  taken: ((code: string, down: boolean, again: boolean) => boolean) | null = null;
+
   private onKeyUp = (e: KeyboardEvent): void => {
+    this.taken?.(e.code, false, false);
     const action = this.bindings.actionFor(e.code);
     // Browsers open their menu as Alt comes up, not as it goes down.
     if (action === 'mouse') e.preventDefault();

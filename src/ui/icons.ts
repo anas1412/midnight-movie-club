@@ -24,6 +24,9 @@ import repeat from 'lucide-static/icons/repeat.svg?raw';
 import wave from 'lucide-static/icons/hand.svg?raw';
 import laugh from 'lucide-static/icons/laugh.svg?raw';
 import dance from 'lucide-static/icons/footprints.svg?raw';
+import glass from 'lucide-static/icons/martini.svg?raw';
+import book from 'lucide-static/icons/book-open.svg?raw';
+import drop from 'lucide-static/icons/arrow-down-to-line.svg?raw';
 import charleston from 'lucide-static/icons/zap.svg?raw';
 import shimmy from 'lucide-static/icons/audio-waveform.svg?raw';
 import truckin from 'lucide-static/icons/pointer.svg?raw';
@@ -38,7 +41,7 @@ const remote = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 const applaud = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.8 10.9 8.500a1.700 1.700 0 0 1 2.400 2.400l1.900-1.900a1.700 1.700 0 0 1 2.400 2.400l1-1a1.700 1.700 0 0 1 2.400 2.400l-5.700 6.300a6.200 6.200 0 0 1-8.900.2l-1.800-1.900a1.900 1.900 0 0 1 0-2.600z"/><path d="M3 11.200 8.300 5.900a1.700 1.700 0 0 1 2.400 0"/><path d="M14 2v2M18.500 3.500 17.200 5M21.500 7l-1.800.6"/></svg>';
 
 /** Lucide icons (ISC), inlined so their strokes take the text colour. */
-const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, leave, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, charleston, shimmy, truckin, snakehips, wave, applaud, laugh };
+const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, leave, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, glass, book, drop, charleston, shimmy, truckin, snakehips, wave, applaud, laugh };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {

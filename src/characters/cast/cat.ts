@@ -4,7 +4,7 @@ import type { Materials } from '../../render/materials/library';
 import { perch, pressed, seat, type Brow } from './hats';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
-import type { CharacterSpec } from '../spec';
+import type { CharacterSpec, Hat } from '../spec';
 import { bipedBones, limbs, whiskers, type Build, type LimbLook, type Part } from './build';
 import { cheeks, mouth, muzzle, pointedEars, snub, sockets } from './heads';
 import { tailOf } from './tails';
@@ -67,14 +67,17 @@ const WEAR: Wear = {
 };
 
 /** Beret, nose and whiskers. */
-function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[]): void {
+function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[], worn?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
-  // A black beret pulled forward of the ears and down to one side, with its stalk.
-  const felt = mats.felt(0x17151a).clone() as MeshPhysicalMaterial, hat = seat(head, h, fit, BERET.sink);
-  // Black wool: the light pressed felt catches would turn it grey.
-  felt.sheen = 0.15;
-  add(hat, beret(fit.rx, BERET.r, BERET.high, BERET.low), felt);
-  add(hat, new CylinderGeometry(0.0022, 0.0032, 0.014, 10), felt, { y: BERET.high + 0.005, rz: 0.25 });
+  if (worn) worn.put(rig, mats);
+  else if (worn === undefined) {
+    // A black beret pulled forward of the ears and down to one side, with its stalk.
+    const felt = mats.felt(0x17151a).clone() as MeshPhysicalMaterial, hat = seat(head, h, fit, BERET.sink);
+    // Black wool: the light pressed felt catches would turn it grey.
+    felt.sheen = 0.15;
+    add(hat, beret(fit.rx, BERET.r, BERET.high, BERET.low), felt);
+    add(hat, new CylinderGeometry(0.0022, 0.0032, 0.014, 10), felt, { y: BERET.high + 0.005, rz: 0.25 });
+  }
   snub(rig, [0, 1.13, 0.185], 0.0125, 0xc98a8a, 1.35);
   mouth(rig, prims, { from: [0, 1.106, 0.1], nose: -0.13, part: 0.12, sag: 0.07, lift: 0.24, round: 0.95, out: 0.003, thick: 0.0016 });
   whiskers(rig, [0.042, 1.108, 0.164], 0.11);
@@ -98,6 +101,6 @@ export function cat(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.095,
     tailBones: TAIL.length - 1,
-    dress: (rig, mats) => dress(rig, mats, fit, prims),
+    dress: (rig, mats, hat) => dress(rig, mats, fit, prims, hat),
   };
 }

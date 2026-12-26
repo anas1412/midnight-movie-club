@@ -22,6 +22,8 @@ export interface Settings {
   taught: boolean;
   /** The guest last chosen, outside or at the mirror, by name: who waits at the door next time. */
   guest: string;
+  /** What each guest has on when this player plays them, by name (characters/wardrobe.ts). */
+  looks: Record<string, number[]>;
   /** What the player is called, as they wrote it outside. */
   name: string;
 }
@@ -29,7 +31,7 @@ export interface Settings {
 const KEY = 'midnight-movie-club.settings.v1';
 /** Where settings were kept before the game was renamed; read once, so nobody loses theirs. */
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, guest: '', name: '' };
+const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, looks: {}, guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {

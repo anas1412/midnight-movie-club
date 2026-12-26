@@ -1,3 +1,4 @@
+import type { Group } from 'three';
 import type { Materials } from '../render/materials/library';
 import type { Rig } from './rig';
 import type { Paws } from './cast/paws';
@@ -30,6 +31,9 @@ export interface CharacterSpec {
   tailBones: number;
   /** Size of the scales on a guest with bare hide instead of fur: scales per metre. */
   scales?: number;
-  /** Adds the rigid extras: hat, spectacles, nose. */
-  dress?: (rig: Rig, mats: Materials) => void;
+  /** Adds the rigid extras: spectacles, nose, and the hat they came in, or `hat` instead of it; null for a bare head. */
+  dress?: (rig: Rig, mats: Materials, hat?: Hat | null) => void;
 }
+
+/** A hat made for one head: what puts it on, and the fur it presses flat (`CharacterSpec.furMask`). */
+export interface Hat { put(rig: Rig, mats: Materials): Group; mask(x: number, y: number, z: number): number }
