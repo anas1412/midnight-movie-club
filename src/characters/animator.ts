@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import { Emoter, type Doing } from './emotes';
+import { JOINTS } from './grasp';
 import type { Hold, Holder } from './holding';
 import type { Face } from './face';
 import type { Stance } from './gesture';
@@ -254,6 +255,7 @@ export class Animator {
       const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + run * 0.6 + sit * 0.78 + tuck * 0.12 + j.arms * 0.3 + j.wind * 0.2;
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
       rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
+      for (const n of JOINTS) rig.bone(`${n}${s}`).quaternion.identity();
     }
     if (h) this.emoter.arms(h, hk);
     // A hand with a glass in it keeps hold of it, whatever the other one does; from anything else both are taken away.

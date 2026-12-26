@@ -6,7 +6,7 @@ import type { Wear } from './tailoring/wear';
 
 /**
  * What a guest has on, as places in the lists below: hat, clothes, gloves, shoes. 0 is what they came in. Everything here is cut
- * to whoever puts it on, so any of it goes on anyone.
+ * to whoever puts it on: any of it goes on anyone, a man's skirt as trousers and a woman's shoes on a man as his own.
  */
 export type Look = readonly [hat: number, clothes: number, gloves: number, shoes: number];
 export const CAME_AS: Look = [0, 0, 0, 0];
@@ -23,26 +23,39 @@ const LISTS: readonly (readonly string[])[] = [['Bare head', ...HATS.map((h) => 
 
 const made: CharacterSpec[] = [];
 const guest = (i: number): CharacterSpec => (made[i] ??= CAST[i]());
+const woman = (i: number): boolean => guest(i).wear.bust !== undefined;
+
+/** What a man finds in place of a woman's outfit: the same, but for wide trousers of the skirt's own cloth, and no beads. */
+const FOR_MEN: Record<string, string> = { 'Pullover and skirt': 'Pullover and trousers', 'Roll-neck and long skirt': 'Roll-neck and trousers' };
+function mens({ skirt, beads: _, ...rest }: Wear): Wear {
+  return skirt ? { ...rest, trousers: { cloth: skirt.cloth, full: 0.012, turnUps: true } } : rest;
+}
+/** Whether the shoes at place `n` are a woman's, and guest `i` is not. */
+const notHis = (i: number, n: number): boolean => n > 1 && woman(n - 2) && !woman(i);
 
 /** Whether `v` is a look at all, whoever sent it. */
 export const isLook = (v: unknown): v is Look => Array.isArray(v) && v.length === 4 && v.every((n, k) => Number.isInteger(n) && n >= 0 && n <= LISTS[k].length);
 export const sameLook = (a: Look, b: Look): boolean => a.every((n, k) => n === b[k]);
 
 /** What guest `i` finds on a rail at place `n`. */
-export const nameOf = (rail: number, n: number): string => (n ? LISTS[rail][n - 1] : 'As you came');
-/** Whether that is only what guest `i` came in, over again. */
-function twice(i: number, rail: number, n: number): boolean {
+export function nameOf(i: number, rail: number, n: number): string {
+  if (!n || (rail === 3 && notHis(i, n))) return 'As you came';
+  const name = LISTS[rail][n - 1];
+  return (rail === 1 && !woman(i) && FOR_MEN[name]) || name;
+}
+/** Whether that is nothing new for guest `i`: what they came in, over again, or not cut for them. */
+function passed(i: number, rail: number, n: number): boolean {
   if (!n) return false;
   const own = guest(i), name = LISTS[rail][n - 1];
   if (rail === 0) return n === 1 ? !own.furMask && own.name !== 'Rabbit' : CAME_IN[own.name] === name;
   if (rail === 1) return n - 1 === i;
   if (rail === 2) return n > 1 && GLOVES[n - 2].wear.color === own.wear.gloves?.color;
-  return n - 2 === i;
+  return n - 2 === i || notHis(i, n);
 }
 /** The next thing along a rail for guest `i`. */
 export function turned(i: number, look: Look, rail: number, by: -1 | 1): Look {
   const many = LISTS[rail].length + 1, to = [...look] as [number, number, number, number];
-  do to[rail] = (to[rail] + by + many) % many; while (twice(i, rail, to[rail]));
+  do to[rail] = (to[rail] + by + many) % many; while (passed(i, rail, to[rail]));
   return to;
 }
 
@@ -51,10 +64,10 @@ export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
   const own = guest(i), [hat, clothes, gloves, shoes] = look;
   if (sameLook(look, CAME_AS)) return own;
   // The figure under the clothes stays their own.
-  const { bust: _, ...suit } = clothes ? guest(clothes - 1).wear : own.wear;
+  const { bust: _, ...suit } = !clothes ? own.wear : woman(i) ? guest(clothes - 1).wear : mens(guest(clothes - 1).wear);
   const wear: Wear = { ...suit };
   if (own.wear.bust) wear.bust = own.wear.bust;
-  const mitts = gloves ? GLOVES[gloves - 2]?.wear : own.wear.gloves, lasts = shoes ? (shoes > 1 ? guest(shoes - 2).wear.shoes : undefined) : own.wear.shoes;
+  const mitts = gloves ? GLOVES[gloves - 2]?.wear : own.wear.gloves, lasts = shoes && !notHis(i, shoes) ? (shoes > 1 ? guest(shoes - 2).wear.shoes : undefined) : own.wear.shoes;
   delete wear.gloves; delete wear.shoes;
   if (mitts) wear.gloves = mitts;
   if (lasts) wear.shoes = lasts;

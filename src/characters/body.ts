@@ -36,7 +36,7 @@ const away = (p: Prim, x: number, y: number, z: number): boolean => p.fine && (x
  * point is to that bone's shapes. Shapes on the far side of the body are
  * ignored so one leg never drags the other.
  */
-function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinIndex: Float32Array, skinWeight: Float32Array, at: number, scratch: Float32Array): void {
+export function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinIndex: Float32Array, skinWeight: Float32Array, at: number, scratch: Float32Array): void {
   scratch.fill(0);
   // A tail bends evenly along its length: each place is shared by the two bones whose middles it lies between.
   let near: Prim | null = null, gap = 0.004;
@@ -50,9 +50,16 @@ function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinInde
   for (const p of body) {
     if (p.paint || p.carve || away(p, x, y, z)) continue;
     const d = Math.max(p.dist(x, y, z), 0);
-    let w = 1 / ((d + 0.02) * (d + 0.02));
+    // Fingers are thin: what pulls on them lets go over a shorter way.
+    const soft = p.bone.startsWith('hand') ? 0.005 : 0.02, pull = soft / (0.02 * (d + soft));
+    let w = pull * pull;
     if (p.side !== 0) w *= Math.max(0, Math.min(1, 0.5 + (p.side * x) / 0.05));
-    const b = rig.indexOf(p.bone);
+    const b = rig.indexOf(p.joint ?? p.bone);
+    if (p.bend) {
+      const { joint, from, way } = p.bend, far = (x - from[0]) * way[0] + (y - from[1]) * way[1] + (z - from[2]) * way[2], k = Math.min(1, Math.max(0, far / 0.016 + 0.5)), end = rig.indexOf(joint);
+      if (w * k > scratch[end]) scratch[end] = w * k;
+      w *= 1 - k;
+    }
     if (w > scratch[b]) scratch[b] = w;
   }
   let total = 0;

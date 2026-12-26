@@ -594,7 +594,7 @@ const wear = (i: number): void => {
 };
 const showDressing = (note = ''): void => {
   const i = players.indexOf(player), look = trying.get(i) ?? mine(i);
-  hud.setWardrobe([{ label: 'Guest', value: player.character.name }, ...RAILS.map((label, k) => ({ label, value: nameOnRail(k, look[k]) }))], dressing?.row ?? 0, note || (making.has(i) ? 'Changing' : ''));
+  hud.setWardrobe([{ label: 'Guest', value: player.character.name }, ...RAILS.map((label, k) => ({ label, value: nameOnRail(i, k, look[k]) }))], dressing?.row ?? 0, note || (making.has(i) ? 'Changing' : ''));
 };
 const stopDressing = (): void => {
   dressing = null; hud.setWardrobe(null); attend();
@@ -1777,7 +1777,7 @@ const frame = (dt: number, time: number): void => {
     const look = input.consumeLook();
     pastimes.update(dt);
     player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null || pastimes.still;
-    player.facing = dressing ? Math.PI / 2 - 0.35 : null;
+    player.facing = dressing ? Math.PI / 2 - 0.35 : pastimes.facing;
     if (!leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     // First steps are learnt by doing them: once the player has walked and looked about, the hints go for good.
     if (!settings.taught) {

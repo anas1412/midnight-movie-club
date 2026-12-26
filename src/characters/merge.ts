@@ -14,7 +14,7 @@ import type { Rig } from './rig';
 /** Something to join: a mesh's shape, how it gets to the pose the skeleton was built in, and the bone it rides on. */
 interface Piece {
   geometry: BufferGeometry;
-  /** Left out for what is already skinned: cloth and skin, which carry their own weights. */
+  /** Left out for what is in the guest's own space already. What carries weights of its own, as cloth, skin and gloves do, keeps them. */
   rides?: { to: Matrix4; bone: number };
   /** Drawn on both faces: joined twice, the second time turned inside out. */
   both?: boolean;
@@ -64,7 +64,7 @@ function join(pieces: Piece[], uv = false): BufferGeometry {
       if (rides) v.applyMatrix3(turn).normalize();
       if (inside) v.negate();
       v.toArray(normal, o * 3);
-      if (rides) { skinIndex[o * 4] = rides.bone; skinWeight[o * 4] = 1; } else for (let k = 0; k < 4; k++) { skinIndex[o * 4 + k] = si.getComponent(i, k); skinWeight[o * 4 + k] = sw.getComponent(i, k); }
+      if (rides && !si) { skinIndex[o * 4] = rides.bone; skinWeight[o * 4] = 1; } else for (let k = 0; k < 4; k++) { skinIndex[o * 4 + k] = si.getComponent(i, k); skinWeight[o * 4 + k] = sw.getComponent(i, k); }
       if (color) p.color!.toArray(color, o * 3);
       if (finish) finish.set(p.finish!, o * 4);
       if (at && tex) { at[o * 2] = tex.getX(i); at[o * 2 + 1] = tex.getY(i); }

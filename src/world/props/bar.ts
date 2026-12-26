@@ -15,8 +15,9 @@ const BOTTLES: [number, number][][] = [
 
 /** Dark coloured glass, lit through a little by the lamp behind it. */
 export const glassware = (() => {
-  let made: { bottles: Material[]; crystal: Material } | null = null;
-  return (): { bottles: Material[]; crystal: Material } => made ??= {
+  let made: { bottles: Material[]; crystal: Material; milk: Material } | null = null;
+  return (): { bottles: Material[]; crystal: Material; milk: Material } => made ??= {
+    milk: new MeshStandardMaterial({ color: 0xefe9dc, roughness: 0.18, envMapIntensity: 1.5 }),
     bottles: [[0x11331d, 0x06180b], [0x6b340e, 0x331402], [0x4a0f12, 0x1f0304], [0x39463f, 0x070a08]].map(([color, emissive]) => new MeshStandardMaterial({ color, emissive, roughness: 0.12, metalness: 0.1, envMapIntensity: 3.5 })),
     crystal: new MeshStandardMaterial({ color: 0xcdd6d0, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.17, envMapIntensity: 5, depthWrite: false }),
   };
@@ -25,12 +26,13 @@ export const glassware = (() => {
 export const TUMBLER: [number, number][] = [[0, 0.008], [0.028, 0.008], [0.033, 0.078], [0.035, 0.078], [0.031, 0], [0, 0]];
 export const COUPE: [number, number][] = [[0, 0], [0.03, 0], [0.03, 0.003], [0.005, 0.009], [0.0035, 0.07], [0.012, 0.079], [0.036, 0.094], [0.045, 0.116]];
 
-/** A bottle of one kind on its foot, with a paper label and a foil or cork. */
-export function bottle(mats: Materials, g: Group, kind: number, glass: Material, x: number, y: number, z: number, turn = 0): void {
+/** A bottle of one kind on its foot, with a paper label and a foil or cork, unless it is `open`. */
+export function bottle(mats: Materials, g: Group, kind: number, glass: Material, x: number, y: number, z: number, turn = 0, open = false): void {
   const shape = BOTTLES[kind], tall = shape[shape.length - 1][1], r = Math.max(...shape.map(([a]) => a));
   add(g, turned(shape, 14), glass, { x, y, z });
   if (kind === 2) return;
   add(g, new CylinderGeometry(r + 0.0008, r + 0.0008, 0.07, 10, 1, true, -1, 2), mats.paper, { x, y: y + 0.09, z, ry: turn, cast: false });
+  if (open) return;
   if (kind === 3) add(g, turned([[0.0205, tall - 0.075], [0.0212, tall - 0.045], [0.023, tall - 0.014], [0.0175, tall + 0.001], [0, tall + 0.002]], 12), mats.brass, { x, y, z, cast: false });
   else add(g, new CylinderGeometry(0.011, 0.01, 0.018, 8), mats.wood(PALETTE.oak, 0.1), { x, y: y + tall + 0.005, z, cast: false });
 }

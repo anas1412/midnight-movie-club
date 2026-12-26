@@ -21,6 +21,10 @@ export interface PrimOptions {
   carve?: boolean;
   /** Small enough to need a finer mesh than the body: hands and feet. */
   fine?: boolean;
+  /** The bone that moves it, where that is a joint of the bone it belongs to: a finger of a hand. */
+  joint?: string;
+  /** Where one piece bends in its own length, as a feather does: the bone that moves the rest of it, from this far along `way`. */
+  bend?: { joint: string; from: V3; way: V3 };
 }
 
 export interface Prim {
@@ -32,6 +36,7 @@ export interface Prim {
   fur: number;
   fine: boolean;
   carve: boolean;
+  joint?: string; bend?: PrimOptions['bend'];
   /** Which side of the body it belongs to: +1 is the character's left (+X). */
   side: -1 | 0 | 1;
   /** The two ends of a capsule: where a sleeve starts and where it stops. */
@@ -52,7 +57,7 @@ export function capsule(name: string, bone: string, a: V3, b: V3, ra: number, rb
   const len2 = Math.max(bx * bx + by * by + bz * bz, 1e-9), r = Math.max(ra, rb);
   return {
     name, bone, paint: o.paint ?? false, k: o.k ?? 0.04, color: o.color ?? 0xffffff, fur: o.fur ?? 1, fine: o.fine ?? false, carve: o.carve ?? false,
-    side: sideOf((a[0] + b[0]) / 2), ends: [a, b], radii: [ra, rb],
+    joint: o.joint, bend: o.bend, side: sideOf((a[0] + b[0]) / 2), ends: [a, b], radii: [ra, rb],
     min: [Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.min(a[2], b[2]) - r],
     max: [Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r, Math.max(a[2], b[2]) + r],
     dist(x, y, z) {
@@ -78,7 +83,7 @@ export function ellipsoid(name: string, bone: string, c: V3, r: V3, o: PrimOptio
   const big = Math.max(r[0], r[1], r[2]);
   return {
     name, bone, paint: o.paint ?? false, k: o.k ?? 0.04, color: o.color ?? 0xffffff, fur: o.fur ?? 1, fine: o.fine ?? false, carve: o.carve ?? false,
-    side: sideOf(c[0]),
+    joint: o.joint, bend: o.bend, side: sideOf(c[0]),
     min: [c[0] - big, c[1] - big, c[2] - big], max: [c[0] + big, c[1] + big, c[2] + big],
     dist(x, y, z) {
       const px = x - c[0], py = y - c[1], pz = z - c[2];

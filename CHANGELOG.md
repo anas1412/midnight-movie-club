@@ -12,7 +12,11 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - A wardrobe in the hall mirror: hats, clothes, gloves and shoes for every guest, each cut to fit whoever puts it on. Everyone in the room sees it, and it is kept for the next visit.
 
 ### Changed
+- On the men, the Rabbit's and the Cat's outfits come with trousers in the same cloth and without the pearls, and the women's shoes are left off their rail.
 - At the mirror the guest turns round to be looked at, nearer for a hat or for shoes.
+- Hands have fingers that close: a coupe is held by its stem, a tumbler and the shaker are gripped all round, in gloves or without.
+- Drinks are poured where they can be seen: from the shaker, a bottle or the milk into the glass in the other hand, with the camera across the counter from your guest.
+- A sip brings the rim of the glass to the mouth, for every guest.
 
 ### Fixed
 - The shafts of the Crow's and the Owl's tail feathers no longer show as white dots from a few steps away.

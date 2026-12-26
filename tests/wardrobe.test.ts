@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SLOTS } from '../src/characters/rig';
 import { CAST } from '../src/characters/cast';
 import { HATS } from '../src/characters/cast/millinery';
 import { Bench, buildCharacter } from '../src/characters/body';
@@ -14,7 +15,7 @@ describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror'
     RAILS.forEach((_, rail) => {
       const seen = new Set<string>();
       let look: Look = CAME_AS, n = 0;
-      do { look = turned(i, look, rail, 1); expect(isLook(look)).toBe(true); expect(seen.has(nameOf(rail, look[rail]))).toBe(false); seen.add(nameOf(rail, look[rail])); } while (!sameLook(look, CAME_AS) && ++n < 40);
+      do { look = turned(i, look, rail, 1); expect(isLook(look)).toBe(true); expect(seen.has(nameOf(i, rail, look[rail]))).toBe(false); seen.add(nameOf(i, rail, look[rail])); } while (!sameLook(look, CAME_AS) && ++n < 40);
       expect(sameLook(look, CAME_AS)).toBe(true);
       expect(seen.size).toBeGreaterThan(5);
       const back = turned(i, turned(i, CAME_AS, rail, 1), rail, -1);
@@ -28,7 +29,8 @@ describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror'
       const s = dressed(i, [0, c, 0, 0]), rig = new Rig(s.bones);
       expect(s.wear.bust).toBe(own.wear.bust);
       expect(s.wear.shoes).toEqual(own.wear.shoes); expect(s.wear.gloves).toEqual(own.wear.gloves);
-      expect(s.bones.length).toBeLessThanOrEqual(40);
+      // Two eyes and their lids go in among them.
+      expect(s.bones.length).toBeLessThanOrEqual(SLOTS - 4);
       if (s.wear.skirt || s.wear.jacket?.long) for (const b of ['between', 'skirtL', 'hemR', 'lapL', 'drapeR']) expect(rig.has(b), `${c} ${b}`).toBe(true);
     }
     expect(dressed(i, [0, 0, 1, 1]).wear.gloves).toBeUndefined(); expect(dressed(i, [0, 0, 1, 1]).wear.shoes).toBeUndefined();
@@ -67,3 +69,25 @@ it('builds the same guest with what is on the bench as from nothing, and nothing
     });
   }
 }, 40000);
+
+describe.each(names.map((name, i) => [name, i] as const))('women\u2019s clothes on the %s', (name, i) => {
+  const she = name === 'Rabbit' || name === 'Cat';
+  const rail = (r: number): string[] => { const all: string[] = []; let look: Look = CAME_AS; do { all.push(nameOf(i, r, look[r])); look = turned(i, look, r, 1); } while (!sameLook(look, CAME_AS)); return all; };
+
+  it(she ? 'are all there for her' : 'are trousers, without the pearls', () => {
+    for (const c of [3, 5]) {
+      const w = dressed(i, [0, c, 0, 0]).wear;
+      expect(!!w.skirt).toBe(she); expect(!!w.trousers).toBe(!she); expect(w.jersey).toBeDefined();
+      if (!she) expect(w.beads).toBeUndefined();
+      expect(/skirt/.test(nameOf(i, 1, c))).toBe(she);
+    }
+    // Every guest still has eight outfits besides their own.
+    expect(rail(1).length).toBe(9);
+  });
+
+  it(she ? 'come with their shoes' : 'leave him in his own shoes, even from a look kept from before', () => {
+    const shoes = rail(3);
+    expect(shoes.includes('Plum heels')).toBe(name === 'Rabbit'); expect(shoes.includes('Brown strap shoes')).toBe(name === 'Cat');
+    if (!she) for (const n of [4, 6]) { expect(dressed(i, [0, 0, 0, n]).wear.shoes).toEqual(dressed(i).wear.shoes); expect(nameOf(i, 3, n)).toBe('As you came'); }
+  });
+});

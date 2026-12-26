@@ -1,5 +1,6 @@
 import { BufferGeometry, ConeGeometry, Mesh, MeshPhysicalMaterial, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Hand } from '../grasp';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, type Prim, type V3 } from '../sdf';
 import { ARM_DROP, along, mirror, type Build } from './build';
@@ -19,6 +20,8 @@ export interface Paws {
   horn: number;
   /** The hands as they are in gloves, worn in place of these (worn.ts). */
   glove: Prim[];
+  /** How the hands close round things (grasp.ts). */
+  grip: Hand;
 }
 
 type Limbs = Pick<Build, 'shoulder' | 'upperArm' | 'foreArm' | 'hipX' | 'ankleY'>;
@@ -54,7 +57,24 @@ export interface PawLook {
 /** Hands with fingers and a thumb, and feet with toes. */
 export function paws(b: Limbs, l: PawLook, horn = 0): Paws {
   const { prims, claws } = shaped(b, l);
-  return { prims, claws, horn, glove: gloved(b, l) };
+  return { prims, claws, horn, glove: gloved(b, l), grip: gripOf(l) };
+}
+
+/** The fingers and, last, the thumb: where each starts from the wrist, how far it is spread, how long and thick it is, and how far its two parts lean to the palm. */
+function digitsOf({ handR: H, long, thick, fingers: n }: Pick<PawLook, 'handR' | 'long' | 'thick' | 'fingers'>): { name: string; from: V3; spread: number; len: number; r: number; bend: [number, number] }[] {
+  return [...Array.from({ length: n }, (_, i) => {
+    // The middle ones are the longest, and they fan a little.
+    const t = n === 1 ? 0 : 1 - (2 * i) / (n - 1);
+    return { name: `finger${i}`, from: [H * (1.72 - 0.16 * t * t), 0, t * H * 0.66] as V3, spread: t * 0.13, len: H * long * (1 - 0.13 * abs(t - 0.15) ** 1.5 - (t < -0.9 ? 0.1 : 0)), r: H * thick, bend: [0.2 + 0.07 * i, 0.62 + 0.1 * i] as [number, number] };
+  }), { name: 'thumb', from: [H * 0.95, -H * 0.16, H * 0.72], spread: 0.62, len: H * long * 0.86, r: H * thick * 1.08, bend: [0.22, 0.42] }];
+}
+/** What those hands have to hold things with. */
+function gripOf(l: Pick<PawLook, 'handR' | 'long' | 'thick' | 'fingers'>): Hand {
+  const all = digitsOf(l).map(({ from, spread, len, r, bend }) => {
+    const dir = (a: number): V3 => [cos(a) * cos(spread), -sin(a), cos(a) * sin(spread)], knuckle = plus(from, dir(bend[0]), len * 0.52);
+    return { from, knuckle, tip: plus(knuckle, dir(bend[1]), len * 0.44), r };
+  });
+  return { half: l.handR, fingers: all.slice(0, -1), thumb: all[all.length - 1] };
 }
 
 /** The same hands with nothing on them to show through a glove. */
@@ -63,7 +83,7 @@ function gloved(b: Limbs, l: Omit<PawLook, 'footR' | 'footLen' | 'toes' | 'foot'
 }
 
 function shaped(b: Limbs, l: PawLook): Pick<Paws, 'prims' | 'claws'> {
-  const prims: Prim[] = [], claws: Claw[] = [], H = l.handR, n = l.fingers;
+  const prims: Prim[] = [], claws: Claw[] = [], H = l.handR;
   for (const [s, side] of SIDES) {
     const h = hand(b, side), bone = `hand${s}`, skin = { color: l.hand, fur: l.fur, fine: true }, digit = { color: l.hand, fur: l.fur * 0.4, fine: true };
     prims.push(
@@ -74,18 +94,14 @@ function shaped(b: Limbs, l: PawLook): Pick<Paws, 'prims' | 'claws'> {
     if (l.pad !== undefined) prims.push(ellipsoid(`pad${s}`, bone, h.at(H * 1.3, -H * 0.42, -H * 0.05), [H * 0.5, H * 0.15, H * 0.58], { color: l.pad, fur: 0, k: 0.004, fine: true, axes: [h.u, h.v, [0, 0, 1]] }));
     /** Two joints and a tip, curling towards the palm the way an idle hand does. */
     const finger = (name: string, from: V3, spread: number, len: number, r: number, bend: [number, number]): void => {
+      const joint = name === 'thumb' ? `handThumb${s}` : `handGrip${s}`, last = name === 'thumb' ? joint : `handTips${s}`;
       const dir = (a: number): V3 => h.way(cos(a) * cos(spread), -sin(a), cos(a) * sin(spread));
       const knuckle = plus(from, dir(bend[0]), len * 0.52), tip = plus(knuckle, dir(bend[1]), len * 0.44), end = dir(bend[1] + 0.15), back = dir(bend[1] - PI / 2);
-      prims.push(capsule(`${name}a${s}`, bone, from, knuckle, r * 1.02, r, { ...digit, k: 0.006 }), capsule(`${name}b${s}`, bone, knuckle, tip, r, r * 0.92, { ...digit, k: 0.004 }));
-      if (l.pad !== undefined) prims.push(ellipsoid(`${name}p${s}`, bone, plus(tip, back, -r * 0.5), [r * 0.95, r * 0.6, r * 0.8], { color: l.pad, fur: 0, k: 0.003, fine: true, axes: [dir(bend[1]), back, [0, 0, 1]] }));
-      if (l.claws) claws.push({ bone, at: plus(plus(tip, end, r * 0.62), back, r * 0.3), dir: end, curl: plus([0, 0, 0], back, -1), r: r * 0.42, len: r * l.claws });
+      prims.push(capsule(`${name}a${s}`, bone, from, knuckle, r * 1.02, r, { ...digit, joint, k: 0.006 }), capsule(`${name}b${s}`, bone, knuckle, tip, r, r * 0.92, { ...digit, joint: last, k: 0.004 }));
+      if (l.pad !== undefined) prims.push(ellipsoid(`${name}p${s}`, bone, plus(tip, back, -r * 0.5), [r * 0.95, r * 0.6, r * 0.8], { color: l.pad, fur: 0, k: 0.003, fine: true, joint: last, axes: [dir(bend[1]), back, [0, 0, 1]] }));
+      if (l.claws) claws.push({ bone: last, at: plus(plus(tip, end, r * 0.62), back, r * 0.3), dir: end, curl: plus([0, 0, 0], back, -1), r: r * 0.42, len: r * l.claws });
     };
-    for (let i = 0; i < n; i++) {
-      // The middle ones are the longest, and they fan a little.
-      const t = n === 1 ? 0 : 1 - (2 * i) / (n - 1), len = H * l.long * (1 - 0.13 * abs(t - 0.15) ** 1.5 - (t < -0.9 ? 0.1 : 0));
-      finger(`finger${i}`, h.at(H * (1.72 - 0.16 * t * t), 0, t * H * 0.66), t * 0.13, len, H * l.thick, [0.2 + 0.07 * i, 0.62 + 0.1 * i]);
-    }
-    finger('thumb', h.at(H * 0.95, -H * 0.16, H * 0.72), 0.62, H * l.long * 0.86, H * l.thick * 1.08, [0.22, 0.42]);
+    for (const d of digitsOf(l)) finger(d.name, h.at(...d.from), d.spread, d.len, d.r, d.bend);
 
     // The foot: a heel, an instep coming down to the ball, and round toes set along the front of it.
     const x = side * b.hipX, R = l.footR, L = l.footLen, foot = `foot${s}`, sole = { color: l.foot, fur: l.fur, fine: true }, m = l.toes;
@@ -105,20 +121,20 @@ function shaped(b: Limbs, l: PawLook): Pick<Paws, 'prims' | 'claws'> {
 
 /** A bird's: flight feathers for fingers, and long jointed toes. */
 export function birdLimbs(b: Limbs, l: { wing: number; tip: number; leg: number; wrist: number; fur: number; owl: boolean; toe: number }, horn: number): Paws {
-  const prims: Prim[] = [], claws: Claw[] = [];
+  const prims: Prim[] = [], claws: Claw[] = [], folded = { wrist: l.wrist, handR: 0.042, fingers: 3, long: 1.5, thick: 0.275 }, fold = gripOf(folded);
   for (const [s, side] of SIDES) {
     const h = hand(b, side), bone = `hand${s}`, feather = { fur: l.fur, fine: true };
     prims.push(
       capsule(bone, bone, h.at(-0.004, 0, 0), h.at(0.03, 0, 0), l.wrist, l.wrist * 0.8, { ...feather, color: l.wing, k: 0.02 }),
       ellipsoid(`palm${s}`, bone, h.at(0.05, 0, 0), [0.055, 0.026, 0.046], { ...feather, color: l.wing, k: 0.016, axes: [h.u, h.v, [0, 0, 1]] }),
-      ellipsoid(`alula${s}`, bone, h.at(0.066, -0.004, 0.047), [0.032, 0.009, 0.012], { fur: l.fur * 0.3, fine: true, color: l.wing, k: 0.006, axes: [h.way(cos(0.6), 0, sin(0.6)), h.v, h.way(-sin(0.6), 0, cos(0.6))] }),
+      ellipsoid(`alula${s}`, bone, h.at(0.066, -0.004, 0.047), [0.032, 0.009, 0.012], { fur: l.fur * 0.3, fine: true, color: l.wing, k: 0.006, joint: `handThumb${s}`, axes: [h.way(cos(0.6), 0, sin(0.6)), h.v, h.way(-sin(0.6), 0, cos(0.6))] }),
     );
     // Four primaries, each lapping the next, the second the longest.
     [0.088, 0.104, 0.1, 0.084].forEach((len, i) => {
       const t = 1 - (2 * i) / 3, yaw = t * 0.17, bend = -0.14 - 0.05 * i, half = len / 2 + 0.008;
       const u = h.way(cos(yaw) * cos(bend), sin(bend), sin(yaw) * cos(bend)), z = h.way(-sin(yaw), 0, cos(yaw)), v = h.way(-cos(yaw) * sin(bend), cos(bend), -sin(yaw) * sin(bend));
       const mid = plus(h.at(0.072, 0.003 - 0.003 * i, t * 0.031), u, len / 2);
-      prims.push(ellipsoid(`quill${i}${s}`, bone, mid, [half, 0.0075, 0.0145], { fur: l.fur * 0.22, fine: true, color: l.tip, k: 0.004, axes: [u, v, z] }));
+      prims.push(ellipsoid(`quill${i}${s}`, bone, mid, [half, 0.0075, 0.0145], { fur: l.fur * 0.22, fine: true, color: l.tip, k: 0.004, joint: `handGrip${s}`, bend: { joint: `handTips${s}`, from: h.at(fold.fingers[1].knuckle[0], 0, 0), way: h.u }, axes: [u, v, z] }));
     });
 
     const x = side * b.hipX, foot = `foot${s}`, horn = { color: l.leg, fur: 0, fine: true };
@@ -136,7 +152,7 @@ export function birdLimbs(b: Limbs, l: { wing: number; tip: number; leg: number;
     });
   }
   // In gloves the feathers are folded, and what fills the fingers is anyone's guess.
-  return { prims, claws, horn, glove: gloved(b, { wrist: l.wrist, handR: 0.042, fingers: 3, long: 1.5, thick: 0.275 }) };
+  return { prims, claws, horn, glove: gloved(b, folded), grip: fold };
 }
 
 const UP = new Vector3(0, 1, 0);

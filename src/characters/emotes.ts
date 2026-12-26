@@ -3,6 +3,7 @@ import { angleDelta, smoothstep } from '../core/math';
 import { ARM_DROP } from './cast/build';
 import { BEAT, between, danceOf, LOOP, usualOf, type Dance, type DanceName } from './dances';
 import { nothing, put, reachOf, type Gesture, type Reach } from './gesture';
+import { closed, JOINTS, type Hand } from './grasp';
 import { aim } from './ik';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
@@ -118,6 +119,8 @@ export class Emoter {
   /** Called as a laugh begins, and again as it is over or broken off. One already well under way when first seen is not begun. */
   onLaugh: ((on: boolean) => void) | null = null;
   private qUpper = new Quaternion(); private qFore = new Quaternion(); private qHand = new Quaternion();
+  private hand: Hand;
+  private bent: [Quaternion, Quaternion, Quaternion] = [new Quaternion(), new Quaternion(), new Quaternion()];
   private g = nothing();
   /** The dances this guest has done, each ready to be done again; the usual one, the one under way, and the one it is taking over from. */
   private dances = new Map<DanceName, Dance>();
@@ -133,6 +136,7 @@ export class Emoter {
 
   constructor(spec: CharacterSpec, private rig: Rig) {
     this.reach = reachOf(spec, rig);
+    this.hand = spec.paws.grip;
     this.usual = this.dance = usualOf(spec.name);
     this.own = [...spec.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997;
   }
@@ -183,10 +187,11 @@ export class Emoter {
   }
 
   /** Brings the arms over to the gesture's, `k` of the way. */
-  arms(g: Gesture, k: number, free: readonly [boolean, boolean] = [true, true]): void {
+  arms(g: Gesture, all: number, free: readonly [boolean, boolean] = [true, true]): void {
     for (const [i, s] of ['L', 'R'].entries()) {
       if (!g.uses[i] || !free[i]) continue;
-      const a = g.arms[i], built = BUILT[i];
+      const a = g.arms[i], built = BUILT[i], k = all * (a.share ?? 1);
+      if (a.grasp) { closed(a.grasp, this.hand, i ? -1 : 1, this.bent); JOINTS.forEach((n, j) => this.rig.bone(`${n}${s}`).quaternion.slerp(this.bent[j], k)); }
       elbow.copy(a.upper).sub(a.fore);
       aim(a.upper, elbow, this.qUpper).multiply(built.arm);
       aim(a.fore, elbow, this.qFore).multiply(built.arm);

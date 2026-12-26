@@ -1,7 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshPhysicalMaterial, SphereGeometry, TorusGeometry } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshPhysicalMaterial, SphereGeometry, TorusGeometry, type Object3D } from 'three';
 import { add, rbox, turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
-import { COUPE, glassware, TUMBLER } from '../world/props/bar';
+import { bottle, COUPE, glassware, TUMBLER } from '../world/props/bar';
 
 /** What the bar serves. Every browser knows a drink by its place in this list: new ones go at the end. */
 export interface Drink {
@@ -37,11 +37,12 @@ const INSIDE: Record<Drink['glass'], [number, number][]> = {
   tumbler: [[0.0275, 0.009], [0.0325, 0.07]],
   coupe: [[0.004, 0.0805], [0.022, 0.087], [0.034, 0.0945], [0.0405, 0.106]],
 };
-/** How high each is held: where the hand goes round it. */
-export const GRIP: Record<Drink['glass'], number> = { tumbler: 0.04, coupe: 0.052 };
+/** How high each is held: where the hand goes round it. A coupe by its stem, the bowl resting on the hand. */
+export const GRIP: Record<Drink['glass'], number> = { tumbler: 0.04, coupe: 0.041 };
 export const RIM: Record<Drink['glass'], number> = { tumbler: 0.078, coupe: 0.116 };
-/** How far out the glass is where it is held. */
-export const HELD: Record<Drink['glass'], number> = { tumbler: 0.034, coupe: 0.012 };
+/** How far out the glass is where it is held, and at the rim. */
+export const HELD: Record<Drink['glass'], number> = { tumbler: 0.033, coupe: 0.0045 };
+export const MOUTH: Record<Drink['glass'], number> = { tumbler: 0.035, coupe: 0.045 };
 
 /** The outline of what is left in a glass, `left` of it. */
 export function liquid(glass: Drink['glass'], left: number): [number, number][] {
@@ -63,7 +64,7 @@ export class Glass {
   readonly group = new Group();
   private pool: Mesh | null = null;
   private floating = new Group();
-  private look: MeshPhysicalMaterial;
+  readonly look: MeshPhysicalMaterial;
   private shown = -1;
 
   constructor(mats: Materials, readonly drink: Drink) {
@@ -103,9 +104,22 @@ export class Glass {
   dispose(): void { this.pool?.geometry.dispose(); this.look.dispose(); this.group.removeFromParent(); }
 }
 
-/** The bar's shaker, as it stands on the counter. */
-export function shaker(mats: Materials): Group {
-  const g = new Group();
-  add(g, turned([[0, 0], [0.034, 0], [0.036, 0.006], [0.044, 0.12], [0.045, 0.135], [0.04, 0.15], [0.026, 0.175], [0.024, 0.2], [0.018, 0.212], [0, 0.216]], 24), mats.brass);
-  return g;
+/** What a drink is poured from: the shaker, a bottle off the shelf or the milk. Stands on its foot at the origin. */
+export interface Vessel { group: Group; /** How high its mouth is, where a hand goes round it and how thick it is there. */ tall: number; grip: number; r: number; /** The shaker's cap, off while it pours. */ cap: Object3D | null }
+export function vesselOf(mats: Materials, d: Drink): Vessel {
+  const group = new Group();
+  if (d.shaken) {
+    add(group, turned([[0, 0], [0.034, 0], [0.036, 0.006], [0.044, 0.12], [0.045, 0.135], [0.04, 0.15], [0.026, 0.175], [0.021, 0.177], [0, 0.172]], 24), mats.brass);
+    const cap = new Group();
+    add(cap, turned([[0.0275, 0.172], [0.025, 0.2], [0.018, 0.212], [0, 0.216]], 24), mats.brass);
+    group.add(cap);
+    return { group, tall: 0.177, grip: 0.118, r: 0.0435, cap };
+  }
+  if (d.clear === 0) {
+    add(group, turned([[0, 0], [0.034, 0], [0.036, 0.005], [0.036, 0.12], [0.02, 0.17], [0.019, 0.195], [0.023, 0.2], [0.023, 0.208], [0.018, 0.21], [0, 0.2]], 20), glassware().milk);
+    return { group, tall: 0.21, grip: 0.075, r: 0.036, cap: null };
+  }
+  const kind = d.color === 0xb0561a ? 1 : 0;
+  bottle(mats, group, kind, glassware().bottles[kind], 0, 0, 0, 0, true);
+  return { group, tall: kind ? 0.262 : 0.304, grip: kind ? 0.085 : 0.1, r: kind ? 0.044 : 0.038, cap: null };
 }

@@ -1,7 +1,9 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshPhysicalMaterial, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
 import { ARM_DROP } from './cast/build';
+import { weigh } from './body';
 import { surface } from './cast/fittings';
 import { nails } from './cast/paws';
+import { JOINTS } from './grasp';
 import { meshField } from './mesher';
 import type { Rig } from './rig';
 import { fieldAt, type Prim, type V3 } from './sdf';
@@ -150,9 +152,13 @@ function sockLeg(l: Last, turned: boolean): BufferGeometry {
 }
 
 /** A left glove, over a hand that is only as thick as the glove. */
-function glove(prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']>, arm: [number, number], long: number): [BufferGeometry, Material][] {
+function glove(rig: Rig, prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']>, arm: [number, number], long: number): [BufferGeometry, Material][] {
   const field = { prims: prims.filter((p) => p.bone === 'handL') }, m = meshField(field, 0.0056), g = new BufferGeometry(), kid = plain(w.color, w.shine ? 0.42 : 0.8, w.shine ? 0.25 : 0), seam = plain(dim(w.color, 0.62), 0.8);
   g.setAttribute('position', new BufferAttribute(m.positions, 3)); g.setAttribute('normal', new BufferAttribute(m.normals, 3)); g.setIndex(new BufferAttribute(m.indices, 1));
+  // It bends where the fingers in it do.
+  const count = m.positions.length / 3, bones = new Float32Array(count * 4), pulls = new Float32Array(count * 4), scratch = new Float32Array(rig.skeleton.bones.length);
+  for (let i = 0; i < count; i++) weigh(field.prims, rig, m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2], bones, pulls, i, scratch);
+  g.setAttribute('skinIndex', new BufferAttribute(bones, 4)); g.setAttribute('skinWeight', new BufferAttribute(pulls, 4));
   g.translate(-wrist[0], -wrist[1], -wrist[2]);
   const u = new Vector3(cos(ARM_DROP), -sin(ARM_DROP), 0), v = new Vector3(sin(ARM_DROP), cos(ARM_DROP), 0);
   const at = (x: number, y: number, z: number): V3 => [u.x * x + v.x * y, u.y * x + v.y * y, z];
@@ -169,10 +175,19 @@ function glove(prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']>, arm: [n
   return out;
 }
 
+/** What bends with the left hand's fingers, bending with the right's. */
+function otherHand(rig: Rig, g: BufferGeometry): BufferGeometry {
+  const from = g.getAttribute('skinIndex');
+  if (!from) return g;
+  const other = new Map(['hand', ...JOINTS].map((n) => [rig.indexOf(`${n}L`), rig.indexOf(`${n}R`)])), out = g.clone();
+  out.setAttribute('skinIndex', new BufferAttribute(Float32Array.from(from.array, (i) => other.get(i) ?? i), 4));
+  return out;
+}
+
 /** Puts on the guest's shoes and gloves, or, where they have none, the claws of the paws they show. */
 export function putOn(rig: Rig, spec: CharacterSpec): void {
   const { gloves, shoes, skirt } = spec.wear, pairs = (name: string, parts: [BufferGeometry, Material][]): void => {
-    for (const [side, s] of [['L', 1], ['R', -1]] as const) for (const [g, m] of parts) { const mesh = new Mesh(g, m); mesh.scale.x = s; mesh.receiveShadow = true; rig.bone(`${name}${side}`).add(mesh); }
+    for (const [side, s] of [['L', 1], ['R', -1]] as const) for (const [of, m] of parts) { const mesh = new Mesh(s < 0 ? otherHand(rig, of) : of, m); mesh.scale.x = s; mesh.receiveShadow = true; rig.bone(`${name}${side}`).add(mesh); }
   };
   if (spec.paws.claws.length) nails(rig, spec.paws.claws.filter((c) => (c.bone.startsWith('hand') ? !gloves : !shoes)), spec.paws.horn);
   if (shoes) {
@@ -182,6 +197,6 @@ export function putOn(rig: Rig, spec: CharacterSpec): void {
   }
   if (gloves) {
     const fore = spec.body.find((p) => p.name === 'foreL')!, at = rig.rest('handL'), elbow = rig.rest('foreL');
-    pairs('hand', glove(spec.paws.glove, [at.x, at.y, at.z], gloves, [fore.radii![0], fore.radii![1]], elbow.distanceTo(at)));
+    pairs('hand', glove(rig, spec.paws.glove, [at.x, at.y, at.z], gloves, [fore.radii![0], fore.radii![1]], elbow.distanceTo(at)));
   }
 }

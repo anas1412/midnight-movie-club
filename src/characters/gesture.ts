@@ -1,11 +1,18 @@
 import { Vector3 } from 'three';
+import type { Grasp } from './grasp';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
 
 // What a guest's body has to work with, and what an emote or a dance makes of it (emotes.ts, dances.ts).
 
 /** An arm's pose in the chest's own space: which way each of its parts points, and the palm faces. */
-export interface Arm { upper: Vector3; fore: Vector3; fingers: Vector3; palm: Vector3 }
+export interface Arm {
+  upper: Vector3; fore: Vector3; fingers: Vector3; palm: Vector3;
+  /** What its hand is closed round; left out for an open hand. */
+  grasp?: Grasp | null;
+  /** How much of this arm's pose shows, where that is not as much as the rest of it. */
+  share?: number;
+}
 /** What an emote adds to the pose there is, at its fullest. Angles in radians. */
 export interface Gesture {
   /** Whether each arm is in it, the left one first. */

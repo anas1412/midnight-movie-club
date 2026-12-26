@@ -125,7 +125,7 @@ it('sets every book in pages that hold it', () => {
 
 it('tells other browsers what is in the hands, and trusts nothing it cannot be', () => {
   const state = (h: unknown): unknown => ({ t: 'state', s: { i: 1, x: 0, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0, h } });
-  for (const h of [{ what: 'glass', which: DRINKS.length - 1, left: 0.4, sip: 0.5, toast: null }, { what: 'book', which: 2 }, { what: 'shaker' }] as const) {
+  for (const h of [{ what: 'glass', which: DRINKS.length - 1, left: 0.4, sip: 0.5, toast: null }, { what: 'book', which: 2 }, { what: 'mix', which: 3, t: 1.25 }] as const) {
     const told = tellHold(h);
     expect(isMessage(state(told))).toBe(true);
     expect(hearHold(told, null)).toEqual(h);

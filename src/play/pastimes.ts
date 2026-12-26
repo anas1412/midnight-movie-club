@@ -3,7 +3,7 @@ import { clamp, damp, lerp } from '../core/math';
 import type { Action } from '../core/bindings';
 import type { Input } from '../core/input';
 import { labelFor } from '../core/keyboard-layout';
-import { SIP, SWALLOW, TOAST, MEET, type Hold } from '../characters/holding';
+import { MEET, MIXED, POUR, SHAKE, SIP, SWALLOW, TOAST, type Hold } from '../characters/holding';
 import type { Session } from '../net/session';
 import type { Player } from '../player/controller';
 import { looksAt, type Seat } from '../player/seats';
@@ -24,13 +24,13 @@ import { CardTable } from './table';
 export function tellHold(h: Hold | null): number[] | undefined {
   if (!h) return undefined;
   const two = (n: number): number => Math.round(n * 100) / 100;
-  return h.what === 'glass' ? [1, h.which, two(h.left), h.sip === null ? -1 : two(h.sip), h.toast === null ? -1 : two(h.toast)] : h.what === 'book' ? [2, h.which] : h.what === 'shaker' ? [3] : [4];
+  return h.what === 'glass' ? [1, h.which, two(h.left), h.sip === null ? -1 : two(h.sip), h.toast === null ? -1 : two(h.toast)] : h.what === 'book' ? [2, h.which] : h.what === 'mix' ? [3, h.which, two(h.t)] : [4];
 }
 export function hearHold(n: readonly number[] | undefined, was: Hold | null): Hold | null {
   const [what, which = 0, left = 0, sip = -1, toast = -1] = n ?? [];
   if (what === 1 && DRINKS[which]) return { what: 'glass', which, left: clamp(left, 0, 1), sip: sip < 0 ? null : sip, toast: toast < 0 ? null : toast };
   if (what === 2 && BOOKS[which]) return { what: 'book', which };
-  if (what === 3) return { what: 'shaker' };
+  if (what === 3 && DRINKS[n?.[1] ?? 1]) return { what: 'mix', which: n?.[1] ?? 1, t: Math.max(0, n?.[2] ?? 0.6) };
   if (what === 4) return was?.what === 'piano' ? was : { what: 'piano', at: [0.22, -0.22], down: [0, 0] };
   return null;
 }
@@ -56,7 +56,7 @@ export class Pastimes {
   private mode: Mode | null = null;
   private pick = { drink: 0, book: 0 };
   /** A drink being made: which, and for how long already. */
-  private making: { which: number; t: number; poured: boolean } | null = null;
+  private making: { which: number; t: number } | null = null;
   private reader = new Reader();
   private keys: PianoKeys;
   private cards: CardTable;
@@ -114,8 +114,17 @@ export class Pastimes {
       from.set(CARDS.x, CARDS.top + 0.66, CARDS.z + near * 0.5); at.set(CARDS.x, CARDS.top, CARDS.z + near * 0.2);
       return true;
     }
+    if (this.mode === 'order' || this.making) {
+      // From across the counter, on the side of the glass: the arm that pours would hide it from the other.
+      const tall = me.character.height, up = me.floor + (me.seat ? 0.25 : 0), across = clamp(me.z - GROUND_FLOOR.z0 - 0.35, 0.2, 1), along = Math.sqrt(1.2 - across * across);
+      from.set(me.x - along, up + tall * 0.72 + 0.12, me.z - across);
+      at.set(me.x - 0.04, up + tall * 0.64, me.z - 0.12);
+      return true;
+    }
     return false;
   }
+  /** Which way they turn while they stand still for it: to the counter. */
+  get facing(): number | null { return this.mode === 'order' || this.making ? Math.PI : null; }
 
   /** What E would do here, and where to say so. `seat` is the seat in reach, which is the other thing E could do. */
   prompt(seat: Seat | null): { text: string; at: Vector3 } | null {
@@ -152,7 +161,7 @@ export class Pastimes {
         this.choose();
       } else if (action === 'interact') {
         this.close();
-        if (drinks) { p.hold = null; this.making = { which: this.pick.drink, t: 0, poured: false }; }
+        if (drinks) { p.hold = null; this.making = { which: this.pick.drink, t: 0 }; }
         else { p.hold = { what: 'book', which: this.pick.book }; this.read(); }
       } else if (action === 'back' || action === 'pause') this.close();
       else return !['mic', 'chat'].includes(action);
@@ -361,14 +370,15 @@ export class Pastimes {
     const h = p.hold;
     // The drink being made: shaken, poured, handed over.
     if (this.making) {
-      const m = this.making, d = DRINKS[m.which], shaken = d.shaken ? 1.55 : 0, was = m.t, here = p.character.group.position;
+      const m = this.making, from = DRINKS[m.which].shaken ? SHAKE : 0, was = m.t, here = p.character.group.position, passes = (t: number): boolean => was < t && m.t >= t;
       m.t += dt;
-      if (shaken && m.t < shaken) { if (h?.what !== 'shaker') p.hold = { what: 'shaker' }; if (was < 0.25 && m.t >= 0.25) sounds.noise('ice', here, 0.5); }
+      if (from && passes(0.25)) sounds.noise('ice', here, 0.5);
+      if (passes(from + POUR)) sounds.noise('pour', here, 0.5);
+      if (m.t < from + MIXED) p.hold = { what: 'mix', which: m.which, t: m.t };
       else {
-        const t = m.t - shaken - 0.45;
-        if (t > 0 && !m.poured) { m.poured = true; sounds.noise('pour', here, 0.5); }
-        p.hold = { what: 'glass', which: m.which, left: clamp(t / 0.9, 0, 1), sip: null, toast: null };
-        if (t > 1) { this.making = null; if (!this.told.has('glass')) { this.told.add('glass'); const key = (c: string): string => labelFor(c, hud.currentLayout); hud.say(`${key('KeyR')} to sip, ${key('Digit5')} to raise it, ${key('KeyX')} to put it down`); } }
+        p.hold = { what: 'glass', which: m.which, left: 1, sip: null, toast: null };
+        this.making = null;
+        if (!this.told.has('glass')) { this.told.add('glass'); const key = (c: string): string => labelFor(c, hud.currentLayout); hud.say(`${key('KeyR')} to sip, ${key('Digit5')} to raise it, ${key('KeyX')} to put it down`); }
       }
     } else if (h?.what === 'glass') {
       let { left, sip, toast } = h;
