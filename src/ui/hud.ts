@@ -23,16 +23,19 @@ interface Item { root: HTMLElement; label: HTMLElement }
 /**
  * Everything drawn over the game, all of it in one hand (hud.css): plain words, a pale keycap, and
  * lamp yellow for whatever is on. Nothing stands on screen that is not needed at that moment:
- *   bottom centre  the few things pressed all evening, and the way to the menu
+ *   bottom centre  the first steps, and what can be done with what is in hand
+ *   bottom right   the few things pressed all evening, and the way to the menu, in a small column
  *   bottom left    the chat
  *   top centre     what just happened: short notices that fade
- *   the right      the menu, on Escape: the room's code, everyone's volume, and the other keys
+ *   the left       the menu, on Escape: the room's code, everyone's volume, and the other keys
  * A prompt for the thing in front of you (a seat, the mirror) floats over that thing.
  * Key labels follow the player's keyboard layout.
  */
 export class Hud {
   private root: HTMLElement;
+  /** Bottom centre, and down the right. */
   private bar: HTMLElement;
+  private side: HTMLElement;
   private stand: Item;
   private mic: Item;
   private share: Item;
@@ -91,7 +94,7 @@ export class Hud {
     this.root = el('div', 'hud', parent);
     this.corner = el('div', 'corner-talk', this.root);
 
-    // The menu: down the right side, over a shade that leaves the rest of the room in view.
+    // The menu: down the left side, over a shade that leaves the rest of the room in view.
     const shade = el('div', 'menu-shade', this.root);
     shade.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.menu')) this.onCarryOn?.(); });
     const menu = el('div', 'menu', shade);
@@ -131,14 +134,16 @@ export class Hud {
     const look = el('div', 'item', this.hints);
     look.append(icon('mouse'), 'Look around');
 
-    this.stand = this.item('armchair', 'Stand up', 'interact');
-    this.stand.root.classList.add('stand');
-    // What is in hand has a line of its own, over the rest of the bar.
+    // What can be done with what is in hand.
     const hands = el('div', 'hands', this.bar);
     this.use = this.item('glass', 'Sip', 'use', hands);
     this.drop = this.item('drop', 'Put it down', 'drop', hands);
     this.give = this.item('give', 'Give', 'give', hands);
     this.setHolding(null);
+    // The keys pressed all evening, one under the other.
+    this.side = el('div', 'side', this.root);
+    this.stand = this.item('armchair', 'Stand up', 'interact');
+    this.stand.root.classList.add('stand');
     this.mic = this.item('mic', 'Mic off', 'mic');
     this.share = this.item('share', 'Share', 'share');
     this.item('watch', 'Watch', 'view');
@@ -212,8 +217,8 @@ export class Hud {
     b.addEventListener('click', () => { b.blur(); this.onPress?.(action); });
   }
 
-  /** One thing in the bar. */
-  private item(name: IconName, text: string, action: Action, into = this.bar): Item {
+  /** One thing to press, in the column unless said otherwise. */
+  private item(name: IconName, text: string, action: Action, into = this.side): Item {
     const root = el('button', 'item press', into);
     this.pressing(root, action);
     root.append(icon(name));
@@ -232,7 +237,7 @@ export class Hud {
     return row;
   }
 
-  /** Sitting down is offered by the prompt over the seat; once seated, the bar says how to get up. */
+  /** Sitting down is offered by the prompt over the seat; once seated, the column says how to get up. */
   setSeated(seated: boolean): void {
     this.stand.root.classList.toggle('off', !seated);
   }
@@ -325,7 +330,7 @@ export class Hud {
     this.offer.style.transform = `translate(${x * innerWidth}px, ${y * innerHeight}px) translate(-50%, 0)`;
   }
 
-  /** While a prop in the hall is in use, the bar and the hints get out of the way. */
+  /** While a prop in the hall is in use, the keys and the hints get out of the way. */
   setUsing(on: boolean): void {
     this.root.classList.toggle('using', on);
   }

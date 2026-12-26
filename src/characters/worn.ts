@@ -151,6 +151,26 @@ function sockLeg(l: Last, turned: boolean): BufferGeometry {
   return surface(9, 24, (k, c) => { const i = k * 9, a = c * 2 * PI, y = i < 5 ? mix(-0.004, SOCK - 0.016, i / 4) : i < 9 ? mix(SOCK - 0.015, SOCK, (i - 5) / 3) : SOCK - 0.004, q = i >= 9 ? r(y) - 0.003 : r(min(y, SOCK)) + (i >= 5 ? rib : 0); return [cos(a) * q, min(y, SOCK), sin(a) * q]; }, true);
 }
 
+/**
+ * Has what is worn on the left hand go with the forearm up the arm from the wrist, `out` being which way the hand is from there, and bend
+ * where the wrist does. What goes with the hand's own bones already keeps to them past it.
+ */
+function bends(rig: Rig, g: BufferGeometry, out: Vector3): void {
+  const at = g.getAttribute('position'), hand = rig.indexOf('handL'), fore = rig.indexOf('foreL');
+  const bones = (g.getAttribute('skinIndex')?.array ?? new Float32Array(at.count * 4).fill(hand)) as Float32Array, pulls = (g.getAttribute('skinWeight')?.array ?? Float32Array.from({ length: at.count * 4 }, (_, i) => (i % 4 ? 0 : 1))) as Float32Array;
+  for (let i = 0; i < at.count; i++) {
+    const k = ramp(-0.016, 0.014, at.getX(i) * out.x + at.getY(i) * out.y), of = i * 4;
+    if (k === 1) continue;
+    // Its place is that of the bone with the least to say here.
+    let least = of;
+    for (let j = of; j < of + 4; j++) if (pulls[j] < pulls[least]) least = j;
+    const rest = 1 - pulls[least];
+    for (let j = of; j < of + 4; j++) pulls[j] *= k / rest;
+    bones[least] = fore; pulls[least] = 1 - k;
+  }
+  g.setAttribute('skinIndex', new BufferAttribute(bones, 4)); g.setAttribute('skinWeight', new BufferAttribute(pulls, 4));
+}
+
 /** A left glove, over a hand that is only as thick as the glove. */
 function glove(rig: Rig, prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']>, arm: [number, number], long: number): [BufferGeometry, Material][] {
   const field = { prims: prims.filter((p) => p.bone === 'handL') }, m = meshField(field, 0.0056), g = new BufferGeometry(), kid = plain(w.color, w.shine ? 0.42 : 0.8, w.shine ? 0.25 : 0), seam = plain(dim(w.color, 0.62), 0.8);
@@ -164,7 +184,9 @@ function glove(rig: Rig, prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']
   const at = (x: number, y: number, z: number): V3 => [u.x * x + v.x * y, u.y * x + v.y * y, z];
   const out: [BufferGeometry, Material][] = [[g, kid]];
   // The wrist of it, a little loose, with a hem.
-  out.push([surface(8, 24, (k, c) => { const i = Math.round(k * 8), a = c * 2 * PI, x = i < 6 ? (i ? mix(0.006, -CUFF, (i - 1) / 4) : 0.02) : [-CUFF - 0.002, -CUFF - 0.0005, -CUFF + 0.004][i - 6], r = mix(arm[1], arm[0], max(0, -x) / long) * (i ? 1 : 0.86) + [0, 0.0014, 0.0016, 0.0018, 0.002, 0.0022, 0.0018, 0.0012, 0.0008][i]; return at(x, sin(a) * r, cos(a) * r); }, true), kid]);
+  const sleeve = surface(8, 24, (k, c) => { const i = Math.round(k * 8), a = c * 2 * PI, x = i < 6 ? (i ? mix(0.006, -CUFF, (i - 1) / 4) : 0.02) : [-CUFF - 0.002, -CUFF - 0.0005, -CUFF + 0.004][i - 6], r = mix(arm[1], arm[0], max(0, -x) / long) * (i ? 1 : 0.86) + [0, 0.0014, 0.0016, 0.0018, 0.002, 0.0022, 0.0018, 0.0012, 0.0008][i]; return at(x, sin(a) * r, cos(a) * r); }, true);
+  bends(rig, sleeve, u); bends(rig, g, u);
+  out.push([sleeve, kid]);
   // Three lines of stitching down the back of the hand.
   const H = field.prims.find((p) => p.name === 'palmL')!.max[2] / 0.92;
   for (const t of [-0.42, 0, 0.42]) out.push([cord(Array.from({ length: 8 }, (_, i) => {
@@ -175,11 +197,11 @@ function glove(rig: Rig, prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']
   return out;
 }
 
-/** What bends with the left hand's fingers, bending with the right's. */
+/** What bends with the left hand and arm, bending with the right's. */
 function otherHand(rig: Rig, g: BufferGeometry): BufferGeometry {
   const from = g.getAttribute('skinIndex');
   if (!from) return g;
-  const other = new Map(['hand', ...JOINTS].map((n) => [rig.indexOf(`${n}L`), rig.indexOf(`${n}R`)])), out = g.clone();
+  const other = new Map(['fore', 'hand', ...JOINTS].map((n) => [rig.indexOf(`${n}L`), rig.indexOf(`${n}R`)])), out = g.clone();
   out.setAttribute('skinIndex', new BufferAttribute(Float32Array.from(from.array, (i) => other.get(i) ?? i), 4));
   return out;
 }

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { Grasp } from './grasp';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
@@ -108,6 +108,25 @@ export function put(a: Arm, r: Reach, side: number, at: Vector3, pole: Vector3):
   out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize();
   a.upper.copy(way).multiplyScalar(c).addScaledVector(out, sqrt(1 - c * c));
   a.fore.copy(way).multiplyScalar(d).addScaledVector(a.upper, -r.upper).normalize();
+}
+
+/** How far a wrist bends before the hand turns with the forearm instead: past this a glove's cuff would come away from the sleeve. */
+export const WRIST = 0.6;
+const along = new Quaternion(), across = new Vector3(), spot = new Vector3();
+/**
+ * Bends arm `a` as `put` does, with a wrist no further round than it goes. `middle` says where the palm's middle has to be for the way
+ * the hand points: where that turns, what the hand is at stays where it is.
+ */
+export function bring(a: Arm, r: Reach, side: number, middle: (a: Arm, to: Vector3) => Vector3, pole: Vector3): void {
+  put(a, r, side, middle(a, spot), pole);
+  // The forearm moves a little as the hand turns, so it takes a few goes, more of them at full stretch.
+  for (let i = 0; i < 16; i++) {
+    const over = a.fingers.angleTo(a.fore) - WRIST;
+    if (over < 0.004) return;
+    along.setFromAxisAngle(across.crossVectors(a.fingers, a.fore).normalize(), over);
+    a.fingers.applyQuaternion(along); a.palm.applyQuaternion(along);
+    put(a, r, side, middle(a, spot), pole);
+  }
 }
 
 /** A gesture with nothing in it yet. */

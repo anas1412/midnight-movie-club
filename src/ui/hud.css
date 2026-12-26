@@ -33,15 +33,22 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .row-what { flex: 1; }
 .box { background: var(--dark); border-radius: .78em; padding: .6em 1.35em; box-sizing: border-box; text-shadow: none; }
 
-/* The bar: bottom centre, what is pressed all evening, on a shade so that it reads over a pale floor. */
+/* The bar, bottom centre: the first steps, and what can be done with what is in hand. The shade is for these to read over a pale floor. */
 .hud::before { content: ''; position: absolute; inset: auto 0 0; height: 16vh; background: linear-gradient(#0000, #000b); opacity: 0; transition: opacity .3s; }
-.hud[data-state='room']:not(.watching)::before, .hud[data-state='paused']::before { opacity: 1; }
+.hud[data-state='room']:not(.watching):not(.taught)::before, .hud[data-state='room']:not(.watching):has(.hands .item:not(.off))::before { opacity: 1; }
 .bar { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 2em); gap: .5em 2em; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
-.hud[data-state='room'] .bar, .hud[data-state='paused'] .bar { opacity: 1; visibility: visible; }
-.hud.watching[data-state='room'] .bar, .hud.dressing .bar, .hud.using .bar { opacity: 0; visibility: hidden; }
+.hud[data-state='room'] .bar, .hud[data-state='paused'] .bar, .hud[data-state='room'] .side, .hud[data-state='paused'] .side { opacity: 1; visibility: visible; }
+.hud.watching[data-state='room'] :is(.bar, .side), .hud.dressing :is(.bar, .side), .hud.using :is(.bar, .side) { opacity: 0; visibility: hidden; }
+/* What is pressed all evening: a small column, bottom right. Pictures, words and keys each line up, whatever is in it and however long a word is. */
+.side { position: absolute; right: 1.6em; bottom: 1.5em; display: grid; grid-template-columns: repeat(3, auto); gap: .5em .65em; font-size: max(12px, .8em); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.side::before { content: ''; position: absolute; z-index: -1; inset: -3em -2em -2em -5em; background: linear-gradient(90deg, #0000, #0009 45%); -webkit-mask: linear-gradient(#0000, #000 3.5em); mask: linear-gradient(#0000, #000 3.5em); }
+.side .item { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; text-align: left; }
+.side .key { min-width: 100%; }
+/* A narrow window has room for the menu alone. */
+@media (max-width: 720px) { .hud[data-state='paused'] :is(.side, .corner-talk) { opacity: 0; visibility: hidden; } }
 /* In the menu E goes back to the room, so it is not offered for standing up; and the mouse is free as it is. */
 .hud[data-state='paused'] .stand, .hud[data-state='paused'] .mouse { display: none; }
-/* First steps: the line over the rest of the bar, until they have been done once. */
+/* First steps: the line over what is in hand, until they have been done once. */
 .hints { flex: 0 0 100%; order: -2; display: flex; justify-content: center; margin-bottom: .7em; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
 .hints .key { margin-right: -.25em; }
@@ -59,10 +66,10 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .toast { position: absolute; left: 50%; top: 1.4em; transform: translate(-50%, -.6em); max-width: 60vw; padding: .5em 1.1em; border-radius: .78em; background: var(--dark); text-shadow: none; text-align: center; opacity: 0; transition: opacity .35s, transform .35s; }
 .hud:not([data-state='title']) .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
-/* The menu: down the right side, the rest of the room left in view. In a low window it scrolls. */
-.menu-shade { position: absolute; inset: 0; background: linear-gradient(90deg, #0000 calc(100% - 46em), #080403e8 calc(100% - 26em)); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+/* The menu: down the left side, the rest of the room left in view. In a low window it scrolls. */
+.menu-shade { position: absolute; inset: 0; background: linear-gradient(270deg, #0000 calc(100% - 46em), #080403e8 calc(100% - 26em)); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .hud[data-state='paused'] .menu-shade { opacity: 1; visibility: visible; pointer-events: auto; cursor: pointer; }
-.menu { position: absolute; right: 2.2em; top: 0; box-sizing: border-box; width: 25.4em; max-width: calc(100vw - 2em); max-height: calc(100vh - 3em); padding: 1.6em .5em .4em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; cursor: auto; }
+.menu { position: absolute; left: 1.4em; top: 0; box-sizing: border-box; width: 25.4em; max-width: calc(100vw - 2em); max-height: calc(100vh - 3em); padding: 1.6em .5em .4em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; cursor: auto; }
 .menu > .row:first-child { justify-content: space-between; }
 .menu-code { font-size: 1.35em; letter-spacing: .06em; user-select: text; }
 .menu .row > .press { display: flex; align-items: center; gap: .5em; }
@@ -92,8 +99,9 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .wheel-item .icon { width: 2em; height: 2em; }
 .wheel-item .key { font-size: .85em; }
 
-/* Chat: recent lines in the corner, and a line to type in. It ends above the bar's line, so the two never meet however narrow the window. */
+/* Chat: recent lines in the corner, and a line to type in. It ends above the bar's line, so the two never meet however narrow the window; and it steps aside for the menu. */
 .corner-talk { position: absolute; left: 1.8em; bottom: 4.4em; width: min(24em, 28vw); }
+.hud[data-state='paused'] .corner-talk { left: 29.5em; z-index: 1; }
 .chat { opacity: 0; transition: opacity .3s; font-weight: 500; }
 .hud.online[data-state='room'] .chat, .hud.online[data-state='paused'] .chat { opacity: 1; }
 .hud.watching .chat:not(.typing), .hud.using .chat { opacity: 0; }
@@ -163,7 +171,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .share-shade { position: absolute; inset: 0; display: grid; place-items: center; background: #0006; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 /* There at once, only fading in: a field that is still hidden cannot be typed in. */
 .share-shade.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s; }
-.hud.sharing .bar, .hud.sharing .hints, .hud.sharing .prompt, .hud.sharing .name-tag { opacity: 0; visibility: hidden; }
+.hud.sharing .bar, .hud.sharing .side, .hud.sharing .hints, .hud.sharing .prompt, .hud.sharing .name-tag { opacity: 0; visibility: hidden; }
 .share-box { width: 33em; max-width: calc(100vw - 2em); max-height: calc(100vh - 10em); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; padding: .7em 1.5em .8em; }
 .share-top { justify-content: space-between; }
 .share-shade.aside { background: none; place-items: center end; padding-right: 1.4em; }
@@ -206,6 +214,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .strip-options + .strip-options { border-top: 1px solid #f1e6cf1f; }
 .strip-choices { max-height: 40vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; }
 .hud.running .corner-talk { bottom: 7em; }
+.hud.running .side { bottom: calc(7em / .8); }
 .watching-idle { cursor: none; }
 
 /* At the piano: its keys along the bottom, lettered with the keyboard's. */
@@ -219,7 +228,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .pk { position: absolute; top: 0; box-sizing: border-box; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding-bottom: .5em; border-radius: 0 0 .3em .3em; background: var(--paper); border: 1px solid #24150e; color: var(--ink); font-weight: 700; font-size: .92em; }
 .pk.black { z-index: 1; height: 60%; background: #1a100b; color: var(--paper); font-size: .78em; }
 .pk.down { background: var(--lamp); color: var(--ink); }
-.hud.playing .bar, .hud.playing .hints { opacity: 0 !important; visibility: hidden; }
+.hud.playing .bar, .hud.playing .side, .hud.playing .hints { opacity: 0 !important; visibility: hidden; }
 .dress-more { display: flex; flex-direction: column; }
 .dress .off { display: none; }
 
@@ -236,7 +245,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .rail-note { min-height: 1.4em; text-align: center; opacity: .8; }
 .rail-foot { display: flex; justify-content: space-between; gap: 1em; margin-top: .5em; white-space: nowrap; }
 .rail-key { display: inline-flex; align-items: center; gap: .4em; }
-.hud.wardrobing .bar, .hud.wardrobing .hints { opacity: 0 !important; visibility: hidden; }
-/* What is in hand: the bar's own first line, so it stands clear however many lines the rest takes. */
+.hud.wardrobing .bar, .hud.wardrobing .side, .hud.wardrobing .hints { opacity: 0 !important; visibility: hidden; }
+/* What can be done with what is in hand. */
 .hands { flex: 0 0 100%; order: -1; display: flex; justify-content: center; gap: 2em; }
 .hands:not(:has(.item:not(.off))), .hud[data-state='paused'] .hands { display: none; }

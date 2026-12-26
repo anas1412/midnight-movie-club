@@ -17,6 +17,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - A wardrobe in the hall mirror: hats, clothes, gloves and shoes for every guest, each cut to fit whoever puts it on. Everyone in the room sees it, and it is kept for the next visit.
 
 ### Changed
+- The keys pressed all evening are a small column at the bottom right, each picture, word and key in line. The first steps and what can be done with what is in hand stay in the middle, and the Esc menu opens on the left.
 - The hall clock has a dial with numerals, a minute ring and a moon, in a new case. It still shows your own time.
 - The hat stand and the dressing mirror in the hall are made anew: bentwood with a coat, hats and umbrellas on it, and an arched walnut glass between two lamps.
 - On the men, the Rabbit's and the Cat's outfits come with trousers in the same cloth and without the pearls, and the women's shoes are left off their rail.
@@ -26,6 +27,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - A sip brings the rim of the glass to the mouth, for every guest.
 
 ### Fixed
+- Wrists no longer fold when eating, drinking or making a drink, and a glove's cuff stays with the sleeve.
 - A guest who changes clothes no longer sits or walks facing the wrong way on everyone else's screen.
 - The shafts of the Crow's and the Owl's tail feathers no longer show as white dots from a few steps away.
 

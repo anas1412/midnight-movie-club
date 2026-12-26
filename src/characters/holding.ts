@@ -6,7 +6,7 @@ import { DRINKS, Glass, GRIP, HELD, MOUTH, RIM, vesselOf, type Drink, type Vesse
 import { kernel, peanut, Snack, TREATS } from '../play/snacks';
 import { BREW, COFFEE, knobAt, pulled, standOff } from '../world/props/refreshments';
 import { graspOf, heldAt, type Grasp } from './grasp';
-import { arm, bent, leanFor, nothing, put, radiusOf, reachOf, type Arm, type Gesture, type Reach } from './gesture';
+import { arm, bent, bring, leanFor, nothing, put, radiusOf, reachOf, type Arm, type Gesture, type Reach } from './gesture';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
 
@@ -83,6 +83,8 @@ export class Holder {
   /** What the other hand has picked out of the box. */
   private morsel: Mesh | null = null;
   private lever: Grasp;
+  /** Fingers and thumb about to meet, as they pick something small. */
+  private pinch: Grasp;
   /** How far this guest bends to reach the coffee machine from where they stand at it. */
   private stoop: number;
   /** How far out what is held is being offered. */
@@ -97,6 +99,7 @@ export class Holder {
     const hand = spec.paws.grip, k = this.size = min(1.5, max(1, hand.half / 0.042));
     this.stem = { tumbler: graspOf(hand, HELD.tumbler * k), coupe: graspOf(hand, HELD.coupe * k), cup: graspOf(hand, HELD.cup * k), demi: graspOf(hand, HELD.demi * k) };
     this.lever = graspOf(hand, 0.0135);
+    this.pinch = { ...this.lever, fingers: this.lever.fingers * 0.45, tips: this.lever.tips * 0.4 };
     this.stoop = leanFor(this.reach, rig, [[-1, this.machine(COFFEE.up, new Vector3())], [-1, this.machine(COFFEE.down, new Vector3())], [1, this.machine(COFFEE.cup, new Vector3())]]);
   }
 
@@ -251,10 +254,12 @@ export class Holder {
     right.palm.set(0.55 - 0.35 * lift, -0.1 * (1 - lift), -0.85).normalize();
     right.palm.addScaledVector(right.fingers, -right.palm.dot(right.fingers)).normalize();
     const mouth = this.lipsAt(0);
-    to.copy(lip).setY(lip.y + r.palm * 0.75 + 0.06 * (1 - dip)); to.x -= 0.012;
-    to.lerp(this.cup.set(mouth.x - 0.012, mouth.y - r.palm * 0.62, mouth.z + r.palm * 0.75), lift);
+    // Where the fingertips go: in at the top of the box, and to the lips.
+    to.copy(lip).setY(lip.y - r.palm * 0.15 + 0.06 * (1 - dip)); to.x -= 0.012;
+    to.lerp(this.cup.set(mouth.x - 0.012, mouth.y - r.palm * 0.1, mouth.z + r.palm * 0.2), lift);
     to.z += 0.05 * sin(PI * lift);
-    put(right, r, -1, to, pole.set(-1, -0.7 + 0.3 * lift, -0.15));
+    bring(right, r, -1, (a, at) => at.copy(to).addScaledVector(a.fingers, -r.palm), pole.set(-1, -0.25 - 0.15 * lift, 0.05 - 0.2 * lift));
+    right.grasp = this.pinch;
     g.head.set(0.14 * dip * (1 - lift) - 0.04 * lift * (1 - done), 0.05 * dip * (1 - lift), 0);
   }
   /** How high the top of what is left of a treat is. */
@@ -293,7 +298,7 @@ export class Holder {
     a.grasp = how;
     a.fingers.set(-side * 0.2, 0, 1).normalize(); a.palm.set(-side * a.fingers.z, 0, -0.2 * a.fingers.z);
     a.fingers.applyQuaternion(turn); a.palm.applyQuaternion(turn);
-    put(a, r, side, middle.addScaledVector(a.palm, -how.y).addScaledVector(a.fingers, r.palm - how.x), elbow);
+    bring(a, r, side, (a, to) => to.copy(middle).addScaledVector(a.palm, -how.y).addScaledVector(a.fingers, r.palm - how.x), elbow);
   }
 
   /** Both hands round the shaker, up by the right shoulder; then the left one takes a glass and the right one pours into it. */
