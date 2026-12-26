@@ -26,6 +26,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - A sip brings the rim of the glass to the mouth, for every guest.
 
 ### Fixed
+- A guest who changes clothes no longer sits or walks facing the wrong way on everyone else's screen.
 - The shafts of the Crow's and the Owl's tail feathers no longer show as white dots from a few steps away.
 
 ## 2026-12-25

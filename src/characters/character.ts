@@ -165,7 +165,8 @@ export class Character {
   /** Stands the guest at (x, z) on a floor `y` high, turned to `yaw`. */
   place(x: number, z: number, yaw: number, y = 0): void {
     this.group.position.set(x, y, z);
-    this.group.rotation.y = yaw;
+    // All three: a turn past a quarter can be written with the other two at half a turn, and then this one alone would mean the mirrored way.
+    this.group.rotation.set(0, yaw, 0);
   }
 
   /** World position of the eyes. */

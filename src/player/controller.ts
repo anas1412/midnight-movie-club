@@ -112,7 +112,7 @@ export class Player {
   change(into: Character): void {
     into.stepped = this.character.stepped;
     into.group.visible = this.character.group.visible;
-    into.group.position.copy(this.character.group.position); into.group.quaternion.copy(this.character.group.quaternion);
+    into.group.position.copy(this.character.group.position); into.group.rotation.copy(this.character.group.rotation);
     this.character = into;
   }
 
