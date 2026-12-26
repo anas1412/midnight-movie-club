@@ -62,6 +62,10 @@ export class Hud {
   private dressRows = new Map<Action, HTMLElement>();
   private use: Item;
   private drop: Item;
+  private give: Item;
+  private offer: HTMLElement;
+  private offerText: HTMLElement;
+  private offerNo: HTMLElement;
   private dressNote: HTMLElement;
   private dressLabel: HTMLElement;
   private dressConfirm: HTMLElement;
@@ -133,6 +137,7 @@ export class Hud {
     const hands = el('div', 'hands', this.bar);
     this.use = this.item('glass', 'Sip', 'use', hands);
     this.drop = this.item('drop', 'Put it down', 'drop', hands);
+    this.give = this.item('give', 'Give', 'give', hands);
     this.setHolding(null);
     this.mic = this.item('mic', 'Mic off', 'mic');
     this.share = this.item('share', 'Share', 'share');
@@ -149,6 +154,13 @@ export class Hud {
     this.prompt = el('div', 'prompt', this.root);
     this.keycap('interact', this.prompt);
     this.promptText = el('span', '', this.prompt);
+    // Something held out to you: a key to take it with, and one to say no.
+    this.offer = el('div', 'box offer', this.root);
+    this.offerText = el('span', '', this.offer);
+    this.keycap('give', this.offer);
+    this.offerNo = el('div', 'row', this.offer);
+    this.offerNo.append('No, thank you');
+    this.keycap('drop', this.offerNo);
     // A chooser at the bottom: at the mirror, who you would be; at the television, its channel.
     // Left and right turn through the choices; the keys below say what confirming and leaving do.
     this.dress = el('div', 'box dress', this.root);
@@ -226,9 +238,9 @@ export class Hud {
   }
 
   /** What can be done with the thing in hand, and what putting it away is called; null with empty hands. */
-  setHolding(use: string | null, picture: IconName = 'glass', drop = ''): void {
+  setHolding(use: string | null, picture: IconName = 'glass', drop = '', give = ''): void {
     if (picture !== this.held) { this.held = picture; this.use.root.querySelector('.icon')!.replaceWith(icon(picture)); }
-    for (const [item, text] of [[this.use, use], [this.drop, use && drop]] as const) {
+    for (const [item, text] of [[this.use, use], [this.drop, use && drop], [this.give, use && give]] as const) {
       item.root.classList.toggle('off', !text);
       if (text && item.label.textContent !== text) item.label.textContent = text;
     }
@@ -300,6 +312,17 @@ export class Hud {
     const x = Math.min(0.8, Math.max(0.2, (projected.x + 1) / 2)), y = Math.min(0.8, Math.max(0.18, (1 - projected.y) / 2));
     this.prompt.style.transform = `translate(${x * innerWidth}px, ${y * innerHeight}px) translate(-50%, -100%)`;
     this.prompt.classList.add('on');
+  }
+
+  /** Something held out to the player at `at`, or null for nothing. `no` is whether it can be refused with a key just now. */
+  setOffer(text: string | null, at: Vector3 | null, camera: Camera, no = true): void {
+    const shown = text !== null && at !== null && projected.copy(at).project(camera).z <= 1;
+    this.offer.classList.toggle('on', shown);
+    if (!shown) return;
+    if (this.offerText.textContent !== text) this.offerText.textContent = text;
+    this.offerNo.classList.toggle('off', !no);
+    const x = Math.min(0.78, Math.max(0.22, (projected.x + 1) / 2)), y = Math.min(0.75, Math.max(0.2, (1 - projected.y) / 2));
+    this.offer.style.transform = `translate(${x * innerWidth}px, ${y * innerHeight}px) translate(-50%, 0)`;
   }
 
   /** While a prop in the hall is in use, the bar and the hints get out of the way. */

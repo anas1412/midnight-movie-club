@@ -61,6 +61,10 @@ export interface Wear {
   };
   gloves?: { color: number; /** Smooth leather rather than cotton or suede. */ shine?: boolean };
   neck?: { kind: 'bow' | 'tie' | 'cravat'; cloth: Fabric; /** A pin stuck through it, with a head this colour. */ pin?: number };
+  /** A flower pinned to the breast of whatever is outermost; one in a lapel is the jacket's own. */
+  pinned?: Fabric;
+  /** A long scarf, once round the neck and hanging open down the front, over everything. */
+  scarf?: Fabric;
   /** A long string of beads, and their colour. */
   beads?: number;
 }

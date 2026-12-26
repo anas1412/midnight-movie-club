@@ -9,9 +9,16 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 - The piano plays. Sit on the green stool and the keyboard is its keys, and everyone in the house hears it. For those who cannot play, it knows some tunes of its own.
 - Books, on the shelves and on the table by the fire. Take one, read it there or carry it off, and turn its pages.
 - Twenty-one at the card table, against the house, alone or two together.
+- A coffee bar upstairs behind the seats, with a copper machine of the time. Pull the lever for an espresso, a cappuccino, a hot chocolate or tea, or take a doughnut or an éclair.
+- A popcorn cart beside it, with popcorn, roasted peanuts and toffee apples. R takes a bite, and what is left goes down as you eat.
+- Give what you are holding to somebody: stand next to them and press H. They take it with H, or say no with X.
+- A line at the top says who comes in and who leaves.
+- Accessories in the hall mirror, one at a time: spectacles, horn-rimmed and smoked glasses, pince-nez, a monocle, a carnation, two scarves, and pearls for the women.
 - A wardrobe in the hall mirror: hats, clothes, gloves and shoes for every guest, each cut to fit whoever puts it on. Everyone in the room sees it, and it is kept for the next visit.
 
 ### Changed
+- The hall clock has a dial with numerals, a minute ring and a moon, in a new case. It still shows your own time.
+- The hat stand and the dressing mirror in the hall are made anew: bentwood with a coat, hats and umbrellas on it, and an arched walnut glass between two lamps.
 - On the men, the Rabbit's and the Cat's outfits come with trousers in the same cloth and without the pearls, and the women's shoes are left off their rail.
 - At the mirror the guest turns round to be looked at, nearer for a hat or for shoes.
 - Hands have fingers that close: a coupe is held by its stem, a tumbler and the shaker are gripped all round, in gloves or without.

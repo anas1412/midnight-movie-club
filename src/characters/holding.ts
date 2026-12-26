@@ -2,9 +2,11 @@ import { CylinderGeometry, Mesh, Quaternion, Vector3, type Group, type Object3D 
 import { smoothstep } from '../core/math';
 import type { Materials } from '../render/materials/library';
 import { openBook } from '../play/book';
-import { DRINKS, Glass, GRIP, HELD, MOUTH, RIM, vesselOf, type Vessel } from '../play/drinks';
+import { DRINKS, Glass, GRIP, HELD, MOUTH, RIM, vesselOf, type Drink, type Vessel } from '../play/drinks';
+import { kernel, peanut, Snack, TREATS } from '../play/snacks';
+import { BREW, COFFEE, knobAt, pulled, standOff } from '../world/props/refreshments';
 import { graspOf, heldAt, type Grasp } from './grasp';
-import { arm, nothing, put, reachOf, type Arm, type Gesture, type Reach } from './gesture';
+import { arm, bent, leanFor, nothing, put, radiusOf, reachOf, type Arm, type Gesture, type Reach } from './gesture';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
 
@@ -14,15 +16,19 @@ import type { CharacterSpec } from './spec';
  */
 export type Hold =
   /** `left` is how much of it is left, 0 to 1; `sip` how many seconds ago a sip began, and `toast` the raising of it. */
-  | { what: 'glass'; which: number; left: number; sip: number | null; toast: number | null }
-  | { what: 'book'; which: number }
-  /** A drink being mixed, and for how many seconds: shaken, if it is, and then poured. */
+  | { what: 'glass'; which: number; left: number; sip: number | null; toast: number | null; /** Held out to somebody. */ out?: boolean }
+  | { what: 'book'; which: number; out?: boolean }
+  /** Something to eat: how much of it is left, and how many seconds ago a mouthful began. */
+  | { what: 'snack'; which: number; left: number; bite: number | null; out?: boolean }
+  /** A drink being mixed, and for how many seconds: shaken, if it is, and then poured; or drawn from the coffee machine. */
   | { what: 'mix'; which: number; t: number }
   /** Where along the keys each hand is, in metres to the player's left, and how hard it has just come down, 0 to 1. */
   | { what: 'piano'; at: [number, number]; down: [number, number] };
 
 /** How long a sip takes, and when in it the drink goes down. */
 export const SIP = 1.9, SWALLOW = 1.05;
+/** The same for a mouthful. */
+export const BITE = 1.7, CHEW = 0.95;
 /** How long a glass is raised for, and when in it two would meet. */
 export const TOAST = 2, MEET = 0.55;
 /** How long a drink is shaken; and from then on, when it starts to be poured, when the glass is full, and when it is all done. */
@@ -37,6 +43,8 @@ const at = new Vector3(), pole = new Vector3(), to = new Vector3(), q = new Quat
 const PARTS = ['upper', 'fore', 'fingers', 'palm'] as const;
 /** Whether what is in the hands stays in them from one to the other. */
 const same = (a: Hold, b: Hold): boolean => a.what === b.what || (a.what === 'mix' && b.what === 'glass');
+/** Whether a drink comes out of the coffee machine. */
+const drawnHot = (h: Hold): boolean => h.what === 'mix' && DRINKS[h.which]?.hot === true;
 
 /** The guest's mouth, seen from the chest: just under the end of the muzzle or beak. */
 export function mouthOf(spec: CharacterSpec, rig: Rig): Vector3 {
@@ -69,7 +77,16 @@ export class Holder {
   private poured = '';
   /** A big hand gets a big glass. */
   private size: number;
-  private stem: Record<'tumbler' | 'coupe', Grasp>;
+  private stem: Record<Drink['glass'], Grasp>;
+  private snack: Snack | null = null;
+  private treat: Grasp | null = null;
+  /** What the other hand has picked out of the box. */
+  private morsel: Mesh | null = null;
+  private lever: Grasp;
+  /** How far this guest bends to reach the coffee machine from where they stand at it. */
+  private stoop: number;
+  /** How far out what is held is being offered. */
+  private out = 0;
   private low: Arm = arm();
   /** Called when something new is in the hands: it is drawn as the rest of the guest is. */
   onItem: (() => void) | null = null;
@@ -78,7 +95,9 @@ export class Holder {
     this.reach = reachOf(spec, rig);
     this.mouth = mouthOf(spec, rig);
     const hand = spec.paws.grip, k = this.size = min(1.5, max(1, hand.half / 0.042));
-    this.stem = { tumbler: graspOf(hand, HELD.tumbler * k), coupe: graspOf(hand, HELD.coupe * k) };
+    this.stem = { tumbler: graspOf(hand, HELD.tumbler * k), coupe: graspOf(hand, HELD.coupe * k), cup: graspOf(hand, HELD.cup * k), demi: graspOf(hand, HELD.demi * k) };
+    this.lever = graspOf(hand, 0.0135);
+    this.stoop = leanFor(this.reach, rig, [[-1, this.machine(COFFEE.up, new Vector3())], [-1, this.machine(COFFEE.down, new Vector3())], [1, this.machine(COFFEE.cup, new Vector3())]]);
   }
 
   /** How much of it shows and the pose, or null with empty hands. One thing is let go of before the next is taken. */
@@ -87,9 +106,10 @@ export class Holder {
     if (want && (!this.now || same(this.now, want) || this.weight === 0)) { this.now = want; this.weight = Math.min(1, this.weight + dt / EASE); }
     else { this.weight = max(0, this.weight - dt / EASE); if (this.weight === 0) this.now = null; }
     this.carry();
-    if (!this.now) return null;
-    // One hand is left to wave with only by a glass.
-    return { k: smoothstep(0, 1, this.weight), g: this.pose(this.now, seated), free: this.now.what === 'glass' };
+    if (!this.now) { this.out = 0; return null; }
+    this.out += (('out' in this.now && this.now.out ? 1 : 0) - this.out) * Math.min(1, dt * 7);
+    // One hand is left to wave with only by a glass, or a treat that is not being picked at.
+    return { k: smoothstep(0, 1, this.weight), g: this.pose(this.now, seated), free: this.now.what === 'glass' || (this.now.what === 'snack' && !(TREATS[this.now.which].box && this.now.bite !== null)) };
   }
 
   /** Puts the thing itself into the hands, or takes it away. */
@@ -97,14 +117,22 @@ export class Holder {
     const h = this.now, drink = h?.what === 'glass' || h?.what === 'mix' ? DRINKS[h.which] : undefined, key = !h || h.what === 'piano' ? '' : drink ? `glass${h.which}` : `${h.what}${h.which}`;
     if (key !== this.made) {
       this.made = key;
-      if (this.glass) this.glass.dispose(); else this.item?.removeFromParent();
-      this.item = this.glass = null;
+      if (this.glass) this.glass.dispose(); else if (this.snack) this.snack.dispose(); else this.item?.removeFromParent();
+      this.morsel?.removeFromParent();
+      this.item = this.glass = this.snack = this.morsel = this.treat = null;
       if (drink) { this.glass = new Glass(this.mats, drink); this.item = this.glass.group; }
       else if (h?.what === 'book') this.item = openBook(this.mats, h.which);
+      else if (h?.what === 'snack') {
+        this.snack = new Snack(this.mats, h.which); this.item = this.snack.group;
+        this.treat = graspOf(this.spec.paws.grip, TREATS[h.which].r * this.size);
+        if (TREATS[h.which].box) { this.morsel = new Mesh(h.which ? peanut() : kernel(), h.which ? this.mats.leather(0xcaa062) : this.mats.felt(0xf6e6b4)); this.root.add(this.morsel); }
+      }
       if (this.item) { this.root.add(this.item); this.onItem?.(); }
     }
     if (h?.what === 'glass') this.glass?.fill(h.left);
-    const from = h?.what === 'mix' && drink ? `${h.which}` : '';
+    if (h?.what === 'snack') this.snack?.fill(h.left);
+    this.glass?.tick(this.t);
+    const from = h?.what === 'mix' && drink && !drink.hot ? `${h.which}` : '';
     if (from !== this.poured) {
       this.poured = from;
       this.vessel?.group.removeFromParent(); this.stream?.removeFromParent(); this.stream?.geometry.dispose();
@@ -116,7 +144,7 @@ export class Holder {
         this.root.add(this.vessel.group, this.stream); this.onItem?.();
       }
     }
-    if (h?.what === 'mix') this.glass?.fill(smoothstep(POUR + 0.1, FULL, pouring(h)));
+    if (h?.what === 'mix') this.glass?.fill(drink?.hot ? 1 : smoothstep(POUR + 0.1, FULL, pouring(h)));
   }
 
   private pose(h: Hold, seated: boolean): Gesture {
@@ -136,14 +164,17 @@ export class Holder {
       at.lerp(to, sip);
       // Up in a curve before the muzzle, not through it.
       at.z += 0.07 * sin(PI * sip);
+      this.offer(at);
       const up = h.toast === null ? 0 : smoothstep(0, MEET, h.toast) * (1 - smoothstep(TOAST - 0.6, TOAST, h.toast));
       at.lerp(to.set(r.shoulder.x * 0.55, this.mouth.y - 0.03, r.front(r.shoulder.y) + r.upper + r.fore * 0.45), up);
       this.take(a, 1, at, this.stem[drink], q.setFromAxisAngle(X, -turn), pole.set(0.75 + 0.3 * sip, -1, -0.25));
       g.head.set(-0.16 * sip - 0.08 * up, 0, -0.06 * up);
-    } else if (h.what === 'mix') this.mix(h, g);
+    } else if (h.what === 'snack') this.eat(h, g);
+    else if (drawnHot(h)) this.draw(h as Hold & { what: 'mix' }, g);
+    else if (h.what === 'mix') this.mix(h, g);
     else if (h.what === 'book') {
       // Open in both hands, low enough to see the screen over it.
-      const y = r.belly + (r.shoulder.y - r.belly) * (seated ? 0.3 : 0.42), z = r.front(y) + 0.17;
+      const y = r.belly + (r.shoulder.y - r.belly) * (seated ? 0.3 : 0.42) + 0.05 * this.out, z = r.front(y) + 0.17 + 0.13 * this.out;
       for (const [i, side] of [[0, 1], [1, -1]] as const) {
         const a = g.arms[i];
         a.palm.set(-side * 0.35, 0.72, -0.6).normalize();
@@ -152,7 +183,7 @@ export class Holder {
         put(a, r, side, at, pole.set(side * 0.8, -1, -0.3));
       }
       this.book.set(0, y, z);
-      g.head.set(0.3 + 0.012 * sin(t * 0.9), 0.07 * sin(t * 0.7), 0);
+      g.head.set((0.3 + 0.012 * sin(t * 0.9)) * (1 - this.out), 0.07 * sin(t * 0.7), 0);
     } else {
       // Bent to the keys, palms down; a hand comes down on what it plays.
       const chest = this.rig.rest('chest'), hips = this.rig.rest('hips'), lean = 0.13, up = 0.48 + this.spec.seatRise + (hips.y - this.rig.rest('thighL').y) + (chest.y - hips.y);
@@ -177,8 +208,83 @@ export class Holder {
     const r = this.reach, y = r.belly + (r.shoulder.y - r.belly) * 0.34;
     return to.set(r.shoulder.x * 0.8, y, r.front(y) + 0.13);
   }
-  /** How far back a glass is tipped to drink from it. */
-  private tipped(h: Hold & { what: 'glass' }): number {
+  /** Reaches out toward whoever it is offered to. */
+  private offer(at: Vector3): void {
+    const r = this.reach;
+    if (this.out > 0.001) at.lerp(this.away.set(r.shoulder.x * 0.45, r.belly + (r.shoulder.y - r.belly) * 0.62, r.front(r.shoulder.y) + r.upper + r.fore * 0.35), this.out);
+  }
+  private away = new Vector3();
+  /** Where the mouth is once the head has gone back by `by`. */
+  private lipsAt(by: number): Vector3 {
+    const neck = this.cup.copy(this.rig.rest('head')).sub(this.rig.rest('chest'));
+    return this.lips.copy(this.mouth).sub(neck).applyAxisAngle(X, -by).add(neck);
+  }
+  /** A treat in the left hand: brought up and bitten, or picked at with the right one. */
+  private eat(h: Hold & { what: 'snack' }, g: Gesture): void {
+    const { reach: r, size: k } = this, treat = TREATS[h.which], b = h.bite, [left, right] = g.arms;
+    if (!this.treat) return;
+    this.rest(at);
+    if (!treat.box) {
+      const up = b === null ? 0 : smoothstep(0, 0.6, b) * (1 - smoothstep(BITE - 0.65, BITE, b)), turn = this.tipped(h), top = this.topOf(h);
+      to.set(0, (top - treat.grip) * k, 0).applyAxisAngle(X, -turn).negate().add(this.lipsAt(0.06)); to.y += 0.004; to.z += 0.012;
+      at.lerp(to, up);
+      at.z += 0.06 * sin(PI * up);
+      this.offer(at);
+      g.uses[1] = false;
+      this.take(left, 1, at, this.treat, q.setFromAxisAngle(X, -turn), pole.set(0.75 + 0.3 * up, -1, -0.25));
+      // A nod into it as the teeth meet.
+      g.head.set(-0.04 * up + (b === null ? 0 : 0.1 * smoothstep(0.55, 0.75, b) * (1 - smoothstep(0.85, 1.1, b))), 0, 0.05 * up);
+      return;
+    }
+    // Nearer the middle while the other hand is in it.
+    const at_ = b === null ? 0 : smoothstep(0, 0.35, b) * (1 - smoothstep(BITE - 0.4, BITE, b));
+    at.lerp(to.set(0.05, at.y + 0.02, at.z + 0.015), at_);
+    this.offer(at);
+    const lip = this.book.set(at.x, at.y + (treat.top[0] - treat.grip) * k, at.z);
+    this.take(left, 1, at, this.treat, q.identity(), pole.set(0.8, -1, -0.25));
+    g.uses[1] = b !== null;
+    if (b === null) return;
+    // Down into the box, up to the mouth, and back.
+    const dip = smoothstep(0.1, 0.45, b), lift = smoothstep(0.55, CHEW - 0.05, b), done = smoothstep(BITE - 0.55, BITE, b);
+    right.share = smoothstep(0, 0.25, b) * (1 - done);
+    right.fingers.set(0.35 + 0.1 * lift, -0.95 + 1.45 * lift, 0.2 - 0.75 * lift).normalize();
+    right.palm.set(0.55 - 0.35 * lift, -0.1 * (1 - lift), -0.85).normalize();
+    right.palm.addScaledVector(right.fingers, -right.palm.dot(right.fingers)).normalize();
+    const mouth = this.lipsAt(0);
+    to.copy(lip).setY(lip.y + r.palm * 0.75 + 0.06 * (1 - dip)); to.x -= 0.012;
+    to.lerp(this.cup.set(mouth.x - 0.012, mouth.y - r.palm * 0.62, mouth.z + r.palm * 0.75), lift);
+    to.z += 0.05 * sin(PI * lift);
+    put(right, r, -1, to, pole.set(-1, -0.7 + 0.3 * lift, -0.15));
+    g.head.set(0.14 * dip * (1 - lift) - 0.04 * lift * (1 - done), 0.05 * dip * (1 - lift), 0);
+  }
+  /** How high the top of what is left of a treat is. */
+  private topOf(h: Hold & { what: 'snack' }): number { const [whole, gone] = TREATS[h.which].top; return gone + (whole - gone) * h.left; }
+
+  /** A spot on the coffee bar, seen from the chest of this guest standing at it. They face the wall: what is to the right of the machine's middle is at their right hand. */
+  private machine(p: readonly [number, number, number], to: Vector3): Vector3 { const c = this.rig.rest('chest'); return to.set(-(p[0] - COFFEE.stand), p[1] - c.y, standOff(radiusOf(this.rig)) - p[2] - c.z); }
+
+  /** At the coffee machine: the right hand pulls the lever down and puts it up again, and the left one takes the cup from under the spout. */
+  private draw(h: Hold & { what: 'mix' }, g: Gesture): void {
+    const { t } = h, [left, right] = g.arms, kind = DRINKS[h.which].glass, up = this.rig.rest('chest').y - this.rig.rest('spine').y;
+    // Bent over it as far as they need, until the cup is theirs.
+    const got = smoothstep(BREW.take, BREW.done, t), over = this.stoop * smoothstep(0, 0.4, t) * (1 - got);
+    const down = pulled(t), handle = bent(this.machine(knobAt(down), at), over, up), lean = down * 0.35;
+    right.share = smoothstep(0, 0.4, t) * (1 - smoothstep(BREW.stop + 0.3, BREW.take + 0.2, t));
+    this.take(right, -1, handle, this.lever, this.stands.setFromAxisAngle(X, -0.5 - lean), pole.set(-1, -0.5, -0.2));
+    left.share = smoothstep(BREW.stop - 0.35, BREW.stop, t);
+    const cup = this.machine(COFFEE.cup, at);
+    cup.y += GRIP[kind] * this.size;
+    bent(cup, over, up);
+    cup.lerp(this.rest(this.cup), got);
+    cup.z -= 0.06 * (1 - smoothstep(BREW.stop - 0.35, BREW.take - 0.05, t)); cup.y += 0.05 * sin(PI * got);
+    this.take(left, 1, cup, this.stem[kind], q.identity(), pole.set(0.8, -1, -0.25));
+    // The head stays up out of the steam.
+    g.head.set(0.16 * smoothstep(0.4, 1, t) * (1 - got) - over, 0.1 * smoothstep(0.4, 1, t) * (1 - got), 0);
+    g.spine.set(over, 0, 0);
+  }
+  /** How far back a glass is tipped to drink from it, and a treat to be bitten. */
+  private tipped(h: Hold & { what: 'glass' | 'snack' }): number {
+    if (h.what === 'snack') return h.bite === null ? 0 : 0.3 * smoothstep(0.15, 0.6, h.bite) * (1 - smoothstep(BITE - 0.65, BITE - 0.2, h.bite));
     return h.sip === null ? 0 : (0.35 + 0.75 * (1 - h.left)) * smoothstep(0.4, 0.85, h.sip) * (1 - smoothstep(SIP - 0.8, SIP - 0.4, h.sip));
   }
   /** Sends a hand to go round something whose middle is at `middle` and which stands turned by `turn`, both seen from the chest. */
@@ -222,6 +328,8 @@ export class Holder {
   private shown(h: Hold): [number, number] {
     const all = max(0.001, smoothstep(0.25, 0.8, this.weight));
     if (h.what !== 'mix') return [all, 0.001];
+    // A cup is the machine's until it is taken.
+    if (drawnHot(h)) return [h.t >= BREW.take ? 1 : 0.001, 0.001];
     const p = pouring(h);
     return [max(0.001, DRINKS[h.which].shaken ? smoothstep(0.12, 0.42, p) : all), max(0.001, all * (1 - smoothstep(MIXED - 0.35, MIXED - 0.1, p)))];
   }
@@ -240,6 +348,16 @@ export class Holder {
     if (!item || !h) return;
     this.root.updateWorldMatrix(true, true);
     const [here, there] = this.shown(h), chest = this.rig.bone('chest');
+    if (h.what === 'snack') {
+      const treat = TREATS[h.which];
+      this.inHand(item, 1, this.treat!, treat.grip, tip.setFromAxisAngle(X, -this.tipped(h)), here);
+      if (this.morsel) {
+        // Between the fingertips, from the box to the mouth.
+        this.morsel.visible = h.bite !== null && h.bite > 0.5 && h.bite < CHEW && h.left > 0.02;
+        if (this.morsel.visible) { const hand = this.spec.paws.grip, [x, y] = hand.fingers[0].tip; this.morsel.position.copy(this.root.worldToLocal(this.rig.bone('handTipsR').localToWorld(at.set(-(x - hand.fingers[0].knuckle[0]) * 0.7, -(Math.abs(y) + 0.012), 0)))); this.morsel.scale.setScalar(1.15); }
+      }
+      return;
+    }
     if (h.what === 'glass' || h.what === 'mix') {
       // It stands upright whatever the hand does, but for being tipped to drink.
       const kind = DRINKS[h.which].glass;

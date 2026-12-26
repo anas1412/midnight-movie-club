@@ -3,7 +3,7 @@ import type { V3 } from '../sdf';
 import { Cloth, type Cover } from './cloth';
 import { Cutter, mix, type Button } from './cutter';
 import type { Figure } from './form';
-import { jacket, jersey, necklace, neckwear, shirt, skirt, trousers, waistcoat } from './garments';
+import { flower, jacket, jersey, LAYER, necklace, neckwear, scarf, shirt, skirt, trousers, waistcoat } from './garments';
 import type { Fabric, Wear } from './wear';
 
 /** A guest's clothes, made up: one mesh for each cloth, and what they leave bare. */
@@ -70,6 +70,12 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
     if (wear.jacket.long) covers.push({ layer: 3, cover: (s) => s > fig.hip && s < fig.waist });
     sleeve = Math.max(sleeve ?? 0, made.ends);
   }
+
+  if (wear.pinned) {
+    const s = mix(fig.under, fig.neck, 0.3), at = fig.form.level(s);
+    flower(t, bolt(4)(wear.pinned), at.a * 0.52, at.y, (wear.jacket ? LAYER.jacket : wear.jersey || wear.waistcoat ? LAYER.waistcoat : LAYER.shirt) + 0.006);
+  }
+  if (wear.scarf) scarf(t, bolt(4)(wear.scarf), (wear.jacket ? LAYER.jacket + 0.006 : LAYER.waistcoat) + 0.005);
 
   const byFabric = new Map<string, { fabric: Fabric; parts: BufferGeometry[] }>();
   for (const p of pieces) {

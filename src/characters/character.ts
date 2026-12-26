@@ -9,6 +9,7 @@ import { bends, BUTTON, creaseData, garmentMesh, isCloth, liningColor, setBend, 
 import { buildFace } from './face';
 import { furMeshes, type Coat } from './fur';
 import { mergeRigid, over, reachOf, standIn } from './merge';
+import { radiusOf } from './gesture';
 import { Rig } from './rig';
 import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
@@ -60,7 +61,7 @@ export class Character {
     this.rig = new Rig(spec.bones);
     this.group.add(this.rig.root);
     this.halfWidth = this.rig.rest('armL').x * 1.42;
-    this.radius = Math.min(0.36, Math.max(0.2, this.halfWidth));
+    this.radius = radiusOf(this.rig);
     built ??= buildCharacter(spec, this.rig, quality.bodyCell);
     // What the guest is really made of, measured on the built body and clothes: they face +z, so
     // a tail reaches toward -z and a snout or beak toward +z. Fur stands a little further out.

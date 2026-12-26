@@ -4,7 +4,8 @@ import { Dealer, isTable, isTwentyOne, mayAt, pack, PURSE, STAKE, total } from '
 import { DRINKS, liquid } from '../src/play/drinks';
 import { NOISES, noise } from '../src/play/noises';
 import { HIGHEST, isBlack, keyAt, KEY_OF, KEY_WIDTH, line, LOWEST, NOTE_OF, noteOf, string, TUNES } from '../src/play/piano';
-import { hearHold, tellHold } from '../src/play/pastimes';
+import { hearHold, MENUS, nameOfHold, tellHold } from '../src/play/pastimes';
+import { TREATS } from '../src/play/snacks';
 import { typeset } from '../src/play/reader';
 import { isMessage } from '../src/net/protocol';
 
@@ -108,7 +109,7 @@ it('makes every small sound, none of them louder than another or cut off', () =>
 });
 
 it('leaves less in a glass the more is drunk, and never spills', () => {
-  for (const g of ['tumbler', 'coupe'] as const) { const top = (k: number): number => liquid(g, k)[liquid(g, k).length - 1][1]; for (let k = 0.1; k <= 1; k += 0.1) expect(top(k)).toBeGreaterThan(top(k - 0.1)); expect(top(1)).toBeLessThan(g === 'tumbler' ? 0.078 : 0.116); }
+  for (const g of ['tumbler', 'coupe', 'cup', 'demi'] as const) { const top = (k: number): number => liquid(g, k)[liquid(g, k).length - 1][1]; for (let k = 0.1; k <= 1; k += 0.1) expect(top(k)).toBeGreaterThan(top(k - 0.1)); expect(top(1)).toBeLessThan(g === 'tumbler' ? 0.078 : 0.116); }
 });
 
 it('sets every book in pages that hold it', () => {
@@ -125,16 +126,35 @@ it('sets every book in pages that hold it', () => {
 
 it('tells other browsers what is in the hands, and trusts nothing it cannot be', () => {
   const state = (h: unknown): unknown => ({ t: 'state', s: { i: 1, x: 0, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0, h } });
-  for (const h of [{ what: 'glass', which: DRINKS.length - 1, left: 0.4, sip: 0.5, toast: null }, { what: 'book', which: 2 }, { what: 'mix', which: 3, t: 1.25 }] as const) {
+  for (const h of [{ what: 'glass', which: DRINKS.length - 1, left: 0.4, sip: 0.5, toast: null }, { what: 'book', which: 2 }, { what: 'mix', which: 3, t: 1.25 }, { what: 'snack', which: TREATS.length - 1, left: 0.5, bite: 0.25 }, { what: 'snack', which: 0, left: 1, bite: null }] as const) {
     const told = tellHold(h);
     expect(isMessage(state(told))).toBe(true);
     expect(hearHold(told, null)).toEqual(h);
   }
   expect(hearHold(tellHold({ what: 'piano', at: [0, 0], down: [0, 0] }), null)?.what).toBe('piano');
-  expect(hearHold([1, 99, 1], null)).toBeNull(); expect(hearHold([9], null)).toBeNull(); expect(hearHold(undefined, null)).toBeNull();
+  expect(hearHold([5, 99, 1, -1], null)).toBeNull(); expect(hearHold([1, 99, 1], null)).toBeNull(); expect(hearHold([9], null)).toBeNull(); expect(hearHold(undefined, null)).toBeNull();
   for (const h of [[], ['1'], [1, 2, 3, 4, 5, 6], 'glass', [NaN]]) expect(isMessage(state(h))).toBe(false);
   expect(isMessage({ t: 'notes', by: 1, n: [[60, 0.8, 0], [108, 0, 900]] })).toBe(true);
   for (const n of [[], [[12, 0.5, 0]], [[60, 2, 0]], [[60, 0.5]], [[60.5, 0.5, 0]]]) expect(isMessage({ t: 'notes', by: 1, n })).toBe(false);
   expect(isMessage({ t: 'play', move: 3 })).toBe(true); expect(isMessage({ t: 'play', move: 4 })).toBe(false);
   expect(isMessage({ t: 'table', table: { hand: 1, sides: [null, null], house: [60], hidden: false, turn: -1 } })).toBe(false);
+});
+
+it('serves every drink and every treat in one place, and only there', () => {
+  const all = Object.values(MENUS).flat().map((d) => `${d.what} ${d.which}`);
+  expect(new Set(all).size).toBe(all.length); expect(all.length).toBe(DRINKS.length + TREATS.length);
+  expect(MENUS.order.every((d) => d.what === 'drink' && !DRINKS[d.which].hot)).toBe(true);
+  expect(MENUS.cart.length).toBeGreaterThan(1); expect(MENUS.coffee.some((d) => d.what === 'treat')).toBe(true);
+});
+
+it('does not start a sip again for being told of it late', () => {
+  const was = { what: 'glass', which: 0, left: 1, sip: 0.5, toast: null } as const;
+  expect(hearHold([1, 0, 1, 0.4, -1], was)).toEqual(was);
+  expect(hearHold([1, 0, 1, 0, -1], { ...was, sip: 1.5 })).toMatchObject({ sip: 0 });
+  expect(hearHold([1, 0, 1, -1, -1], was)).toMatchObject({ sip: null });
+});
+
+it('has a name for what can be given, and none for what cannot', () => {
+  expect(nameOfHold({ what: 'snack', which: 0, left: 1, bite: null })).toBe('popcorn');
+  expect(nameOfHold({ what: 'mix', which: 0, t: 0 })).toBe(''); expect(nameOfHold(null)).toBe('');
 });

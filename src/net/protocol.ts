@@ -18,11 +18,18 @@ export interface GuestState {
   d?: number;
   /**
    * What is in their hands, left out when nothing is: [1, drink, how much is left, seconds since a sip began or -1, and since
-   * it was raised or -1], [2, book], [3] for the bar's shaker, [4] for the piano's keys (characters/holding.ts).
+   * it was raised or -1], [2, book], [3] for the bar's shaker, [4] for the piano's keys,
+   * [5, treat, how much is left, seconds since a mouthful began or -1] (characters/holding.ts).
    */
   h?: number[];
   /** What they have on, as places in the wardrobe (characters/wardrobe.ts): hat, clothes, gloves, shoes. Left out for what they came in. */
   w?: number[];
+  /** And from the last rail, the accessories: apart, for pages that know only the first four. */
+  a?: number;
+  /** What they have in their hands is held out to a guest: [whom, which offer this is] (play/giving.ts). */
+  o?: number[];
+  /** Their answer to an offer: [whose, which one, taken or not]. */
+  k?: number[];
 }
 
 /**
@@ -234,6 +241,8 @@ export function isMessage(v: unknown): v is Message {
         && (s.j === undefined || (num(s.j) && s.j >= 0 && s.j <= 5))
         && (s.e === undefined ? s.et === undefined : index(s.e) && s.e >= 0 && s.e < 64 && num(s.et) && s.et >= 0)
         && (s.d === undefined || (s.e !== undefined && index(s.d) && s.d >= 0 && s.d < 64))
+        && (s.a === undefined || (Number.isInteger(s.a) && (s.a as number) >= 0 && (s.a as number) < 100))
+        && [[s.o, 2], [s.k, 3]].every(([v, n]) => v === undefined || (Array.isArray(v) && v.length === n && v.every((q) => Number.isInteger(q) && (q as number) >= 0 && (q as number) < 100)))
         && (s.w === undefined || (Array.isArray(s.w) && s.w.length === 4 && s.w.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 100)))
         && (s.h === undefined || (Array.isArray(s.h) && s.h.length > 0 && s.h.length <= 5 && s.h.every((n) => num(n) && n >= -1 && n < 1000)))
         && Math.abs(s.x) < 100 && Math.abs(s.z) < 100;

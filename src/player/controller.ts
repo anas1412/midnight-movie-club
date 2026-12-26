@@ -62,7 +62,7 @@ export class Player {
   active = false;
   private speed = 0;
   /** The seat they are on their way to, the spots still to pass on the way, and seconds until they give up. */
-  private going: { seat: Seat; way: Spot[]; left: number } | null = null;
+  private going: { seat: Seat | null; yaw: number; way: Spot[]; left: number } | null = null;
   /** Seconds left of walking clear of a seat, when furniture is ignored. */
   private rising = 0;
   private riseTo = { x: 0, z: 0 };
@@ -287,12 +287,12 @@ export class Player {
   private walkToSeat(dt: number): void {
     const g = this.going!, next = g.way[0];
     g.left -= dt;
-    if (g.left < 0 || g.seat.occupant) { this.going = null; return; }
+    if (g.left < 0 || g.seat?.occupant) { this.going = null; return; }
     if (!next) {
-      const turn = angleDelta(this.yaw, g.seat.yaw);
+      const turn = angleDelta(this.yaw, g.yaw);
       this.yaw += turn * damp(11, dt);
       this.speed = lerp(this.speed, 0, damp(12, dt));
-      if (Math.abs(turn) < 0.35) { this.setSeat(g.seat); this.going = null; }
+      if (Math.abs(turn) < (g.seat ? 0.35 : 0.06)) { if (g.seat) this.setSeat(g.seat); this.going = null; }
       return;
     }
     const dx = next.x - this.x, dz = next.z - this.z, d = Math.hypot(dx, dz);
@@ -322,11 +322,23 @@ export class Player {
     }
     const seat = this.seatInReach();
     if (!seat) return;
-    const r = this.character.radius, b = this.bounds, w = b.halfWidth - r - PANELLING, d = b.halfDepth - r - PANELLING;
-    const way = wayRound(this, standPoint(seat, 0.95), r, this.boxes, (p) => Math.abs(p.x - (b.x ?? 0)) <= w && Math.abs(p.z - (b.z ?? 0)) <= d, 9);
+    const way = this.wayTo(standPoint(seat, 0.95));
     this.rising = 0;
-    if (way) this.going = { seat, way, left: 9 };
+    if (way) this.going = { seat, yaw: seat.yaw, way, left: 9 };
   }
+  private wayTo(to: Spot): Spot[] | null {
+    const r = this.character.radius, b = this.bounds, w = b.halfWidth - r - PANELLING, d = b.halfDepth - r - PANELLING;
+    return wayRound(this, to, r, this.boxes, (p) => Math.abs(p.x - (b.x ?? 0)) <= w && Math.abs(p.z - (b.z ?? 0)) <= d, 9);
+  }
+
+  /** Steps up to a spot and turns to face `yaw`; from where they are, if there is no way there. */
+  stepTo(to: { x: number; z: number; yaw: number }): void {
+    if (this.seat) return;
+    this.rising = 0;
+    this.going = { seat: null, yaw: to.yaw, way: this.wayTo(to) ?? [], left: 4 };
+  }
+  /** Whether they are on their way somewhere by themselves. */
+  get underWay(): boolean { return this.going !== null; }
 
   /**
    * Keeps a guest at `p` out of walls and furniture. A snout or beak out past the body stops at walls, and at

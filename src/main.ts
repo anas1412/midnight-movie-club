@@ -1,7 +1,7 @@
 import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
-import { CAME_AS, dressed, isLook, nameOf as nameOnRail, RAILS, sameLook, turned, type Look } from './characters/wardrobe';
+import { dressed, lookOf, nameOf as nameOnRail, RAILS, sameLook, tellLook, turned, type Look } from './characters/wardrobe';
 import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
@@ -44,6 +44,7 @@ import { Talkers } from './ui/talkers';
 import { HouseSounds } from './world/sounds';
 import { beatAt, DANCES, type DanceName } from './characters/dances';
 import { hearHold, Pastimes, tellHold } from './play/pastimes';
+import { Comings } from './net/comings';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
@@ -112,7 +113,7 @@ const streetPhoto = baking ? Promise.resolve({ street: new Texture() }) : loadPh
 // `?guests=6` limits how many are built, to measure a full house of six.
 const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
 const CAST_NAMES = CAST.map((make) => make().name);
-const looksAtFirst = CAST_NAMES.map((name): Look => { const l = settings.looks[name]; return isLook(l) ? l : CAME_AS; });
+const looksAtFirst = CAST_NAMES.map((name): Look => lookOf(settings.looks[name]));
 const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, looksAtFirst[i], quality.bodyCell));
 
 const papers: { wall?: Texture } = {};
@@ -552,7 +553,7 @@ let dressing: { from: number; asked: boolean; row: number } | null = null;
 /** What is being tried on, by guest, until it is chosen or put back. */
 const trying = new Map<number, Look>();
 /** What each guest has on when this player plays them. */
-const mine = (i: number): Look => { const l = settings.looks[CAST_NAMES[i]]; return isLook(l) ? l : CAME_AS; };
+const mine = (i: number): Look => lookOf(settings.looks[CAST_NAMES[i]]);
 /** What each guest has on in this browser, or will once it is made. */
 const wears: Look[] = players.map((_, i) => mine(i));
 /** The clothes are made off this thread. Whoever makes them goes home when nothing has been asked for in a while. */
@@ -613,7 +614,7 @@ const mirrorFrom = new Vector3(), mirrorAt = new Vector3();
 /** At the mirror the camera steps out into the hall and the guest turns to it, their back in the glass: nearer for a hat or for shoes. */
 const dressingShot = (dt: number): boolean => {
   if (!dressing) return false;
-  const tall = player.character.height, [y, far] = ([[tall * 0.52, 2.75], [tall - 0.3, 1.75], [tall * 0.52, 2.6], [tall * 0.45, 2.1], [0.32, 1.7]] as const)[dressing.row];
+  const tall = player.character.height, [y, far] = ([[tall * 0.52, 2.75], [tall - 0.3, 1.75], [tall * 0.52, 2.6], [tall * 0.45, 2.1], [0.32, 1.7], [tall - 0.34, 1.6]] as const)[dressing.row];
   mirrorAt.set(player.x, player.floor + y, player.z - far * 0.22);
   mirrorFrom.set(player.x + far, player.floor + Math.max(0.55, y + 0.12), player.z);
   const k = usingView < 0.02 ? 1 : damp(6, dt);
@@ -1043,6 +1044,8 @@ const voice = new Voice();
 voice.onTrack = (track) => session.swapVoice(track);
 /** What the person playing guest `i` is called. */
 const nameOf = (i: number): string => (players[i] === player ? settings.name || 'Guest' : session.nameOf(i));
+/** Who comes in and who leaves, told to the player in a line at the top. */
+const comings = new Comings();
 const voiceKey = (i: number): string => `person ${nameOf(i)}`;
 const voiceOf = (i: number): { volume: number; muted: boolean } => settings.voices[voiceKey(i)] ?? { volume: 1, muted: false };
 /** What a key for company says to somebody alone in the house. */
@@ -1155,6 +1158,8 @@ const session = new Session(players.length, {
   },
   closed: (reason) => {
     taken.clear();
+    comings.forget();
+    pastimes.gone();
     cameAs = '';
     attend();
     if (!share.own && share.active) share.stop();
@@ -1173,6 +1178,8 @@ const session = new Session(players.length, {
   roster: (guests) => {
     taken.clear();
     for (const i of guests) taken.add(i);
+    for (const { i, name } of comings.roster(new Map(guests.filter((i) => i !== session.me).map((i) => [i, session.nameOf(i)])))) hud.say(`${name} came in as the ${players[i].character.name}`);
+    players.forEach((p, i) => { if (p !== player && !taken.has(i)) pastimes.gone(i); });
     cinema.roster(guests);
     attend();
     remoteWas = { id: cinema.reel?.clip.id ?? '', holder: cinema.holder };
@@ -1215,7 +1222,8 @@ const session = new Session(players.length, {
     const p = players[s.i];
     if (!p || p === player) return;
     p.hold = hearHold(s.h, p.hold);
-    void redress(s.i, isLook(s.w) ? s.w : CAME_AS);
+    pastimes.hearGiving(s.i, s.o, s.k);
+    void redress(s.i, lookOf(s.w, s.a));
     p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et!, dance: s.d === undefined ? undefined : DANCES[s.d] } : undefined };
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
@@ -1230,7 +1238,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze, doing = player.emoting;
-  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }), ...(player.hold && { h: tellHold(player.hold) }), ...(!sameLook(mine(session.me), CAME_AS) && { w: [...mine(session.me)] }) };
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }), ...(player.hold && { h: tellHold(player.hold) }), ...pastimes.saying, ...tellLook(mine(session.me)) };
 };
 // A timer, not the frame loop: a browser in the background stops drawing but should still be seen.
 // While another guest is only being tried on, the room goes on seeing you as who you were.
@@ -1492,10 +1500,10 @@ function heed(p: Player): void {
   p.character.listen({ clap: () => { if (near(p)) sounds.clap(at); }, laugh: (on) => { if (!on) sounds.hush(who); else if (near(p)) sounds.laugh(who, at); } });
 }
 players.forEach(heed);
-/** What there is to do downstairs: the bar, the books, the piano, the card table. */
+/** What there is to do in the house: downstairs the bar, the books, the piano and the card table; upstairs the coffee bar and the popcorn. */
 const pastimes: Pastimes = new Pastimes({
   scene, mats, hud, input, session, sounds, players, me: () => player, seats: hall.seats, near,
-  downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw,
+  downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, nameOf,
 });
 state.on(() => { if (state.current !== 'room') pastimes.close(); });
 const right = new Vector3();
@@ -1575,6 +1583,8 @@ const act = (action: Action): void => {
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
   if (shareBox.open && (action === 'pause' || action === 'share')) { shareBox.close(); return; }
   if (strip.choosing && action === 'pause') { strip.choose(null); return; }
+  // Something can be handed over from a seat, with the film on or off.
+  if (action === 'give') { if (state.current === 'room' && !walk && !dressing && !tuning && !using && !shareBox.open) pastimes.give(); return; }
   // While the film's controls are at hand, the keys that move a guest about move the film.
   if (cinema.reel && !share.active && state.current === 'room' && (leanIn || shareBox.open)) {
     if (action === 'jump') { toggleFilm(); return; }
@@ -1739,6 +1749,7 @@ const frame = (dt: number, time: number): void => {
   // From the street the cinema is out of sight.
   room.show(indoors > 0.001);
   hall.tick(time);
+  room.tick(time);
   // The set plays its channel while the big screen is dark, and plain snow once the film starts.
   // It is switched on only inside the room, after the click that let the player in: browsers keep a page silent until then.
   const inRoom = state.current === 'room' || state.current === 'paused';
@@ -1776,6 +1787,7 @@ const frame = (dt: number, time: number): void => {
     // In the menu too: the room goes on beside it, but your own guest stays put.
     const look = input.consumeLook();
     pastimes.update(dt);
+    for (const name of comings.tick(dt)) hud.say(`${name} left`);
     player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null || pastimes.still;
     player.facing = dressing ? Math.PI / 2 - 0.35 : pastimes.facing;
     if (!leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);

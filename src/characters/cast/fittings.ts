@@ -165,35 +165,37 @@ export function tassel(parent: Group, material: Material, cord: V3[], long: numb
 const glass = (): MeshPhysicalMaterial => new MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.06, roughness: 0.06, envMapIntensity: 1, depthWrite: false });
 
 /** Round wire spectacles: `eye` is a lens's middle on the left, `back` where its arm hooks behind the ear. All in the head bone's own space. */
-export function spectacles(head: Bone, metal: Material, eye: V3, r: number, yaw: number, over: V3[]): void {
-  const lens = glass();
+export function spectacles(head: Bone, metal: Material, eye: V3, r: number, yaw: number, over: V3[], { thick = 0.0024, dark = false, pitch = 0, bridge = null as V3[] | null } = {}): void {
+  // Dark ones are domed, to stand clear of the eyes behind them.
+  const lens = dark ? new MeshPhysicalMaterial({ color: 0x14100c, transparent: true, opacity: 0.86, roughness: 0.08, envMapIntensity: 1.3 }) : glass(), pane = dark ? new SphereGeometry(r * 1.4, 32, 10, 0, PI * 2, 0, Math.asin(1 / 1.4)).translate(0, -r * 1.4 * cos(Math.asin(1 / 1.4)), 0).rotateX(PI / 2) : new CircleGeometry(r, 32);
   for (const side of [1, -1]) {
     const rim = new Group();
     rim.position.set(side * eye[0], eye[1], eye[2]);
-    rim.rotation.y = side * yaw;
-    add(rim, new TorusGeometry(r, 0.0024, 8, 40), metal, { cast: false });
-    markNoSolid(add(rim, new CircleGeometry(r, 32), lens, { cast: false, receive: false }));
+    rim.rotation.set(pitch, side * yaw, 0, 'YXZ');
+    add(rim, new TorusGeometry(r, thick, 10, 40), metal, { cast: false });
+    markNoSolid(add(rim, pane, lens, { cast: false, receive: false }));
     // The pad that rests on the nose, on its little stalk.
     add(rim, new SphereGeometry(0.004, 8, 6), metal, { x: -side * r * 0.98, y: -r * 0.3, z: -0.007, cast: false }).scale.set(0.5, 1.2, 0.8);
     add(rim, new CylinderGeometry(0.0022, 0.0022, 0.009, 6), metal, { x: side * (r + 0.002), y: r * 0.12, cast: false });
     head.add(rim);
     const hinge: V3 = [side * (eye[0] + (r + 0.003) * cos(yaw)), eye[1] + r * 0.12, eye[2] - (r + 0.003) * sin(yaw)];
-    add(head, wire([hinge, ...over.map((p): V3 => [side * p[0], p[1], p[2]])], 0.0019), metal, { cast: false });
+    if (over.length) add(head, wire([hinge, ...over.map((p): V3 => [side * p[0], p[1], p[2]])], thick * 0.8), metal, { cast: false });
   }
+  if (bridge) { add(head, wire(bridge, thick * 0.92, 24), metal, { cast: false }); return; }
   const inner = eye[0] - r * cos(yaw), z = eye[2] + r * sin(yaw);
-  add(head, wire([[inner, eye[1] + r * 0.16, z], [inner * 0.5, eye[1] + r * 0.42, z + 0.007], [-inner * 0.5, eye[1] + r * 0.42, z + 0.007], [-inner, eye[1] + r * 0.16, z]], 0.0022, 14), metal, { cast: false });
+  add(head, wire([[inner, eye[1] + r * 0.16, z], [inner * 0.5, eye[1] + r * 0.42, z + 0.007], [-inner * 0.5, eye[1] + r * 0.42, z + 0.007], [-inner, eye[1] + r * 0.16, z]], thick * 0.92, 14), metal, { cast: false });
 }
 
 /** A single eyeglass, with its silk cord carried round the side of the head: `cord` starts at the rim. */
-export function monocle(head: Bone, metal: Material, silk: Material, eye: V3, r: number, yaw: number, cord: V3[]): void {
+export function monocle(head: Bone, metal: Material, silk: Material, eye: V3, r: number, yaw: number, cord: V3[], pitch = 0): void {
   const rim = new Group();
   rim.position.set(...eye);
-  rim.rotation.y = yaw;
+  rim.rotation.set(pitch, yaw, 0, 'YXZ');
   add(rim, new TorusGeometry(r, 0.0032, 10, 48), metal, { cast: false });
   // The milled edge that grips the brow, and the ring for the cord.
   add(rim, new TorusGeometry(r, 0.0022, 6, 48), metal, { z: -0.005, cast: false });
   add(rim, new TorusGeometry(0.0048, 0.0013, 6, 14), metal, { x: r * 0.94 + 0.004, y: -r * 0.42, cast: false });
   markNoSolid(add(rim, new CircleGeometry(r, 36), glass(), { cast: false, receive: false }));
   head.add(rim);
-  add(head, wire(cord, 0.0016, 36), silk, { cast: false });
+  if (cord.length) add(head, wire(cord, 0.0016, 36), silk, { cast: false });
 }

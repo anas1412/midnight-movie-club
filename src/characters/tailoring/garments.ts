@@ -449,7 +449,7 @@ function notched(t: Cutter, peak: boolean, facing: Cloth, cloth: Cloth, edge: (y
 }
 
 /** A carnation: rings of ruffled petals. */
-function flower(t: Cutter, c: Cloth, x: number, y: number, e: number): void {
+export function flower(t: Cutter, c: Cloth, x: number, y: number, e: number): void {
   const q = t.front(x, y, e), n = new Vector3(...q.n), a = new Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize(), b = new Vector3().crossVectors(n, a);
   for (let layer = 0; layer < 4; layer++) {
     const R = 0.0175 - 0.0036 * layer, lift = 0.0022 * layer;
@@ -640,6 +640,27 @@ export function necklace(t: Cutter, c: Cloth): void {
     // From the side of the neck, over the collar bones, and down in a long curve.
     const half = line(40).map((k) => { const a = (k * PI) / 2; return t.front(xN * wide * max(0, cos(a)) ** 0.8, mix(yN, y, sin(a) ** 1.25), e); });
     t.thread(c, [...half, ...mirrored([half])[0].reverse().slice(1)], size * 2.06, size, false);
+  }
+}
+
+/** A silk scarf: a soft roll round the neck over the collar, and two ends hanging down the front with a fringe, the left a little longer. */
+export function scarf(t: Cutter, c: Cloth, e: number): void {
+  const { form, neck, neckR, waist, under } = t.fig, ride: Pt['w'] = [['chest', 1]], N = 56, M = 14;
+  const base = form.point(neck + 0.004, 0, 0).p, back = form.point(neck + 0.004, PI, 0).p, cy = base[1] + 0.006, cz = (base[2] + back[2]) / 2, rx = neckR + 0.03, rz = (base[2] - back[2]) / 2 + 0.026;
+  // The roll: thicker and lower in front, where it crosses.
+  c.sheet(Array.from({ length: N + 1 }, (_, i) => {
+    const a = (i / N) * PI * 2, f = 0.5 + 0.5 * cos(a), m: V3 = [sin(a) * rx, cy - 0.016 * f * f + 0.012 * (1 - f), cz + cos(a) * rz], up = 0.021, out = 0.0125;
+    return Array.from({ length: M }, (_, j) => {
+      const q = (j / M) * PI * 2, k = 1 + 0.13 * cos(q * 3 + a * 2) + 0.05 * sin(a * 5 + q), n: V3 = [sin(a) * cos(q), sin(q), cos(a) * cos(q)];
+      return { p: [m[0] + n[0] * out * k, m[1] + n[1] * up * k, m[2] + n[2] * out * k] as V3, n, uv: [a * rx, (j / M) * 0.1] as [number, number], w: ride };
+    });
+  }), { tube: true });
+  for (const [side, long] of [[1, 0.98], [-1, 0.8]]) {
+    const top = cy - 0.01, low = mix(form.level(neck).y, form.level(waist).y, long), wide = min(0.032, form.level(under).a * 0.26), rows = t.steps(top - low, 18), at = (k: number): number => side * mix(neckR * 0.42 + 0.004, form.level(under).a * 0.42, ramp(0, 0.5, k));
+    const fold = (u: number, k: number): number => 0.0035 + 0.0028 * cos((u - 0.5) * 15 + side) * (1 - 0.5 * k) + 0.007 * (1 - ramp(0, 0.16, k));
+    const half = (k: number): number => wide * mix(0.62, 1, ramp(0, 0.45, k));
+    c.sheet(line(rows).map((k) => line(16).map((u) => { const y = mix(top, low, k), x = at(k) + (u * 2 - 1) * half(k); return t.front(x, y, e + fold(u, k), [x, y]); })), { borders: ['none', 'free', 'free', 'free'], thick: 0.002 });
+    for (let i = 0; i < 13; i++) { const u = (i + 0.5) / 13, x = at(1) + (u * 2 - 1) * half(1) * 0.97; c.sheet(line(3).map((k) => [-1, 1].map((s) => t.front(x + s * 0.0013 + 0.001 * sin(i * 2.3) * k, low - 0.02 * k, e + fold(u, 1), [x, low - k * 0.02]))), { borders: ['none', 'free', 'free', 'free'], thick: 0.0015 }); }
   }
 }
 

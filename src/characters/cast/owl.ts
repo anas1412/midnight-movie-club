@@ -71,13 +71,13 @@ const WEAR: Wear = {
 };
 
 /** Hooked beak, monocle on a chain, bow tie and claws. */
-function dress(rig: Rig, mats: Materials, hat?: Hat | null): void {
+function dress(rig: Rig, mats: Materials, hat?: Hat | null, plain = false): void {
   hat?.put(rig, mats);
   const head = rig.bone('head'), h = rig.rest('head');
   tailFan(rig, FAN);
   bill(rig, { at: [0, 1.118, 0.15], long: 0.072, wide: 0.021, deep: 0.026, hook: 0.03, pitch: 0.85, color: 0x4b453e, low: 0.012 });
   // The eyeglass over the left eye; its silk cord goes back round the head and is lost in the ear tuft.
-  monocle(head, mats.brass, mats.felt(0x15120f), [0.078, 1.145 - h.y, 0.2 - h.z], 0.049, 0.14, [[0.128, 1.121 - h.y, 0.19 - h.z], [0.158, 1.06 - h.y, 0.16 - h.z], [0.196, 1.065 - h.y, 0.08 - h.z], [0.206, 1.14 - h.y, 0.0 - h.z], [0.17, 1.24 - h.y, -0.015 - h.z], [0.13, 1.27 - h.y, -0.015 - h.z]]);
+  if (!plain) monocle(head, mats.brass, mats.felt(0x15120f), [0.078, 1.145 - h.y, 0.2 - h.z], 0.049, 0.14, [[0.128, 1.121 - h.y, 0.19 - h.z], [0.158, 1.06 - h.y, 0.16 - h.z], [0.196, 1.065 - h.y, 0.08 - h.z], [0.206, 1.14 - h.y, 0.0 - h.z], [0.17, 1.24 - h.y, -0.015 - h.z], [0.13, 1.27 - h.y, -0.015 - h.z]]);
 }
 
 export function owl(): CharacterSpec {

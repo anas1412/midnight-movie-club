@@ -64,6 +64,16 @@ const { abs, max, min, sqrt } = Math;
 /** Room for what is worn over the body. */
 const CLOTH = 0.03;
 
+/** How much floor a guest takes up. */
+export const radiusOf = (rig: Rig): number => min(0.36, max(0.2, rig.rest('armL').x * 1.42));
+/** How far forward a guest bends from the waist for both hands to get to `spots`, seen from the chest: `side` is 1 for the left hand. */
+export function leanFor(r: Reach, rig: Rig, spots: readonly (readonly [side: number, at: Vector3])[]): number {
+  const long = (r.upper + r.fore + r.palm) * 0.95, up = rig.rest('chest').y - rig.rest('spine').y, p = new Vector3();
+  for (let a = 0; a < 0.5; a += 0.01) if (spots.every(([side, at]) => bent(p.copy(at), a, up).distanceTo(out.copy(r.shoulder).setX(r.shoulder.x * side)) <= long)) return a;
+  return 0.5;
+}
+/** A spot in the room as the chest sees it when bent forward by `a`; the chest is `up` over the waist. */
+export function bent(p: Vector3, a: number, up: number): Vector3 { const y = p.y + up, z = p.z, c = Math.cos(a), s = Math.sin(a); return p.set(p.x, y * c + z * s - up, z * c - y * s); }
 export function reachOf(spec: CharacterSpec, rig: Rig): Reach {
   const chest = rig.rest('chest'), shoulder = rig.rest('armL').clone().sub(chest), elbow = rig.rest('foreL'), wrist = rig.rest('handL');
   const palm = spec.paws.glove.find((p) => p.name === 'palmL')!, half = (palm.max[2] - palm.min[2]) / 2 / 0.92;

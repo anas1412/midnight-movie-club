@@ -31,21 +31,30 @@ export const UP = 3.4;
  */
 export const WELL = { x0: 0.9, x1: 4.5, z0: 2.2, z1: 4.0 };
 
+/**
+ * The cinema's own counter, along the back wall behind the seats, where whoever comes up the stairs passes it: the coffee bar by the
+ * stairs, under the projector's sconce, and the popcorn cart beside it. The middle of each on the wall, which is behind them.
+ */
+export const COFFEE_BAR = { x: -0.85, z: 4 }, POPCORN = { x: -2.1, z: 4 };
+
 /** Things fixed to the walls that stick into the room: solid to walkers and to the camera. w runs along X, d along Z. */
 export const FIXTURES = [
   // The window on the left wall, with its sill and curtains.
   { x: -4.36, z: -1.3, w: 0.28, d: 2.1, h: 2.9 },
   // The rail round the stairwell: solid to walkers; the stairs themselves arrive through its open end.
   { x: (WELL.x0 + WELL.x1) / 2, z: (WELL.z0 + WELL.z1) / 2, w: WELL.x1 - WELL.x0, d: WELL.z1 - WELL.z0, h: 1.0 },
+  // The counter at the back: the coffee bar's sideboard, and the cart (props/refreshments.ts).
+  { x: COFFEE_BAR.x, z: COFFEE_BAR.z - 0.23, w: 1.36, d: 0.48, h: 1.3 },
+  { x: POPCORN.x, z: POPCORN.z - 0.3, w: 0.84, d: 0.52, h: 1.6 },
 ];
 
 /**
  * Where each guest of the cast stops after coming up the stairs, facing the screen: behind the
- * seats, on the side away from the stairwell.
+ * seats, on the side away from the stairwell, and clear of the counter.
  */
 export const STANDING = [
-  { x: 0, z: 2.7 }, { x: -0.9, z: 3.06 }, { x: -1.94, z: 3.06 }, { x: -2.98, z: 3.06 }, { x: 0.1, z: 1.9 },
-  { x: -0.38, z: 3.57 }, { x: -1.42, z: 3.57 }, { x: -2.46, z: 3.57 }, { x: -3.4, z: 1.95 },
+  { x: 0, z: 2.7 }, { x: -0.78, z: 2.86 }, { x: -1.54, z: 2.86 }, { x: -2.3, z: 2.86 }, { x: 0.1, z: 1.9 },
+  { x: -3.05, z: 2.86 }, { x: -1.92, z: 2.1 }, { x: -2.68, z: 2.1 }, { x: -3.44, z: 2.1 },
 ].map((p) => ({ ...p, yaw: Math.PI }));
 
 /** Where the player walks in. */

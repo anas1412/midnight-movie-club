@@ -1,8 +1,8 @@
-import { CylinderGeometry, ExtrudeGeometry, Group, Mesh, Matrix4, MeshBasicNodeMaterial, Shape, ShapeGeometry, TorusGeometry, Vector2, Vector3, Vector4, type Camera, type Object3D, type WebGPURenderer } from 'three/webgpu';
+import { CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Matrix4, MeshBasicNodeMaterial, MeshPhysicalMaterial, Path, Shape, ShapeGeometry, TorusGeometry, Vector2, Vector3, Vector4, type Camera, type Material, type Object3D, type WebGPURenderer } from 'three/webgpu';
 import { color, reflector, screenUV, uniform, vec2 } from 'three/tsl';
 import { cropAround, cropProjection } from '../../render/crop';
-import { add, rbox, turned } from '../../render/geometry';
-import { LAYER } from '../../render/layers';
+import { add, drawn, rbox, turned, type Place } from '../../render/geometry';
+import { LAYER, markNoSolid } from '../../render/layers';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
 
@@ -22,57 +22,66 @@ export interface MirrorProp {
 }
 
 /**
- * A pier glass: a tall arched dressing mirror on a panelled plinth, in the same
- * walnut, mahogany and brass as the door beside it, with a candle arm on each side.
+ * The dressing mirror: a tall arched glass in a frame of figured walnut and mahogany, down almost to the floor so that shoes show,
+ * its edge bevelled and set in brass. It steps in at the shoulders to a fan on top, as good furniture did in 1925,
+ * and has a lamp of frosted glass on a bracket at each side, to light whoever stands before it.
  * Origin on the floor at the wall face; faces +Z into the room.
  * `pixels` is the height of the reflected picture.
  */
 export function pierGlass(mats: Materials, pixels: number): MirrorProp {
-  const g = new Group();
-  const walnut = mats.wood(PALETTE.walnut), mahogany = mats.wood(PALETTE.mahogany, 0.8);
-  // The glass: 0.56 wide, straight sides from `foot` to `spring`, then a round arch.
-  const R = 0.28, foot = 0.47, spring = 1.66;
+  const g = new Group(), walnut = mats.wood(0x74401f, 0.95), mahogany = mats.wood(PALETTE.mahogany, 0.9), { brass } = mats, { PI } = Math;
+  // The glass: straight sides from `foot` to `spring`, then a round arch.
+  const R = 0.31, foot = 0.2, spring = 1.74, tall = spring - foot;
+  /** A band that follows the glass up one side, over the arch and down the other, from `r0` to `r1` out from its middle. */
+  const band = (r0: number, r1: number, low: number): Shape => {
+    const p = new Shape();
+    p.moveTo(-r1, low - spring); p.lineTo(-r1, 0); p.absarc(0, 0, r1, PI, 0, true); p.lineTo(r1, low - spring);
+    p.lineTo(r0, low - spring); p.lineTo(r0, 0); p.absarc(0, 0, r0, 0, PI, false); p.lineTo(-r0, low - spring); p.closePath();
+    return p;
+  };
+  const moulded = (p: Shape, deep: number, ease: number, wood: Material, at: Place): Mesh =>
+    add(g, new ExtrudeGeometry(p, { depth: deep - ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 4, curveSegments: 40 }), wood, at) as unknown as Mesh;
 
-  // Plinth, panelled like the wall below the rail.
-  add(g, rbox(0.9, 0.32, 0.17, 0.012), walnut, { y: 0.16, z: 0.085 });
-  add(g, rbox(0.95, 0.07, 0.19, 0.014), mahogany, { y: 0.035, z: 0.095 });
-  add(g, rbox(0.62, 0.16, 0.014, 0.008), mahogany, { y: 0.185, z: 0.173, cast: false });
-  add(g, rbox(0.5, 0.09, 0.012, 0.006), walnut, { y: 0.185, z: 0.182, cast: false });
-  add(g, rbox(0.98, 0.045, 0.21, 0.014), mahogany, { y: 0.34, z: 0.105 });
+  // A board against the wall, stepping in twice above the arch, proud of the wall's own panelling and rail.
+  for (const [w, top, z] of [[0.86, 1.98, 0.094], [0.7, 2.13, 0.088], [0.5, 2.21, 0.082]]) add(g, rbox(w, top - 0.1, z, 0.008), mahogany, { y: 0.1 + (top - 0.1) / 2, z: z / 2 });
+  for (const [w, top] of [[0.86, 1.98], [0.7, 2.13], [0.5, 2.21]]) add(g, rbox(w + 0.03, 0.022, 0.112, 0.007), walnut, { y: top + 0.004, z: 0.056 });
+  // The frame, in three: a broad band of figured walnut, a raised mahogany moulding, and a brass bead against the glass.
+  moulded(band(R + 0.03, R + 0.108, 0.14), 0.034, 0.009, walnut, { y: spring, z: 0.092 });
+  moulded(band(R, R + 0.036, 0.16), 0.052, 0.012, mahogany, { y: spring, z: 0.092 });
+  add(g, rbox(R * 2 + 0.07, 0.045, 0.052, 0.01), mahogany, { y: foot - 0.022, z: 0.118 });
+  add(g, new TorusGeometry(R, 0.006, 8, 48, PI), brass, { y: spring, z: 0.143, cast: false });
+  for (const s of [-1, 1]) add(g, new CylinderGeometry(0.006, 0.006, tall, 8), brass, { x: s * R, y: (spring + foot) / 2, z: 0.143, cast: false });
+  add(g, new CylinderGeometry(0.006, 0.006, R * 2, 8), brass, { y: foot, z: 0.143, rz: PI / 2, cast: false });
+  // Brass inlaid along the walnut.
+  moulded(band(R + 0.073, R + 0.0785, 0.17), 0.0372, 0.0006, brass, { y: spring, z: 0.092, cast: false });
+  // The plinth: two steps, the lower one ebonised.
+  add(g, rbox(0.98, 0.07, 0.19, 0.01), mats.wood(PALETTE.soot, 0.9), { y: 0.035, z: 0.095 });
+  add(g, rbox(0.92, 0.09, 0.165, 0.012), walnut, { y: 0.112, z: 0.0825 });
+  add(g, rbox(0.93, 0.008, 0.172, 0.002), brass, { y: 0.074, z: 0.086, cast: false });
 
-  // Back board, standing proud of the wall's own panelling and rail.
-  add(g, rbox(0.84, 1.74, 0.05, 0.012), walnut, { y: 1.23, z: 0.085 });
-  // The frame round the glass: two stiles, a bottom rail and a moulded arch.
-  for (const s of [-1, 1]) add(g, rbox(0.09, spring - foot + 0.09, 0.05, 0.012), mahogany, { x: s * (R + 0.045), y: (spring + foot - 0.09) / 2, z: 0.135 });
-  add(g, rbox(R * 2, 0.09, 0.05, 0.012), mahogany, { y: foot - 0.045, z: 0.135 });
-  const ring = new Shape();
-  ring.absarc(0, 0, R + 0.09, 0, Math.PI, false);
-  ring.absarc(0, 0, R, Math.PI, 0, true);
-  ring.closePath();
-  add(g, new ExtrudeGeometry(ring, { depth: 0.034, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 28 }), mahogany, { y: spring, z: 0.118 });
-  // A gilt bead where the wood meets the glass.
-  add(g, new TorusGeometry(R, 0.009, 8, 32, Math.PI), mats.brass, { y: spring, z: 0.166, cast: false });
-  for (const s of [-1, 1]) add(g, new CylinderGeometry(0.009, 0.009, spring - foot, 8), mats.brass, { x: s * R, y: (spring + foot) / 2, z: 0.166, cast: false });
-  add(g, new CylinderGeometry(0.009, 0.009, R * 2, 8), mats.brass, { y: foot, z: 0.166, rz: Math.PI / 2, cast: false });
-  // Keystone, and a brass rosette in each corner above the arch.
-  add(g, rbox(0.09, 0.14, 0.07, 0.014), mahogany, { y: spring + R + 0.06, z: 0.14 });
-  const rosette = turned([[0, 0], [0.036, 0], [0.04, 0.006], [0.026, 0.012], [0.02, 0.02], [0.008, 0.026], [0, 0.026]], 16);
-  for (const s of [-1, 1]) add(g, rosette, mats.brass, { x: s * 0.335, y: spring + R + 0.045, z: 0.11, rx: Math.PI / 2, cast: false });
+  // The fan on top: seven fluted rays out of a half round, each a little shorter than the one inside it.
+  const fan = new Group();
+  fan.position.set(0, 2.226, 0.062);
+  for (let i = -3; i <= 3; i++) {
+    const long = 0.148 - Math.abs(i) * 0.016, ray = new Group();
+    ray.rotation.z = -i * 0.42;
+    add(ray, turned([[0, 0.03], [0.006, 0.03], [0.0165, long - 0.018], [0.013, long - 0.005], [0, long]], 12).scale(1, 1, 0.5), brass);
+    fan.add(ray);
+  }
+  const heart = new Shape(); heart.absarc(0, 0, 0.044, 0, PI, false); heart.closePath();
+  add(fan, new ExtrudeGeometry(heart, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelOffset: -0.003, bevelSegments: 2, curveSegments: 24 }), mahogany, { z: -0.011 });
+  add(fan, new TorusGeometry(0.043, 0.0045, 8, 28, PI), brass, { z: 0.014, cast: false });
+  g.add(fan);
 
-  // Head: the same two stacked mouldings as the door's, and an urn on top.
-  add(g, rbox(0.94, 0.075, 0.13, 0.015), walnut, { y: 2.135, z: 0.085 });
-  add(g, rbox(1.04, 0.04, 0.17, 0.012), mahogany, { y: 2.19, z: 0.095 });
-  add(g, turned([[0, 0], [0.05, 0], [0.036, 0.018], [0.018, 0.034], [0.052, 0.075], [0.044, 0.108], [0.014, 0.126], [0.02, 0.14], [0, 0.168]], 18), mats.brass, { y: 2.21, z: 0.095 });
-
-  // A candle arm on each stile.
-  const pan = turned([[0, 0], [0.012, 0], [0.034, 0.012], [0.036, 0.018], [0.014, 0.018], [0.014, 0.03], [0, 0.03]], 14);
+  // The lamps: a brass back plate and a curved arm, and a tulip of frosted glass.
+  const frosted = mats.glow(0xffe0b0, 1.15);
   for (const s of [-1, 1]) {
-    const x = s * (R + 0.045);
-    add(g, rbox(0.05, 0.15, 0.012, 0.005), mats.brass, { x, y: 1.22, z: 0.164, cast: false });
-    add(g, new TorusGeometry(0.05, 0.007, 8, 14, Math.PI / 2), mats.brass, { x, y: 1.235, z: 0.17, ry: -Math.PI / 2, rz: -Math.PI / 2, cast: false });
-    add(g, pan, mats.brass, { x, y: 1.185, z: 0.22, cast: false });
-    add(g, new CylinderGeometry(0.0095, 0.0105, 0.1, 10), mats.paper, { x, y: 1.265, z: 0.22, cast: false });
-    add(g, new CylinderGeometry(0.0015, 0.0015, 0.012, 5), mats.iron, { x, y: 1.32, z: 0.22, cast: false });
+    const x = s * (R + 0.07), y = 1.5;
+    add(g, turned([[0, 0], [0.026, 0.001], [0.03, 0.005], [0.022, 0.011], [0.012, 0.014], [0, 0.016]], 24).scale(1, 1, 1.7), brass, { x, y, z: 0.126, rx: PI / 2, cast: false });
+    const arm = new CatmullRomCurve3([[0, 0, 0.13], [0, -0.012, 0.17], [0, -0.012, 0.205], [0, 0.02, 0.222]].map(([u, v, w]) => new Vector3(x + u, y + v, w)));
+    add(g, drawn(arm, new Vector3(1, 0, 0), () => 0.0058, 18, 8), brass, { cast: false });
+    add(g, turned([[0, 0], [0.008, 0], [0.02, 0.012], [0.024, 0.024], [0.02, 0.028], [0, 0.028]], 20), brass, { x, y: y + 0.014, z: 0.222, cast: false });
+    add(g, turned([[0.018, 0], [0.028, 0.012], [0.034, 0.036], [0.033, 0.062], [0.038, 0.088], [0.0365, 0.089], [0.031, 0.063], [0.032, 0.037], [0.026, 0.014], [0, 0.006]], 28), frosted, { x, y: y + 0.04, z: 0.222, cast: false, receive: false });
   }
 
   // The glass itself, a true reflection of the room. Old silvering: a little warm, a little dim.
@@ -120,6 +129,13 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
   // Dark until setActive says the hall is in view: a drawn glass draws the whole house again.
   glass.visible = false;
   glass.userData.drawsAScene = true;
+  // The bevel round its edge catches the light a little differently.
+  const BEVEL = 0.022, slope = new Shape();
+  slope.moveTo(-R, foot); slope.lineTo(R, foot); slope.lineTo(R, spring); slope.absarc(0, spring, R, 0, Math.PI, false); slope.closePath();
+  const flat = new Path();
+  flat.moveTo(-R + BEVEL, foot + BEVEL); flat.lineTo(-R + BEVEL, spring); flat.absarc(0, spring, R - BEVEL, Math.PI, 0, true); flat.lineTo(R - BEVEL, foot + BEVEL); flat.closePath();
+  slope.holes.push(flat);
+  markNoSolid(add(g, new ShapeGeometry(slope, 40), new MeshPhysicalMaterial({ color: 0xe8efe9, transparent: true, opacity: 0.16, roughness: 0.12, metalness: 0.4, envMapIntensity: 1.4, depthWrite: false }), { z: 0.1235, cast: false, receive: false }));
   // Kept out of the merge of still meshes: it carries its own shader.
   const holder = new Group();
   holder.userData.dynamic = true;

@@ -1,4 +1,4 @@
-import { BoxGeometry, ExtrudeGeometry, Group, Shape, Vector2, type AmbientLight, type Texture } from 'three';
+import { BoxGeometry, ExtrudeGeometry, Group, Shape, SpotLight, Vector2, type AmbientLight, type Texture } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -6,7 +6,7 @@ import { mergeStatic } from '../render/merge';
 import { shower } from '../render/shown';
 import type { Quality } from '../render/quality';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
-import { CINEMA_WINDOW, FIXTURES, LAYOUT, UP, WALL, WELL } from './layout';
+import { CINEMA_WINDOW, COFFEE_BAR, FIXTURES, LAYOUT, POPCORN, UP, WALL, WELL } from './layout';
 import { wallPieces } from './exterior';
 import { PALETTE, type Prop } from './prop';
 import { bookshelf } from './props/bookshelf';
@@ -19,7 +19,8 @@ import { drawnCurtains, palm, sideTable } from './props/comforts';
 import { dimmer } from '../render/lightmap';
 import { futon } from './props/futon';
 import { gramophone, type GramophoneProp } from './props/gramophone';
-import { lamp, type LampProp } from './props/lamp';
+import { AMBER, lamp, type LampProp } from './props/lamp';
+import { coffeeBar, popcornCart, type CoffeeBar } from './props/refreshments';
 import { tv, type TvProp } from './props/tv';
 
 /** The cinema, upstairs. */
@@ -33,11 +34,14 @@ export interface Room {
   gramophone: GramophoneProp;
   tv: TvProp;
   projector: ProjectorProp;
+  coffee: CoffeeBar;
   fill: AmbientLight;
   /** The sconces, the chandelier and the picture lamps (props/fittings.ts). */
   fittings: Fittings;
   /** Shows or hides the room, all but its lights (see render/shown.ts). It is out of sight from the street. */
   show(shown: boolean): void;
+  /** Keeps the corn popping; `seconds` is a running clock. */
+  tick(seconds: number): void;
 }
 
 /** A doorway through a wall: centred `x` along it, `w` wide and `h` high, from the floor. */
@@ -140,8 +144,8 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   group.add(fill);
 
   const lamps = lights.lamps.map((pool) => lamp(mats, pool));
-  const gram = gramophone(mats), set = tv(mats), proj = projector(mats);
-  const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, tv: set, projector: proj, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {} };
+  const gram = gramophone(mats), set = tv(mats), proj = projector(mats), coffee = coffeeBar(mats), cart = popcornCart(mats);
+  const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, tv: set, projector: proj, coffee, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
 
   const make: Record<string, () => Prop> = {
     futon: () => futon(mats), ottoman: () => ottoman(mats),
@@ -150,6 +154,8 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set,
   };
   for (const item of LAYOUT) place(make[item.prop](), item.x, item.z, item.yaw, room);
+  place(coffee, COFFEE_BAR.x, COFFEE_BAR.z, Math.PI, room);
+  place(cart, POPCORN.x, POPCORN.z, Math.PI, room);
   for (const f of FIXTURES) room.boxes.push(boxAt(f.x, f.z, f.w, f.d, f.h));
   for (const clash of overlaps(room.boxes)) console.warn(`Room layout: colliders ${clash[0]} and ${clash[1]} overlap`);
 
@@ -180,6 +186,16 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     chandelier: [0, 0, H],
     paintings: hang.map(([which, x, y, z, yaw]) => ({ x, y, z, yaw, ...framed(which) })),
   }, dimmer);
+  // A little over the counter: a lamp for the coffee, and the cart's own on the heap under its roof.
+  const over = (at: [number, number, number], to: [number, number, number], angle: number, intensity: number): SpotLight => {
+    const light = new SpotLight(AMBER, 0, 5, angle, 0.7, 2);
+    light.position.set(...at); light.target.position.set(...to);
+    room.fittings.bulbs.push({ light, intensity });
+    return light;
+  };
+  const extra = [over([COFFEE_BAR.x, 2.75, COFFEE_BAR.z - 0.95], [COFFEE_BAR.x, 0.95, COFFEE_BAR.z - 0.2], 0.75, 5), over([POPCORN.x - 0.08, 1.5, POPCORN.z - 0.75], [POPCORN.x, 0.7, POPCORN.z - 0.4], 1.15, 0.6)];
+  const { attachBulbs } = room.fittings;
+  room.fittings.attachBulbs = () => { attachBulbs(); for (const l of extra) group.add(l, l.target); };
   mergeStatic(group);
   room.show = shower(group);
   return room;

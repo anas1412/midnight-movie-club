@@ -59,10 +59,10 @@ const WEAR: Wear = {
 };
 
 /** Round spectacles, nose, whiskers, bow tie and fingers. */
-function dress(rig: Rig, mats: Materials, prims: Prim[], hat?: Hat | null): void {
+function dress(rig: Rig, mats: Materials, prims: Prim[], hat?: Hat | null, plain = false): void {
   const h = rig.rest('head');
   // The arms lie along the sides of the head, in the fur, and hook down behind.
-  spectacles(rig.bone('head'), mats.brass, [0.066, 1.21 - h.y, 0.176 - h.z], 0.041, 0.34, [[1.222, 0.11, 0.013], [1.227, 0.07, 0.011], [1.23, 0.03, 0.01], [1.226, -0.02, 0.009], [1.205, -0.055, 0.004], [1.18, -0.07, -0.006]].map(([y, z, off]): V3 => [temple(prims, y, z) + off, y - h.y, z - h.z]));
+  if (!plain) spectacles(rig.bone('head'), mats.brass, [0.066, 1.21 - h.y, 0.176 - h.z], 0.041, 0.34, [[1.222, 0.11, 0.013], [1.227, 0.07, 0.011], [1.23, 0.03, 0.01], [1.226, -0.02, 0.009], [1.205, -0.055, 0.004], [1.18, -0.07, -0.006]].map(([y, z, off]): V3 => [temple(prims, y, z) + off, y - h.y, z - h.z]));
   snub(rig, [0, 1.164, 0.204], 0.0145, 0xc98a8a, 1.3);
   mouth(rig, prims, { from: [0, 1.134, 0.11], nose: -0.17, part: 0.1, sag: 0.07, lift: 0.22, round: 0.9, out: 0.0035, thick: 0.0016 });
   teeth(rig, [0, 1.115, 0.186], 0.0085, 0.015, mats.paper);
@@ -97,6 +97,6 @@ export function rabbit(): CharacterSpec {
     legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
     seatRise: 0.1,
     tailBones: 1,
-    dress: (rig, mats, hat) => dress(rig, mats, prims, hat),
+    dress: (rig, mats, hat, plain) => dress(rig, mats, prims, hat, plain),
   };
 }
