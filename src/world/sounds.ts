@@ -1,7 +1,7 @@
 import { smoothstep } from '../core/math';
 import { NOISES, noise, type Noise } from '../play/noises';
 import { madeFrom, string } from '../play/piano';
-import { ARCH, GROUND_FLOOR, HALL, UP } from './layout';
+import { ARCH, CLOCK, GROUND_FLOOR, HALL, UP } from './layout';
 
 /**
  * What is heard in the house: the clock, the front door shutting, applause, and each guest's own call as they laugh.
@@ -86,7 +86,7 @@ export interface Listener { at: Spot; right: { x: number; z: number }; door: num
 /** The way a sound leaves by: how dull, how loud, and from which side. */
 interface Way { into: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode }
 
-export const CLOCK_AT: Spot = { x: 3.92, y: 0, z: HALL.z0 + 0.2 };
+export const CLOCK_AT: Spot = { x: CLOCK.x, y: 0, z: CLOCK.z + 0.2 };
 const DOOR_AT: Spot = { x: 0, y: 0, z: GROUND_FLOOR.z1 - 0.05 };
 
 export class HouseSounds {

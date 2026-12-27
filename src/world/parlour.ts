@@ -32,8 +32,16 @@ export interface Parlour {
 
 /** Where the card table stands, by the front window, and how high its cloth is. */
 export const CARDS = { x: -3.93, z: 2.72, top: 0.7025 };
-/** The bookcase, the little table of books by the wing chair, before the fire, and the piano's stool. */
-export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, BOOKTABLE = { x: -2.32, z: -2.66 }, STOOL = { x: -0.62, z: GROUND_FLOOR.z0 + 1.0 };
+/** The fire: the middle of its hearth, on the left wall, a hand clear of the street window's curtain. */
+export const HEARTH = { x: GROUND_FLOOR.x0, z: -2.78 };
+/**
+ * The wing chair, its back to the piano, turned a little into the room; and the little table of books at its elbow, between
+ * the two and under the sconce. Nothing stands between the chair and the hall's wall: that is the way to the fire, the
+ * bookcase and the cards, and the widest guest has to get by (tests/fits.test.ts).
+ */
+export const WING = { x: -2.66, z: -3.34, yaw: -Math.PI / 2 + 0.45 }, BOOKTABLE = { x: -1.76, z: -3.68 };
+/** The bookcase, and the piano's stool. */
+export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, STOOL = { x: -0.62, z: GROUND_FLOOR.z0 + 1.0 };
 
 export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages): Parlour {
   const { x0, x1, z0, z1 } = GROUND_FLOOR, H = HALL.height;
@@ -64,12 +72,11 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   }
 
   const into = { group, boxes, seats };
-  const fire = hearth(mats), HEARTH = { x: x0, z: -2.87 };
+  const fire = hearth(mats);
   place(fire, HEARTH.x, HEARTH.z, Math.PI / 2, into);
-  // The wing chair keeps the fire company, its back to the piano, turned a little into the room.
-  place(wingback(mats), -2.62, -3.33, -Math.PI / 2 + 0.38, into);
+  place(wingback(mats), WING.x, WING.z, WING.yaw, into);
   place(piano(mats), -0.62, z0, 0, into);
-  place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0.5, into);
+  place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0, into);
   place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
   place(bar(mats), ARCH.x, z0, 0, into);
   for (const x of [-0.62, 0.62]) place(stool(mats), ARCH.x + x, z0 + 0.83, 0, into);

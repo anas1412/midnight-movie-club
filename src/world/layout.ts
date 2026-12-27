@@ -64,7 +64,7 @@ export const SPAWN = { x: 0, z: 2.7, yaw: Math.PI };
  * The entrance hall, on the ground floor behind the front door: its floor plan, from the front
  * wall (with the door, on x = 0) back into the house. The cinema is over it.
  */
-export const HALL = { x0: -2.6, x1: 4.5, z0: -1.6, z1: 4.0, height: 3.1 };
+export const HALL = { x0: -2.6, x1: 4.5, z0: -1, z1: 4.0, height: 3.1 };
 
 /** The ground floor inside its outer walls: the hall, and the bar in an L behind it and down its left side (parlour.ts). */
 export const GROUND_FLOOR = { x0: -4.5, x1: 4.5, z0: -4, z1: 4 };
@@ -72,6 +72,8 @@ export const GROUND_FLOOR = { x0: -4.5, x1: 4.5, z0: -4, z1: 4 };
 export const PARTITION = 0.16;
 /** The arch from the hall to the bar, in the hall's back wall: its middle, and its size. */
 export const ARCH = { x: 2.55, w: 1.3, h: 2.42 };
+/** The tall clock, on the hall's back wall between the guest book and the arch: clear of the foot of the stairs. */
+export const CLOCK = { x: 1.4, z: HALL.z0 };
 
 /**
  * The stairs up from the hall: a flight along the right wall toward the front, a landing in the

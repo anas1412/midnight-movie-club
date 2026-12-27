@@ -11,7 +11,7 @@ import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { PianoKeys } from '../ui/keys';
 import { ARCH, COFFEE_BAR, GROUND_FLOOR, POPCORN } from '../world/layout';
-import { BOOKTABLE, CARDS, SHELVES, STOOL } from '../world/parlour';
+import { BOOKTABLE, CARDS, SHELVES, STOOL, WING } from '../world/parlour';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
 import type { HouseSounds, Spot } from '../world/sounds';
 import { BOOKS } from './books';
@@ -111,7 +111,7 @@ export class Pastimes {
     const at = (x: number, z: number): Seat => h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     this.stool = at(STOOL.x, STOOL.z);
     this.chairs = [at(CARDS.x, CARDS.z - 0.62), at(CARDS.x, CARDS.z + 0.62)];
-    this.wing = at(BOOKTABLE.x - 0.25, BOOKTABLE.z - 0.65);
+    this.wing = at(WING.x, WING.z);
     this.cards = new CardTable(h.mats);
     const on = new Group();
     on.position.set(CARDS.x, CARDS.top, CARDS.z); on.userData.dynamic = true; on.add(this.cards.group);

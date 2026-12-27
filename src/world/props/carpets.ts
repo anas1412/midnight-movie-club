@@ -21,7 +21,7 @@ export type CarpetImages = Record<Carpet, Texture>;
 /** Where each lies: which one, how wide (x, or z if `lengthwise`), and its middle. */
 export const LAID = {
   hall: { which: 'runner', width: 1.3, x: 0.2, z: 1.85, lengthwise: false },
-  bar: { which: 'runner', width: 0.95, x: -0.9, z: -2.38, lengthwise: true },
+  bar: { which: 'runner', width: 1.1, x: -0.9, z: -2.05, lengthwise: true },
   cinema: { which: 'rug', width: 4.2, x: 0, z: -0.5, lengthwise: true },
 } as const;
 

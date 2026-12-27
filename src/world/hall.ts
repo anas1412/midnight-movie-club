@@ -6,8 +6,8 @@ import { mergeStatic } from '../render/merge';
 import type { Quality } from '../render/quality';
 import { shower } from '../render/shown';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
-import { ARCH, DOORWAY, GROUND_FLOOR, HALL, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
-import { buildParlour } from './parlour';
+import { ARCH, CLOCK, DOORWAY, GROUND_FLOOR, HALL, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
+import { buildParlour, HEARTH } from './parlour';
 import { PALETTE, type Prop } from './prop';
 import { framed, painting, type Painting, type PaintingImages } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
@@ -117,31 +117,31 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
     book: face(book.x, DESK.y + Math.cos(DESK.slope) * 0.062, book.z + 0.02 + Math.sin(DESK.slope) * 0.062, 0.4, Math.PI / 2 - DESK.slope),
     phone: face(card.x, 1.42, card.z + 0.04, 0.5),
   };
-  // A clock between the arch and the stairs, telling the real time, and a hat stand by the door.
+  // A clock between the guest book and the arch, telling the real time, and a hat stand by the door.
   const tall = clock(mats);
-  place(tall, 3.92, z0, 0, { group, boxes, seats });
+  place(tall, CLOCK.x, CLOCK.z, 0, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
   const parlour = buildParlour(mats, group, boxes, seats, carpets);
 
   // The lantern over the middle of the hall, round the light that hangs in it.
   const hang = new Group();
-  hang.position.set(cx - 0.4, H, 1.1);
+  hang.position.set(cx - 0.4, H, cz - 0.1);
   hallLantern(mats, hang);
   group.add(hang);
   lantern.position.set(hang.position.x, H - 0.7, hang.position.z);
 
   // Paintings on the left wall either side of the mirror, and one over the fire in the bar.
-  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['venus', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, -2.87, Math.PI / 2]];
+  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['venus', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2]];
   hangs.forEach(([which, x, y, z, yaw], i) => {
     const p = painting(mats, paintings, which, i === 1);
     p.position.set(x, y, z); p.rotation.y = yaw;
     group.add(p);
   });
 
-  // A pair of sconces on the back wall, facing the door, the bar's own, and a picture lamp over each painting:
+  // A sconce over the telephone's side of the back wall and one by the foot of the stairs, facing the door, the bar's own, and a picture lamp over each painting:
   // lit whenever the hall is, so they glow steady.
   const lit = fittings(mats, group, {
-    sconces: [[-1.2, z0, 0], [1.45, z0, 0], ...parlour.sconces],
+    sconces: [[-1.2, z0, 0], [3.92, z0, 0], ...parlour.sconces],
     paintings: hangs.map(([which, x, y, z, yaw]) => ({ x, y, z, yaw, ...framed(which) })),
   }, float(1));
 

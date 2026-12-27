@@ -1,0 +1,76 @@
+import { AmbientLight, MeshBasicMaterial, PointLight, SpotLight, Texture } from 'three';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CAST } from '../src/characters/cast';
+import { radiusOf } from '../src/characters/gesture';
+import { Rig } from '../src/characters/rig';
+import { standPoint, type Seat } from '../src/player/seats';
+import type { Materials } from '../src/render/materials/library';
+import { quality } from '../src/render/quality';
+import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders';
+import { buildHall, GROUND_BOUNDS, PROPS } from '../src/world/hall';
+import { ARCH, CLOCK, COFFEE_BAR, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
+import { BOOKTABLE, HEARTH, SHELVES } from '../src/world/parlour';
+import { buildRoom, ROOM } from '../src/world/room';
+
+/** The house, built as the game builds it but with nothing to paint on: only where things stand matters here. */
+const plain = new MeshBasicMaterial();
+const mats = new Proxy({}, { get: (_, k) => (k === 'maps' ? () => ({}) : ['wood', 'velvet', 'leather', 'felt', 'glow'].includes(String(k)) ? () => plain : plain) }) as unknown as Materials;
+const anyPicture = new Proxy({}, { get: () => new Texture() }) as never;
+const ink: object = new Proxy(() => ink, { get: (_, k) => (k === 'data' ? new Uint8ClampedArray(4 << 20) : k === Symbol.toPrimitive ? () => 0 : ink), set: () => true, apply: () => ink });
+
+interface Floor { boxes: Box[]; bounds: Bounds; seats: Seat[]; from: { x: number; z: number } }
+let below: Floor, above: Floor;
+beforeAll(() => {
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) });
+  const hall = buildHall(mats, quality, new PointLight(), anyPicture, anyPicture);
+  below = { boxes: hall.boxes, bounds: GROUND_BOUNDS, seats: hall.seats, from: { x: 0, z: 2.5 } };
+  const lights = { fill: new AmbientLight(), lamps: [new SpotLight(), new SpotLight()], hall: new PointLight(), porch: new SpotLight(), moon: new SpotLight() } as never;
+  const room = buildRoom(mats, quality, lights, anyPicture, anyPicture, new Texture());
+  above = { boxes: room.boxes, bounds: ROOM, seats: room.seats, from: SPAWN };
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const STEP = 0.04;
+/** Everywhere someone `r` wide can walk to, by the collisions the game itself uses. */
+function ground(f: Floor, r: number): { x: number; z: number }[] {
+  const free = (i: number, j: number): boolean => {
+    const p = { x: i * STEP, z: j * STEP };
+    pushOut(p, r, f.boxes, f.bounds);
+    return Math.hypot(p.x - i * STEP, p.z - j * STEP) < 1e-6;
+  };
+  const start: [number, number] = [Math.round(f.from.x / STEP), Math.round(f.from.z / STEP)], seen = new Set([start.join()]), todo = [start], out: { x: number; z: number }[] = [];
+  for (let at = todo.pop(); at; at = todo.pop()) {
+    out.push({ x: at[0] * STEP, z: at[1] * STEP });
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n: [number, number] = [at[0] + a, at[1] + b];
+      if (!seen.has(n.join()) && free(...n)) { seen.add(n.join()); todo.push(n); }
+    }
+  }
+  return out;
+}
+const guests = CAST.map((make) => { const g = make(); return [g.name, radiusOf(new Rig(g.bones))] as const; });
+
+describe.each(guests)('the %s', (_name, r) => {
+  const near = (walked: { x: number; z: number }[], x: number, z: number): number => Math.min(...walked.map((p) => Math.hypot(p.x - x, p.z - z)));
+  it('can get to everything on the ground floor', () => {
+    const walked = ground(below, r);
+    const { book, phone } = PROPS;
+    for (const [what, x, z, reach] of [
+      ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
+      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
+      ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
+    ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
+    for (const s of below.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
+  });
+  it('can get to everything in the cinema', () => {
+    const walked = ground(above, r);
+    expect(near(walked, COFFEE_BAR.x, COFFEE_BAR.z - 0.4)).toBeLessThan(0.9);
+    expect(near(walked, POPCORN.x, POPCORN.z - 0.5)).toBeLessThan(0.9);
+    for (const s of above.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
+  });
+});
+
+it('has no furniture standing inside other furniture downstairs', () => {
+  expect(overlaps(below.boxes.filter((b) => !b.wall)).map(([a, b]) => [below.boxes[a], below.boxes[b]])).toEqual([]);
+  expect(CLOCK.z).toBe(HALL.z0);
+});
