@@ -10,16 +10,11 @@ import type { Fabric } from './tailoring/wear';
 import { bodyOf, CUFF, SOCK } from './worn';
 
 export interface BuiltCharacter {
-  /** Skin without fur: everything not hidden under clothes. */
   skin: BufferGeometry;
-  /** The furred part of the skin, drawn again for each fur shell. */
   fur: BufferGeometry;
-  /** The clothes, one mesh for each cloth, and the cloth of each. */
   garments: BufferGeometry[];
   fabrics: Fabric[];
-  /** Fewer triangles over the same points, to be seen from across the room (lighter.ts). */
   far: { skin: Uint32Array; fur: Uint32Array; garments: Uint32Array[] };
-  /** Each button: the bone it rides on, and where it sits and which way it faces in the rest pose. */
   buttons: Outfit['buttons'];
 }
 
@@ -28,17 +23,10 @@ const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Whether a point is too far from one of the small shapes of a hand or foot for it to matter there. */
 const away = (p: Prim, x: number, y: number, z: number): boolean => p.fine && (x < p.min[0] - 0.05 || x > p.max[0] + 0.05 || y < p.min[1] - 0.05 || y > p.max[1] + 0.05 || z < p.min[2] - 0.05 || z > p.max[2] + 0.05);
 
-/**
- * Skin weights for a point: each bone pulls in proportion to how close the
- * point is to that bone's shapes. Shapes on the far side of the body are
- * ignored so one leg never drags the other.
- */
 export function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, skinIndex: Float32Array, skinWeight: Float32Array, at: number, scratch: Float32Array): void {
   scratch.fill(0);
-  // A tail bends evenly along its length: each place is shared by the two bones whose middles it lies between.
   let near: Prim | null = null, gap = 0.004;
   for (const p of body) if (p.along && p.min[1] - 0.01 < y && p.max[1] + 0.01 > y && p.min[2] - 0.01 < z && p.max[2] + 0.01 > z) { const d = Math.abs(p.dist(x, y, z)); if (d < gap) { gap = d; near = p; } }
   if (near) {
@@ -50,7 +38,6 @@ export function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, s
   for (const p of body) {
     if (p.paint || p.carve || away(p, x, y, z)) continue;
     const d = Math.max(p.dist(x, y, z), 0);
-    // Fingers are thin: what pulls on them lets go over a shorter way.
     const soft = p.bone.startsWith('hand') ? 0.005 : 0.02, pull = soft / (0.02 * (d + soft));
     let w = pull * pull;
     if (p.side !== 0) w *= Math.max(0, Math.min(1, 0.5 + (p.side * x) / 0.05));
@@ -76,7 +63,6 @@ export function weigh(body: Prim[], rig: Rig, x: number, y: number, z: number, s
 
 function toGeometry(m: SurfaceMesh, indices: Uint32Array, body: Prim[], rig: Rig): BufferGeometry {
   const count = m.positions.length / 3;
-  // Whole numbers, kept as floats: a shader built ahead expects floats (ANGLE, on Windows), and was built again for anything else.
   const skinIndex = new Float32Array(count * 4), skinWeight = new Float32Array(count * 4);
   const scratch = new Float32Array(rig.skeleton.bones.length);
   for (let i = 0; i < count; i++) weigh(body, rig, m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2], skinIndex, skinWeight, i, scratch);
@@ -89,19 +75,12 @@ function toGeometry(m: SurfaceMesh, indices: Uint32Array, body: Prim[], rig: Rig
   return g;
 }
 
-/**
- * The body's surface. The head, the hands, the feet and the tail are meshed on their own, finer; all but the tail with the last stretch
- * of the neck or limb it grows from blended in, and cut off where that runs into the rest. A tail comes out through the clothes, so its root is never seen.
- * The head and the body meet at `collar`, the foot of the collar: above it the join would show on a bare neck.
- */
 function surfaceOf(spec: CharacterSpec, cell: number, collar: number): SurfaceMesh {
   const onHead = (p: Prim): boolean => /^(head|ear)/.test(p.bone), ofTail = (p: Prim): boolean => !!p.along;
   const whole = meshField({ prims: spec.body.filter((p) => !p.fine && !onHead(p) && !ofTail(p)) }, cell), parts = [whole];
   const tail = spec.body.filter(ofTail);
-  // As fine as its thin end needs.
   if (tail.length) parts.push(meshField({ prims: tail }, Math.max(cell * 0.3, Math.min(cell * 0.7, Math.min(...tail.flatMap((p) => p.radii!)) * 0.8))));
   const ends = ['L', 'R'].flatMap((s) => [[`hand${s}`, `fore${s}`], [`foot${s}`, `shin${s}`]].map(([end, limb]) => ({ limb, size: 0.21, back: 0.075, from: -0.062, upTo: -0.033, prims: spec.body.filter((p) => p.fine && p.bone === end) })));
-  // How far along the neck from its top the collar's foot is. The skin under the clothes is dropped below that, so the two need not overlap.
   const foot = collar - (spec.body.find((p) => p.name === 'neck')?.ends?.[1][1] ?? collar);
   for (const { limb, size, back: d, from: start, upTo, prims } of [...ends, { limb: 'neck', size: 0.46, back: 0.04 - foot, from: -0.018 + foot, upTo: 0.003 + foot, prims: spec.body.filter(onHead) }]) {
     const arm = spec.body.find((p) => p.name === limb);
@@ -114,7 +93,6 @@ function surfaceOf(spec: CharacterSpec, cell: number, collar: number): SurfaceMe
     const kept: number[] = [];
     for (let t = 0; t < m.indices.length; t += 3) if (beyond(m.indices[t]) && beyond(m.indices[t + 1]) && beyond(m.indices[t + 2])) kept.push(m.indices[t], m.indices[t + 1], m.indices[t + 2]);
     parts.push({ ...m, indices: new Uint32Array(kept) });
-    // What the rest of the body has there is the same surface over again: it goes.
     const left: number[] = [], under = (i: number): boolean => {
       const x = whole.positions[i * 3] - b[0], y = whole.positions[i * 3 + 1] - b[1], z = whole.positions[i * 3 + 2] - b[2], on = x * way[0] + y * way[1] + z * way[2];
       return on > upTo && on < 0.13 && x * x + y * y + z * z - on * on < (arm.radii![1] * 1.5) ** 2;
@@ -134,10 +112,6 @@ function surfaceOf(spec: CharacterSpec, cell: number, collar: number): SurfaceMe
   return { positions: join((m) => m.positions), normals: join((m) => m.normals), indices };
 }
 
-/**
- * What a tailor keeps at hand between one fitting and the next: the last few bodies and the last few suits as they were
- * made. Another hat needs neither made again, and another suit no other body.
- */
 export class Bench {
   private bodies = new Map<string, SurfaceMesh>();
   private suits = new Map<string, Outfit>();
@@ -147,12 +121,10 @@ export class Bench {
     if (shelf.size > 6) shelf.delete(shelf.keys().next().value!);
     return it;
   }
-  // Copies are handed out: what is built goes to another thread, buffers and all.
   body(key: string, make: () => SurfaceMesh): SurfaceMesh { const m = this.at(this.bodies, key, make); return { positions: m.positions.slice(), normals: m.normals.slice(), indices: m.indices.slice() }; }
   suit(key: string, make: () => Outfit): Outfit { const o = this.at(this.suits, key, make); return { ...o, meshes: o.meshes.map((m) => ({ ...m, geometry: m.geometry.clone() })) }; }
 }
 
-/** Generates every mesh of a character from its description. With a `bench`, what it still has of the last ones is used again. */
 export function buildCharacter(guest: CharacterSpec, rig: Rig, cell: number, bench?: Bench): BuiltCharacter {
   const { gloves, shoes, ...cloth } = guest.wear, sew = (): Outfit => dressUp(measure(guest, rig), guest.wear, cell * 0.55);
   const outfit = bench ? bench.suit(`${guest.name} ${cell} ${!!shoes} ${JSON.stringify(cloth)}`, sew) : sew(), spec = { ...guest, body: bodyOf(guest) };
@@ -163,7 +135,6 @@ export function buildCharacter(guest: CharacterSpec, rig: Rig, cell: number, ben
   const skin = toGeometry(m, m.indices, spec.body, rig), bones = spec.bones.map((b) => b.name);
   const nearest = skin.getAttribute('skinIndex'), shoulder = rig.rest('armL'), wrist = rig.rest('handL').clone().sub(shoulder), reach = wrist.length();
   wrist.normalize();
-  /** How far a point of the body is past the edge of the clothes, in metres: negative under them. */
   const bare = (i: number, x: number, y: number, z: number): number => {
     const bone = bones[nearest.getX(i)], b = outfit.bare;
     if (/^(arm|fore|hand)/.test(bone)) return b.sleeve === null ? 1 : (Math.abs(x) - shoulder.x) * wrist.x + (y - shoulder.y) * wrist.y + (z - shoulder.z) * wrist.z - b.sleeve;
@@ -184,16 +155,13 @@ export function buildCharacter(guest: CharacterSpec, rig: Rig, cell: number, ben
     });
     colors[i * 3] = r / total; colors[i * 3 + 1] = g / total; colors[i * 3 + 2] = b / total;
     const past = bare(i, x, y, z);
-    // How far past the top of a sock or the end of a glove, for a leg or an arm that has one on.
     const bone = bones[nearest.getX(i)];
     const worn = spec.wear.shoes && /^(shin|foot)/.test(bone) ? y - spec.legs.ankle - SOCK : spec.wear.gloves && /^(fore|hand)/.test(bone) ? reach - CUFF - ((Math.abs(x) - shoulder.x) * wrist.x + (y - shoulder.y) * wrist.y + (z - shoulder.z) * wrist.z) : 1;
     covered[i] = past < -0.012 || worn < -0.012 ? 1 : 0;
     const hat = spec.furMask ? spec.furMask(x, y, z) : 1;
-    // Fur lies flat where it comes out from under cloth, and inside a sock or a glove.
     fur[i] = (f / total) * smooth(-0.004, 0.022, past) * smooth(0.0, 0.015, hat) * smooth(-0.004, 0.012, worn);
   }
 
-  // Drop skin that is fully under clothing, so it can never poke through.
   const skinIdx: number[] = [], furIdx: number[] = [];
   for (let t = 0; t < m.indices.length; t += 3) {
     const a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];

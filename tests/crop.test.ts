@@ -14,7 +14,6 @@ describe('the part of the picture a mirror covers', () => {
     for (const corner of glass) {
       const p = corner.clone().project(camera), sx = (p.x + 1) / 2, sy = (1 - p.y) / 2;
       const q = corner.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(cropped.projectionMatrix);
-      // The same point, found through the crop and through the whole picture.
       expect((q.x + 1) / 2).toBeCloseTo((sx - crop.x) / crop.w, 5);
       expect((1 - q.y) / 2).toBeCloseTo((sy - crop.y) / crop.h, 5);
       if (sx > 0 && sx < 1) { expect(sx).toBeGreaterThanOrEqual(crop.x); expect(sx).toBeLessThanOrEqual(crop.x + crop.w); }

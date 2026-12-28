@@ -1,4 +1,3 @@
-/** The game's top-level states and the moves allowed between them. */
 export type GameState = 'title' | 'room' | 'paused' | 'theatre';
 
 const ALLOWED: Record<GameState, readonly GameState[]> = {
@@ -18,7 +17,6 @@ export class StateMachine {
     return ALLOWED[this.current].includes(to);
   }
 
-  /** Moves to `to` if allowed. Returns whether the state changed. */
   go(to: GameState): boolean {
     if (!this.can(to)) return false;
     const from = this.current;

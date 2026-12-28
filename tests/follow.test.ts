@@ -8,7 +8,6 @@ import { boxFor, heightsOf } from '../src/show/player';
 import { planeTransform } from '../src/show/stage';
 import { clockFace } from '../src/ui/strip';
 
-/** A player that takes `slow` milliseconds to come up after a start or a jump, and runs `drift` too fast. */
 class Pretend {
   at = 0; rate = 1; skips = true; silent = false; playing = false; busy = 0; slow = 400; drift = 0; deaf = 0; stuck = false;
   seeks: number[] = []; rates: number[] = []; reloads = 0;
@@ -71,7 +70,6 @@ describe('keeping a player with the room', () => {
 
 it('reads the host\'s clock from the quickest answer', () => {
   const c = new RoomClock();
-  // The host is 5000 ahead. The slow answers were held up on one leg only.
   c.answer(0, 5010, 20); c.answer(1000, 6700, 1720); c.answer(2000, 7010, 2900);
   expect(c.offset).toBeCloseTo(5000);
   expect(c.reset()).toBeCloseTo(5000); expect(c.offset).toBe(0);
@@ -95,7 +93,6 @@ it('offers only the heights a video comes in', () => {
   expect(heightsOf(['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny', 'auto'])).toEqual([1080, 720, 480]);
   expect(heightsOf(['large', 'medium', 'small', 'tiny', 'auto'])).toEqual([480]);
   expect(heightsOf(['medium', 'small', 'tiny', 'auto', 7])).toEqual([]);
-  // The same number of the screen's own pixels, however it is scaled, and never lower than YouTube allows.
   expect([boxFor(1080, 1), boxFor(1080, 1.25), boxFor(480, 2), boxFor(480, 3)]).toEqual([{ w: 1920, h: 1080 }, { w: 1536, h: 864 }, { w: 400, h: 225 }, { w: 356, h: 200 }]);
 });
 

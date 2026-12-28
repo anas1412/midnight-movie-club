@@ -3,23 +3,16 @@ import type { Rig } from '../rig';
 import { ellipsoid, type Prim, type V3 } from '../sdf';
 import { surface } from './fittings';
 
-/**
- * Tails. One smooth line through the joints, with a thickness that swells and tapers along it, cut into a
- * stretch for each bone: the stretches meet exactly, so nothing shows where one bone ends and the next begins.
- */
 export interface Tail {
   prims: Prim[];
-  /** A place along it, `u` in bones from the root: the middle, which way it runs, and its radius. */
   at(u: number): { p: Vector3; t: Vector3; r: number };
 }
 
 const { sin, cos, PI, max, min, hypot, sqrt } = Math;
 
-/** `radii` are at the joints, the tip's last. `rings` are bands of another colour: where, how long, and which. */
 export function tailOf(joints: V3[], radii: number[], look: { color: number; fur: number; rings?: { at: number; long: number; color: number; fur?: number }[] }): Tail {
   const n = joints.length - 1, line = new CatmullRomCurve3(joints.map((j) => new Vector3(...j)), false, 'centripetal'), CUTS = 9;
   const width = (u: number): number => {
-    // Through the radii without a corner at any of them.
     const i = min(n - 1, Math.floor(u)), f = u - i, r = (k: number): number => radii[max(0, min(n, k))], a = r(i), b = r(i + 1), m0 = (b - r(i - 1)) / 2, m1 = (r(i + 2) - a) / 2;
     return max(0.002, (2 * f ** 3 - 3 * f * f + 1) * a + (f ** 3 - 2 * f * f + f) * m0 + (3 * f * f - 2 * f ** 3) * b + (f ** 3 - f * f) * m1);
   };
@@ -49,7 +42,6 @@ export function tailOf(joints: V3[], radii: number[], look: { color: number; fur
   return { prims, at };
 }
 
-/** A flight feather's two vanes, seen from above: barbs slanting out from the shaft, and dark bars across if it has them. */
 function vane(color: number, edge: number, bars: number | null): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 512;
@@ -65,21 +57,18 @@ function vane(color: number, edge: number, bars: number | null): CanvasTexture {
   return t;
 }
 
-export interface Fan { root: V3; /** How far below level it points, radians. */ drop: number; count: number; long: number; wide: number; spread: number; color: number; edge: number; bars?: number; /** How much shorter the outermost are than the middle one. */ step: number }
+export interface Fan { root: V3; drop: number; count: number; long: number; wide: number; spread: number; color: number; edge: number; bars?: number; step: number }
 
-/** The short feathers over the root of a fan: flat like it, wide where they leave the body, tapering out along the top of it. */
 export function coverts(f: Fan, color: number): Prim {
   const s = sin(f.drop), c = cos(f.drop), out = f.long * 0.12;
   return ellipsoid('coverts', 'tail0', [0, f.root[1] - s * out + c * 0.004, f.root[2] - c * out - s * 0.004], [f.wide * 0.78, 0.017, f.long * 0.34], { color, fur: 0.55, k: 0.03, axes: [[1, 0, 0], [0, c, -s], [0, -s, -c]] });
 }
 
-/** A bird's tail: flat feathers laid over one another, the middle one on top, all on one bone. */
 export function tailFan(rig: Rig, f: Fan): void {
   const bone = rig.bone('tail0'), rest = rig.rest('tail0'), half = (f.count - 1) / 2, back = new Vector3(0, -sin(f.drop), -cos(f.drop)), up = new Vector3(0, cos(f.drop), -sin(f.drop)), across = new Vector3(-1, 0, 0);
   const vanes = new MeshStandardMaterial({ map: vane(f.color, f.edge, f.bars ?? null), roughness: 0.62 }), quill = new MeshStandardMaterial({ color: new Color(f.color).multiplyScalar(1.5).addScalar(0.006), roughness: 0.7 });
   for (let i = 0; i < f.count; i++) {
     const o = i - half, k = Math.abs(o) / half, long = f.long * (1 - f.step * k * k), turn = -o * f.spread;
-    // Narrow at the root, widest near the end, and rounded off there.
     const shape = (t: number): number => (f.wide / 2) * (0.42 + 0.58 * sin(min(1, t * 1.35) * PI / 2)) * (t > 0.86 ? sqrt(max(0, 1 - ((t - 0.86) / 0.14) ** 2)) : 1);
     const blade = surface(22, 14, (r, c) => { const a = c * PI * 2, w = shape(r); return [cos(a) * w, 0.0011 * sin(a) - 9 * (cos(a) * w) ** 2 + 0.03 * long * sin(r * PI), r * long]; }, true);
     const uv = blade.getAttribute('uv');

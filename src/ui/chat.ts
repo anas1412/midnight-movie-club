@@ -1,14 +1,9 @@
 const LIMIT = 200, KEEP = 7, LINGER = 14000;
 
-/** Trims what someone typed to one clean line, or returns '' when there is nothing to say. */
 export function tidy(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, LIMIT);
 }
 
-/**
- * Text chat for a shared room: a few recent lines in the corner that fade
- * after a while, and a line to type in. Text is always set as text, never as markup.
- */
 export class Chat {
   private log: HTMLElement;
   private field: HTMLInputElement;
@@ -53,7 +48,6 @@ export class Chat {
     this.done();
   }
 
-  /** Adds a line. `who` is the guest's name; an empty name makes it a notice. */
   add(who: string, text: string): void {
     const line = document.createElement('div');
     line.className = who ? 'chat-line' : 'chat-line chat-notice';

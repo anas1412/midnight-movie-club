@@ -84,7 +84,6 @@ describe('what is heard of a guest', () => {
     expect(heard).toEqual([true, false]);
     run('laugh', 0, 0.8); run(null, 0, 1);
     expect(heard).toEqual([true, false, true, false]);
-    // Seen first when nearly over, as by somebody who has only just come in.
     run('laugh', 2, LASTS.laugh); run(null, 0, 1);
     expect(heard).toHaveLength(4);
   });
@@ -97,7 +96,6 @@ describe('what is heard of a guest', () => {
       for (let t = 0; t < LASTS.applaud; t += DT) { a.update(DT, { ...m, emote: { what: 'applaud', t } }); apart.push(at('handL', v).distanceTo(at('handR', w))); }
       expect(claps.length).toBeGreaterThan(6);
       for (const i of claps) {
-        // The moment they are nearest, within a tenth of a second either way, is this one or the frame before.
         const from = Math.max(0, i - 12), near = apart.slice(from, i + 13), nearest = from + near.indexOf(Math.min(...near));
         expect(Math.abs(nearest - i)).toBeLessThanOrEqual(1);
       }

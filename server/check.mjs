@@ -1,8 +1,3 @@
-// Checks a running broker speaks the PeerJS server protocol the game relies on.
-// Usage: node check.mjs [http://127.0.0.1:9000] [--origin=<allowed page origin>] [--sweep]
-// Start a local one first with `npm run dev`. Against the deployed one, pass an origin it allows.
-// --sweep adds a two-minute check that a silent name is let go and a heartbeating one kept.
-
 import WebSocket from 'ws';
 
 const args = process.argv.slice(2), sweep = args.includes('--sweep');
@@ -12,7 +7,6 @@ const wsBase = `${base.protocol === 'https:' ? 'wss' : 'ws'}://${base.host}/peer
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
-/** Opens a socket as name `id` with `token`; resolves with it and its received messages. */
 function open(id, token, origin = allowed) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`${wsBase}&id=${id}&token=${token}&version=1.5.5`, { headers: { Origin: origin } });
@@ -57,7 +51,6 @@ b.ws.send('{"type":"HEARTBEAT"}');
 await pause(300);
 check(b.ws.readyState === WebSocket.OPEN, 'a heartbeat keeps the socket open');
 
-// The same browser comes back with its own token while its old socket lingers: it takes over.
 const again = await open('room-A', 'tokA');
 await pause(300);
 check(types(again.got).join() === 'OPEN', 'the holder coming back with its token gets its name again');
@@ -75,7 +68,6 @@ check(refused || process.env.ANY_ORIGIN === '1', 'a page from another site is re
 for (const s of [b, next, thief]) s.ws.close();
 
 if (sweep) {
-  // A crashed browser sends nothing and never closes its socket: its name must be let go.
   const live = await open('sweep-live', 'l'), silent = await open('sweep-silent', 's');
   const t0 = Date.now();
   let silentGone = -1;

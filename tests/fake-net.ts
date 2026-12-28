@@ -1,18 +1,3 @@
-/**
- * A pretend PeerJS for tests: brokers that hand out names, and data links between
- * peers, all in memory and driven by Vitest's fake timers. It behaves like PeerJS 1.5.5
- * and the `peer` 1.0.2 server where the session depends on it (read from their source):
- *
- * - A name already held gives the newcomer an 'unavailable-id' error and destroys it.
- * - A link to a name nobody holds gives the caller a 'peer-unavailable' error after the
- *   broker's expire timeout (5 s).
- * - A name whose holder crashed stays held until the broker misses its heartbeats
- *   (`linger`); links to it never open.
- * - A peer whose line to the broker drops keeps its links and emits 'disconnected';
- *   `reconnect` takes the same name back unless someone else holds it now.
- * - A link closed on one side closes on the other, unless the network between them is cut.
- */
-
 type Handler = (...args: unknown[]) => void;
 
 class Emitter {
@@ -31,7 +16,6 @@ const HOP = 10, EXPIRE = 5000;
 export class FakeConn extends Emitter {
   open = false;
   other: FakeConn | null = null;
-  /** True while the network between the two ends carries nothing. */
   cut = false;
   constructor(public owner: FakePeer, public peer: string) { super(); }
 
@@ -51,7 +35,6 @@ export class FakeConn extends Emitter {
   }
 }
 
-/** One end of a call. What is sent on it is the same object at both ends, so a test can tell whose it is. */
 export class FakeCall extends Emitter {
   other: FakeCall | null = null;
   constructor(public peer: string, public sending: unknown, public metadata?: unknown) { super(); }
@@ -69,7 +52,6 @@ export class FakeCall extends Emitter {
   }
 }
 
-/** A pretend studio (src/net/studio.ts): rooms by name, and what each browser in them sends. `up` false is a site without it, or one whose free allowance is spent. */
 export class FakeStudios {
   up = true;
   inside = new Map<string, Set<FakeStudio>>();
@@ -96,7 +78,6 @@ export class FakeStudio {
     return true;
   }
   leave(): void { this.all.inside.get(this.room)?.delete(this); this.stir(); this.id = this.room = ''; this.myFilm = null; }
-  /** Let go by the server. */
   drop(): void { this.leave(); this.onGone(); }
   private find(id: string): FakeStudio | undefined { return [...(this.all.inside.get(this.room) ?? [])].find((s) => s.id === id); }
   wantVoices: string[] = [];
@@ -109,13 +90,9 @@ export class FakeStudio {
 }
 
 export class FakeNet {
-  /** Every call ever placed, for tests that count them. */
   calls: FakeCall[] = [];
-  /** Names held on each broker. */
   names = new Map<string, Map<string, FakePeer>>([['own', new Map()], ['public', new Map()]]);
-  /** Brokers that answer. */
   up = new Set(['own', 'public']);
-  /** How long a crashed holder keeps its name. */
   linger = 75000;
   peers: FakePeer[] = [];
   private next = 0;
@@ -124,7 +101,6 @@ export class FakeNet {
 
   holder(broker: string, id: string): FakePeer | undefined { return this.names.get(broker)?.get(id); }
 
-  /** The browser running `peer` crashed: its links fall silent, and its name stays taken for `linger`. */
   crash(peer: FakePeer): void {
     peer.crashed = true;
     for (const c of peer.conns) c.cut = true;
@@ -132,7 +108,6 @@ export class FakeNet {
     setTimeout(() => { if (this.holder(broker, id) === peer) this.names.get(broker)!.delete(id); }, this.linger);
   }
 
-  /** The network under `browser` goes (`true`) or comes back: its links fall silent and its lines to the broker drop. */
   cut(browser: Browser, on: boolean): void {
     browser.offline = on;
     for (const peer of this.peers) {
@@ -142,13 +117,11 @@ export class FakeNet {
     }
   }
 
-  /** A PeerJS class for one browser: every peer it makes shares that browser's network. */
   peerClass(browser: Browser): typeof FakePeer {
     return class extends FakePeer { constructor(a?: string | { host?: string }, b?: { host?: string }) { super(a, b, browser); } };
   }
 }
 
-/** One browser: its peers share its network. */
 export interface Browser { offline: boolean }
 
 export class FakePeer extends Emitter {
@@ -191,7 +164,6 @@ export class FakePeer extends Emitter {
     this.emit('open', this.id);
   }
 
-  /** The line to the broker drops; links stay. The broker forgets the name at once, as `peer` does on a closed socket. */
   dropLine(): void {
     if (this.disconnected || this.destroyed) return;
     const names = FakePeer.net.names.get(this.broker)!;
@@ -240,7 +212,6 @@ export class FakePeer extends Emitter {
     }, HOP);
     return conn;
   }
-
 
   destroy(): void {
     if (this.destroyed) return;

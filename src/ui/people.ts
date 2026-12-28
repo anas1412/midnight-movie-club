@@ -1,10 +1,8 @@
 import { icon } from './icons';
 
 export interface Person {
-  /** Which guest of the cast they play. */
   i: number;
   name: string;
-  /** The guest's own name, for their portrait (public/faces). */
   guest: string;
   host: boolean;
   you: boolean;
@@ -12,7 +10,6 @@ export interface Person {
   muted: boolean;
 }
 
-/** A volume slider, 0..1. Its filled part follows `--at`. */
 export function slider(label: string, change: (volume: number) => void): HTMLInputElement {
   const s = document.createElement('input');
   s.type = 'range'; s.className = 'slider'; s.min = '0'; s.max = '100'; s.step = '5';
@@ -21,26 +18,17 @@ export function slider(label: string, change: (volume: number) => void): HTMLInp
   return s;
 }
 
-/**
- * Everyone else in the room, in the menu: their face, their name, and how loud they are for you.
- * All the way down is silent. It changes what you hear and nobody else.
- */
 export class People {
   private root: HTMLElement;
   private rows = new Map<number, HTMLElement>();
 
   constructor(parent: HTMLElement, private change: (i: number, volume: number, muted: boolean) => void, private give: (i: number) => void,
-    /** Hands the remote to guest `i`, or takes it back. */
     private hand: (i: number | null) => void) {
     this.root = document.createElement('div');
     this.root.className = 'people';
     parent.appendChild(this.root);
   }
 
-  /**
-   * `hosting`: this browser hosts the room, so each other person gets a crown that hands it to them.
-   * `remote`: a film is on. Whoever has its remote is marked, and if the person here `may`, they hand it on or take it back with it.
-   */
   show(list: Person[], hosting = false, remote: { holder: number; may: boolean } | null = null): void {
     this.root.replaceChildren();
     this.rows.clear();
@@ -88,7 +76,6 @@ export class People {
     }
   }
 
-  /** Lights up whoever is speaking. */
   speaking(i: number, on: boolean): void {
     this.rows.get(i)?.classList.toggle('lit', on);
   }

@@ -13,34 +13,27 @@ registerDtsDecoder();
 export interface Sound { n: number; code: string; name: string; channels: number; plays: boolean; chosen: boolean }
 export interface Look {
   long: number; width: number; height: number;
-  /** Every browser plays the picture as it is; this one can at least read it. */
   plays: boolean; reads: boolean;
   codec: string;
   sounds: Sound[];
-  /** Subtitles inside the file, by their number in it. */
   inside: { n: number; code: string; name: string }[];
 }
 export interface Job {
   id: string; key: string; plan: Plan;
-  /** Which sound, by its number, or 0 for none. */
   sound: number;
   title: string; long: number;
-  /** Every set of subtitles, with its lines where they are already known: the others are read out of the file. */
   tracks: { code: string; name: string; n?: number; cues?: Cue[] }[];
   pick: string;
 }
 export type ToPack = { do: 'look'; file: File } | { do: 'send'; job: Job } | { do: 'stop' };
 export type FromPack =
   | { say: 'look'; look: Look }
-  /** `ready` seconds of it can be watched. */
   | { say: 'sent'; ready: number }
   | { say: 'done' }
   | { say: 'failed'; why: string };
 
 const tell = (m: FromPack): void => postMessage(m);
-/** Seconds in a piece, at most: a picture is only cut where it starts afresh. */
 const PIECE = 8;
-/** H.264 with more than eight bits to a colour, which hardly any browser plays. */
 const DEEP = /^avc1\.(?:6e|7a|f4)/i;
 
 let input: Input | null = null, file: File | null = null, inside: MkvTrack[] = [];
@@ -64,7 +57,6 @@ async function look(f: File): Promise<Look> {
   };
 }
 
-/** Paints each picture over in ordinary colours: left as they are, those of an HDR film come out grey. */
 function plainColours(width: number, height: number): NonNullable<ConversionVideoOptions['process']> {
   const canvas = new OffscreenCanvas(width, height), pen = canvas.getContext('2d', { alpha: false })!;
   return (sample) => {
@@ -75,7 +67,6 @@ function plainColours(width: number, height: number): NonNullable<ConversionVide
 
 async function send(job: Job): Promise<void> {
   const { signal } = stop, put = (name: string, body: BodyInit): Promise<void> => putPiece(job.id, job.key, name, body, signal);
-  // What the subtitle menu can offer grows as they are read.
   const named = nameTracks(job.tracks), here: FilmTrack[] = [];
   const card = (whole: boolean): Promise<void> => put('film.json', JSON.stringify({ title: job.title, long: job.long, tracks: here, pick: job.pick, whole } satisfies FilmCard));
   const keep = async (i: number, cues: Cue[]): Promise<void> => {
@@ -90,9 +81,8 @@ async function send(job: Job): Promise<void> {
     for (const [i, t] of job.tracks.entries()) if (t.n !== undefined) await keep(i, found.get(t.n) ?? []);
     await card(true);
   });
-  reading.catch(() => { /* Told of below. */ });
+  reading.catch(() => {});
 
-  // Pieces go up one after another, each followed by the list that now has it.
   let line = Promise.resolve(), waiting = 0, list = '', sent = 0, broken: unknown = null;
   const up = (work: () => Promise<void>): void => {
     waiting++;
@@ -113,7 +103,6 @@ async function send(job: Job): Promise<void> {
         const { text, seconds, last } = listUpTo(list, sent, false);
         await put('list.m3u8', text);
         tell({ say: 'sent', ready: seconds });
-        // Well ahead of everyone, and faster than they watch: the line is shared with the voices.
         const took = (performance.now() - from) / 1000;
         if (seconds > 120 && took < last / 2) await new Promise((r) => setTimeout(r, Math.min(took, last / 2) * 600));
       });
@@ -137,7 +126,6 @@ async function send(job: Job): Promise<void> {
   });
   if (!conversion.utilizedTracks.includes(picture!)) throw new Refusal('This browser cannot convert that video. Share your screen instead');
   signal.addEventListener('abort', () => void conversion.cancel());
-  // In small steps: nothing is made faster than it can be sent, or it would all pile up in memory.
   for (let until = PIECE * 2; conversion.state !== 'done'; until += PIECE) { await conversion.execute({ until }); await drained(2); }
   await drained(0);
   await put('list.m3u8', listUpTo(list, sent, true).text);

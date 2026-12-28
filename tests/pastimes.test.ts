@@ -118,7 +118,6 @@ it('sets every book in pages that hold it', () => {
     expect(pages.length, b.title).toBeGreaterThan(3);
     expect(pages.length, b.title).toBeLessThan(40);
     for (const p of pages) { expect(p.lines.length, b.title).toBeGreaterThan(0); for (const l of p.lines) { expect(l.y).toBeLessThan(1030); expect(l.text).not.toMatch(/\[|undefined/); } }
-    // Nothing is lost on the way to the page.
     const words = (s: string): string => s.replace(/\s+/g, '');
     expect(words(pages.flatMap((p) => p.lines.map((l) => l.text)).join(''))).toBe(words(b.text.map((t) => t.replace(/^# /, '').replace(/\[(?:Key|Digit)(\w)\]/g, '$1')).join('')));
   }

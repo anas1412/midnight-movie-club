@@ -8,11 +8,6 @@ export interface SurfaceMesh {
 
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 
-/**
- * Turns a field into a triangle mesh with the surface-nets method: one vertex
- * per grid cell that the surface crosses, then each vertex is slid onto the
- * true surface and given the field's own gradient as its normal.
- */
 export function meshField(f: Field, cell: number): SurfaceMesh {
   const g = sample(f, cell);
   const { nx, ny, nz, data } = g;
@@ -81,7 +76,6 @@ export function meshField(f: Field, cell: number): SurfaceMesh {
     normals[i] = n[0]; normals[i + 1] = n[1]; normals[i + 2] = n[2];
   }
 
-  // Make the triangles face outward, whatever order the grid walk produced.
   const indices = new Uint32Array(idx);
   if (indices.length >= 3) {
     let vote = 0;

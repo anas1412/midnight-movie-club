@@ -6,7 +6,6 @@ import { palm } from '../src/world/props/comforts';
 const plain = new MeshBasicMaterial();
 const mats = { wood: () => plain, felt: () => plain, brass: plain } as unknown as Materials;
 
-/** How far a palm reaches each way, over its pot's rim. */
 function reach(options: Parameters<typeof palm>[1]): { x0: number; x1: number; z0: number; top: number } {
   const r = { x0: 0, x1: 0, z0: 0, top: 0 }, p = new Vector3();
   palm(mats, options).object.traverse((o) => {
@@ -27,7 +26,6 @@ describe('a palm in a corner', () => {
     expect(held.x0).toBeGreaterThan(-0.325);
     expect(held.x1).toBeLessThan(0.325);
     expect(held.z0).toBeGreaterThan(-0.39);
-    // It grows up instead of out, and never through the ceiling.
     expect(held.top).toBeGreaterThan(free.top - 0.1);
     expect(held.top).toBeLessThan(2.2);
   });

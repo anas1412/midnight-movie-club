@@ -4,23 +4,16 @@ import type { Materials } from '../render/materials/library';
 import { Steam } from '../render/steam';
 import { bottle, COUPE, glassware, TUMBLER } from '../world/props/bar';
 
-/** What the bar and the coffee machine serve. Every browser knows a drink by its place in this list: new ones go at the end. */
 export interface Drink {
   name: string;
-  /** What is in it, for the bar's card and its book. */
   of: string;
   glass: 'tumbler' | 'coupe' | 'cup' | 'demi';
   color: number;
-  /** How clear it is: 1 is water, 0 is milk. */
   clear: number;
   ice?: boolean;
-  /** What hangs on the rim or lies in it. */
   with?: 'orange' | 'lemon' | 'lime' | 'cherry';
-  /** Mixed in the shaker before it is poured. */
   shaken?: boolean;
-  /** Drawn from the coffee machine, and hot. */
   hot?: boolean;
-  /** The foam or cream on top. */
   top?: number;
 }
 
@@ -38,29 +31,23 @@ export const DRINKS: readonly Drink[] = [
   { name: 'Hot Chocolate', of: 'With whipped cream', glass: 'cup', color: 0x47220f, clear: 0, hot: true, top: 0xfbf4e6 },
   { name: 'Tea', of: 'With a slice of lemon', glass: 'cup', color: 0xa8501a, clear: 0.55, hot: true, with: 'lemon' },
 ];
-/** How many sips there are in a glass. */
 export const SIPS = 5;
 
-/** The inside of each glass, from the bottom up: how wide it is at a height. */
 const INSIDE: Record<Drink['glass'], [number, number][]> = {
   tumbler: [[0.0275, 0.009], [0.0325, 0.07]],
   coupe: [[0.004, 0.0805], [0.022, 0.087], [0.034, 0.0945], [0.0405, 0.106]],
   cup: [[0.016, 0.009], [0.031, 0.024], [0.0365, 0.044], [0.038, 0.056]],
   demi: [[0.013, 0.007], [0.0235, 0.018], [0.0275, 0.034], [0.0285, 0.042]],
 };
-/** How high each is held: where the hand goes round it. A coupe by its stem, the bowl resting on the hand. */
 export const GRIP: Record<Drink['glass'], number> = { tumbler: 0.04, coupe: 0.041, cup: 0.034, demi: 0.026 };
 export const RIM: Record<Drink['glass'], number> = { tumbler: 0.078, coupe: 0.116, cup: 0.064, demi: 0.049 };
-/** How far out the glass is where it is held, and at the rim. */
 export const HELD: Record<Drink['glass'], number> = { tumbler: 0.033, coupe: 0.0045, cup: 0.0375, demi: 0.029 };
 export const MOUTH: Record<Drink['glass'], number> = { tumbler: 0.035, coupe: 0.045, cup: 0.041, demi: 0.031 };
 
-/** China cups, from the foot up the outside and down the inside. */
 export const CHINA: Record<'cup' | 'demi', [number, number][]> = {
   cup: [[0, 0.004], [0.018, 0.004], [0.019, 0], [0.0225, 0], [0.0225, 0.006], [0.0335, 0.022], [0.0385, 0.042], [0.0405, 0.063], [0.0398, 0.064], [0.039, 0.063], [0.037, 0.043], [0.0315, 0.023], [0.016, 0.0085], [0, 0.008]],
   demi: [[0, 0.003], [0.014, 0.003], [0.015, 0], [0.018, 0], [0.018, 0.005], [0.0255, 0.017], [0.0295, 0.034], [0.0308, 0.048], [0.0301, 0.049], [0.0294, 0.048], [0.028, 0.034], [0.024, 0.0175], [0.013, 0.0068], [0, 0.0064]],
 };
-/** A china cup with its handle and a gilt line round the lip, on its foot at the origin. */
 export function china(mats: Materials, kind: 'cup' | 'demi'): Group {
   const g = new Group(), white = glassware().milk, k = kind === 'cup' ? 1 : 0.76;
   add(g, turned(CHINA[kind], 32), white);
@@ -69,7 +56,6 @@ export function china(mats: Materials, kind: 'cup' | 'demi'): Group {
   return g;
 }
 
-/** The outline of what is left in a glass, `left` of it. */
 export function liquid(glass: Drink['glass'], left: number): [number, number][] {
   const p = INSIDE[glass], low = p[0][1], y = low + (p[p.length - 1][1] - low) * Math.max(0.02, Math.min(1, left)), out: [number, number][] = [[0, low]];
   for (let i = 0; i < p.length; i++) {
@@ -84,14 +70,12 @@ export function liquid(glass: Drink['glass'], left: number): [number, number][] 
 
 const RIND = { orange: 0xd9731a, lemon: 0xe8c32a, lime: 0x6f9a2c, cherry: 0x7a0f1c };
 
-/** A drink in its glass, standing on its foot at the origin. */
 export class Glass {
   readonly group = new Group();
   private pool: Mesh | null = null;
   private floating = new Group();
   readonly look: MeshPhysicalMaterial;
   private shown = -1;
-  /** The foam on top, and the steam off it. */
   private head: Mesh | null = null;
   private steam: Steam | null = null;
 
@@ -103,7 +87,6 @@ export class Glass {
     if (drink.ice) for (const [i, [x, z]] of [[-0.011, 0.006], [0.012, -0.007]].entries()) add(this.floating, rbox(0.021, 0.021, 0.021, 0.004), crystal, { x, y: -0.006 + i * 0.005, z, ry: i * 0.9 + 0.3, rx: 0.25, cast: false });
     if (drink.with === 'cherry') add(this.floating, new SphereGeometry(0.0085, 14, 10), mats.leather(RIND.cherry), { x: 0.01, y: -0.001, cast: false });
     else if (drink.with) {
-      // A slice, cut to the middle and pushed onto the rim: its rind, and the flesh inside it.
       const slice = new Group(), r = 0.0175, top = RIM[drink.glass], out = MOUTH[drink.glass] - 0.0015;
       slice.position.set(out, top + 0.004, 0); slice.rotation.set(0, 0.35, 0.15);
       add(slice, new TorusGeometry(r, 0.0022, 6, 24), mats.felt(RIND[drink.with]), { cast: false });
@@ -119,7 +102,6 @@ export class Glass {
     this.fill(1);
   }
 
-  /** Leaves `left` of it, 0 to 1. */
   fill(left: number): void {
     const k = Math.round(Math.max(0, Math.min(1, left)) * 40) / 40;
     if (k === this.shown) return;
@@ -135,20 +117,17 @@ export class Glass {
       if (this.drink.name === 'Hot Chocolate') this.head.scale.setScalar(Math.min(1, wide / 0.031) * (0.45 + 0.55 * k)); else this.head.scale.set(wide * 0.995, 1, wide * 0.995);
     }
     if (this.steam) this.steam.group.position.y = high;
-    // The ice sinks with it, and lies on the bottom of an empty glass.
     const p = INSIDE[this.drink.glass], low = p[0][1];
     this.floating.position.y = Math.max(low + 0.013, low + (p[p.length - 1][1] - low) * k);
     if (this.drink.with === 'cherry') this.floating.position.y = Math.max(low + 0.008, this.floating.position.y);
   }
 
-  /** Once a frame, by a running clock: what is hot steams, less as it goes down. */
   tick(t: number): void { this.steam?.tick(t, Math.max(0, this.shown) ** 0.5); }
 
   dispose(): void { this.steam?.dispose(); this.pool?.geometry.dispose(); this.look.dispose(); this.group.removeFromParent(); }
 }
 
-/** What a drink is poured from: the shaker, a bottle off the shelf or the milk. Stands on its foot at the origin. */
-export interface Vessel { group: Group; /** How high its mouth is, where a hand goes round it and how thick it is there. */ tall: number; grip: number; r: number; /** The shaker's cap, off while it pours. */ cap: Object3D | null }
+export interface Vessel { group: Group; tall: number; grip: number; r: number; cap: Object3D | null }
 export function vesselOf(mats: Materials, d: Drink): Vessel {
   const group = new Group();
   if (d.shaken) {

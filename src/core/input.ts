@@ -3,10 +3,8 @@ import { inferLayout, type Layout } from './keyboard-layout';
 
 type ActionListener = (action: Action) => void;
 
-/** Largest mouse step, in pixels, accepted from a single event. */
 const SPIKE = 250;
 
-/** Keyboard and mouse state, read by physical key position. */
 export class Input {
   readonly bindings = new Bindings();
   private held = new Set<Action>();
@@ -17,7 +15,6 @@ export class Input {
   private dy = 0;
   private wheel = 0;
   private dragging = false;
-  /** When false, held keys and mouse look are ignored (menus, pause). */
   enabled = true;
 
   constructor(private target: HTMLElement) {
@@ -31,31 +28,24 @@ export class Input {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    // Keys typed into a text field are words, not commands.
-    // On a slider only the arrows are the page's own: every other key is still the game's.
     if (e.target instanceof HTMLInputElement && (e.target.type !== 'range' || e.code.startsWith('Arrow'))) return;
     const hint = inferLayout(e.code, e.key);
     if (hint) for (const fn of this.layoutListeners) fn(hint);
     if (!e.ctrlKey && !e.metaKey && !e.altKey && this.taken?.(e.code, true, e.repeat)) { e.preventDefault(); return; }
     const action = this.bindings.actionFor(e.code);
     if (!action) return;
-    // Alt by itself opens the browser's menu, and with a letter one of its shortcuts (Alt+D is the
-    // address bar): neither may take over a key of the game. Alt+Tab is the system's and still works.
     if (e.code === 'Tab' || e.code.startsWith('Arrow') || e.code === 'Space' || action === 'mouse' || e.altKey) e.preventDefault();
     if (e.repeat) return;
     this.held.add(action);
     for (const fn of this.listeners) fn(action);
-    // A key that has just opened a field to type in is not its first letter.
     if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text') e.preventDefault();
   };
 
-  /** While something in the house has the keyboard to itself, as the piano does, it is told of every key first, and says whether it was for it. */
   taken: ((code: string, down: boolean, again: boolean) => boolean) | null = null;
 
   private onKeyUp = (e: KeyboardEvent): void => {
     this.taken?.(e.code, false, false);
     const action = this.bindings.actionFor(e.code);
-    // Browsers open their menu as Alt comes up, not as it goes down.
     if (action === 'mouse') e.preventDefault();
     if (action && this.held.delete(action)) for (const fn of this.releases) fn(action);
   };
@@ -63,8 +53,6 @@ export class Input {
   private onMouseMove = (e: MouseEvent): void => {
     if (!this.enabled) return;
     if (!(this.locked || this.dragging)) return;
-    // Some browsers report one enormous bogus step now and then while the pointer is locked,
-    // which would throw the view sideways. No hand moves this far between two events.
     if (Math.abs(e.movementX) > SPIKE || Math.abs(e.movementY) > SPIKE) return;
     this.dx += e.movementX;
     this.dy += e.movementY;
@@ -74,15 +62,11 @@ export class Input {
     return document.pointerLockElement === this.target;
   }
 
-  /** Must be called from a click or key handler. */
   lock(): void {
     try {
-      // Raw mouse movement where the browser offers it: no pointer acceleration, and none of
-      // the jumps it causes. Browsers that refuse the option get the plain lock.
       const raw = (this.target.requestPointerLock as (o?: { unadjustedMovement: boolean }) => Promise<void> | undefined).call(this.target, { unadjustedMovement: true });
       raw?.catch?.(() => { (this.target.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); });
     } catch {
-      /* The browser refused; dragging with the mouse still looks around. */
     }
   }
 
@@ -94,7 +78,6 @@ export class Input {
     return this.enabled && this.held.has(action);
   }
 
-  /** Movement on the ground plane: x is right, z is forward, each -1..1. */
   axis(): { x: number; z: number } {
     if (!this.enabled) return { x: 0, z: 0 };
     return {
@@ -103,7 +86,6 @@ export class Input {
     };
   }
 
-  /** Mouse movement and wheel steps since the last call. */
   consumeLook(): { dx: number; dy: number; wheel: number } {
     const out = { dx: this.dx, dy: this.dy, wheel: this.wheel };
     this.dx = this.dy = this.wheel = 0;
@@ -114,7 +96,6 @@ export class Input {
     this.listeners.push(fn);
   }
 
-  /** Told when a key that did something is let go. Not when the window loses the keyboard with it still down. */
   onRelease(fn: ActionListener): void {
     this.releases.push(fn);
   }

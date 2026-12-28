@@ -12,7 +12,6 @@ describe('the way back into a room', () => {
 
   it('gives each place in the line its turn to claim, one turn apart, once the name is free', () => {
     const third = new Rejoin([1, 2, 3], 3, 1000, T);
-    // Until it has seen the name free, someone holds it: claiming would only be refused.
     expect(third.next(1000 + 10 * T.turn)).toEqual({ act: 'knock' });
     expect(third.after('no-room', 1100)).toEqual({ act: 'wait', ms: T.pause });
     expect(third.turnAt).toBe(1100 + 2 * T.turn);
@@ -21,7 +20,6 @@ describe('the way back into a room', () => {
   });
 
   it('keeps the line\'s order when the name frees late, as a crashed host\'s does', () => {
-    // Everyone has been knocking at a silent name for a minute; then it frees.
     const first = new Rejoin([1, 2], 1, 0, T), second = new Rejoin([1, 2], 2, 0, T);
     for (const p of [first, second]) expect(p.after('no-answer', 60000)).toEqual({ act: 'wait', ms: T.pause });
     expect(first.after('no-room', 76000)).toEqual({ act: 'claim' });
@@ -46,7 +44,6 @@ describe('the way back into a room', () => {
   });
 
   it('waits rather than claims when someone holds the name but is silent', () => {
-    // A crashed host keeps its name on the broker for a while: claiming would only find it held.
     expect(new Rejoin([1], 1, 0, T).after('no-answer', 50000)).toEqual({ act: 'wait', ms: T.pause });
   });
 

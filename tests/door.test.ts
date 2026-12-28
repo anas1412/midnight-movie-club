@@ -19,16 +19,13 @@ describe('the front door', () => {
       const at = m.geometry.getAttribute('position');
       for (let i = 0; i < at.count; i++) {
         p.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld);
-        // The stops' corners are at the head of the opening; the sill's are at its foot.
         if (Math.abs(p.x) > DOOR.w / 2 - 0.001 || p.y < 0.0205 || p.y > DOOR.h + 1e-4) continue;
-        // Whatever of the frame stands in the opening is the stops: on the street side of the leaf, close to it and to the jambs.
         expect(p.z).toBeLessThanOrEqual(face + 1e-6);
         expect(p.z).toBeGreaterThan(face - 0.02);
         stops++;
       }
     }
     expect(stops).toBeGreaterThan(0);
-    // Nor does anything of the leaf stand out where the stops are, all round its edge.
     leaf.traverse((o) => {
       const at = (o as Mesh).geometry?.getAttribute('position');
       for (let i = 0; at && i < at.count; i++) {

@@ -10,7 +10,6 @@ describe('how finely the house is drawn', () => {
     const r = sharpness(1440, 900, 2, affordable(2880 * 1800, 2 * BUDGET));
     expect(r).toBeCloseTo(Math.SQRT2, 5);
     expect(sharpness(1440, 900, 2, affordable(2880 * 1800, 100))).toBe(1);
-    // Not tried yet, or it cannot be timed.
     expect(sharpness(1440, 900, 2, 0)).toBe(1);
   });
   it('comes down when the window grows past what the card can do', () => {

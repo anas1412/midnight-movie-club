@@ -7,7 +7,6 @@ const HOST = 0;
 let told: number, here: number[], p: Programme;
 const ask = (by: number, a: Parameters<Programme['ask']>[3], now = 0, locked = false): boolean => p.ask(by, HOST, locked, a, now);
 const at = (now: number): number => placeOf(p.reel!, now);
-/** Everyone's picture is up. */
 const ready = (now: number): void => { for (const i of here) p.cue(i, p.reel!.mark, true, now); };
 
 beforeEach(() => { told = 0; here = [0, 1, 2]; p = new Programme(() => { told++; }, () => here); });
@@ -18,7 +17,6 @@ describe('a film that is still being sent', () => {
     start();
     p.tick(18000); expect(p.reel!.hold).toBe(false);
     p.tick(19500); expect(p.reel).toMatchObject({ hold: true, at: 19.5 });
-    // Longer than anybody is waited for.
     p.learn(clip(1).id, { ready: 28 }, 30000); p.tick(30000);
     expect(p.reel!.hold).toBe(true);
     p.learn(clip(1).id, { ready: 19.5 + LEAD }, 40000); p.tick(40000);
@@ -232,7 +230,6 @@ describe('who is in the room', () => {
   it('goes on from the same place under another host', () => {
     ask(1, { do: 'add', clip: clip(1) }); ready(0);
     const heir = new Programme(() => {}, () => [1, 2]);
-    // The new host's own clock said 500 when the old one's said 30000.
     heir.adopt({ ...p.reel!, t: p.reel!.t - 29500 }, p.next, 500);
     expect(placeOf(heir.reel!, 500)).toBeCloseTo(30);
     heir.ask(1, 1, false, { do: 'seek', at: 5 }, 600);

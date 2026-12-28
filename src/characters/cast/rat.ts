@@ -12,7 +12,6 @@ import { paws } from './paws';
 import { softHat } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
-/** The Rat: "the bookie". Small and quick. Flat cap, waistcoat, shirt sleeves. */
 const GREY = 0x7d6c5f, CREAM = 0xdccfbb, PINK = 0xd7a096;
 const CHARCOAL = 0x2f3a33, SHIRT = 0xe8dcc3, OXBLOOD = 0x6e1423;
 
@@ -37,7 +36,6 @@ function body(): Prim[] {
     ellipsoid('skull', 'head', [0, 1.05, 0.015], [0.13, 0.12, 0.13], { color: GREY, fur: 0.45, k: 0.04 }),
     ...muzzle({ bridge: [[0, 1.05, 0.1], [0, 1.026, 0.236], 0.06, 0.023], pads: [[0.018, 1.01, 0.212], [0.026, 0.021, 0.038]], chin: [[0, 0.996, 0.1], [0, 0.99, 0.19], 0.032, 0.013], color: GREY, under: CREAM, fur: 0.12 }),
     ...cheeks({ at: [0.085, 1.01, 0.05], r: [0.062, 0.05, 0.072], color: GREY, fur: 0.6 }),
-    // Thin, round and nearly bare: a rat's ears are what is seen first.
     ...roundEars({ at: [0.146, 1.158, -0.018], r: 0.07, tall: 0.074, thick: 0.02, open: 0.5, lean: 0.3, back: GREY, inside: PINK, fur: 0.12, furIn: 0.03 }),
     ellipsoid('bib', 'head', [0, 0.92, 0.09], [0.09, 0.08, 0.08], { color: CREAM, fur: 0.8, paint: true }),
   ];
@@ -56,7 +54,6 @@ function body(): Prim[] {
   return p;
 }
 
-/** Shirtsleeves, a waistcoat, and a tie tucked into it. */
 const WEAR: Wear = {
   shoes: { kind: 'boot', color: 0x302118, sock: 0x4d4a42, sole: 0x17110d },
   gloves: { color: 0x3b2a1e, shine: true },
@@ -66,12 +63,10 @@ const WEAR: Wear = {
   neck: { kind: 'tie', cloth: { weave: 'satin', color: 0x2b4a3c, stripe: { color: 0xc7a866, gap: 0.016, width: 0.002 } } },
 };
 
-/** Flat cap, nose, teeth and whiskers. */
 function dress(rig: Rig, mats: Materials, fit: SoftFit, prims: Prim[], hat?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
   if (hat) hat.put(rig, mats);
   else if (hat === undefined) {
-    // Herringbone tweed in eight wedges, gathered to a button, its front sewn down to a stiff peak.
     const weave = mats.maps('herringbone'), tweed = new MeshStandardMaterial({ color: 0x8a7550, map: weave.map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap });
     const cap = new Group(), made = softHat(fit, { high: 0.03, panels: 8, tile: 0.062, peak: { reach: 0.062, arc: 1.1, droop: 0.012 } }), [x, y, z] = made.top;
     cap.position.set(fit.x - h.x, fit.y - h.y, fit.z - h.z);

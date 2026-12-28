@@ -4,19 +4,13 @@ import { seeded } from '../core/math';
 import { add, turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 
-/** What there is to eat in the house. Every browser knows a treat by its place in this list: new ones go at the end. */
 export interface Treat {
   name: string;
   of: string;
-  /** Where it is served. */
   from: 'cart' | 'coffee';
-  /** Picked out of its box with the other hand, or bitten into. */
   box: boolean;
-  /** How high it is held, and how far out it is there. */
   grip: number; r: number;
-  /** How many mouthfuls there are in it. */
   bites: number;
-  /** How high its top is, whole and nearly gone: where the mouth goes. */
   top: [number, number];
 }
 export const TREATS: readonly Treat[] = [
@@ -29,12 +23,10 @@ export const TREATS: readonly Treat[] = [
 
 const { PI, cos, sin, min, max, hypot, sqrt, round } = Math;
 
-/** One popped kernel, a clump of soft lobes. Shared: it is drawn by the hundred. */
 export const kernel = ((): (() => BufferGeometry) => {
   let made: BufferGeometry | null = null;
   return () => made ??= mergeGeometries([[0, 0, 0, 1], [0.75, 0.25, 0.1, 0.72], [-0.55, 0.45, 0.35, 0.68], [0.05, 0.3, -0.75, 0.7], [-0.2, -0.45, 0.5, 0.6]].map(([x, y, z, r]) => new IcosahedronGeometry(r * 0.0068, 1).translate(x * 0.0068, y * 0.0068, z * 0.0068)));
 })();
-/** A peanut in its shell: two bulges and a waist. */
 export const peanut = ((): (() => BufferGeometry) => {
   let made: BufferGeometry | null = null;
   return () => {
@@ -45,7 +37,6 @@ export const peanut = ((): (() => BufferGeometry) => {
     return (made = g);
   };
 })();
-/** `n` of something in one shape, heaped in a round `r` wide, `high` in the middle. */
 export function heap(one: BufferGeometry, n: number, r: number, high: number, seed: number): BufferGeometry {
   const roll = seeded(seed);
   return mergeGeometries(Array.from({ length: n }, (_, i) => {
@@ -54,12 +45,10 @@ export function heap(one: BufferGeometry, n: number, r: number, high: number, se
   }));
 }
 
-/** The four sides of a paper box open at the top, `foot` and `lip` its half widths, in `n` stripes a side: every other one of them, from `first`. */
 export function stripes(foot: number, lip: number, tall: number, n: number, first: number, inside = false): BufferGeometry {
   const pos: number[] = [];
   for (let s = 0; s < 4; s++) for (let i = inside ? 0 : first; i < n; i += inside ? 1 : 2) {
     const c = cos((s * PI) / 2), q = sin((s * PI) / 2), at = (k: number, w: number, y: number, z: number): number[] => { const x = (k / n - 0.5) * 2 * w; return [x * c + z * q, y, z * c - x * q]; };
-    // The lip is cut in points.
     const a = at(i, foot, 0, foot), b = at(i + 1, foot, 0, foot), e = at(i + 1, lip, tall, lip), d = at(i, lip, tall, lip), m = at(i + 0.5, lip * 1.012, tall + 0.008, lip * 1.012);
     for (const t of inside ? [[a, e, b], [a, d, e]] : [[a, b, e], [a, e, d], [d, e, m]]) for (const p of t) pos.push(...p);
   }
@@ -69,7 +58,6 @@ export function stripes(foot: number, lip: number, tall: number, n: number, firs
   return g;
 }
 
-/** Takes mouthfuls out of a solid: skin inside a bite is pushed in to its hollow, and shows what is under the skin. */
 function bitten(g: BufferGeometry, bites: readonly { at: Vector3; r: number }[], skin: number, flesh: number): BufferGeometry {
   const p = g.getAttribute('position'), tint = new Float32Array(p.count * 3), v = new Vector3(), d = new Vector3(), a = new Color(skin), b = new Color(flesh);
   for (let i = 0; i < p.count; i++) {
@@ -84,7 +72,6 @@ function bitten(g: BufferGeometry, bites: readonly { at: Vector3; r: number }[],
   return g;
 }
 
-/** A treat in what it comes in, its foot at the origin. */
 export class Snack {
   readonly group = new Group();
   private part: Mesh | null = null;
@@ -103,24 +90,20 @@ export class Snack {
       this.part = add(g, heap(peanut(), 24, 0.027, 0.016, 9), mats.leather(0xcaa062));
     } else if (which === 2) {
       add(g, turned([[0, 0], [0.0042, 0.001], [0.0045, 0.09], [0, 0.09]], 10), mats.wood(0xc9a16a, 0.1));
-      // Where the toffee ran down and set.
       add(g, turned([[0.0045, 0.07], [0.017, 0.069], [0.021, 0.071], [0.018, 0.0755], [0.006, 0.076]], 22), this.glaze(0x8e0f12), { cast: false });
     } else {
-      // Held in a twist of waxed paper.
       add(g, turned([[0, 0], [0.006, 0.001], [0.016, 0.016], [0.0205, 0.032], [0.0235, 0.056], [0.027, 0.068], [0.0262, 0.0685], [0.0225, 0.056], [0.0195, 0.032], [0.013, 0.016], [0, 0.006]], 16).scale(1, 1, 0.92), paper);
     }
     this.fill(1);
   }
   private glaze(color: number): MeshPhysicalMaterial { return this.skin ??= new MeshPhysicalMaterial({ color, vertexColors: false, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5 }); }
 
-  /** Leaves `left` of it, 0 to 1. */
   fill(left: number): void {
     const { bites, box } = TREATS[this.which], n = round((1 - max(0, min(1, left))) * bites);
     if (n === this.shown) return;
     this.shown = n;
     const k = 1 - n / bites;
     if (box) {
-      // It goes down in its box, which narrows.
       const [low, high, wide] = this.which ? [0.03, 0.106, 0.78] : [0.03, 0.124, 0.74];
       this.part!.position.y = low + (high - low) * k; this.part!.scale.set(wide + (1 - wide) * k, 1, wide + (1 - wide) * k); this.part!.visible = n < bites;
       return;
@@ -136,12 +119,10 @@ export class Snack {
 
   private apple(n: number): BufferGeometry {
     const g = new SphereGeometry(0.036, 56, 40), p = g.getAttribute('position'), v = new Vector3();
-    // An apple: dimpled at the stick and at the other end, a little squat.
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const o = hypot(v.x, v.z) / 0.036; p.setXYZ(i, v.x, v.y * (0.93 - 0.3 * max(0, 1 - o * 2.6) ** 1.5), v.z); }
     const bites = Array.from({ length: n }, (_, i) => { const a = [0, 0.95, -0.95, 0.1, 2.2][i], up = [0.35, 0.1, 0.15, -0.55, 0.3][i], out = 0.04; return { at: new Vector3(sin(a) * cos(up) * out, sin(up) * out, -cos(a) * cos(up) * out), r: 0.021 }; });
     return bitten(g, bites, 0xa80d12, 0xf5ecc8).translate(0, 0.104, 0);
   }
-  /** What is left of a doughnut: an arc of it, its ends showing the crumb. */
   private ring(k: number): BufferGeometry {
     const R = 0.0285, r = 0.0165, arc = PI * 2 * k, whole = k > 0.99, skin = 0xc07a34, crumb = 0xf1d9a0, roll = seeded(31), sugar = new Color(0xfff6e6), c = new Color();
     const g = new TorusGeometry(R, r, 22, 60, arc).rotateZ(PI * 1.5 - arc / 2), p = g.getAttribute('position'), tint = new Float32Array(p.count * 3), v = new Vector3();
@@ -156,12 +137,10 @@ export class Snack {
     }
     return mergeGeometries(parts).translate(0, 0.094, 0);
   }
-  /** What is left of an \u00e9clair: a finger of pastry with chocolate down its front, bitten off across the top. */
   private roll(k: number): BufferGeometry {
     const low = 0.034, high = 0.17 - 0.105 * (1 - k), r = 0.0195, rows = 34, round_ = 28, pos: number[] = [], tint: number[] = [], uv: number[] = [], idx: number[] = [], c = new Color(), whole = k > 0.99;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= round_; i++) {
       const u = j / rows, a = (i / round_) * PI * 2, y = low + (high - low) * min(1, u * 1.18), end = u * 1.18 - 1;
-      // Rounded at both ends, unless the top is bitten away: then a ragged face of cream.
       const taper = whole ? sqrt(max(0, 1 - max(0, (y - high + r * 1.1) / (r * 1.1)) ** 2)) : end > 0 ? max(0, 1 - end / 0.18) : 1, foot = sqrt(max(0, 1 - max(0, (low + r - y) / r) ** 2)), w = r * taper * foot * (1 + 0.03 * sin(a * 9) * sin(y * 260));
       pos.push(sin(a) * w, y - (end > 0 && !whole ? 0.004 * (1 + sin(a * 3)) : 0), -cos(a) * w * 0.9); uv.push(i / round_, u);
       const front = -cos(a), choc = front > 0.25 + 0.12 * sin(y * 190) && y > low + 0.012;

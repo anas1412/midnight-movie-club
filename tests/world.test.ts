@@ -46,7 +46,6 @@ describe('room protocol', () => {
     expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: ' Ana\n' })).toBe(false);
     expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: 'x'.repeat(NAME_LIMIT + 1) })).toBe(false);
     expect(isMessage({ t: 'pick', i: -1, k: '0123456789abcdef', name: 'Ana' })).toBe(false);
-    // An older copy of the game sends no returning key.
     expect(isMessage({ t: 'pick', i: 2, name: 'Ana' })).toBe(false);
     expect(isMessage({ t: 'pick', i: 2, k: 'short', name: 'Ana' })).toBe(false);
     expect(isMessage({ t: 'nonsense' })).toBe(false);
@@ -80,11 +79,9 @@ describe('chat and music', () => {
     expect(loudnessAt(6)).toBeGreaterThan(0.2);
   });
   it('lays the television picture over four points on screen', () => {
-    // Straight on: a plain scale and move.
     const flat = quadTransform(640, 480, [100, 50, 420, 50, 420, 290, 100, 290]);
     expect(flat[0]).toBeCloseTo(0.5); expect(flat[5]).toBeCloseTo(0.5);
     expect(flat[12]).toBeCloseTo(100); expect(flat[13]).toBeCloseTo(50);
-    // At an angle: each corner of the box must land on its point.
     const pts = [120, 80, 400, 40, 430, 300, 100, 260];
     const m = quadTransform(640, 480, pts);
     const at = (x: number, y: number): number[] => { const w = m[3] * x + m[7] * y + m[15]; return [(m[0] * x + m[4] * y + m[12]) / w, (m[1] * x + m[5] * y + m[13]) / w]; };
@@ -260,7 +257,6 @@ describe('two floors', () => {
 
 describe('turned boxes', () => {
   const open: Bounds = { halfWidth: 10, halfDepth: 10, height: 3 };
-  // A 1 m square chair turned 45°: its square bounds reach 0.71 m out, its sides only 0.5 m.
   const chair = boxAt(0, 0, 1, 1, 1, Math.PI / 4);
 
   it('lets you stand in the corners of its bounds, beside the chair', () => {
@@ -270,7 +266,6 @@ describe('turned boxes', () => {
   });
 
   it('pushes you out square to the side you walked into', () => {
-    // Just inside the side facing (+x, +z) on the diagonal: out along that diagonal, to 0.5 + r.
     const p = { x: 0.35, z: 0.35 };
     pushOut(p, 0.1, [chair], open);
     expect(Math.hypot(p.x, p.z)).toBeCloseTo(0.6, 5);
@@ -278,10 +273,7 @@ describe('turned boxes', () => {
   });
 
   it('stops the camera at the chair, not its bounds', () => {
-    // Along +x through the chair's corner (0.71 m out): reaches it from 2 m out, minus the margin.
     expect(castArm({ x: 2, y: 0.5, z: 0 }, { x: -1, y: 0, z: 0 }, 5, [chair], open, 0)).toBeCloseTo(2 - Math.SQRT1_2, 5);
-    // Into the corner of its bounds and no further: there is no chair there to hit, where its
-    // square bounds would have stopped the arm at 0.71 m out.
     expect(castArm({ x: 0.6, y: 0.5, z: 2 }, { x: 0, y: 0, z: -1 }, 1.6, [chair], open, 0)).toBeCloseTo(1.6, 5);
   });
 });

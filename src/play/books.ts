@@ -1,13 +1,10 @@
 import { DRINKS } from './drinks';
 import { KEY_OF, noteOf, TUNES } from './piano';
 
-/** The house's books. Each paragraph is a string; `#` begins a chapter, which starts a new page. `[KeyQ]` is the key in that place, as the reader's own keyboard has it. */
 export interface Book { title: string; about: string; color: number; text: readonly string[] }
 
-/** The keys to press for a tune, a bar to a line. */
 const keysOf = (names: string): string => names.split(' ').map((n) => (n === '/' ? '/' : `[${KEY_OF.get(noteOf(n))!}]`)).join(' ');
 
-/** What the bar's book has to say of each drink. */
 const NOTES: Record<string, readonly string[]> = {
   'Old Fashioned': ['The oldest of them all. Sugar and bitters first, then the whiskey, then a large piece of ice and a strip of orange. Stir until it is cold. Do not shake it. It will know.'],
   'French 75': ['Named after a field gun, for the way it lands. Shake the gin, lemon and sugar, strain, and fill the glass up with champagne.'],

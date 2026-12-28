@@ -3,7 +3,6 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 const x = new Vector3(), y = new Vector3(), z = new Vector3(), m = new Matrix4();
 const dir = new Vector3(), ortho = new Vector3(), knee = new Vector3();
 
-/** The rotation that points a bone's bind direction (straight down) along `down`, with its front toward `forward`. */
 export function aim(down: Vector3, forward: Vector3, out: Quaternion): Quaternion {
   y.copy(down).negate().normalize();
   z.copy(forward).addScaledVector(y, -forward.dot(y));
@@ -13,11 +12,6 @@ export function aim(down: Vector3, forward: Vector3, out: Quaternion): Quaternio
   return out.setFromRotationMatrix(m.makeBasis(x, y, z));
 }
 
-/**
- * Two-bone leg: given the hip and where the ankle should be, finds the
- * rotations of the upper and lower bone. `pole` is the way the knee bends.
- * All in the character's own space.
- */
 export function solveLeg(hip: Vector3, ankle: Vector3, pole: Vector3, upper: number, lower: number, outUpper: Quaternion, outLower: Quaternion): void {
   dir.subVectors(ankle, hip);
   const reach = Math.min(Math.max(dir.length(), 1e-4), upper + lower - 1e-3);
@@ -29,7 +23,6 @@ export function solveLeg(hip: Vector3, ankle: Vector3, pole: Vector3, upper: num
   ortho.normalize();
   knee.copy(dir).multiplyScalar(cosA * upper).addScaledVector(ortho, sinA * upper);
   aim(knee, ortho, outUpper);
-  // From the knee to where the ankle actually lands.
   knee.multiplyScalar(-1).addScaledVector(dir, reach);
   aim(knee, ortho, outLower);
 }

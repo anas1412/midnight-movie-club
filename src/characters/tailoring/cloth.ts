@@ -2,35 +2,24 @@ import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 import type { V3 } from '../sdf';
 import type { Figure } from './form';
 
-/** How much each bone pulls on a point. */
 export type Pull = [string, number][];
 
-/** A point of cloth on the standing guest. */
 export interface Pt {
   p: V3;
-  /** Which way the outside of the cloth faces here, near enough to tell in from out. */
   n: V3;
-  /** Metres along the cloth: across the grain, and down it. */
   uv: [number, number];
   w: Pull;
-  /** Where on the form it lies, for cloth laid on it: what is worn over it hides it there. */
   on?: [number, number];
 }
 
-/** An edge of a piece: cut and turned under, sewn to its neighbour, or neither. */
 export type Border = 'free' | 'seam' | 'none';
 type Along = Border | ((k: number) => Border);
 
 export interface SheetOptions {
-  /** The first and last rows, then the first and last columns. */
   borders?: [Along, Along, Along, Along];
-  /** The last column joins the first: a tube. */
   tube?: boolean;
-  /** Columns with a seam running down them. */
   seams?: number[];
-  /** The points already face the right way: keep that, instead of working it out from their neighbours. */
   faced?: boolean;
-  /** How thick the turned edge is. */
   thick?: number;
 }
 
@@ -40,40 +29,32 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const swap = (bone: string): string => (/[a-z]L$/.test(bone) ? `${bone.slice(0, -1)}R` : /[a-z]R$/.test(bone) ? `${bone.slice(0, -1)}L` : bone);
 
-/** The same piece for the wearer's other side. */
 export const mirrored = (grid: Pt[][]): Pt[][] => grid.map((row) => row.map((q) => ({
   p: [-q.p[0], q.p[1], q.p[2]], n: [-q.n[0], q.n[1], q.n[2]], uv: [-q.uv[0], q.uv[1]], w: q.w.map(([b, v]) => [swap(b), v]), on: q.on && [q.on[0], -q.on[1]],
 })));
 
-/** Whether a garment covers a place on the form with cloth to spare all round. */
 export type Cover = (s: number, th: number) => boolean;
 
-/** All the pieces of a guest's clothes that are cut from one cloth, sewn into one mesh as they are added. */
 export class Cloth {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private sew: number[] = [];
   private pull: Pull[] = []; private on: ([number, number] | undefined)[] = []; private idx: number[] = [];
 
-  /** Adds a piece given as rows of points. */
   sheet(grid: Pt[][], o: SheetOptions = {}): void {
     const R = grid.length, C = grid[0].length, first = this.pos.length / 3, tube = o.tube ?? false;
     const [bi0, bi1, bj0, bj1] = (o.borders ?? ['none', 'none', 'none', 'none']).map((b) => (typeof b === 'function' ? b : () => b));
     const at = (i: number, j: number): V3 => grid[Math.max(0, Math.min(R - 1, i))][tube ? (j + C) % C : Math.max(0, Math.min(C - 1, j))].p;
     const normals: V3[] = [];
-    // A piece has one outside. Where it folds under itself, as a sleeve does beneath the arm, its points still
-    // agree on which side that is, though some then face away from the wearer: it is settled for all of them at once.
     let agree = 0;
     const thin: number[] = [];
     for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
       if (o.faced) { normals.push(grid[i][j].n); continue; }
       let n = cross(sub(at(i, j + 1), at(i, j - 1)), sub(at(i + 1, j), at(i - 1, j)));
-      // Where a piece comes to a point its rows close up: take the way the form faces.
       if (Math.hypot(...n) < 1e-9) { thin.push(normals.length); n = grid[i][j].n; } else n = unit(n);
       agree += thin[thin.length - 1] === normals.length ? 0 : dot(n, grid[i][j].n);
       normals.push(n);
     }
     if (!o.faced && agree < 0) normals.forEach((n, k) => { normals[k] = [-n[0], -n[1], -n[2]]; });
     for (const k of thin) normals[k] = grid[Math.floor(k / C)][k % C].n;
-    // How far each point is from the nearest sewn line and the nearest cut edge.
     const far = (): number[] => new Array<number>(R * C).fill(1);
     const seam = far(), edge = far(), mark = (k: number, d: number, b: Border): void => {
       if (b === 'seam') seam[k] = Math.min(seam[k], d); else if (b === 'free') edge[k] = Math.min(edge[k], d);
@@ -102,7 +83,6 @@ export class Cloth {
       const k = first + i * C, j1 = (j + 1) % C;
       quad(k + j, k + j1, k + C + j, k + C + j1);
     }
-    // Every free edge is turned under: rounded over, as thick as the cloth, and a little way back up inside.
     const t = o.thick ?? 0.0026;
     const turn = (line: [number, number][], open: Along, inner: (i: number, j: number) => [number, number], ring: boolean): void => {
       const f = typeof open === 'function' ? open : (): Border => open;
@@ -137,7 +117,6 @@ export class Cloth {
     this.pos.push(...p); this.nor.push(...n); this.uv.push(...uv); this.sew.push(...sew); this.pull.push(w); this.on.push(on);
   }
 
-  /** A triangle, turned to face the way its corners do. */
   private tri(a: number, b: number, c: number): void {
     const P = (i: number): V3 => [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]], N = (i: number): V3 => [this.nor[i * 3], this.nor[i * 3 + 1], this.nor[i * 3 + 2]];
     const n = cross(sub(P(b), P(a)), sub(P(c), P(a)));
@@ -148,13 +127,8 @@ export class Cloth {
 
   get empty(): boolean { return this.idx.length === 0; }
 
-  /**
-   * The finished mesh, taken off the standing guest and put back to the pose the skeleton was built in, so that
-   * standing up again puts every point exactly where it was cut. Cloth hidden under what is worn `over` it is left out.
-   */
   finish(fig: Figure, over: Cover[]): BufferGeometry {
     const count = this.pos.length / 3;
-    // Pieces that meet are shaded as one surface where they lie flat to each other.
     const at = new Map<string, number[]>(), key = (i: number): string => `${Math.round(this.pos[i * 3] * 4000)},${Math.round(this.pos[i * 3 + 1] * 4000)},${Math.round(this.pos[i * 3 + 2] * 4000)}`;
     for (let i = 0; i < count; i++) { const k = key(i), l = at.get(k); if (l) l.push(i); else at.set(k, [i]); }
     const nor = this.nor.slice();
@@ -169,7 +143,6 @@ export class Cloth {
     const remap = new Map<number, number>(), index = new Uint32Array(kept.map((i) => { let k = remap.get(i); if (k === undefined) remap.set(i, (k = remap.size)); return k; }));
 
     const n = remap.size, position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2), sew = new Float32Array(n * 2);
-    // Whole numbers, kept as floats: a shader built ahead expects floats (ANGLE, on Windows), and was built again for anything else.
     const skinIndex = new Float32Array(n * 4), skinWeight = new Float32Array(n * 4);
     const m = new Matrix4(), v = new Vector3(), still = new Matrix4();
     for (const [i, k] of remap) {

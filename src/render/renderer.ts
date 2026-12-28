@@ -2,16 +2,8 @@ import { ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator, Scene, SRGBColorSp
 import { placeEnvironment } from './ambience';
 import { houseReflections } from './reflections';
 
-/**
- * three's node renderer, drawing with WebGPU: it loads sooner and draws a full room faster than
- * WebGL 2. Where the browser or the card has none, three draws the same scene and node materials with
- * WebGL 2 by itself; `webgl` (the page's `?gl=1`) asks for that, to compare the two on one machine. It
- * must be started (`await renderer.init()`) before it draws or compiles anything: that is when it is
- * known which of the two draws.
- */
 export function createRenderer(canvas: HTMLCanvasElement, webgl = false): WebGPURenderer {
   const renderer = new WebGPURenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', trackTimestamp: true, forceWebGL: webgl });
-  // The canvas can be seen through in one place only: the television's screen, where its picture sits behind.
   renderer.setClearColor(0x000000, 1);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -21,7 +13,6 @@ export function createRenderer(canvas: HTMLCanvasElement, webgl = false): WebGPU
   return renderer;
 }
 
-/** Soft all-round light and reflections, so metal and glass have something to reflect. */
 export function applyEnvironment(renderer: WebGPURenderer, scene: Scene): void {
   const pmrem = new PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(houseReflections(), 0.04).texture;
@@ -29,9 +20,7 @@ export function applyEnvironment(renderer: WebGPURenderer, scene: Scene): void {
   pmrem.dispose();
 }
 
-/** Which backend draws (WebGPU, or WebGL 2), and the card when it will say. */
 export function gpuName(renderer: WebGPURenderer): string {
-  // The backend keeps the device, not the adapter; the device says which adapter it came from (GPUDevice.adapterInfo).
   const backend = renderer.backend as { isWebGPUBackend?: boolean; device?: { adapterInfo?: { vendor?: string; architecture?: string; description?: string } } };
   if (backend.isWebGPUBackend) {
     const info = backend.device?.adapterInfo;

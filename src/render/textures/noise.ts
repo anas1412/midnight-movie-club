@@ -1,6 +1,5 @@
 import { seeded } from '../../core/math';
 
-/** Value noise that repeats exactly, so textures made from it tile without seams. */
 export class TileNoise {
   private table: Float32Array;
   private static readonly SIZE = 256;
@@ -17,7 +16,6 @@ export class TileNoise {
     return this.table[((y * 57 + x * 131) & 0xffff) % this.table.length];
   }
 
-  /** Smooth noise in 0..1. `px`, `py` are the repeat periods in lattice cells. */
   value(x: number, y: number, px: number, py: number): number {
     const ix = Math.floor(x), iy = Math.floor(y);
     const fx = x - ix, fy = y - iy;
@@ -27,7 +25,6 @@ export class TileNoise {
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   }
 
-  /** Layered noise in 0..1. `u`, `v` in 0..1 map onto `px` by `py` cells. */
   fbm(u: number, v: number, px: number, py: number, octaves = 4): number {
     let sum = 0, amp = 0.5, norm = 0, fx = px, fy = py;
     for (let o = 0; o < octaves; o++) {
@@ -39,7 +36,6 @@ export class TileNoise {
   }
 }
 
-/** Cheap repeatable hash of two integers, 0..1. */
 export function hash2(x: number, y: number): number {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = (h ^ (h >>> 13)) * 1274126177;

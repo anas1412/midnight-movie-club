@@ -3,10 +3,8 @@ import { add, rbox } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { BOOKS } from './books';
 
-/** An open book's size: each page's width, its height, and how thick each half of it is. */
 export const PAGE = { w: 0.118, h: 0.172, thick: 0.011 };
 
-/** The top of one half of an open book, from the fold out: it rises from the gutter and falls to the edge. `side` is 1 for the right-hand page. */
 export function leaf(side: 1 | -1, w = PAGE.w, h = PAGE.h, thick = PAGE.thick, steps = 12): BufferGeometry {
   const pos: number[] = [], uv: number[] = [], index: number[] = [];
   const high = (u: number): number => thick * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.75)) ** 0.7);
@@ -24,7 +22,6 @@ export function leaf(side: 1 | -1, w = PAGE.w, h = PAGE.h, thick = PAGE.thick, s
   return g;
 }
 
-/** A book open on its back at the origin, as it is held: its foot is toward -z, where its reader is. */
 export function openBook(mats: Materials, which: number): Group {
   const g = new Group(), cover = mats.leather(BOOKS[which]?.color ?? 0x5e1a15), lying = new Group();
   lying.rotation.y = Math.PI;
@@ -32,7 +29,6 @@ export function openBook(mats: Materials, which: number): Group {
     add(lying, rbox(PAGE.w + 0.005, 0.0035, PAGE.h + 0.008, 0.001), cover, { x: s * (PAGE.w / 2 + 0.002), y: -0.002 });
     add(lying, rbox(PAGE.w - 0.002, PAGE.thick * 0.6, PAGE.h - 0.002, 0.002), mats.paper, { x: s * PAGE.w / 2, y: PAGE.thick * 0.3, cast: false });
     add(lying, leaf(s), mats.paper, { cast: false });
-    // Lines of print, too small to read from across the room.
     for (let i = 0; i < 9; i++) add(lying, rbox(PAGE.w * (i === 8 ? 0.4 : 0.7), 0.0006, 0.0022, 0.0002), mats.felt(0x5a4632), { x: s * PAGE.w * (i === 8 ? 0.4 : 0.52), y: PAGE.thick + 0.0003, z: -PAGE.h * 0.36 + i * 0.0145, cast: false });
   }
   g.add(lying);

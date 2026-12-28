@@ -12,7 +12,6 @@ import { paws } from './paws';
 import { beret } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
-/** The Cat: "the chanteuse". A woman, slim-waisted, with a long tail. Beret, white roll-neck, a long plum skirt, ropes of pearls. */
 const BLUE = 0x70757f, WHITE = 0xe9e4da, PINK = 0xd49a94;
 const PLUM = 0x4a2238, CREAM = 0xe9e1d2;
 
@@ -30,11 +29,9 @@ const BELLY: Part = { c: [0, 0.7, 0.002], r: [0.09, 0.12, 0.08] };
 const CHEST: Part = { c: [0, 0.84, 0], r: [0.112, 0.105, 0.088] };
 const EYE: V3 = [0.066, 1.17, 0.116];
 
-/** Where the beret sits and how it is cut (fittings.ts). */
 export const BERET = { z: 0.06, tip: 0.36, band: 0.062, r: 0.094, high: 0.054, low: 0.9, sink: 0.001 };
 
 const PAWS = paws(B, { hand: WHITE, foot: WHITE, wrist: LOOK.arm[2], handR: 0.037, footR: 0.04, footLen: 0.115, fur: 0.18, fingers: 3, long: 1.45, thick: 0.29, toes: 4, pad: PINK });
-
 
 function body(): Prim[] {
   const p: Prim[] = [
@@ -56,7 +53,6 @@ function body(): Prim[] {
   return p;
 }
 
-/** A white ribbed roll-neck, a long flared skirt and ropes of pearls. */
 const WEAR: Wear = {
   shoes: { kind: 'strap', color: 0x3a1626, sock: 0xb5a88f, heel: 0.026, shine: true },
   gloves: { color: 0x3a1626, shine: true },
@@ -66,14 +62,11 @@ const WEAR: Wear = {
   beads: 0xe3c9b4,
 };
 
-/** Beret, nose and whiskers. */
 function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[], worn?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
   if (worn) worn.put(rig, mats);
   else if (worn === undefined) {
-    // A black beret pulled forward of the ears and down to one side, with its stalk.
     const felt = mats.felt(0x17151a).clone() as MeshPhysicalMaterial, hat = seat(head, h, fit, BERET.sink);
-    // Black wool: the light pressed felt catches would turn it grey.
     felt.sheen = 0.15;
     add(hat, beret(fit.rx, BERET.r, BERET.high, BERET.low), felt);
     add(hat, new CylinderGeometry(0.0022, 0.0032, 0.014, 10), felt, { y: BERET.high + 0.005, rz: 0.25 });

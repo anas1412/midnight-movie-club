@@ -1,11 +1,5 @@
-/**
- * Keyboard layouts. The game binds actions to physical key positions
- * (`KeyboardEvent.code`), so movement sits under the same fingers everywhere.
- * This module only answers "what is printed on that key for this player?".
- */
 export type Layout = 'qwerty' | 'azerty' | 'qwertz';
 
-/** Keys whose printed letter differs from the US position name. */
 const OVERRIDES: Record<Layout, Record<string, string>> = {
   qwerty: {},
   azerty: { KeyQ: 'A', KeyW: 'Z', KeyA: 'Q', KeyZ: 'W', KeyM: ',', Semicolon: 'M' },
@@ -18,7 +12,6 @@ const NAMED: Record<string, string> = {
   ShiftLeft: 'Shift', ShiftRight: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', ControlLeft: 'Ctrl', ControlRight: 'Ctrl',
 };
 
-/** The label printed on the key at physical position `code`. */
 export function labelFor(code: string, layout: Layout): string {
   const override = OVERRIDES[layout][code];
   if (override) return override;
@@ -28,7 +21,6 @@ export function labelFor(code: string, layout: Layout): string {
   return code;
 }
 
-/** Works out the layout from a lookup of physical key to typed character. */
 export function layoutFromMap(get: (code: string) => string | undefined): Layout | null {
   const q = get('KeyQ')?.toLowerCase();
   const w = get('KeyW')?.toLowerCase();
@@ -39,10 +31,6 @@ export function layoutFromMap(get: (code: string) => string | undefined): Layout
   return null;
 }
 
-/**
- * Guesses the layout from one key press. Returns null when the key does not
- * tell the layouts apart.
- */
 export function inferLayout(code: string, key: string): Layout | null {
   const k = key.toLowerCase();
   if (k.length !== 1) return null;
@@ -53,7 +41,6 @@ export function inferLayout(code: string, key: string): Layout | null {
   return null;
 }
 
-/** Asks the browser for the layout. Only Chromium browsers can answer. */
 export async function detectLayout(): Promise<Layout | null> {
   try {
     const kb = (navigator as Navigator & { keyboard?: { getLayoutMap(): Promise<Map<string, string>> } }).keyboard;

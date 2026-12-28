@@ -8,7 +8,6 @@ import { fieldAt, type Prim } from '../src/characters/sdf';
 import { soleOf } from '../src/characters/worn';
 
 const DT = 1 / 60, STILL: Motion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
-/** Every dance's own round goes into this many beats. */
 const ROUND = 16;
 
 function filled(prims: Prim[], step: number): Vector3[] {
@@ -23,7 +22,6 @@ function dancer(make: (typeof CAST)[number]) {
   } };
 }
 
-/** Dances for `beats` beats: how deep a hand gets into the body and the head, where the soles are, how far off the spot it gets, and how suddenly anything changes its pace. */
 function watch(make: (typeof CAST)[number], beats: number, dance: (beat: number) => DanceName) {
   const { spec, rig, go } = dancer(make), p = new Vector3();
   const of = (bone: string): Prim[] => spec.body.filter((q) => q.bone === bone && !q.paint && !q.carve);
@@ -42,7 +40,6 @@ function watch(make: (typeof CAST)[number], beats: number, dance: (beat: number)
       const now = rig.bone(bone).getWorldPosition(new Vector3()), before = was.get(bone);
       if (before) {
         const v = now.clone().sub(before).divideScalar(DT), u = pace.get(bone);
-        // How suddenly it changes its pace, once the dance is under way.
         if (u && beat > 1) { const d = v.distanceTo(u); if (d > jerk.d) { jerk.d = d; jerk.at = beat; jerk.bone = bone; } }
         pace.set(bone, v);
       }
@@ -69,14 +66,12 @@ describe.each(CAST.map((make) => [make().name, make] as const))('%s', (_, make) 
   }, 20000);
 
   it('turns one dance into another without a jerk, wherever it is in it, and asked twice over', () => {
-    // Out of the spin of the Snakehips, which is at beats 12 to 14, among the rest.
     const order: DanceName[] = ['charleston', 'snakehips', 'shimmy', 'truckin', 'snakehips', 'charleston', 'truckin', 'shimmy'], told = watch(make, 32, (beat) => {
       if (beat > 25 && beat < 25.4) return 'charleston';
       return order[beat < 11 ? 0 : beat < 13.1 ? 1 : beat < 17.7 ? 2 : beat < 22.3 ? 3 : beat < 25 ? 4 : beat < 28.8 ? 5 : beat < 30.2 ? 6 : 7];
     });
     expect(told.deep.d, told.text).toBeLessThan(0.02);
     expect(told.low.d, told.text).toBeGreaterThan(-0.006);
-    // More than within one dance: arms that open in the middle of a spin are swung round by it, which alone is a change of 1 a frame.
     expect(told.jerk.d, told.text).toBeLessThan(1.6);
   }, 20000);
 
@@ -84,10 +79,8 @@ describe.each(CAST.map((make) => [make().name, make] as const))('%s', (_, make) 
     const one = dancer(make), two = dancer(make), usual = usualOf(make().name);
     const clock = (d: typeof one): { time: number } => d.a as unknown as { time: number };
     one.go(LOOP, 0, usual); one.go(5, 0, usual);
-    // Breathing is each guest's own; here the two breathe together.
     clock(two).time = clock(one).time;
     one.go(3, 5, usual); two.go(3, 5, usual);
-    // Both are now at beat 8: one after a whole loop and more.
     for (const bone of ['hips', 'spine', 'armL', 'foreR', 'thighL', 'shinR', 'footL']) expect(one.rig.bone(bone).quaternion.angleTo(two.rig.bone(bone).quaternion), bone).toBeLessThan(0.002);
   });
 });

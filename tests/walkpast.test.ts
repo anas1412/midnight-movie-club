@@ -15,7 +15,6 @@ await lighterReady;
 
 const HALL: Bounds = { halfWidth: 4, halfDepth: 4, height: 3 };
 
-/** A guest with only what walking needs, and keys held down by the test. */
 function walker(boxes: Box[], at: { x: number; z: number; yaw: number }, keys: { x: number; z: number }): { p: Player; touch: () => Touch | null } {
   let touch: Touch | null = null;
   const body = { name: 'x', radius: 0.3, tailReach: 1, noseReach: 0.34, height: 1.4, group: { visible: true }, place: () => {}, update: (_: number, m: { touch?: Touch | null }) => { touch = m.touch ?? null; }, anchor: (v: Vector3) => v } as unknown as Character;
@@ -27,7 +26,6 @@ function walker(boxes: Box[], at: { x: number; z: number; yaw: number }, keys: {
 const steps = (p: Player, seconds: number): void => { for (let i = 0; i < seconds * 60; i++) p.update(1 / 60); };
 
 describe('a guest with a long tail', () => {
-  // The camera looks down -z, so z: 1 walks toward -z.
   it('walks straight through a gap just wider than their body', () => {
     const chairs = [boxAt(-0.75, 0, 0.8, 0.8, 0.9), boxAt(0.75, 0, 0.8, 0.8, 0.9)], { p } = walker(chairs, { x: 0, z: 2, yaw: Math.PI }, { x: 0, z: 1 });
     steps(p, 3.4);
@@ -62,9 +60,7 @@ describe.each(CAST.map((make) => make()).filter((s) => s.tailBones > 1 || /Crow|
   for (let i = 0; i < at.count; i++) reach = Math.max(reach, -at.getZ(i));
   if (t.stiff) reach = Math.max(reach, 0.34);
   const bent = (touch: Touch): Bend => giveWay(t, base, reach, 0, touch, { root: 0, joint: 0 });
-  /** How deep the tail still goes at its worst, bent like that. */
   const left = (touch: Touch, b: Bend): number => Math.max(...tailDepths(t, base, reach, 0, touch, b));
-  /** As near a wall as the body itself can stand: its own radius, and the panelling. */
   const close = Math.min(0.36, Math.max(0.2, rig.rest('armL').x * 1.42)) + PANELLING;
   const wall = (d: number): Touch => (_x, _y, z, r) => Math.max(0, -z + r - d);
 

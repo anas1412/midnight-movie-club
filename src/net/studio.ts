@@ -1,84 +1,37 @@
 import { iceServers } from './relay';
 
-/**
- * Where the shared screen and the voices travel: the Cloudflare Realtime SFU, which takes one copy of
- * each from whoever sends it and passes it on to everyone else. Browser to browser, the host had to
- * send the screen once for every guest, and each voice went out once for every listener.
- *
- * It is known here only by names the server made up (`id`); who is which guest is the session's to say.
- */
 export interface StudioLike {
-  /** This browser's name in there, or '' while it is not in. */
   readonly id: string;
-  /** Goes into the studio called `room`. Resolves to whether it got in; never rejects. */
   enter(room: string): Promise<boolean>;
   leave(): void;
-  /** Whose voices, and whose shared screen, to receive from now on. What is not sent yet comes when it is. */
   want(voices: string[], film: string | null): void;
-  /** The voice, or the shared screen, of `id`, once it has arrived. The same stream each time it is asked for. */
   voice(id: string): MediaStream | null;
   film(id: string): MediaStream | null;
-  /** What this browser sends, from now on or as soon as it is in; null for nothing. */
   sendVoice(track: MediaStreamTrack | null): void;
   sendFilm(stream: MediaStream | null): void;
-  /** Something arrived or went. */
   onChange: () => void;
-  /** The studio let this browser go, or it can no longer be reached. */
   onGone: () => void;
 }
 
-/** How long getting in may take before the direct links are used instead. */
 const LIMIT = 8000;
-/** How long a line may be down before it is given up. Short breaks mend by themselves. */
 const PATIENCE = 8000;
-/**
- * The most a film may take: 5.4 GB an hour for each viewer. In H.264 full HD at 60 pictures a second needs this
- * much to stay clean in fast scenes; it then looks as good as H.265 does at 8 Mb/s, which not every browser plays.
- * Whoever shares on a slower line sends less.
- */
 const FILM = 12_000_000;
-/**
- * What it starts at, in kilobits a second. Started at its full rate, the first picture alone floods the line; the
- * browser takes that for a line of 1.5 Mb/s and needs 20 s to climb back.
- */
 const START = 2500;
 
-/**
- * How a film is sent: at its own size, 60 pictures a second. In one size only: with a small copy beside it
- * (simulcast), Cloudflare moved viewers with good lines onto the copy, and their picture all but stood still
- * from then on.
- */
 export const FILM_SENT: RTCRtpEncodingParameters = { maxBitrate: FILM, maxFramerate: 60 };
-/**
- * The browser's video formats in the order to offer them: H.264 first, the rest behind it for whoever lacks it.
- * Left to itself Chrome sends VP8, slower to make at this size and softer for the same data. H.265 is left out: the
- * studio passes a film on as it comes, so whoever cannot play it, as in Edge, would see nothing.
- */
 export function sharpFirst<T extends { mimeType: string; sdpFmtpLine?: string }>(formats: T[]): T[] {
   const h264 = formats.filter((f) => /^video\/h264$/i.test(f.mimeType)), plain = h264.some((f) => f.sdpFmtpLine?.includes(PLAIN));
   return [...h264.filter((f) => !plain || !f.sdpFmtpLine?.includes(STRICT)), ...formats.filter((f) => !/^video\/h26[45]$/i.test(f.mimeType))];
 }
-/**
- * H.264 Baseline, and Constrained Baseline: the same but for three tools of Baseline's that no browser uses.
- * Chrome has the graphics card make the first and the processor the second, at under half the pictures a second in
- * full HD; Cloudflare agrees only to the second. So Chrome is asked for the first, and Cloudflare told it is the second.
- */
 const PLAIN = 'profile-level-id=42001f', STRICT = 'profile-level-id=42e01f';
-/** An offer, as it goes to the studio. */
 export const toStudio = (sdp: string): string => sdp.replaceAll(PLAIN, STRICT);
-/** The studio's answer to `offer`, in the words `offer` used. */
 export const fromStudio = (sdp: string, offer: string): string => (offer.includes(PLAIN) ? sdp.replaceAll(STRICT, PLAIN) : sdp);
-/** How often the lines are looked at, and how long nothing may arrive before the studio is asked why. */
 const LOOK = 2000, FILM_STILL = 4000, VOICE_STILL = 12000;
-/** Cloudflare forgets a track that was silent for 30 s. One that starts again after this long is sent afresh. */
 const FORGOTTEN = 25000;
-/** Waits before asking again for something that was not there yet. */
 const AGAIN = [500, 1000, 2000, 4000];
 
-/** Opus settings: the film's sound in full stereo, and a voice as clear as it needs to be. */
 const MUSIC = 'stereo=1;sprop-stereo=1;maxaveragebitrate=128000', SPEECH = 'maxaveragebitrate=48000;useinbandfec=1';
 
-/** `sdp` with Opus set to `how` in the media sections named in `mids`. */
 export function tuneOpus(sdp: string, mids: string[], how: string): string {
   return sdp.split(/(?=^m=)/m).map((part) => {
     if (!part.startsWith('m=audio') || !mids.includes(/^a=mid:(\S+)/m.exec(part)?.[1] ?? '')) return part;
@@ -92,11 +45,6 @@ export function tuneOpus(sdp: string, mids: string[], how: string): string {
   }).join('');
 }
 
-/**
- * `sdp` with the films in the media sections named in `mids` started at `kbps`. A browser starts at 300 and
- * feels its way up, slowest while the picture stands still: the first scroll or cut then found no room,
- * and was shrunk to a third of its size. It still slows down by itself if the line is short.
- */
 export function startFast(sdp: string, mids: string[], kbps: number): string {
   return sdp.split(/(?=^m=)/m).map((part) => {
     if (!part.startsWith('m=video') || !mids.includes(/^a=mid:(\S+)/m.exec(part)?.[1] ?? '')) return part;
@@ -108,22 +56,17 @@ export function startFast(sdp: string, mids: string[], kbps: number): string {
   }).join('');
 }
 
-/** A connection to the studio. `own` proves to the server that it is this browser's. */
 interface Line { pc: RTCPeerConnection; session: string; own: string }
 interface Pulled { name: string; stream: MediaStream; mids: string[]; bytes: number; at: number; kind: 'voice' | 'film'; id: string }
 interface Pull { session: string; own: string; same: { id: string; kind: string }[]; got: { id: string; kind: string; name: string; mid: string }[]; sdp: string | null }
 
-/** The work was overtaken: this browser left, or came in again, while it was under way. */
 class Overtaken extends Error {}
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 const keyOf = (kind: string, id: string): string => `${kind} ${id}`;
-/** Names end in the time they were made, so that the newest is the last in order (api/studio.mjs). */
 const named = (kind: string): string => `${kind}-${Date.now().toString(36)}`;
 
-/** The offer or answer just made, with the ways to reach this browser written in. */
 async function gathered(pc: RTCPeerConnection): Promise<string> {
-  // Cloudflare is easy to reach, so its public address seen (srflx) will do; only where that is blocked is a relay worth waiting for.
   for (let i = 0; i < 60 && pc.iceGatheringState !== 'complete'; i++) {
     if (i >= 20 && / typ srflx/.test(pc.localDescription!.sdp)) break;
     await sleep(50);
@@ -136,19 +79,15 @@ export class Studio implements StudioLike {
   onChange: () => void = () => {};
   onGone: () => void = () => {};
   private room = '';
-  /** One line to send on and one to receive on: neither has to wait for the other's changes. */
   private up: Line | null = null;
   private down: Line | null = null;
   private wantVoice: MediaStreamTrack | null = null;
   private wantFilm: MediaStream | null = null;
   private mouth: RTCRtpTransceiver | null = null;
-  /** `stream` is null once what is sent has to be sent afresh. */
   private sentFilm: { stream: MediaStream | null; parts: RTCRtpTransceiver[] } | null = null;
   private wanted = new Map<string, { id: string; kind: 'voice' | 'film' }>();
   private pulled = new Map<string, Pulled>();
-  /** Goes up with every way in or out, so that late answers to earlier work are dropped. */
   private epoch = 0;
-  /** Cloudflare takes one change at a time on each line. */
   private upWork: Promise<void> = Promise.resolve();
   private downWork: Promise<void> = Promise.resolve();
   private downAsked = false;
@@ -156,7 +95,6 @@ export class Studio implements StudioLike {
   private again = 0;
   private looking = 0;
   private broken: number[] = [];
-  /** Packets sent when last looked, and since when that number has stood still, for each thing sent. */
   private flow = new Map<string, { packets: number; since: number }>();
 
   async enter(room: string): Promise<boolean> {
@@ -183,7 +121,6 @@ export class Studio implements StudioLike {
       this.id = s.id;
       this.guard(pc, epoch, () => this.gone());
       this.looking = window.setInterval(() => { void this.look(); }, LOOK);
-      // The microphone may have been switched on, and a screen shared, on the way in.
       this.sendVoice(this.wantVoice);
       this.sendFilm(this.wantFilm);
       this.receive();
@@ -243,7 +180,6 @@ export class Studio implements StudioLike {
     });
   }
 
-  /** Calls `lost` once if `pc` breaks and does not mend. */
   private guard(pc: RTCPeerConnection, epoch: number, lost: () => void): void {
     let timer = 0, over = false;
     const end = (): void => { if (over || epoch !== this.epoch) return; over = true; lost(); };
@@ -254,11 +190,8 @@ export class Studio implements StudioLike {
     });
   }
 
-  // Sending.
-
   sendVoice(track: MediaStreamTrack | null): void {
     this.wantVoice = track;
-    // Another track on the same line: nothing to agree with the studio.
     void this.mouth?.sender.replaceTrack(track).catch(() => {});
   }
 
@@ -268,13 +201,11 @@ export class Studio implements StudioLike {
     const epoch = this.epoch;
     this.upWork = this.upWork.then(() => this.syncFilm(epoch)).catch((e: unknown) => {
       if (e instanceof Overtaken || epoch !== this.epoch) return;
-      // The line's offer and answer may be out of step now, and there is no way to tell: start over.
       console.warn('Could not send to the studio:', e);
       this.gone();
     });
   }
 
-  /** An answer from the studio, with the voice, the film and its sound each set as it should be. Every answer covers them all. */
   private tuned(sdp: string, sounds: string[], films: string[]): string {
     return startFast(tuneOpus(tuneOpus(sdp, [this.mouth!.mid!], SPEECH), sounds, MUSIC), films, START);
   }
@@ -299,7 +230,6 @@ export class Studio implements StudioLike {
     if (!film || this.sentFilm || !tracks.some((t) => t.kind === 'video')) return;
     const parts = tracks.map((track) => {
       if (track.kind === 'audio') return pc.addTransceiver(track, { direction: 'sendonly' });
-      // A film, not a page of slides, which is what a browser takes a shared screen for.
       track.contentHint = 'motion';
       const t = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: [{ ...FILM_SENT }] });
       const formats = globalThis.RTCRtpSender?.getCapabilities?.('video')?.codecs;
@@ -319,13 +249,10 @@ export class Studio implements StudioLike {
     await pc.setRemoteDescription({ type: 'answer', sdp: this.tuned(fromStudio(out.sdp, sdp), sounds, parts.map((t) => t.mid!).filter((m) => !sounds.includes(m))) });
     for (const t of parts) if (!sounds.includes(t.mid!)) {
       const how = t.sender.getParameters();
-      // Short of data or of time, it sends fewer pictures, never smaller ones: text and faces stay sharp.
       how.degradationPreference = 'maintain-resolution';
       await t.sender.setParameters(how).catch(() => {});
     }
   }
-
-  // Receiving.
 
   voice(id: string): MediaStream | null { return this.pulled.get(keyOf('voice', id))?.stream ?? null; }
   film(id: string): MediaStream | null { return this.pulled.get(keyOf('film', id))?.stream ?? null; }
@@ -341,7 +268,6 @@ export class Studio implements StudioLike {
     this.receive();
   }
 
-  /** Brings what is received into line with what is wanted, now or right after what is under way. */
   private receive(): void {
     if (!this.id || this.downAsked) return;
     this.downAsked = true;
@@ -354,7 +280,6 @@ export class Studio implements StudioLike {
     });
   }
 
-  /** The receiving line broke: a new one, and everything on it asked for again. Three times in a minute is too often. */
   private mendDown(): void {
     const now = Date.now();
     this.broken = [...this.broken.filter((t) => now - t < 60000), now];
@@ -403,7 +328,6 @@ export class Studio implements StudioLike {
     const { pc } = line, sounds = out.got.filter((g) => g.kind === 'sound').map((g) => g.mid);
     await pc.setRemoteDescription({ type: 'offer', sdp: out.sdp });
     const answer = await pc.createAnswer();
-    // Without this the browser plays stereo as mono.
     await pc.setLocalDescription({ type: 'answer', sdp: tuneOpus(answer.sdp!, sounds, 'stereo=1') });
     const sdp = await gathered(pc);
     this.check(epoch);
@@ -416,16 +340,12 @@ export class Studio implements StudioLike {
       const parts = out.got.filter((x) => x.id === g.id && (x === g || (kind === 'film' && x.kind === 'sound')));
       const tracks = parts.flatMap((x) => pc.getTransceivers().find((t) => t.mid === x.mid)?.receiver.track ?? []);
       old.push(...(this.pulled.get(key)?.mids ?? []));
-      // A stream of its own each time: whoever plays it sees that it is another.
       this.pulled.set(key, { id: g.id, kind, name: g.name, stream: new MediaStream(tracks), mids: parts.map((x) => x.mid), bytes: -1, at: Date.now() });
     }
     this.onChange();
     await this.dropDown(old);
   }
 
-  // Keeping watch.
-
-  /** Looks whether everything still flows, and mends what does not. */
   private async look(): Promise<void> {
     const epoch = this.epoch, { up, down } = this;
     if (!up) return;
@@ -438,7 +358,6 @@ export class Studio implements StudioLike {
       if (was?.packets === n) continue;
       this.flow.set(mid, { packets: n, since: now });
       if (!was || now - was.since < FORGOTTEN) continue;
-      // It was still for so long that the studio has forgotten it.
       if (this.sentFilm?.parts.some((t) => t.mid === mid)) { this.sentFilm.stream = null; this.sendFilm(this.wantFilm); } else this.gone();
       return;
     }
@@ -450,7 +369,6 @@ export class Studio implements StudioLike {
       else if (now - p.at > (p.kind === 'film' ? FILM_STILL : VOICE_STILL)) { p.at = now; still.push({ id: p.id, kind: p.kind, have: p.name }); }
     }
     if (!still.length) return;
-    // Perhaps it is sent under another name now. If it is the same one, there is just nothing to see or hear.
     this.downWork = this.downWork.then(() => { this.check(epoch); return this.pull(epoch, still.filter((s) => this.wanted.has(keyOf(s.kind, s.id)))); }).catch((e: unknown) => {
       if (!(e instanceof Overtaken) && epoch === this.epoch) this.mendDown();
     });

@@ -13,11 +13,9 @@ import { futon } from '../src/world/props/futon';
 
 await lighterReady;
 
-/** Furniture is only measured here, so any material will do. */
 const plain = new MeshBasicMaterial();
 const mats = { wood: () => plain, velvet: () => plain, leather: () => plain, felt: () => plain, brass: plain, iron: plain } as unknown as Materials;
 
-/** The solid pieces of a prop, as triangles in the prop's own space. */
 function solids(o: Object3D): Triangle[][] {
   o.updateMatrixWorld(true);
   const out: Triangle[][] = [];
@@ -32,7 +30,6 @@ function solids(o: Object3D): Triangle[][] {
   return out;
 }
 
-/** How far `p` is from the surface of a closed solid: negative inside it. */
 function depth(p: Vector3, solid: Triangle[]): number {
   let near = Infinity, angle = 0;
   const q = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
@@ -56,7 +53,6 @@ describe.each(CAST.map((make) => make()).filter((s) => s.tailBones > 1))('the $n
       const tail0 = rig.rest('tail0'), base = new Vector3(0, seat.y + spec.seatRise + tail0.y - rig.rest('thighL').y, tail0.z);
       const joints = layTail(tailPath(base, seat, t), t.lengths, Array.from({ length: t.lengths.length + 1 }, () => new Vector3()));
       const p = new Vector3();
-      // From past the hip on: where it leaves the body it is pressed into the seat's soft back.
       for (let i = 1; i < joints.length - 1; i++) for (const f of [0, 0.5, 1]) {
         p.lerpVectors(joints[i], joints[i + 1], f);
         p.x += seat.x; p.z += seat.z;

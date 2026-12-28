@@ -1,13 +1,8 @@
 import { Bone, Skeleton, Vector3 } from 'three';
 import type { BoneSpec } from './spec';
 
-/**
- * Bones every skeleton has room for. The number is written into a skinned shader, so guests with
- * different numbers of bones would each need shaders of their own; padded to one size they share them.
- */
 export const SLOTS = 48;
 
-/** A skeleton whose bones all have no rotation in the bind pose. */
 export class Rig {
   readonly skeleton: Skeleton;
   readonly root: Bone;
@@ -33,11 +28,9 @@ export class Rig {
     this.root = bones[0];
     this.root.updateMatrixWorld(true);
     if (bones.length > SLOTS) throw new Error(`${bones.length} bones, and room for ${SLOTS}`);
-    // The spare bones hang from nothing, move nothing, and no vertex is bound to them.
     this.skeleton = new Skeleton([...bones, ...Array.from({ length: SLOTS - bones.length }, () => new Bone())]);
   }
 
-  /** Takes `bone`, already hung where it belongs, into the skeleton as it stands now, in one of the spare places: an eye, a lid. */
   graft(bone: Bone): void {
     const at = this.skeleton.bones.findIndex((b, i) => i >= this.index.size && !b.parent);
     if (at < 0) throw new Error(`No room for another bone among ${SLOTS}`);
@@ -56,12 +49,10 @@ export class Rig {
     return this.byName.has(name);
   }
 
-  /** Bind-pose position in the character's own space. */
   rest(name: string): Vector3 {
     return this.restPos.get(name)!;
   }
 
-  /** Bind-pose position relative to the parent bone. */
   restLocal(name: string, out: Vector3): Vector3 {
     const b = this.bone(name);
     out.copy(this.rest(name));

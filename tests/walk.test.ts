@@ -7,7 +7,6 @@ import { Rig } from '../src/characters/rig';
 import { measure } from '../src/characters/tailoring/form';
 import { dressUp } from '../src/characters/tailoring/outfit';
 
-/** The game walks at 1.15 m/s and runs at 2.1 (player/controller.ts). A walk taken frame by frame: how deep a leg ever goes into the skirt, and how high the hem ever rides, both in metres. */
 function stroll(spec: ReturnType<(typeof CAST)[number]>, skirt: BufferGeometry, speed: number): { through: number; rides: number } {
   const rig = new Rig(spec.bones);
   const still = new Proxy({}, { get: () => () => 0 }) as Face, animator = new Animator(rig, spec, still), bones = rig.skeleton.bones;

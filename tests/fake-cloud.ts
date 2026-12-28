@@ -1,13 +1,3 @@
-/**
- * A pretend Cloudflare Realtime SFU, and browsers' ends of the lines to it, for tests. It keeps to what
- * Cloudflare documents (developers.cloudflare.com/realtime/sfu) where the studio depends on it:
- *
- * - One change at a time on a session: while its offer is unanswered, or another request on it is
- *   under way, the next is refused with 406.
- * - A track is there once its sender is connected and packets come; one silent for 30 s is forgotten.
- * - Sending is offered by the browser, receiving by Cloudflare, which then needs an answer.
- * - A change that names a track it does not know fails for that track alone, inside a 200.
- */
 const HOP = 40;
 
 interface Track { location: 'local' | 'remote'; mid: string; trackName: string; status: 'active' | 'inactive'; from?: string }
@@ -18,23 +8,19 @@ type Reply = { ok: boolean; status: number; json: () => Promise<unknown> };
 export class FakeCloud {
   sessions = new Map<string, Sitting>();
   requests: { method: string; path: string; body: Record<string, unknown> | null; auth: string }[] = [];
-  /** Refuses everything, as with a wrong secret. */
   refuse = false;
   private made = 0;
 
-  /** The session a browser's line belongs to, by the description it was given. */
   private of(sdp: string): Sitting | undefined { return this.sessions.get(/^s=(\S+)/m.exec(sdp)?.[1] ?? ''); }
 
   attach(pc: FakePC, sdp: string): void { const s = this.of(sdp); if (s) s.pc = pc; }
 
-  /** What arrives on `mid` of the session of `pc`: how many bytes its sender has sent. */
   bytes(pc: FakePC, mid: string): number {
     const s = [...this.sessions.values()].find((x) => x.pc === pc), t = s?.tracks.find((x) => x.mid === mid && x.status === 'active');
     const src = t?.from ? this.sessions.get(t.from) : undefined, there = src?.tracks.find((x) => x.trackName === t!.trackName && x.status === 'active');
     return there && src!.pc && src!.pc.connectionState === 'connected' ? src!.pc.sentOn(there.mid) : 0;
   }
 
-  /** Cloudflare forgets what `pc` sends on `mid`, as after 30 s of silence. */
   forget(name: string): void { for (const s of this.sessions.values()) for (const t of s.tracks) if (t.location === 'local' && t.trackName === name) t.status = 'inactive'; }
 
   names(kind: string): string[] { return [...this.sessions.values()].flatMap((s) => s.tracks).filter((t) => t.location === 'local' && t.status === 'active' && t.trackName.startsWith(kind)).map((t) => t.trackName); }
@@ -108,11 +94,9 @@ class FakeTransceiver {
   stop(): void { this.stopped = true; }
 }
 
-/** One browser's line. Everything sent flows at 50 packets a second once it is connected, unless `still`. */
 export class FakePC extends EventTarget {
   static cloud: FakeCloud;
   static all: FakePC[] = [];
-  /** Lines made while this is set never connect, as on a network that blocks them. */
   static blocked = false;
   connectionState = 'new';
   signalingState = 'stable';

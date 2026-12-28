@@ -7,13 +7,11 @@ import { add, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { GROUND } from './weather';
 
-/** A box from corner to corner, its texture laid by position so that courses run on across pieces. */
 export function block(parent: Group, mat: Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, cast = true): Mesh {
   const geo = new BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   return add(parent, worldUV(geo), mat, { cast });
 }
 
-/** A hipped roof over a rectangle `w` by `d`, `h` high to its ridge, which runs along x. The slates' courses run level round it. Origin at the eaves' middle. */
 export function hipRoof(w: number, d: number, h: number): BufferGeometry {
   const a = w / 2, b = d / 2, r = Math.max(0.01, a - b);
   const e = [[-a, 0, b], [a, 0, b], [a, 0, -b], [-a, 0, -b]].map(([x, y, z]) => new Vector3(x, y, z));
@@ -34,7 +32,6 @@ export function hipRoof(w: number, d: number, h: number): BufferGeometry {
   return g;
 }
 
-/** A chimney stack `w` wide with its pots, from `y0` to `y1`. */
 export function chimney(parent: Group, brick: Material, stone: Material, clay: Material, x: number, z: number, y0: number, y1: number, w: number, pots: number): void {
   block(parent, brick, x - w / 2, x + w / 2, y0, y1, z - 0.32, z + 0.32);
   block(parent, brick, x - w / 2 - 0.05, x + w / 2 + 0.05, y1 - 0.26, y1 - 0.12, z - 0.37, z + 0.37);
@@ -42,10 +39,8 @@ export function chimney(parent: Group, brick: Material, stone: Material, clay: M
   for (let i = 0; i < pots; i++) add(parent, turned([[0.12, 0], [0.13, 0.08], [0.105, 0.12], [0.095, 0.42], [0.125, 0.45], [0.125, 0.5], [0.09, 0.5]], 10), clay, { x: x + (i - (pots - 1) / 2) * 0.31, y: y1 + 0.09, z });
 }
 
-/** How a room looks from the street through its window. */
 export type Inside = 'open' | 'nets' | 'drawn' | 'blind' | 'dark';
 
-/** Paints what is behind a window: lamplight on a papered wall between tied-back curtains, or the curtains drawn, or the night on dark glass. */
 export function paintInside(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, kind: Inside, seed: number, cloth: [number, number, number] = [96, 34, 22]): void {
   const r = seeded(seed);
   g.save();
@@ -55,7 +50,6 @@ export function paintInside(g: CanvasRenderingContext2D, x: number, y: number, w
     const sheen = g.createLinearGradient(0, 0, 30, 150);
     sheen.addColorStop(0, '#272b33'); sheen.addColorStop(0.45, '#13161c'); sheen.addColorStop(1, '#1d1a18');
     g.fillStyle = sheen; g.fillRect(0, 0, 100, 150);
-    // Curtains behind it, only just there.
     g.fillStyle = '#ffffff09'; g.fillRect(0, 0, 20, 150); g.fillRect(80, 0, 20, 150);
     g.restore();
     return;
@@ -64,7 +58,6 @@ export function paintInside(g: CanvasRenderingContext2D, x: number, y: number, w
   warm.addColorStop(0, '#ffdca0'); warm.addColorStop(0.35, '#eba65a'); warm.addColorStop(0.75, '#a55f2c'); warm.addColorStop(1, '#5e3017');
   g.fillStyle = warm; g.fillRect(0, 0, 100, 150);
   if (kind === 'open' || kind === 'nets') {
-    // The far wall: a picture rail, a frame, and a shaded lamp that lights it all.
     g.fillStyle = '#5a2c1455'; g.fillRect(0, 30, 100, 2);
     g.fillStyle = '#4a240f99'; g.fillRect(60, 44, 17, 22); g.fillStyle = '#c98f4f88'; g.fillRect(62.5, 46.5, 12, 17);
     const glow = g.createRadialGradient(38, 74, 1, 38, 74, 34);
@@ -84,7 +77,6 @@ export function paintInside(g: CanvasRenderingContext2D, x: number, y: number, w
     g.fillStyle = cream; g.fillRect(0, 0, 100, 84);
     g.fillStyle = '#7b4a22'; g.fillRect(0, 82, 100, 2.5); g.fillRect(49.6, 84, 0.8, 10);
   }
-  // The curtains, in folds that thin and thicken: lit through from behind, darkest where they gather.
   const [cr, cg, cb] = cloth;
   const curtain = (from: number, wide: (v: number) => number, side: number): void => {
     const folds = 7;
@@ -100,7 +92,6 @@ export function paintInside(g: CanvasRenderingContext2D, x: number, y: number, w
   };
   if (kind === 'drawn') { curtain(0, () => 49, -1); curtain(100, () => 48.5, 1); }
   else {
-    // Tied back at three fifths of the way down.
     const tied = (v: number): number => (v < 0.62 ? 24 - 13 * Math.pow(v / 0.62, 2.2) : 11 + 6 * (v - 0.62) / 0.38);
     curtain(0, tied, -1); curtain(100, tied, 1);
   }
@@ -118,7 +109,6 @@ export function canvasTexture(c: HTMLCanvasElement): CanvasTexture {
 }
 
 const CELLS: Inside[] = ['open', 'drawn', 'nets', 'blind', 'drawn', 'dark', 'dark', 'dark'];
-/** The neighbours' windows, all in one picture: each a sash with what is behind it. */
 function paintWindows(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 192;
@@ -127,7 +117,6 @@ function paintWindows(): CanvasTexture {
   CELLS.forEach((kind, i) => {
     const x = i * 128, lit = kind !== 'dark';
     paintInside(g, x, 0, 128, 192, kind, 40 + i, cloths[i % cloths.length]);
-    // The sashes: white paint, dark against a lit room. Six panes over six.
     g.fillStyle = lit ? '#6d5138' : '#8d8d8a';
     g.fillRect(x, 0, 9, 192); g.fillRect(x + 119, 0, 9, 192); g.fillRect(x, 0, 128, 9); g.fillRect(x, 181, 128, 11); g.fillRect(x, 92, 128, 8);
     for (const f of [1 / 3, 2 / 3]) g.fillRect(x + 128 * f - 1.5, 0, 3, 192);
@@ -138,13 +127,11 @@ function paintWindows(): CanvasTexture {
 
 export interface House { x: number; z: number; yaw: number; w: number; seed: number }
 
-/** What the houses across the road and next door are built of, made once for them all. */
 export interface Neighbours { add(parent: Group, house: House): void }
 
 export function neighbours(mats: Materials, slate: Material, white: Material): Neighbours {
   const brick = mats.brick as MeshStandardMaterial, { stone } = mats;
   const tint = (from: MeshStandardMaterial, to: number): MeshStandardMaterial => { const m = from.clone(); m.color.set(to); return m; };
-  // Brick of three makes, and one house in stucco.
   const walls = [brick, tint(brick, 0xc9b79a), new MeshStandardMaterial({ color: 0x8d8371, roughness: 0.9 }), tint(brick, 0xe0c0a8)];
   const clay = mats.wood(0x7a3a22, 0.2), doors = [0x1c3327, 0x5a1a16, 0x1b2538, 0x17130f].map((c) => mats.wood(c, 0.7));
   const view = new MeshBasicMaterial({ map: paintWindows() });
@@ -155,7 +142,6 @@ export function neighbours(mats: Materials, slate: Material, white: Material): N
     return g;
   };
   return {
-    // A house of two floors and an attic, its front at z = 0 looking toward +z.
     add(parent, { x, z, yaw, w, seed }) {
       const g = new Group(), r = seeded(seed), h = w / 2, D = 8.5, EAVES = 6.1 + r() * 0.7, wall = walls[Math.floor(r() * walls.length)];
       block(g, wall, -h, h, GROUND, EAVES, -D, 0);
@@ -178,7 +164,6 @@ export function neighbours(mats: Materials, slate: Material, white: Material): N
         window(at, 3.95, 1.1, 1.6);
         if (at !== door) window(at, 0.65, 1.25, 1.9);
       }
-      // The door in its white doorcase, over two steps.
       block(g, doors[Math.floor(r() * doors.length)], door - 0.47, door + 0.47, 0, 2.08, 0, 0.03, false);
       for (const s of [-1, 1]) block(g, white, door + s * 0.62 - 0.13, door + s * 0.62 + 0.13, 0, 2.35, 0, 0.14, false);
       block(g, white, door - 0.85, door + 0.85, 2.35, 2.62, 0, 0.18, false);

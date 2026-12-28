@@ -3,21 +3,12 @@ import { damp } from '../core/math';
 import type { Bindings } from '../core/bindings';
 import type { MenuActions, MenuStep } from './menu';
 
-/**
- * How each plate is made. Brass engraved in black, black enamel lettered in gold, a pinned paper
- * slip, a brass letter tile; handwriting in ink straight on a page; type straight on a card.
- */
 type Look = 'brass' | 'main' | 'enamel' | 'paper' | 'tile' | 'small'
   | 'inkTitle' | 'ink' | 'inkSmall' | 'inkNote' | 'inkValue'
   | 'typeTitle' | 'type' | 'typeSmall' | 'typeNote' | 'typeValue' | 'typeTile';
 
-/**
- * Each prop is lettered in its own way: the guest book is written in, by hand, on its two pages;
- * the telephone's card is typed.
- */
 export type PlateStyle = 'book' | 'card';
 
-/** What each part of a step is, so each style can make it its own way. */
 type Role = 'title' | 'choice' | 'main' | 'small' | 'info' | 'value' | 'tile';
 
 const STYLES: Record<PlateStyle, Record<Role, Look>> = {
@@ -25,9 +16,7 @@ const STYLES: Record<PlateStyle, Record<Role, Look>> = {
   card: { title: 'typeTitle', choice: 'type', main: 'type', small: 'typeSmall', info: 'typeNote', value: 'typeValue', tile: 'typeTile' },
 };
 
-/** Looks with no ground of their own: the lettering lies straight on the page or card under it. */
 const BARE = new Set<Look>(['inkTitle', 'ink', 'inkSmall', 'inkNote', 'inkValue', 'typeTitle', 'type', 'typeSmall', 'typeNote', 'typeValue', 'typeTile']);
-/** Looks made of paper: a pinned slip. */
 const PAPER = new Set<Look>(['paper']);
 
 interface PlateSpec {
@@ -35,9 +24,7 @@ interface PlateSpec {
   text: string;
   w: number;
   h: number;
-  /** What choosing it does; a plate without one is only read. */
   run?: () => void;
-  /** Breathes while something is under way. */
   waiting?: boolean;
 }
 
@@ -47,18 +34,13 @@ interface Plate {
   face: MeshStandardMaterial;
   canvas: HTMLCanvasElement;
   texture: CanvasTexture;
-  /** 0 at rest, 1 chosen by mouse or keys: it stands proud and glows. */
   lit: number;
-  /** Ink and type only: drawn as the chosen one, in red with a mark in the margin. */
   marked?: boolean;
 }
 
-/** Pixels painted per metre of plate: sharp from a couple of metres away. */
 const DENSITY = 1100;
 const AMBER = 0xffa64d;
-/** Where the middle of each of the book's pages is, either side of the spine, in the face's own units. */
 const PAGE = 0.34;
-/** The book's left margin, as a share of a line's width: where every line to sign starts. */
 const MARGIN = 0.13;
 const EDGE = new MeshStandardMaterial({ color: 0xb8923f, metalness: 0.9, roughness: 0.35, envMapIntensity: 3 });
 const PAPER_EDGE = new MeshStandardMaterial({ color: 0xd8ccb0, roughness: 0.95 });
@@ -85,7 +67,6 @@ const GROUNDS: Record<Look, { top: string; bottom: string; ink: string; light: s
   tile: { top: '#d8b25a', bottom: '#a98634', ink: '#2a1d0a', light: '#f2d998', font: '700 %px Georgia, serif', caps: true, spacing: 0 },
 };
 
-/** Paints a plate: its ground, a fine border and screws for the metal ones, then the lettering, engraved or printed. */
 function paint(p: Plate): void {
   const { canvas: c, spec } = p;
   const g = c.getContext('2d')!, look = GROUNDS[spec.look], W = c.width, H = c.height;
@@ -95,7 +76,6 @@ function paint(p: Plate): void {
   g.fillStyle = ground; g.fillRect(0, 0, W, H);
   const metal = !PAPER.has(spec.look);
   if (metal) {
-    // Brushed grain, a border line, and a screw at each end.
     g.globalAlpha = 0.06;
     for (let y = 0; y < H; y += 3) { g.fillStyle = y % 6 ? '#fff' : '#000'; g.fillRect(0, y, W, 1); }
     g.globalAlpha = 1;
@@ -107,13 +87,11 @@ function paint(p: Plate): void {
       g.strokeStyle = '#3a2a0e'; g.lineWidth = H * 0.025; g.beginPath(); g.moveTo(x - H * 0.06, H / 2 - H * 0.06); g.lineTo(x + H * 0.06, H / 2 + H * 0.06); g.stroke();
     }
   } else {
-    // A slip of card with a drawing pin.
     g.fillStyle = '#9b2b1e'; g.beginPath(); g.arc(W / 2, H * 0.14, H * 0.07, 0, 7); g.fill();
   }
   const text = look.caps ? spec.text.toUpperCase() : spec.text;
   const lines = text.split('\n');
   let size = spec.look === 'tile' ? H * 0.62 : spec.look === 'paper' ? Math.min(H * 0.3, 44) : PAPER.has(spec.look) ? H * (lines.length > 1 ? 0.28 : 0.36) : H * (lines.length > 1 ? 0.3 : 0.44);
-  // Clear of the border, and of the screws where there are any.
   const room = W > H * 2.5 && metal ? W - H * 0.9 : W * 0.78;
   const ctx = g as CanvasRenderingContext2D & { letterSpacing: string };
   const fit = (): void => {
@@ -126,23 +104,17 @@ function paint(p: Plate): void {
   const step = size * 1.18, first = H / 2 - ((lines.length - 1) * step) / 2 + (PAPER.has(spec.look) ? H * 0.06 : size * 0.04);
   lines.forEach((line, i) => {
     const y = first + i * step;
-    // Engraved: a lit edge below the cut, then the cut itself.
     if (metal) { g.fillStyle = look.light; g.fillText(line, W / 2 + 1, y + 2); }
     g.fillStyle = look.ink; g.fillText(line, W / 2, y);
   });
   p.texture.needsUpdate = true;
 }
 
-/**
- * Lettering with no ground: handwriting on the book's page, or type on the telephone's card.
- * A line to choose is underlined, as a line to sign; a letter tile is a ruled box.
- */
 function paintBare(p: Plate): void {
   const { canvas: c, spec } = p;
   const g = c.getContext('2d')!, look = GROUNDS[spec.look], W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
   const ctx = g as CanvasRenderingContext2D & { letterSpacing: string };
-  // The chosen line is written over in red ink, as if just signed.
   const ink = p.marked ? '#9a2412' : look.ink;
   g.strokeStyle = ink; g.fillStyle = ink;
   if (spec.look === 'typeTile') {
@@ -153,10 +125,7 @@ function paintBare(p: Plate): void {
   const text = look.caps ? spec.text.toUpperCase() : spec.text;
   const lines = text.split('\n');
   const hand = look.font.includes('cursive');
-  // Several lines share the height between them, with room between the lines.
   let size = spec.look === 'typeTile' ? H * 0.6 : lines.length > 1 ? H / (lines.length * 1.25) : H * (hand ? 0.56 : 0.5);
-  // The book's lines to sign are written from one margin, as in a ledger, the same for every
-  // line whatever its height, with room in it for the tick; everything else is centred.
   const left = spec.look.startsWith('ink') && !!spec.run;
   const x = left ? W * MARGIN : W / 2;
   const room = left ? W * (1 - MARGIN - 0.04) : W * 0.94;
@@ -167,7 +136,6 @@ function paintBare(p: Plate): void {
   const step = size * 1.2, first = H / 2 - ((lines.length - 1) * step) / 2;
   lines.forEach((line, i) => g.fillText(line, x, first + i * step));
   if (spec.run) {
-    // The line to sign, or the typed rule under a choice: from the words to the far margin.
     const width = Math.max(...lines.map((l) => g.measureText(l).width));
     g.globalAlpha = p.marked ? 0.95 : 0.55; g.lineWidth = Math.max(2, H * (p.marked ? 0.055 : 0.03));
     const y = H * 0.84;
@@ -176,14 +144,11 @@ function paintBare(p: Plate): void {
     g.stroke();
     g.globalAlpha = 1;
     if (p.marked && left) {
-      // A pen tick in the margin.
       g.lineWidth = Math.max(3, H * 0.07); g.lineCap = 'round'; g.lineJoin = 'round';
-      // In the margin, ending just short of the words.
       const t = Math.min(H * 0.5, W * MARGIN * 0.8), x0 = W * MARGIN - t * 1.15, y0 = H * 0.5;
       g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + t * 0.35, y0 + t * 0.4); g.lineTo(x0 + t, y0 - t * 0.55); g.stroke();
     }
     if (p.marked && !left) {
-      // On the card, a typed arrow either side of the chosen line.
       g.textAlign = 'center';
       g.fillText('>', W / 2 - width / 2 - size * 0.9, first);
       g.fillText('<', W / 2 + width / 2 + size * 0.9, first);
@@ -192,36 +157,24 @@ function paintBare(p: Plate): void {
   p.texture.needsUpdate = true;
 }
 
-/**
- * The lettering on one of the hall's props (the guest book, the telephone's card), centred on
- * its face, in that prop's own style. While the player is at the prop, point
- * at a line and click, or pick with the arrow keys and Enter; Escape steps away. A note under
- * them says what went wrong. It only shows the choices and reports them; the game decides.
- */
 export class Plates {
   private plates: Plate[] = [];
   private note: Plate | null = null;
   private noteText = '';
   private current: MenuStep = { step: 'rest', title: '', hint: '' };
   private focus = -1;
-  /** Which plates can be chosen, in reading order. */
   private choices: Plate[] = [];
   private primary: (() => void) | null = null;
   private code = '';
   private ray = new Raycaster();
   private pointer = new Vector2();
   private hovered: Plate | null = null;
-  /** Whether the player is at this prop, and it takes clicks and keys. */
   get active(): boolean { return this.on; }
   set active(on: boolean) {
     if (on && !this.on) this.since = performance.now();
     this.on = on;
   }
   private on = false;
-  /**
-   * When the prop was taken up. A key pressed before then is not for it: the press of E that
-   * took it up reaches it too, and would otherwise sign its first line straight away.
-   */
   private since = 0;
 
   constructor(private face: Object3D, private style: PlateStyle, private camera: Camera, private canvas: HTMLCanvasElement, private bindings: Bindings, private act: MenuActions) {
@@ -231,7 +184,6 @@ export class Plates {
       this.pick();
     };
     canvas.addEventListener('pointermove', (e) => { if (this.active) aim(e); });
-    // Aimed where the click itself landed: a touch, or a click with no movement before it, has no hover.
     canvas.addEventListener('click', (e) => {
       if (!this.active) return;
       aim(e);
@@ -241,7 +193,6 @@ export class Plates {
     addEventListener('paste', (e) => {
       if (!this.active || this.current.step !== 'code') return;
       const text = e.clipboardData?.getData('text') ?? '';
-      // A whole invite link pasted in gives its room; otherwise the first six letters and numbers.
       const found = /[?&]room=([A-Za-z0-9]{6})/.exec(text)?.[1] ?? text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
       this.code = found.toUpperCase();
       this.show(this.current);
@@ -249,12 +200,10 @@ export class Plates {
     });
   }
 
-  /** True while the player is typing a room code: letters are letters then, not commands. */
   get typing(): boolean {
     return this.active && this.current.step === 'code';
   }
 
-  /** The plate under the mouse, if any. */
   private pick(): void {
     this.ray.setFromCamera(this.pointer, this.camera);
     const hit = this.ray.intersectObjects(this.choices.map((p) => p.mesh), false)[0];
@@ -274,7 +223,6 @@ export class Plates {
       }
       if (e.code === 'Backspace') { this.code = this.code.slice(0, -1); this.show(this.current); e.preventDefault(); return; }
     }
-    // In the code step the letter keys type, so only the arrows move between plates there.
     const arrows = step === 'code' ? (e.code === 'ArrowUp' ? 'forward' : e.code === 'ArrowDown' ? 'back' : e.code === 'ArrowLeft' ? 'left' : e.code === 'ArrowRight' ? 'right' : undefined) : action;
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || (step !== 'code' && action === 'interact')) {
       const chosen = this.choices[this.focus]?.spec.run ?? this.primary;
@@ -293,7 +241,6 @@ export class Plates {
     }
   };
 
-  /** A line on the card under the plates: what went wrong, or what just happened. Empty takes the card down. */
   say(text: string): void {
     this.noteText = text;
     this.layNote();
@@ -308,10 +255,8 @@ export class Plates {
     this.primary = null;
     this.hovered = null;
     const style = STYLES[this.style];
-    // Each row is a list of parts; `left` rows go on the book's left page, the rest on its right.
     const rows: { specs: PlateSpec[]; left?: boolean }[] = [];
     const book = this.style === 'book';
-    /** Widest a part may be: a page of the book, or the card. */
     const span = book ? 0.56 : this.style === 'card' ? 0.62 : 0.7;
     const part = (role: Role, text: string, run?: () => void, w = span, h?: number): PlateSpec => {
       const look = style[role];
@@ -319,7 +264,6 @@ export class Plates {
       return { look, text, w: Math.min(w, span), h: tall, run };
     };
     const title = (text: string, waiting = false): { specs: PlateSpec[]; left: boolean } => ({ specs: [{ ...part('title', text), waiting }], left: true });
-    /** A note to read: wrapped to the page or card, a line at a time. */
     const info = (text: string): { specs: PlateSpec[]; left: boolean } => {
       const lines = wrap(text, book ? 26 : 30);
       return { specs: [part('info', lines.join('\n'), undefined, span, 0.02 + lines.length * 0.05)], left: true };
@@ -355,8 +299,6 @@ export class Plates {
       rows.push(choose('Copy invite link', go, 'main'), back());
       this.primary = go;
     }
-    // In the book, the left page holds what is read and the right page what is chosen; elsewhere all
-    // of it is one column. Each column is centred across its page and up and down it.
     const columns: { rows: PlateSpec[][]; x: number }[] = book
       ? [{ rows: rows.filter((r) => r.left).map((r) => r.specs), x: -PAGE }, { rows: rows.filter((r) => !r.left).map((r) => r.specs), x: PAGE }]
       : [{ rows: rows.map((r) => r.specs), x: 0 }];
@@ -379,7 +321,6 @@ export class Plates {
         }
         y -= h / 2 + gapY;
       });
-      // The note of what went wrong goes under the choices: on the right page in the book.
       if (c === columns.length - 1) lowest = y;
     });
     this.noteAt = lowest - 0.01;
@@ -395,7 +336,6 @@ export class Plates {
     if (this.note) { this.drop(this.note); this.note = null; }
     if (!this.noteText) return;
     const lines = wrap(this.noteText, 34);
-    // In the book it is written in, in the margin; on the card it is typed.
     const look: Look = this.style === 'book' ? 'inkNote' : 'typeNote';
     this.note = this.make({ look, text: lines.join('\n'), w: 0.56, h: (BARE.has(look) ? 0.02 : 0.05) + lines.length * 0.045 });
     this.note.mesh.position.set(this.noteX + 0.02, this.noteAt - this.note.spec.h / 2, 0.002);
@@ -416,7 +356,6 @@ export class Plates {
       transparent: bare, depthWrite: !bare,
     });
     const edge = paper ? PAPER_EDGE : EDGE;
-    // Ink and type are only lettering on what is under them; plates and notes have a thickness.
     const mesh = bare ? new Mesh(new PlaneGeometry(spec.w, spec.h), face) : new Mesh(new BoxGeometry(spec.w, spec.h, paper ? 0.002 : 0.006), [edge, edge, edge, edge, face, edge]);
     mesh.castShadow = !paper && !bare;
     mesh.receiveShadow = !bare;
@@ -433,7 +372,6 @@ export class Plates {
     p.texture.dispose();
   }
 
-  /** Eases each plate toward how it should look: the chosen one proud and glowing, the waiting one breathing. */
   update(dt: number, time: number): void {
     const chosen = this.active ? this.choices[this.focus] : undefined;
     for (const p of this.plates) {
@@ -441,7 +379,6 @@ export class Plates {
       const breathe = p.spec.waiting ? 0.5 + 0.5 * Math.sin(time * 2.6) : 0;
       p.face.emissive.setHex(p.lit > 0.01 ? AMBER : 0xffffff);
       if (BARE.has(p.spec.look)) {
-        // Ink and type stay on the page: the chosen line is written over in red, and swells a touch.
         const marked = p === chosen;
         if (marked !== !!p.marked) { p.marked = marked; paint(p); }
         p.face.emissiveIntensity = breathe * 0.3;
@@ -454,13 +391,11 @@ export class Plates {
     }
   }
 
-  /** Every plate's surface, so their shaders can be built before the first picture. */
   get meshes(): Mesh[] {
     return this.plates.map((p) => p.mesh);
   }
 }
 
-/** Splits text into lines of at most about `width` characters, at spaces. */
 function wrap(text: string, width: number): string[] {
   const out: string[] = [];
   let line = '';

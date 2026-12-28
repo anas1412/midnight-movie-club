@@ -1,4 +1,3 @@
-// three ships this file of meshoptimizer's, and its types leave it out.
 declare module 'three/addons/libs/meshopt_simplifier.module.js' {
   export const MeshoptSimplifier: {
     ready: Promise<void>;

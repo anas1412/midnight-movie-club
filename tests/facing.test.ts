@@ -3,7 +3,6 @@ import { expect, it } from 'vitest';
 import { Character } from '../src/characters/character';
 import { Player } from '../src/player/controller';
 
-/** As much of a guest as has a place in the room. */
 const body = (): Character => Object.assign(Object.create(Character.prototype) as Character, { group: new Group(), stepped: false });
 
 it('faces the same way in new clothes as in the old ones, whichever way that is, and turns from there', () => {

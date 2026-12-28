@@ -1,15 +1,3 @@
-// Fetches the game's visit lines from Vercel's runtime log and keeps the visitor list on this computer.
-//
-//   node scripts/visitors.mjs            fetch the last hour, update the files, print the summary
-//   node scripts/visitors.mjs --watch    do that every 10 minutes until stopped
-//   node scripts/visitors.mjs --report   only print the summary of what is already saved
-//
-// Vercel's free plan keeps runtime logs for one hour, so it must run more often than that
-// (--watch, or a cron job every 30 minutes) or visits in the gap are lost for good.
-// Needs the Vercel CLI (`npx vercel`), logged in (`npx vercel login`) and linked (`npx vercel link`).
-//
-// Writes to data/ (ignored by git): visits.jsonl, every event ever fetched; visitors.json, the list built from them.
-
 import { exec } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { build, eventIn, merge } from './visitor-db.mjs';
@@ -20,7 +8,6 @@ const args = process.argv.slice(2);
 
 const saved = () => (existsSync(EVENTS) ? readFileSync(EVENTS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
-// A fixed command line, run through the shell: on Windows npx is a .cmd script, which Node only starts that way.
 const FETCH = 'npx --yes vercel logs --json --environment production --since 1h --limit 10000 --query mmc';
 
 function fetchLogs() {

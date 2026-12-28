@@ -3,22 +3,10 @@ import { cameraPosition, clamp, max, min, normalize, positionWorld, texture, vec
 import { CINEMA_WINDOW } from '../layout';
 import { GROUND } from './weather';
 
-/**
- * What the cinema's window looks out on: the street itself, photographed once from where the window is,
- * when the light is baked, and shipped as a picture (public/lightmaps/window.webp). In play the pane
- * lays the picture back over the road and the fronts of the houses opposite, where it was taken from,
- * and looks at it from wherever the guest stands: near things pass far ones as you walk by the window,
- * at the price of one look into a picture.
- */
-
-/** Where the picture is taken from: just outside the glass, looking square across the side street (-x). */
 const EYE = { x: -5.5, y: CINEMA_WINDOW.y, z: CINEMA_WINDOW.z };
-/** How far the picture reaches to each side, down and up, as slopes from straight ahead; and its pixels per 1 of slope. */
 const SIDE = 2, DOWN = 1.9, UPWARD = 0.75, FINE = 640;
-/** The house fronts over the side street (exterior.ts). */
 const FRONTS = -20.3;
 
-/** Photographs the street, as light squeezed into 0..1 by c / (1 + c), so that a lamp keeps its brightness. For the bake only. */
 export async function photographStreet(renderer: WebGPURenderer, scene: Scene): Promise<Blob> {
   const width = SIDE * 2 * FINE, full = DOWN * 2 * FINE, height = Math.round((DOWN + UPWARD) * FINE);
   const camera = new PerspectiveCamera((2 * Math.atan(DOWN) * 180) / Math.PI, SIDE / DOWN, 0.05, 160);
@@ -28,7 +16,6 @@ export async function photographStreet(renderer: WebGPURenderer, scene: Scene): 
   camera.updateMatrixWorld();
   const target = new RenderTarget(width, height, { type: HalfFloatType, format: RGBAFormat, samples: 4 });
   renderer.setRenderTarget(target);
-  // Twice: the first drawing builds the pipelines.
   renderer.render(scene, camera);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
@@ -44,7 +31,6 @@ export async function photographStreet(renderer: WebGPURenderer, scene: Scene): 
       for (let c = 0; c < 3; c++) {
         const light = Math.max(0, DataUtils.fromHalfFloat(px[row + x * 4 + c])), v = light / (1 + light);
         const s = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
-        // A little noise, so the fog's slow shades do not come out in steps.
         out.data[i + c] = s * 255 + Math.random();
       }
       out.data[i + 3] = 255;
@@ -54,11 +40,9 @@ export async function photographStreet(renderer: WebGPURenderer, scene: Scene): 
   return canvas.convertToBlob({ type: 'image/webp', quality: 0.92 });
 }
 
-/** The window's glass, with the photographed street behind it. */
 export function streetView(photo: Texture): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ fog: false });
   const way = normalize(positionWorld.sub(cameraPosition));
-  // Where this line of sight lands: on the fronts opposite, or on the ground before it gets there.
   const across = positionWorld.x.sub(FRONTS).div(max(way.x.negate(), 0.02));
   const down = positionWorld.y.sub(GROUND).div(max(way.y.negate(), 0.0001));
   const seen = positionWorld.add(way.mul(min(across, down))).sub(vec3(EYE.x, EYE.y, EYE.z));

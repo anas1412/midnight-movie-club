@@ -31,7 +31,6 @@ describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror'
       const s = dressed(i, [0, c, 0, 0, 0]), rig = new Rig(s.bones);
       expect(s.wear.bust).toBe(own.wear.bust);
       expect(s.wear.shoes).toEqual(own.wear.shoes); expect(s.wear.gloves).toEqual(own.wear.gloves);
-      // Two eyes and their lids go in among them.
       expect(s.bones.length).toBeLessThanOrEqual(SLOTS - 4);
       if (s.wear.skirt || s.wear.jacket?.long) for (const b of ['between', 'skirtL', 'hemR', 'lapL', 'drapeR']) expect(rig.has(b), `${c} ${b}`).toBe(true);
     }
@@ -43,7 +42,6 @@ describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror'
     const own = dressed(i), eye = Math.max(...own.eyes.map((e) => e.pos[1])), top = Math.max(...own.body.filter((p) => p.bone === 'head').map((p) => p.max[1]));
     for (const { name, make } of HATS) {
       const hat = make(own);
-      // The middle of the hat is over the head, and its fur is pressed there and nowhere near the chin.
       expect(hat.mask(0, top + 0.01, 0.03), name).toBeLessThan(0.02);
       expect(hat.mask(0, eye - 0.06, 0.1), name).toBeGreaterThan(0);
     }
@@ -83,7 +81,6 @@ describe.each(names.map((name, i) => [name, i] as const))('women\u2019s clothes 
       if (!she) expect(w.beads).toBeUndefined();
       expect(/skirt/.test(nameOf(i, 1, c))).toBe(she);
     }
-    // Every guest still has eight outfits besides their own.
     expect(rail(1).length).toBe(9);
   });
 
@@ -102,7 +99,6 @@ describe.each(names.map((name, i) => [name, i] as const))('accessories on the %s
       const c = Math.cos(yaw), s = Math.sin(yaw), q = Math.cos(pitch), t = Math.sin(pitch);
       for (let k = 0; k < 48; k++) {
         const a = Math.cos((k / 48) * 2 * Math.PI) * r, b = Math.sin((k / 48) * 2 * Math.PI) * r;
-        // The metal itself is a few millimetres thick, and stands on the fur.
         expect(gap(at[0] + c * a + s * t * b, at[1] + q * b, at[2] - s * a + c * t * b), `${what} ${k}`).toBeGreaterThan(what === 'horn' ? 0.0045 : 0.0022);
       }
       expect(Math.hypot(at[0] - eye.pos[0], at[1] - eye.pos[1]), what).toBeLessThan(r);

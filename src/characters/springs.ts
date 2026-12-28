@@ -1,4 +1,3 @@
-/** A value that chases a target with a damped spring, so it overshoots and settles. */
 export class Spring {
   value = 0;
   private velocity = 0;

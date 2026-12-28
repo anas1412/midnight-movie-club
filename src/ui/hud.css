@@ -1,18 +1,9 @@
-/*
- * One hand for everything drawn over the game: Cabin, a paper-coloured keycap, and lamp yellow for
- * whatever is on. Words stand straight on the picture with a soft dark edge; what has to be read or
- * written in stands in a dark box. Sizes follow the window: 1em is 21.6 px in a 1920 by 1080 one,
- * and nothing is set smaller than .85em (18 px is the least a game on a PC should use at 1080p:
- * Xbox Accessibility Guideline 101).
- */
 :root { --paper: #f1e6cf; --lamp: #ffc56b; --ink: #24150e; --dark: #0b0605e6; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 canvas#game { display: block; width: 100vw; height: 100vh; outline: none; position: relative; z-index: 1; }
-/* The television's picture: behind the canvas, seen through the window in the set's screen. */
 .tube { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
 .tube.on { display: block; }
 .tube iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
-/* Watching: the film itself over the whole window, in its own colours. */
 .theatre { position: fixed; inset: 0; z-index: 2; background: #000; display: none; pointer-events: none; }
 .theatre.on { display: block; }
 .theatre > * { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -33,22 +24,17 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .row-what { flex: 1; }
 .box { background: var(--dark); border-radius: .78em; padding: .6em 1.35em; box-sizing: border-box; text-shadow: none; }
 
-/* The bar, bottom centre: the first steps, and what can be done with what is in hand. The shade is for these to read over a pale floor. */
 .hud::before { content: ''; position: absolute; inset: auto 0 0; height: 16vh; background: linear-gradient(#0000, #000b); opacity: 0; transition: opacity .3s; }
 .hud[data-state='room']:not(.watching):not(.taught)::before, .hud[data-state='room']:not(.watching):has(.hands .item:not(.off))::before { opacity: 1; }
 .bar { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 2em); gap: .5em 2em; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .hud[data-state='room'] .bar, .hud[data-state='paused'] .bar, .hud[data-state='room'] .side, .hud[data-state='paused'] .side { opacity: 1; visibility: visible; }
 .hud.watching[data-state='room'] :is(.bar, .side), .hud.dressing :is(.bar, .side), .hud.using :is(.bar, .side) { opacity: 0; visibility: hidden; }
-/* What is pressed all evening: a small column, bottom right. Pictures, words and keys each line up, whatever is in it and however long a word is. */
 .side { position: absolute; right: 1.6em; bottom: 1.5em; display: grid; grid-template-columns: repeat(3, auto); gap: .5em .65em; font-size: max(12px, .8em); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .side::before { content: ''; position: absolute; z-index: -1; inset: -3em -2em -2em -5em; background: linear-gradient(90deg, #0000, #0009 45%); -webkit-mask: linear-gradient(#0000, #000 3.5em); mask: linear-gradient(#0000, #000 3.5em); }
 .side .item { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; text-align: left; }
 .side .key { min-width: 100%; }
-/* A narrow window has room for the menu alone. */
 @media (max-width: 720px) { .hud[data-state='paused'] :is(.side, .corner-talk) { opacity: 0; visibility: hidden; } }
-/* In the menu E goes back to the room, so it is not offered for standing up; and the mouse is free as it is. */
 .hud[data-state='paused'] .stand, .hud[data-state='paused'] .mouse { display: none; }
-/* First steps: the line over what is in hand, until they have been done once. */
 .hints { flex: 0 0 100%; order: -2; display: flex; justify-content: center; margin-bottom: .7em; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
 .hints .key { margin-right: -.25em; }
@@ -57,16 +43,13 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .prompt { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .55em; font-size: 1.1em; white-space: nowrap; opacity: 0; transition: opacity .18s; }
 .hud[data-state='room'] .prompt.on { opacity: 1; }
 .hud.dressing .prompt, .hud.using .prompt { opacity: 0; }
-/* Something held out to you, over the hand that holds it. */
 .offer { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .55em; padding: .5em .8em; white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .18s; }
 .hud[data-state='room'] .offer.on { opacity: 1; visibility: visible; }
 .offer .row { margin-left: .9em; }
 
-/* What just happened: top centre, gone after a few seconds. Shown even while leaning in to watch. */
 .toast { position: absolute; left: 50%; top: 1.4em; transform: translate(-50%, -.6em); max-width: 60vw; padding: .5em 1.1em; border-radius: .78em; background: var(--dark); text-shadow: none; text-align: center; opacity: 0; transition: opacity .35s, transform .35s; }
 .hud:not([data-state='title']) .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
-/* The menu: down the left side, the rest of the room left in view. In a low window it scrolls. */
 .menu-shade { position: absolute; inset: 0; background: linear-gradient(270deg, #0000 calc(100% - 46em), #080403e8 calc(100% - 26em)); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .hud[data-state='paused'] .menu-shade { opacity: 1; visibility: visible; pointer-events: auto; cursor: pointer; }
 .menu { position: absolute; left: 1.4em; top: 0; box-sizing: border-box; width: 25.4em; max-width: calc(100vw - 2em); max-height: calc(100vh - 3em); padding: 1.6em .5em .4em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; cursor: auto; }
@@ -90,16 +73,13 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .slider::-moz-range-thumb { width: .95em; height: .95em; border-radius: 50%; border: 0; background: var(--paper); }
 .slider:hover, .slider:focus-visible { --paper: var(--lamp); outline: none; }
 
-/* The emotes: a dark round in the middle of the view, one of them lit. Each stands on one line down its middle: picture, name, key. */
 .wheel { position: absolute; left: 50%; top: 50%; width: 19em; height: 19em; margin: -9.5em; border-radius: 50%; background: var(--dark); opacity: 0; visibility: hidden; transform: scale(.94); transition: opacity .12s, transform .12s, visibility .12s; text-shadow: none; }
 .wheel.on { opacity: 1; visibility: visible; transform: none; }
-/* One whose key can also be tapped waits to see whether it is held. */
 .wheel.held.on { transition-delay: .18s; }
 .wheel-item { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; gap: .3em; line-height: 1.2; white-space: nowrap; transform: translate(-50%, -50%) translate(calc(var(--x) * 5.2em), calc(var(--y) * 5.2em)); }
 .wheel-item .icon { width: 2em; height: 2em; }
 .wheel-item .key { font-size: .85em; }
 
-/* Chat: recent lines in the corner, and a line to type in. It ends above the bar's line, so the two never meet however narrow the window; and it steps aside for the menu. */
 .corner-talk { position: absolute; left: 1.8em; bottom: 4.4em; width: min(24em, 28vw); }
 .hud[data-state='paused'] .corner-talk { left: 29.5em; z-index: 1; }
 .chat { opacity: 0; transition: opacity .3s; font-weight: 500; }
@@ -113,7 +93,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .chat-field::placeholder { color: var(--paper); opacity: .5; }
 .chat.typing .chat-field { display: block; pointer-events: auto; }
 
-/* Over a guest's head: their name while they talk, or while you look at them. */
 .name-tag { position: absolute; left: 0; top: 0; padding-bottom: .4em; transform-origin: 50% 100%; opacity: 0; transition: opacity .25s; }
 .name-tag.on { opacity: 1; }
 .name-plate { display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap; }
@@ -122,9 +101,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .name-tag.talking .icon { display: inline-flex; }
 .hud[data-state='title'] .name-tag, .hud[data-state='theatre'] .name-tag, .hud.watching .name-tag, .hud.dressing .name-tag, .hud.wardrobing .name-tag, .hud.using .name-tag { display: none; }
 
-/* Choosing: at the dressing mirror, and at the television. */
 .dress { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: 22em; max-width: calc(100vw - 2em); opacity: 0; transition: opacity .2s; }
-/* Wide enough for the longest channel name on one line, and the same for all of them, so the keys stay put. */
 .dress.wide { width: 28em; }
 .hud.dressing[data-state='room'] .dress { opacity: 1; }
 .dress .row { justify-content: space-between; }
@@ -133,8 +110,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .dress-label { margin-top: .4em; }
 .dress-label:empty, .dress-note:empty { display: none; }
 
-/* Outside: each thing where it belongs (ui/arrival.ts places them): the name is written on the
-   plate itself, under a field that cannot be seen, the guest's keys beside the guest, and E by the door. */
 .arrival { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
 .arrival.on { opacity: 1; visibility: visible; }
 .arrival > * { position: absolute; left: 0; top: 0; }
@@ -149,7 +124,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .readout { position: absolute; right: 12px; top: 10px; margin: 0; font: 12px/1.45 Consolas, monospace; color: #cfe8cf; background: #000a; padding: 6px 9px; display: none; }
 .readout.on { display: block; }
 
-/* The big screen's own player: behind the canvas, seen through the screen, or in front of it all while watching. */
 .stage { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
 .stage.on { display: block; }
 .stage.front { z-index: 2; background: #000; pointer-events: auto; }
@@ -157,7 +131,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .stage iframe, .stage video { display: block; border: 0; pointer-events: none; }
 .stage video { width: 100%; height: 100%; object-fit: contain; }
 
-/* What is said in a film from somebody's computer. Its picture is 1080 pixels high whatever the window. */
 .film-words { position: absolute; inset: 0; pointer-events: none; font: 700 50px/1.3 'Cabin Variable', sans-serif; color: #fff; text-align: center; }
 .film-words[data-size='-1'] { font-size: 40px; }
 .film-words[data-size='1'] { font-size: 64px; }
@@ -167,9 +140,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .film-words > .top { top: 5%; }
 .film-words > div > div > span { padding: .05em .35em; background: #000a; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
-/* What goes on the big screen. */
 .share-shade { position: absolute; inset: 0; display: grid; place-items: center; background: #0006; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
-/* There at once, only fading in: a field that is still hidden cannot be typed in. */
 .share-shade.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s; }
 .hud.sharing .bar, .hud.sharing .side, .hud.sharing .hints, .hud.sharing .prompt, .hud.sharing .name-tag { opacity: 0; visibility: hidden; }
 .share-box { width: 33em; max-width: calc(100vw - 2em); max-height: calc(100vh - 10em); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; padding: .7em 1.5em .8em; }
@@ -198,7 +169,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .share-note { margin-top: .5em; font-weight: 500; }
 .share-note:empty { display: none; }
 
-/* The film's controls: along the bottom, under the picture, never on it (show/stage.ts makes it room). */
 .strip { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; padding: .5em 2.2em .8em; text-shadow: none; transform: translateY(100%); visibility: hidden; transition: transform .3s, visibility .3s; }
 .hud.running .strip.on { transform: none; visibility: visible; pointer-events: auto; }
 .hud.sharing .strip { background: var(--dark); }
@@ -217,7 +187,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hud.running .side { bottom: calc(7em / .8); }
 .watching-idle { cursor: none; }
 
-/* At the piano: its keys along the bottom, lettered with the keyboard's. */
 .piano { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: min(46em, calc(100vw - 2em)); padding: .7em .9em .9em; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .hud[data-state='room'] .piano.on { opacity: 1; visibility: visible; pointer-events: auto; }
 .piano-top { display: flex; align-items: center; gap: 1.4em; margin-bottom: .7em; }
@@ -232,7 +201,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .dress-more { display: flex; flex-direction: column; }
 .dress .off { display: none; }
 
-/* The mirror: who you are and what you have on, a row each. It stands to the side, clear of the glass and of the guest. */
 .wardrobe { position: absolute; right: 3vw; top: 50%; transform: translateY(-50%); width: 25em; max-width: calc(100vw - 2em); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .hud.wardrobing[data-state='room'] .wardrobe { opacity: 1; visibility: visible; }
 .rail { display: flex; align-items: center; gap: .6em; min-height: 2.3em; }
@@ -246,6 +214,5 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .rail-foot { display: flex; justify-content: space-between; gap: 1em; margin-top: .5em; white-space: nowrap; }
 .rail-key { display: inline-flex; align-items: center; gap: .4em; }
 .hud.wardrobing .bar, .hud.wardrobing .side, .hud.wardrobing .hints { opacity: 0 !important; visibility: hidden; }
-/* What can be done with what is in hand. */
 .hands { flex: 0 0 100%; order: -1; display: flex; justify-content: center; gap: 2em; }
 .hands:not(:has(.item:not(.off))), .hud[data-state='paused'] .hands { display: none; }

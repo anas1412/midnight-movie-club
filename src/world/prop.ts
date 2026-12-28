@@ -1,25 +1,16 @@
 import type { Group } from 'three';
 
-/** A collision footprint in the prop's own space. */
 export interface LocalBox { x: number; z: number; w: number; d: number; h: number }
-/** A seat in the prop's own space. The sitter faces the prop's +Z. */
 export interface LocalSeat {
   x: number; y: number; z: number;
-  /** Which side a sitter's tail goes: 1 to their left (+x), -1 to their right. */
   tail: 1 | -1;
-  /** Half the clear width a sitter has between armrests, wings or a neighbour. */
   width: number;
-  /** From the sitter forward to the front edge of the cushion. */
   front: number;
-  /** How far the armrest on the tail's side stands above the cushion. */
   arm: number;
-  /** A stool or a small chair, with no room for a tail beside the sitter: how far out its cushion ends, for the tail to hang down past. */
   open?: number;
-  /** Where a sitter comes to it from and gets up to, off its middle (x, z), if not from in front: a table or a piano is there. */
   from?: [x: number, z: number];
 }
 
-/** A piece of furniture: what to draw, what to bump into, where to sit. */
 export interface Prop {
   object: Group;
   boxes: LocalBox[];

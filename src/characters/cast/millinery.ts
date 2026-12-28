@@ -6,9 +6,6 @@ import type { CharacterSpec, Hat } from '../spec';
 import { beret, ribbonBow, softHat, tassel } from './fittings';
 import { dome, drape, fedora, felted, flattened, onBrow, oval, perch, pressed, seat, topOf, type Brow, type Fedora } from './hats';
 
-/** The hats that go round the house. Each is made to the head that asks for it, whoever's it is. */
-
-/** Where a hat sits on a guest, forward of the ears: half the crown's width, where its middle is, and how far it is tipped forward. `cut` is for a head that needs more said. */
 interface Room { crown: number; z: number; tip: number; cut?: Partial<Fedora> }
 const ROOM: Record<string, Room> = {
   Fox: { crown: 0.075, z: 0.08, tip: 0.44 },
@@ -22,7 +19,6 @@ const ROOM: Record<string, Room> = {
   Dragon: { crown: 0.104, z: 0.014, tip: 0.02, cut: { deep: 0.125, from: 1.4, fall: 0.05 } },
 };
 
-/** The most brim there is room for at an angle, up to `want` past the crown: it stops short of the ears, and comes round them in a curve. */
 function trimmed(spec: CharacterSpec, room: Room, from: number, want: (a: number) => number): (a: number) => number {
   const ears: Field = { prims: spec.body.filter((p) => !p.paint && /^ear/.test(p.bone)) }, N = 72, up = Math.cos(room.tip), out = Math.sin(room.tip), { crown } = room, deep = room.cut?.deep ?? crown * 1.17;
   if (!ears.prims.length) return want;
@@ -39,14 +35,12 @@ function trimmed(spec: CharacterSpec, room: Room, from: number, want: (a: number
   return (a) => { const q = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * N, i = Math.floor(q) % N, k = q - Math.floor(q); return eased[i] * (1 - k) + eased[(i + 1) % N] * k; };
 }
 
-/** The room on a guest's head, and a hat with this much brim at rest on it. */
 function rest(spec: CharacterSpec, brim: (a: number, crown: number) => number): { room: Room; cut: Fedora; fit: Brow } {
   const room = ROOM[spec.name], { crown, z, tip } = room, from = room.cut?.from ?? topOf(spec.body, z);
   const cut: Fedora = { crown, deep: crown * 1.17, high: 0.05 + crown * 0.55, z, tip, from, ...room.cut, brim: trimmed(spec, room, from, (a) => brim(a, crown)) };
   return { room, cut, fit: onBrow(spec.body, cut, spec.eyes.map((e) => ({ at: e.pos, r: e.radius * 1.1 }))) };
 }
 const at = (rig: Rig) => ({ head: rig.bone('head'), h: rig.rest('head') });
-/** The least brim of a cut: a round hat is as wide all round as it can be at its narrowest. */
 const narrowest = (cut: Fedora): number => Math.min(...Array.from({ length: 72 }, (_, i) => cut.brim((i / 72) * Math.PI * 2))) / cut.crown;
 
 const soft = (felt: number, band: number) => (spec: CharacterSpec): Hat => {
@@ -98,7 +92,6 @@ const cap = (color: number) => (spec: CharacterSpec): Hat => {
   };
 };
 
-/** The curled brim of a bowler or a top hat, `w` times as wide as the band. */
 const rim = (w: number): [number, number][] => [[1, 0], [1 + (w - 1) * 0.8, -0.003], [w, 0.006], [w - 0.02, 0.017], [1 + (w - 1) * 0.78, 0.01], [1.02, 0.01]];
 
 const bowler = (spec: CharacterSpec): Hat => {
@@ -121,7 +114,6 @@ const topper = (spec: CharacterSpec): Hat => {
     mask: pressed(fit, fit.rx * (w - 1), 0),
     put: (rig, mats) => {
       const { head, h } = at(rig), hat = seat(head, h, fit), silk = new MeshPhysicalMaterial({ color: 0x101014, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.3 });
-      // Drawn in a little at the waist, and out again to a flat top.
       oval(hat, fit, [...rim(w), [0.985, high * 0.3], [0.97, high * 0.55], [1, high * 0.85], [1.04, high - 0.003], [1.025, high], [0.6, high + 0.001], [0, high + 0.001]], silk);
       oval(hat, fit, [[1.024, 0.011], [1.01, 0.024], [1.003, 0.038]], mats.felt(0x0c0c0e));
       return hat;
@@ -134,5 +126,4 @@ export const HATS: readonly { name: string; make: (spec: CharacterSpec) => Hat }
   { name: 'Fez', make: fez }, { name: 'Black beret', make: round(0x17151a) }, { name: 'Red beret', make: round(0x8e1f2a) },
   { name: 'Flat cap', make: cap(0x8a7550) }, { name: 'Bowler', make: bowler }, { name: 'Top hat', make: topper },
 ];
-/** The hat each guest came in, which is not offered to them twice. */
 export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora' };

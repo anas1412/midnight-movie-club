@@ -6,8 +6,6 @@ import { furMaterial } from '../src/characters/fur';
 import { Rig } from '../src/characters/rig';
 import type { Materials } from '../src/render/materials/library';
 
-// three writes one shader for all materials with the same key. With a key each, the guests' clothes and
-// coats took ten seconds of loading to write over and over.
 const mats = { maps: () => ({ map: new Texture(), normalMap: new Texture(), roughnessMap: new Texture() }) } as unknown as Materials;
 
 describe('one shader', () => {
@@ -17,7 +15,6 @@ describe('one shader', () => {
       clothMaterial({ weave: 'poplin', color: 0xffffff, stripe: { color: 0x2040a0, gap: 0.01, width: 0.002 } }, mats),
     ];
     expect(new Set(made.map((m) => m.customProgramCacheKey())).size).toBe(1);
-    // And each its own cloth all the same.
     expect(new Set(made.map((m) => m.weaveLook.x)).size).toBeGreaterThan(1);
     expect(made.map((m) => m.stripe.z)).toEqual([0, 0, 0.8]);
   });

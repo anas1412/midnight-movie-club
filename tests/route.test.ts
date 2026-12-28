@@ -15,10 +15,8 @@ const plain = new MeshBasicMaterial();
 const mats = new Proxy({}, { get: (_, k) => (k === 'brass' ? plain : () => plain) }) as unknown as Materials;
 const make: Record<string, (m: Materials) => Prop> = { futon, ottoman, bookshelf, palm: (m) => palm(m, { seed: 2, tall: 1.1 }), popcorn: (m) => sideTable(m, 'popcorn'), champagne: (m) => sideTable(m, 'champagne') };
 
-/** What the props that need a browser to be made take up, as they say themselves. */
 const SOLID: Record<string, [w: number, d: number]> = { lampA: [0.4, 0.4], lampB: [0.4, 0.4], tv: [1.06, 0.56], gramophone: [0.76, 0.76] };
 
-/** The cinema's seats where they stand, as the game places them (world/room.ts). */
 const boxes: Box[] = FIXTURES.map((f) => boxAt(f.x, f.z, f.w, f.d, f.h)), seats: Seat[] = [];
 for (const at of LAYOUT) {
   const [w, d] = SOLID[at.prop] ?? [];
@@ -44,7 +42,6 @@ describe("the cinema's seats", () => {
     }), `seat ${s.id}`).toBe(true);
   });
   it('are for films too: the picture is within a turn of the head from every one', () => {
-    // A guest's head and eyes turn 1.1 radians to a side (characters/animator.ts).
     for (const s of seats) { const dx = -s.x, dz = -3.93 - s.z; expect(Math.acos((dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / Math.hypot(dx, dz)), `seat ${s.id}`).toBeLessThan(1); }
   });
   it('can each be taken from in front of it by looking at it, the television beside one or not, and the television by looking at that', () => {

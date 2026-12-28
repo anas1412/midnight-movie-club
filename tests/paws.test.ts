@@ -37,7 +37,6 @@ describe('soft hats', () => {
     const p = softHat(fit, { high: 0.03, panels: 0, tile: 0.1 }).crown.getAttribute('position'), across = 73, ears = { prims: spec.body.filter((q) => !q.paint && q.bone.startsWith('ear')) };
     for (let i = 0; i < p.count; i++) {
       const row = Math.floor(i / across), [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
-      // Its first rows are the band, set down into the fur; the rest is over the head, and the rim close to it.
       if (row === 0) expect(Math.abs(py - fit.head(px, pz))).toBeLessThan(0.008);
       if (row > 9) expect(py).toBeGreaterThan(fit.head(px, pz) + 0.004);
       if (row === 8) expect(py - fit.head(px, pz)).toBeLessThan(0.035);

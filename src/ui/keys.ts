@@ -3,7 +3,6 @@ import { HIGHEST, isBlack, KEY_OF, LOWEST, TUNES } from '../play/piano';
 
 const el = (tag: string, cls: string, parent: HTMLElement): HTMLElement => { const e = document.createElement(tag); e.className = cls; parent.append(e); return e; };
 
-/** The piano's keys along the bottom of the screen, each with the key of the keyboard that plays it. They can be clicked too. */
 export class PianoKeys {
   private root: HTMLElement;
   private keys = new Map<number, HTMLElement>();
@@ -33,7 +32,6 @@ export class PianoKeys {
       k.dataset.note = String(n);
       this.keys.set(n, k);
     }
-    // Pressed with the mouse, and slid along with it held.
     const under = (e: PointerEvent): number | null => { const k = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.pk'); return k ? Number(k.dataset.note) : null; };
     const move = (n: number | null): void => { if (n === this.held) return; if (this.held !== null) on.release(this.held); this.held = n; if (n !== null) on.press(n); };
     board.addEventListener('pointerdown', (e) => { e.preventDefault(); move(under(e)); });
@@ -45,6 +43,5 @@ export class PianoKeys {
   show(on: boolean): void { this.root.classList.toggle('on', on); }
   label(layout: Layout): void { for (const [n, k] of this.keys) k.textContent = labelFor(KEY_OF.get(n)!, layout); }
   light(note: number, on: boolean): void { this.keys.get(note)?.classList.toggle('down', on); }
-  /** Which tune the piano is playing by itself, or -1. */
   playing(i: number): void { this.tunes.forEach((t, k) => t.classList.toggle('lit', k === i)); }
 }

@@ -1,10 +1,6 @@
 import { Session } from '../src/net/session';
 import { pickFree, type GuestState } from '../src/net/protocol';
 
-/**
- * Drives the real Session in a page with no house: see net-harness.html.
- * `?want=i` is the guest this tab asks for. Everything is on `window.net`.
- */
 const CAST = 9;
 const want = Number(new URLSearchParams(location.search).get('want') ?? 0);
 const out = document.getElementById('out')!;
@@ -14,7 +10,6 @@ const note = (line: string): void => {
   out.textContent = log.slice(-60).join('\n');
 };
 
-/** The last position heard from each other guest, and when. */
 const heard = new Map<number, { x: number; at: number }>();
 let roster: number[] = [];
 
@@ -33,7 +28,6 @@ const session = new Session(CAST, {
 
 session.callMe(new URLSearchParams(location.search).get('name') ?? `Tab ${want}`);
 
-// Each guest walks slowly along x, starting at its own number: a position others can check is live.
 const start = Date.now();
 setInterval(() => {
   if (session.me < 0) return;
@@ -48,14 +42,12 @@ Object.assign(window, {
     session, log, note,
     host: (): Promise<string> => session.host(want).then((code) => { note(`hosting ${code} on ${session.brokerName}`); return code; }),
     join: (code: string): void => { note(`joining ${code}`); session.join(code); },
-    /** Who this tab is, who it sees, and how fresh each other guest's position is. */
     status: () => ({
       me: session.me, isHost: session.isHost, host: session.hostIndex, code: session.code, broker: session.brokerName, roster,
       names: Object.fromEntries(roster.map((i) => [i, session.nameOf(i)])),
       line: inner.peer ? (inner.peer.disconnected ? 'lost' : 'up') : 'none', peerId: inner.peer?.id ?? null,
       heard: Object.fromEntries([...heard].map(([i, h]) => [i, { x: Number(h.x.toFixed(3)), ageMs: Date.now() - h.at }])),
     }),
-    /** Kills this tab's link to the host at the WebRTC level, as a network failure would. */
     dropHostLink: (): boolean => { const pc = inner.links.get(-1)?.peerConnection; pc?.close(); return !!pc; },
   },
 });

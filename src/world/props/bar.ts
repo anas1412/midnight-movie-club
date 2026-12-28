@@ -5,7 +5,6 @@ import type { Materials } from '../../render/materials/library';
 import { pad, piping, rim } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
-/** Bottles, by their outlines from the foot up: a tall one, a square-shouldered one, a squat decanter, a champagne bottle. */
 const BOTTLES: [number, number][][] = [
   [[0, 0], [0.036, 0], [0.038, 0.006], [0.038, 0.19], [0.032, 0.215], [0.015, 0.245], [0.0135, 0.29], [0.016, 0.292], [0.016, 0.304], [0.0125, 0.306], [0.0125, 0.32], [0, 0.32]],
   [[0, 0], [0.042, 0], [0.044, 0.006], [0.044, 0.165], [0.036, 0.186], [0.0155, 0.2], [0.014, 0.245], [0.018, 0.247], [0.018, 0.262], [0.013, 0.264], [0.013, 0.278], [0, 0.278]],
@@ -13,7 +12,6 @@ const BOTTLES: [number, number][][] = [
   [[0, 0], [0.041, 0], [0.043, 0.006], [0.043, 0.14], [0.037, 0.185], [0.019, 0.235], [0.0165, 0.27], [0.02, 0.273], [0.02, 0.3], [0.022, 0.305], [0.017, 0.318], [0, 0.32]],
 ];
 
-/** Dark coloured glass, lit through a little by the lamp behind it. */
 export const glassware = (() => {
   let made: { bottles: Material[]; crystal: Material; milk: Material } | null = null;
   return (): { bottles: Material[]; crystal: Material; milk: Material } => made ??= {
@@ -26,7 +24,6 @@ export const glassware = (() => {
 export const TUMBLER: [number, number][] = [[0, 0.008], [0.028, 0.008], [0.033, 0.078], [0.035, 0.078], [0.031, 0], [0, 0]];
 export const COUPE: [number, number][] = [[0, 0], [0.03, 0], [0.03, 0.003], [0.005, 0.009], [0.0035, 0.07], [0.012, 0.079], [0.036, 0.094], [0.045, 0.116]];
 
-/** A bottle of one kind on its foot, with a paper label and a foil or cork, unless it is `open`. */
 export function bottle(mats: Materials, g: Group, kind: number, glass: Material, x: number, y: number, z: number, turn = 0, open = false): void {
   const shape = BOTTLES[kind], tall = shape[shape.length - 1][1], r = Math.max(...shape.map(([a]) => a));
   add(g, turned(shape, 14), glass, { x, y, z });
@@ -37,18 +34,12 @@ export function bottle(mats: Materials, g: Group, kind: number, glass: Material,
   else add(g, new CylinderGeometry(0.011, 0.01, 0.018, 8), mats.wood(PALETTE.oak, 0.1), { x, y: y + tall + 0.005, z, cast: false });
 }
 
-/** How wide the bar is, how deep its counter, and how high. */
 export const BAR = { w: 2.4, d: 0.5, h: 1.04 };
 
-/**
- * The house bar: a panelled counter with a brass rail for the feet, shelves of bottles over it under a cornice,
- * and what it takes to mix a drink. Its back is on the wall at z = 0; faces +Z.
- */
 export function bar(mats: Materials): Prop {
   const g = new Group(), { w: W, d: D, h: H } = BAR;
   const wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), brass = mats.brass, { bottles, crystal } = glassware();
 
-  // The counter's front: four panels between flat pilasters, on a plinth, under a deep moulded top.
   add(g, rbox(W - 0.06, H - 0.04, D - 0.06, 0.004), wood, { y: (H - 0.04) / 2, z: (D - 0.06) / 2 });
   add(g, mould(W - 0.06, D - 0.06, [[0.022, 0], [0.022, 0.11], [0.014, 0.124], [0.004, 0.13], [-0.01, 0.132]]), dark, { z: (D - 0.06) / 2 });
   add(g, mould(W - 0.06, D - 0.06, [[0, H - 0.1], [0.01, H - 0.09], [0.014, H - 0.07], [0.036, H - 0.056], [0.046, H - 0.045], [0.052, H - 0.03], [0.052, H - 0.008], [0.044, H], [-0.22, H]]), dark, { z: (D - 0.06) / 2 });
@@ -68,7 +59,6 @@ export function bar(mats: Materials): Prop {
   }
   for (const s of [-1, 1]) add(g, new SphereGeometry(0.023, 12, 8), brass, { x: s * (W / 2 - 0.01), y: 0.2, z: D + 0.1, cast: false });
 
-  // The back: a panelled board, two uprights and a middle one, three shelves and a cornice with a lamp behind it.
   const TOP = 2.3, DEEP = 0.23;
   add(g, rbox(W - 0.1, TOP - H, 0.02, 0.002), dark, { y: (H + TOP) / 2, z: 0.012 });
   for (const x of [-W / 2 + 0.07, -0.4, 0.4, W / 2 - 0.07]) {
@@ -82,10 +72,8 @@ export function bar(mats: Materials): Prop {
     add(g, rbox(b - a, 0.022, DEEP - 0.03, 0.007), wood, { x: (a + b) / 2, y: y - 0.011, z: DEEP / 2 - 0.01 });
     add(g, new CylinderGeometry(0.0035, 0.0035, b - a, 5).rotateZ(Math.PI / 2), brass, { x: (a + b) / 2, y: y + 0.035, z: DEEP - 0.03, cast: false });
   }
-  // The strip of light under the cornice.
   add(g, rbox(W - 0.24, 0.012, 0.03, 0.004), mats.glow(0xffc27a, 1.5), { y: TOP - 0.052, z: DEEP - 0.05, cast: false, receive: false });
 
-  // Bottles in the outer bays, never two alike side by side; glasses in the middle one, standing in rows.
   const r = seeded(1933);
   let last = -1;
   for (const y of SHELVES) for (const [a, b] of [bays[0], bays[2]]) {
@@ -98,7 +86,6 @@ export function bar(mats: Materials): Prop {
   }
   for (const [y, shape, gap] of [[SHELVES[0], TUMBLER, 0.092], [SHELVES[1], COUPE, 0.105]] as const) for (let x = -0.32; x < 0.33; x += gap) for (const z of [0.06, 0.145]) add(g, turned([...shape] as [number, number][], 16), crystal, { x, y: y + 0.001, z, cast: false });
 
-  // On the counter: the shaker, a siphon, an ice bucket with a bottle in it, a tray with two drinks poured, a bowl of lemons.
   add(g, turned([[0, 0], [0.034, 0], [0.036, 0.006], [0.044, 0.12], [0.045, 0.135], [0.04, 0.15], [0.026, 0.175], [0.024, 0.2], [0.018, 0.212], [0, 0.216]], 22), brass, { x: 0.22, y: H, z: 0.27 });
   add(g, turned([[0, 0], [0.046, 0], [0.05, 0.012], [0.05, 0.15], [0.034, 0.19], [0.022, 0.205], [0.022, 0.215], [0, 0.215]], 18), bottles[3], { x: -0.24, y: H, z: 0.2 });
   add(g, turned([[0.02, 0.21], [0.024, 0.215], [0.024, 0.245], [0.012, 0.262], [0, 0.264]], 14), brass, { x: -0.24, y: H, z: 0.2, cast: false });
@@ -121,7 +108,6 @@ export function bar(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: D / 2 - 0.02, w: W, d: D + 0.04, h: H }], seats: [] };
 }
 
-/** A bar stool: a buttoned leather seat on a turned brass column, with a ring for the feet. The sitter faces +Z. */
 export function stool(mats: Materials): Prop {
   const g = new Group(), hide = mats.leather(PALETTE.oxblood), brass = mats.brass, SEAT = 0.72;
   add(g, turned([[0, 0], [0.17, 0], [0.176, 0.006], [0.17, 0.014], [0.09, 0.026], [0.04, 0.045], [0.026, 0.075], [0.022, 0.1], [0.022, 0.3], [0.03, 0.31], [0.03, 0.33], [0.019, 0.34], [0.019, SEAT - 0.12], [0.05, SEAT - 0.09], [0.1, SEAT - 0.08], [0, SEAT - 0.08]], 28), brass);
@@ -132,7 +118,6 @@ export function stool(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.34, d: 0.34, h: SEAT }], seats: [{ x: 0, y: SEAT, z: 0, tail: 1, width: 0.24, front: 0.17, arm: 0, open: 0.176 }] };
 }
 
-/** A long footstool in velvet, a tray of drinks on it: the table in the middle of the seats, that knees and shins may meet. */
 export function ottoman(mats: Materials): Prop {
   const g = new Group(), { bottles, crystal } = glassware(), W = 1.3, D = 0.8, TOP = 0.42, cover = mats.velvet(PALETTE.mustard), wood = mats.wood(PALETTE.mahogany, 0.8);
   add(g, pad(W, 0.16, D, 0.04, 0.004), cover, { y: 0.22 });
@@ -153,7 +138,6 @@ export function ottoman(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: 0, w: W, d: D, h: TOP }], seats: [] };
 }
 
-/** A round table with a drink apiece on it. The cards and chips are the game's own (play/table.ts). */
 export function cardTable(mats: Materials): Prop {
   const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), { bottles, crystal } = glassware(), TOP = 0.7, R = 0.38;
   add(g, turned([[0, 0.05], [0.05, 0.05], [0.058, 0.07], [0.046, 0.1], [0.036, 0.14], [0.05, 0.22], [0.056, 0.28], [0.044, 0.36], [0.03, 0.44], [0.028, 0.56], [0.044, 0.6], [0.06, 0.63], [0.2, 0.655], [0, 0.656]], 24), wood);
@@ -168,10 +152,6 @@ export function cardTable(mats: Materials): Prop {
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.7, d: 0.7, h: TOP }], seats: [] };
 }
 
-/**
- * A bentwood café chair: the back and rear legs one long steamed hoop with a second inside it, a round padded seat.
- * It stands at a table, so it is sat on from its side: `from` says which.
- */
 export function bentwood(mats: Materials, from: 1 | -1): Prop {
   const g = new Group(), wood = mats.wood(PALETTE.walnut, 0.9), SEAT = 0.45;
   const hoop = (w: number, top: number, foot: number, lean: number): [number, number, number][] => Array.from({ length: 25 }, (_, i) => {

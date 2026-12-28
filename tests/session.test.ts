@@ -3,8 +3,6 @@ import { FakeNet, FakePeer, FakeStudio, FakeStudios, type Browser, type FakeConn
 import type { Session as SessionType, SessionEvents } from '../src/net/session';
 import { pickFree, type Reel } from '../src/net/protocol';
 
-// The session finds the relay and the brokers through these modules; the tests give it pretend ones.
-// PeerJS itself is handed to each session, one pretend copy per browser.
 vi.mock('../src/net/relay', () => ({ iceServers: () => Promise.resolve([]), hasRelay: () => false }));
 vi.mock('../src/net/broker', async () => {
   const { FakePeer } = await import('./fake-net');
@@ -27,17 +25,13 @@ interface Player {
   log: string[]; channel: number;
   closed: string;
   roster: number[];
-  /** When this browser last heard each other guest's position, and the last position. */
   seen: Map<number, { at: number; x: number }>;
-  /** Pauses this browser's own timers, as a sleeping tab does. */
   asleep: boolean;
   browser: Browser;
   studio: FakeStudio;
-  /** The screen this browser shows, sent by another, and the voices it plays. */
   screen: unknown;
   voices: Map<number, unknown>;
   x: number;
-  /** What this browser takes to be on the big screen. */
   reel: Reel | null;
   peer(): FakePeer;
   link(): FakeConn;
@@ -61,12 +55,10 @@ function player(name: string, want: number): Player {
     note: (t) => { if (t) p.log.push(`note ${t}`); },
     notes: () => {}, play: () => {}, table: () => {}, closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
   };
-  // This browser's timers, paused while it sleeps.
   const real = globalThis.setInterval;
   globalThis.setInterval = ((f: () => void, ms: number) => real(() => { if (!p.asleep) f(); }, ms)) as typeof setInterval;
   try { p.s = new Session(CAST, ev, () => Promise.resolve(Peer as never), p.studio); } finally { globalThis.setInterval = real; }
   p.s.callMe(name);
-  // Everyone reports where they stand fifteen times a second, as the game does.
   real(() => { if (!p.asleep && p.s.me >= 0) p.s.sendState({ i: p.s.me, x: p.x, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 }); }, 66);
   const inner = p.s as unknown as { peer: FakePeer; links: Map<number, FakeConn> };
   p.peer = () => inner.peer;
@@ -77,7 +69,6 @@ function player(name: string, want: number): Player {
 
 const run = async (ms: number): Promise<void> => { await vi.advanceTimersByTimeAsync(ms); };
 
-/** Opens a room hosted by A (guest 0) with B (guest 1) and C (guest 2) in it. */
 async function room(): Promise<[Player, Player, Player]> {
   const a = player('A', 0), b = player('B', 1), c = player('C', 2);
   const code = await new Promise<string>((resolve, reject) => { a.s.host(0).then(resolve, reject); void run(100); });
@@ -87,7 +78,6 @@ async function room(): Promise<[Player, Player, Player]> {
   return [a, b, c];
 }
 
-/** Everyone but `gone` agrees who is in the room and who hosts. */
 function settled(list: Player[], host: number, roster: number[]): void {
   for (const p of list) {
     expect(p.closed, `${p.name} closed`).toBe('');
@@ -96,7 +86,6 @@ function settled(list: Player[], host: number, roster: number[]): void {
   }
 }
 
-/** Each of `list` heard each other one's position within the last second. */
 function hearing(list: Player[]): void {
   const now = Date.now();
   for (const p of list) for (const q of list) if (p !== q) expect(now - (p.seen.get(q.s.me)?.at ?? 0), `${p.name} hears ${q.name}`).toBeLessThan(1000);
@@ -127,7 +116,6 @@ describe('the film everybody plays for themselves', () => {
     d.s.join(a.s.code);
     await run(2000);
     expect(d.reel).toEqual(reel);
-    // The pretend browsers share one real clock, so each guest should find no difference.
     for (const p of [b, c, d]) { expect(p.s.clock.sure).toBe(true); expect(Math.abs(p.s.clock.offset)).toBeLessThan(2); }
   });
 
@@ -170,19 +158,16 @@ describe('a room', () => {
 
   it('turns everyone who comes in to the channel the host\'s television came on at', async () => {
     const a = player('A', 0), b = player('B', 1), c = player('C', 2);
-    // Each set comes on at a channel of its own, before there is any room.
     a.s.setChannel(7); b.s.setChannel(3); c.s.setChannel(5);
     const code = await new Promise<string>((resolve, reject) => { a.s.host(0).then(resolve, reject); void run(100); });
     b.s.join(code);
     c.s.join(code);
     await run(2000);
     expect([b.channel, c.channel]).toEqual([7, 7]);
-    // The host's own was never turned by those coming in.
     expect(a.channel).toBe(-1);
   });
 
   it('is found on the public broker by a guest whose own broker does answer', async () => {
-    // The host could not reach ours when it opened the room; the guest can. The guest looks on both.
     net.up.delete('own');
     const a = player('A', 0);
     const code = await new Promise<string>((resolve) => { void a.s.host(0).then(resolve); void run(100); });
@@ -197,7 +182,6 @@ describe('a room', () => {
 
 describe('the studio', () => {
   const stream = (name: string): MediaStream => ({ name }) as unknown as MediaStream;
-  /** Everyone sends a voice, named after them, both ways it can go. */
   const speak = async (list: Player[]): Promise<void> => {
     for (const p of list) { p.s.setVoice({ ...stream(`${p.name} direct`), getAudioTracks: () => [] } as never); p.s.swapVoice(stream(`${p.name} studio`) as never); }
     await run(3000);
@@ -334,7 +318,6 @@ describe('the studio', () => {
 });
 
 describe('names', () => {
-  /** What `p` calls each guest in the room. */
   const called = (p: Player): string[] => p.roster.map((i) => p.s.nameOf(i));
 
   it('are known to everyone, whoever came first', async () => {
@@ -360,7 +343,6 @@ describe('a guest whose link drops', () => {
   it('walks back in as the same guest, unseen by the others, when only its own side saw the link fail', async () => {
     const [a, b, c] = await room();
     const before = c.log.length;
-    // B's side of the link fails; the host's side has not noticed yet, and hears nothing more on it.
     const l = b.link();
     l.cut = true; l.other!.cut = true;
     l.close();
@@ -368,8 +350,6 @@ describe('a guest whose link drops', () => {
     expect(b.s.me).toBe(1);
     expect(b.log).toContain('note Lost the room · getting back in');
     settled([a, b, c], 0, [0, 1, 2]);
-    // C never saw B leave: the host took B's new link in place of the old one.
-    // (It hears B's new address, so it may hear the same roster again, but never one without B.)
     expect(c.log.slice(before).filter((l) => l.startsWith('roster') && l !== 'roster 0,1,2')).toEqual([]);
     hearing([a, b, c]);
   });
@@ -387,10 +367,8 @@ describe('a guest whose link drops', () => {
     const [a, b, c] = await room();
     net.cut(b.browser, true);
     await run(20000);
-    // Meanwhile the host noticed the silence and let B go.
     expect(a.roster).toEqual([0, 2]);
     net.cut(b.browser, false);
-    // Back on the network: B is still knocking (its way back in lasts two minutes) and gets in.
     await run(10000);
     expect(b.s.me).toBe(1);
     settled([a, b, c], 0, [0, 1, 2]);
@@ -410,7 +388,6 @@ describe('a guest whose link drops', () => {
   });
 
   it('is not thrown out by a broker error about someone else', async () => {
-    // PeerJS reports a voice call to a guest who just left as an error on the whole peer.
     const [a, b, c] = await room();
     b.peer().emit('error', { type: 'peer-unavailable' });
     b.peer().emit('error', { type: 'network' });
@@ -440,7 +417,6 @@ describe('a host who goes', () => {
     const start = Date.now();
     for (let t = 0; t < 120000 && took < 0; t += 1000) { await run(1000); if (b.s.isHost) took = Date.now() - start; }
     expect(took).toBeGreaterThan(net.linger);
-    // The broker holds a crashed host's name for 75 s; the room is back within 15 s of that.
     expect(took).toBeLessThan(net.linger + 15000);
     await run(15000);
     expect(b.s.code).toBe(code);
@@ -462,7 +438,6 @@ describe('a host who goes', () => {
     const [a, b, c] = await room();
     net.cut(a.browser, true);
     await run(20000);
-    // B, first in line, reopened the room; A's name went with its line to the broker.
     expect(b.s.isHost).toBe(true);
     net.cut(a.browser, false);
     await run(15000);
@@ -522,7 +497,6 @@ describe('a tab that slept', () => {
     await run(7000);
     b.asleep = false;
     await run(5000);
-    // Seven seconds is under the ten of silence that ends a link, on both sides.
     expect(b.log.filter((l) => l.startsWith('note'))).toEqual([]);
     settled([a, b, c], 0, [0, 1, 2]);
     hearing([a, b, c]);

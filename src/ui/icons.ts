@@ -37,20 +37,16 @@ import snakehips from 'lucide-static/icons/worm.svg?raw';
 import emotes from 'lucide-static/icons/smile.svg?raw';
 import remove from 'lucide-static/icons/x.svg?raw';
 
-/** A remote control: Lucide has none, so this one is drawn to match them. */
 const remote = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7.5" r="1.5"/><path d="M10.5 13h.01M13.5 13h.01M10.5 17h.01M13.5 17h.01"/></svg>';
 
-/** Nor clapping hands: one of its hands over the other, each a mitten, with the sound of it. */
 const applaud = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.8 10.9 8.500a1.700 1.700 0 0 1 2.400 2.400l1.900-1.900a1.700 1.700 0 0 1 2.400 2.400l1-1a1.700 1.700 0 0 1 2.400 2.400l-5.700 6.300a6.200 6.200 0 0 1-8.900.2l-1.800-1.900a1.900 1.900 0 0 1 0-2.600z"/><path d="M3 11.200 8.300 5.900a1.700 1.700 0 0 1 2.400 0"/><path d="M14 2v2M18.500 3.500 17.200 5M21.500 7l-1.800.6"/></svg>';
 
-/** Lucide icons (ISC), inlined so their strokes take the text colour. */
 const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, leave, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, glass, cup, food, give, book, drop, charleston, shimmy, truckin, snakehips, wave, applaud, laugh };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {
   const el = document.createElement('span');
   el.className = 'icon';
-  // The licence comment each file opens with stays in the bundle's sources, not in every icon drawn.
   el.innerHTML = ICONS[name].replace(/<!--[\s\S]*?-->/, '');
   el.setAttribute('aria-hidden', 'true');
   return el;

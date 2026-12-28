@@ -6,7 +6,6 @@ import { Engine } from '../src/core/engine';
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** Runs the game's own loop through frames a browser gives these times, in milliseconds. */
 function run(times: number[], frame: (dt: number) => void): void {
   let next: ((now: number) => void) | null = null;
   vi.stubGlobal('performance', { now: () => times[0] });

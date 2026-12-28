@@ -6,7 +6,6 @@ import { FILM_SENT, fromStudio, sharpFirst, startFast, Studio, toStudio, tuneOpu
 const ROOM = 'a'.repeat(32), OTHER = 'b'.repeat(32), SECRET = 'not a real one';
 let cloud: FakeCloud;
 
-/** Asks the real server function, which asks the pretend Cloudflare. */
 async function serve(body: unknown, headers: Record<string, string> = { origin: 'https://club.test', host: 'club.test' }, method = 'POST'): Promise<{ code: number; data: Record<string, unknown> }> {
   const out = { code: 0, data: {} as Record<string, unknown> };
   const res = { setHeader: () => {}, status: (n: number) => { out.code = n; return res; }, json: (d: Record<string, unknown>) => { out.data = d; } };
@@ -69,9 +68,7 @@ describe('the studio, by way of its server function', () => {
     const up = FakePC.all[0], video = up.getTransceivers().find((t) => t.kind === 'video')!;
     expect(video.init.sendEncodings).toHaveLength(1);
     expect(up.remote.at(-1)).toContain('stereo=1');
-    // The voice keeps its own setting through every change the film makes.
     expect(up.remote.every((sdp) => sdp.includes('maxaveragebitrate=48000'))).toBe(true);
-    // It starts at a rate the line takes without choking, and comes down in pictures a second before it comes down in size.
     expect(up.remote.at(-1)).toContain('x-google-start-bitrate=2500');
     expect(video.sender.getParameters().degradationPreference).toBe('maintain-resolution');
     expect(JSON.stringify(cloud.requests)).not.toContain('simulcast');
@@ -185,7 +182,6 @@ describe('what the server function lets through', () => {
   it('lets nobody touch a session that is not theirs, or receive from another room', async () => {
     const mine = 'session00000001', id = `${mine}.${slip(SECRET, 'see', ROOM, mine)}`;
     const base = { room: ROOM, session: mine, sdp, tracks: [{ mid: '0', name: 'voice-abcd' }], mids: ['0'] };
-    // What the whole room is told is not enough to change anything.
     for (const own of [undefined, '', id.split('.')[1], slip(SECRET, 'own', OTHER, mine)]) for (const op of ['push', 'drop', 'answer']) expect((await serve({ ...base, op, own })).code).toBe(403);
     expect((await serve({ op: 'pull', room: OTHER, want: [{ id, kind: 'voice' }] })).code).toBe(403);
     expect((await serve({ op: 'pull', room: ROOM, want: [{ id: `${mine}.${'x'.repeat(32)}`, kind: 'voice' }] })).code).toBe(403);
@@ -226,7 +222,6 @@ describe('the film', () => {
     const h264 = (id: string): { mimeType: string; sdpFmtpLine: string } => ({ mimeType: 'video/H264', sdpFmtpLine: `packetization-mode=1;profile-level-id=${id}` });
     const [card, processor] = [h264('42001f'), h264('42e01f')];
     expect(sharpFirst([processor, card])).toEqual([card]);
-    // Firefox and Safari know only the one, and keep it, as it is.
     expect(sharpFirst([processor])).toEqual([processor]);
     const said = toStudio(`a=fmtp:103 ${card.sdpFmtpLine}\r\n`);
     expect(said).toBe(`a=fmtp:103 ${processor.sdpFmtpLine}\r\n`);

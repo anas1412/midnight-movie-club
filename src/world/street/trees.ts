@@ -1,11 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { seeded } from '../../core/math';
 
-/**
- * A plane tree in December, bare to the last twig: a trunk that forks, and each limb forking again.
- * Origin at its foot, about `height` metres tall. Every branch is a tapering tube, fewer-sided the thinner it is.
- * A branch stops short of anywhere that is `cut`.
- */
 export function bareTree(seed: number, height: number, cut: (p: Vector3) => boolean = () => false): BufferGeometry {
   const r = seeded(seed), pos: number[] = [], nor: number[] = [], uv: number[] = [];
   const side = new Vector3(), up = new Vector3(), n = new Vector3();
@@ -28,7 +23,6 @@ export function bareTree(seed: number, height: number, cut: (p: Vector3) => bool
     let at = from, rad = radius;
     const way = dir.clone();
     for (let i = 0; i < steps; i++) {
-      // Each stretch bends a little, and reaches for the light.
       way.x += (r() - 0.5) * 0.22; way.z += (r() - 0.5) * 0.22; way.y += depth > 1 ? 0.07 : 0;
       way.normalize();
       const to = at.clone().addScaledVector(way, length / steps), next = rad * (depth === 0 ? 0.88 : 0.82);
@@ -41,7 +35,6 @@ export function bareTree(seed: number, height: number, cut: (p: Vector3) => bool
     const forks = depth === 0 ? 4 : r() < 0.4 ? 3 : 2;
     for (let i = 0; i < forks; i++) grow(at, turn(way, (depth === 0 ? 0.45 : 0.3) + r() * 0.35, depth === 0 ? (i / forks) * 6.283 + r() : undefined), length * (0.68 + r() * 0.16), rad * (0.62 + r() * 0.14), depth + 1);
   };
-  /** `dir` leaned over by `angle`, to a side taken at random unless told. */
   const turn = (dir: Vector3, angle: number, about = r() * 6.283): Vector3 => {
     const a = new Vector3(0.3, 0.2, 1).cross(dir).normalize().applyAxisAngle(dir, about);
     return dir.clone().applyAxisAngle(a, angle).normalize();

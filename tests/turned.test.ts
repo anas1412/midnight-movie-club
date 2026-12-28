@@ -2,7 +2,6 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { turned } from '../src/render/geometry';
 
-/** The volume its faces enclose: below nothing when they face inward. */
 function volume(profile: [number, number][]): number {
   const g = turned(profile, 32), at = g.getAttribute('position'), index = g.getIndex()!;
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];

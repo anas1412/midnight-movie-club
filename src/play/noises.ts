@@ -1,6 +1,5 @@
 import { seeded } from '../core/math';
 
-/** The small sounds of the bar, the books and the cards, made here instead of recorded: each short, dry and quiet. */
 export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop';
 export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop'];
 
@@ -10,14 +9,12 @@ export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
   const ring = (from: number, f: number, loud: number, dies: number): void => {
     for (let i = Math.floor(from * rate); i < n; i++) { const t = i / rate - from, a = loud * exp(-dies * t); if (a < 0.0004) break; out[i] += a * sin(2 * PI * f * t); }
   };
-  // Noise between two pitches, as loud as `how` says.
   const rush = (low: number, high: number, how: (t: number) => number): void => {
     let a = 0, b = 0;
     const ka = 1 - exp((-2 * PI * high) / rate), kb = 1 - exp((-2 * PI * low) / rate);
     for (let i = 0; i < n; i++) { a += (r() * 2 - 1 - a) * ka; b += (a - b) * kb; out[i] += (a - b) * how(i / rate); }
   };
   if (kind === 'ice') {
-    // The ice strikes one end of the shaker and then the other.
     for (let s = 0; s < 14; s++) for (let k = 0; k < 5; k++) ring(0.03 + s * 0.104 + r() * 0.03, 2300 + r() * 3800, 0.1 + r() * 0.12, 90 + r() * 90);
     rush(1800, 7000, (t) => 0.35 * abs(sin(PI * t / 0.104)) ** 3 * max(0, 1 - t / 1.48));
   } else if (kind === 'pour') {

@@ -12,7 +12,6 @@ import { ARCH, CLOCK, COFFEE_BAR, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, ST
 import { BOOKTABLE, HEARTH, SHELVES } from '../src/world/parlour';
 import { buildRoom, ROOM } from '../src/world/room';
 
-/** The house, built as the game builds it but with nothing to paint on: only where things stand matters here. */
 const plain = new MeshBasicMaterial();
 const mats = new Proxy({}, { get: (_, k) => (k === 'maps' ? () => ({}) : ['wood', 'velvet', 'leather', 'felt', 'glow'].includes(String(k)) ? () => plain : plain) }) as unknown as Materials;
 const anyPicture = new Proxy({}, { get: () => new Texture() }) as never;
@@ -31,7 +30,6 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 const STEP = 0.04;
-/** Everywhere someone `r` wide can walk to, by the collisions the game itself uses. */
 function ground(f: Floor, r: number): { x: number; z: number }[] {
   const free = (i: number, j: number): boolean => {
     const p = { x: i * STEP, z: j * STEP };

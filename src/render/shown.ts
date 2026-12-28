@@ -6,11 +6,6 @@ const hasLight = (o: Object3D): boolean => {
   return found;
 };
 
-/**
- * Shows or hides everything drawn under `root` while every light in it stays on. Hiding a light
- * changes the count of lights, and every surface's shader with it (see world/lights.ts), so a
- * room is put out of sight by hiding the parts of it that hold no light, outermost first.
- */
 export function shower(root: Object3D): (shown: boolean) => void {
   const parts: Object3D[] = [];
   const visit = (o: Object3D): void => {

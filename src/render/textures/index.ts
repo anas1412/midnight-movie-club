@@ -6,10 +6,6 @@ import { distemper, plaster } from './wallpaper';
 import { fairisle, flannel, herringbone, knit, poplin, quilted, rib, satin, worsted } from './weave';
 import { grain, planks } from './wood';
 
-/**
- * Every generated texture, by name. The same functions run in the loading worker and,
- * for anything wanted before the worker has sent it, on the spot.
- */
 export const TEXTURES = {
   planks: () => planks(),
   grain: () => grain(),

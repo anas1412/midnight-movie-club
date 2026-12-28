@@ -32,7 +32,6 @@ it('its wings stay rooted in those openings, walking, running and jumping', () =
       a.update(1 / 60, { speed, turn: 0, gazeYaw: 0, gazePitch: 0, seated: false, seat: null, talking: 0, jump: t >= 0 && t < JUMP ? t : null } as never);
       rig.root.updateMatrixWorld(true);
       const back = new Matrix4().copy(chest.matrixWorld).invert();
-      // The top and the bottom of the edge where the skin goes in: always inside the shoulder.
       for (const [y, z] of [[0, 0], [-0.036 * 1.15, 0.004 * 1.15]]) {
         const p = new Vector3(0, y, z).applyMatrix4(rig.bone('wingL').matrixWorld).applyMatrix4(back).add(c);
         expect(Math.hypot((p.x - OPENING.x) / OPENING.wide, (p.y - OPENING.y) / OPENING.high, (p.z - backAt(OPENING.x, OPENING.y)) / OPENING.deep)).toBeLessThan(1);

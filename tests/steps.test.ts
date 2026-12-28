@@ -10,7 +10,6 @@ import { Player, RUN, WALK } from '../src/player/controller';
 
 const DT = 1 / 60, spec = CAST.map((make) => make()).find((s) => s.name === 'Dragon')!;
 
-/** A guest with a real skeleton, on a floor with nothing on it. `pose` is how far apart the legs are, in degrees, and `walk` how much of a walk is shown, 0..1. */
 function guest(active: boolean) {
   const rig = new Rig(spec.bones), a = new Animator(rig, spec, { setBlink() {}, setGaze() {} }), keys = { x: 0, z: 0, run: false }, seen = { speed: 0 };
   const body = { name: 'x', radius: 0.3, tailReach: 1, noseReach: 0.3, height: 1.4, group: { visible: true }, place() {}, eyes: (v: Vector3) => v, anchor: (v: Vector3) => v, setOwnEyes() {}, setDistance() {},
@@ -27,7 +26,6 @@ function guest(active: boolean) {
   return { p, keys, seen, pose };
 }
 
-/** Someone walks about for ten seconds, and another browser hears of it whenever `hears(second)`. `frame` is how long each of its own frames takes. */
 function watch(run: boolean, hears: (frame: number) => boolean, frame: (i: number) => number, each: (seen: { moved: number; speed: number; legs: number; i: number }) => void): void {
   const me = guest(true), other = guest(false);
   for (let i = 0; i < 600; i++) {
@@ -50,13 +48,11 @@ describe('the steps of a guest someone else plays', () => {
   });
 
   it('go with them when their line stalls: never a glide on still legs, nor a walk on the spot', () => {
-    // Heard of once in a second and a half: they come on in bursts.
     let glide = 0, spot = 0, still = 0;
     watch(false, (i) => i % 90 === 0, () => DT, ({ moved, speed }) => {
       glide = moved / DT > 0.5 && speed < 0.1 ? glide + 1 : 0;
       still = moved / DT < 0.02 ? still + 1 : 0;
       if (still > 30) spot = Math.max(spot, speed);
-      // The legs need a moment to set off.
       expect(glide).toBeLessThan(4);
     });
     expect(spot).toBeLessThan(0.1);

@@ -14,7 +14,6 @@ describe.each(CAST.map((make) => make()))('the neck of the $name', (spec) => {
       const a = index.getX(t + k), b = index.getX(t + ((k + 1) % 3)), key = a < b ? `${a} ${b}` : `${b} ${a}`;
       edges.set(key, (edges.get(key) ?? 0) + 1);
     }
-    // An edge with a triangle on one side only is the rim of a hole. The one rim there is, is under the collar.
     const rims = [...edges].filter(([, n]) => n === 1).flatMap(([key]) => key.split(' ').map(Number))
       .filter((i) => Math.hypot(at.getX(i), at.getZ(i)) < fig.neckR * 1.6 && at.getY(i) > foot + 0.02 && at.getY(i) < foot + 0.12);
     expect(rims).toEqual([]);

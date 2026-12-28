@@ -34,7 +34,6 @@ describe.each(cast.filter((s) => s.wear.skirt || s.wear.jacket?.long))('the $nam
       seen++;
     }
     expect(seen).toBeGreaterThan(10);
-    // No edge of the cloth on the legs is pulled out to a flap.
     const idx = g.index!, from = new Vector3(), to = new Vector3();
     for (let i = 0; i < idx.count; i += 3) for (const [m, n] of [[0, 1], [1, 2], [2, 0]]) {
       const b = idx.getX(i + m), c = idx.getX(i + n);

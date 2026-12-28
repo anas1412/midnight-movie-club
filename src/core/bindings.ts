@@ -1,4 +1,3 @@
-/** Game actions and the physical keys bound to them. */
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'run' | 'jump'
   | 'interact' | 'share' | 'lock' | 'chat' | 'mic' | 'view' | 'fullscreen' | 'mouse' | 'pause' | 'music' | 'subtitles'
@@ -58,12 +57,10 @@ export class Bindings {
     return this.map[action];
   }
 
-  /** The key shown in prompts for an action: its first binding. */
   primary(action: Action): string {
     return this.map[action][0];
   }
 
-  /** Binds `code` to `action` as its primary key, taking it from any other action. */
   rebind(action: Action, code: string): void {
     for (const other of Object.keys(this.map) as Action[]) {
       this.map[other] = this.map[other].filter((c) => c !== code);

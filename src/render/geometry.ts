@@ -1,10 +1,6 @@
 import { BufferAttribute, BufferGeometry, LatheGeometry, Mesh, Vector2, type Curve, type Material, type Object3D, type Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-/**
- * Rewrites UVs by projecting along each face's dominant axis, in metres.
- * Every prop then shares one texel density, whatever its size.
- */
 export function worldUV<T extends BufferGeometry>(geometry: T, metresPerTile = 1): T {
   const pos = geometry.getAttribute('position');
   if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
@@ -22,18 +18,11 @@ export function worldUV<T extends BufferGeometry>(geometry: T, metresPerTile = 1
   return geometry;
 }
 
-/** A box with rounded edges and world-space UVs. */
 export function rbox(w: number, h: number, d: number, radius = 0.015, tile = 1): RoundedBoxGeometry {
   const r = Math.min(radius, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
-  // Fat, soft edges (cushions) get a rounder bevel than thin trim.
   return worldUV(new RoundedBoxGeometry(w, h, d, r > 0.04 ? 4 : r > 0.012 ? 2 : 1, r), tile);
 }
 
-/**
- * A turned shape from a profile of [radius, height] points. One that starts and ends on its axis is solid and
- * always faces out, whichever way round it was drawn: inside out, only its underside would show, in one plane
- * with what it stands on. An open one faces out when drawn from its foot up.
- */
 export function turned(profile: [number, number][], segments = 24): LatheGeometry {
   const onAxis = ([r]: [number, number]): boolean => r < 1e-6;
   if (onAxis(profile[0]) && onAxis(profile[profile.length - 1])) {
@@ -43,10 +32,6 @@ export function turned(profile: [number, number][], segments = 24): LatheGeometr
   return new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), segments);
 }
 
-/**
- * A moulding round a rectangle lying flat, `w` by `d`, mitred at its corners: a cornice, a plinth, the edge
- * of a box. The profile goes from its foot up, as [out past the rectangle, height].
- */
 export function mould(w: number, d: number, profile: [number, number][]): BufferGeometry {
   const pos: number[] = [];
   for (let i = 0; i < profile.length - 1; i++) {
@@ -64,19 +49,16 @@ export function mould(w: number, d: number, profile: [number, number][]): Buffer
   return worldUV(g);
 }
 
-/** A lathe's surface has its pattern at metres round and up already; `finer` draws it that many times smaller, for hide on something small. */
 export function finer(g: BufferGeometry, times: number): BufferGeometry {
   const uv = g.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * times, uv.getY(i) * times);
   return g;
 }
 
-/** A picture frame's moulding round an opening `w` by `h`, facing +z. The profile goes from the wall round to the opening, as [out from the opening, off the wall]. */
 export function frame(w: number, h: number, profile: [number, number][]): BufferGeometry {
   return worldUV(mould(w, h, profile).rotateX(Math.PI / 2));
 }
 
-/** A solid of any thickness drawn along a curve that stays in one plane: `radius` at how far along (0..1) and round it (radians). `side` is square to that plane. */
 export function drawn(curve: Curve<Vector3>, side: Vector3, radius: (u: number, a: number) => number, steps: number, round: number): BufferGeometry {
   const pos: number[] = [], uv: number[] = [], idx: number[] = [], long = curve.getLength();
   for (let i = 0; i <= steps; i++) {
@@ -105,7 +87,6 @@ export interface Place {
   cast?: boolean; receive?: boolean;
 }
 
-/** Creates a shadowed mesh and adds it to `parent`. */
 export function add(parent: Object3D, geometry: BufferGeometry, material: Material, p: Place = {}): Mesh {
   const m = new Mesh(geometry, material);
   m.position.set(p.x ?? 0, p.y ?? 0, p.z ?? 0);
@@ -116,7 +97,6 @@ export function add(parent: Object3D, geometry: BufferGeometry, material: Materi
   return m;
 }
 
-/** Hanging cloth with vertical folds, `width` wide at its foot and drawn in by `gather` at its head. Hangs from y = 0 downward. */
 export function drape(width: number, height: number, folds: number, depth = 0.06, gather = 0.25): BufferGeometry {
   const sx = folds * 10, sy = 8;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];

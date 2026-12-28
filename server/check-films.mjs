@@ -1,5 +1,3 @@
-// Checks a running film store. Usage: node check-films.mjs [http://127.0.0.1:9001] [--origin=<allowed page origin>]
-// Start a local one first with `npm run films`. What it writes it takes out again.
 const args = process.argv.slice(2);
 const base = args.find((a) => !a.startsWith('--')) ?? 'http://127.0.0.1:9001';
 const Origin = args.find((a) => a.startsWith('--origin='))?.slice('--origin='.length) ?? 'http://127.0.0.1:5173';

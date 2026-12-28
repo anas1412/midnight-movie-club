@@ -23,7 +23,6 @@ describe('hide carried round a corner', () => {
 
 describe('the light atlas', () => {
   const box = (w: number, h: number, d: number): Mesh => new Mesh(new BoxGeometry(w, h, d).toNonIndexed(), new MeshStandardMaterial());
-  /** How many texels a mesh's first face spans, each way. */
   const span = (m: Mesh, w: number, h: number): [number, number] => {
     const uv = m.geometry.getAttribute('uv1'), u = [0, 1, 2].map((i) => uv.getX(i) * w), v = [0, 1, 2].map((i) => uv.getY(i) * h);
     return [Math.max(...u) - Math.min(...u), Math.max(...v) - Math.min(...v)];

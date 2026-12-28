@@ -11,7 +11,6 @@ import { earTie, temple } from './hats';
 import { softBow, spectacles } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
-/** The Rabbit: "the projectionist". A woman, all ears. Round spectacles, Fair Isle over a blouse, a pleated skirt, a ribbon at one ear. */
 const WHITE = 0xe6ddd0, PINK = 0xdba6a0;
 const VEST = 0x5f7f9a, SHIRT = 0xf0e6cf, BROWN = 0x5a4632, NAVY = 0x1f2a44;
 
@@ -40,14 +39,12 @@ function body(): Prim[] {
     ...cheeks({ at: [0.082, 1.132, 0.05], r: [0.07, 0.057, 0.07], color: WHITE, fur: 0.8 }),
     ...roundEars({ at: [0.088, 1.475, -0.045], r: 0.044, tall: 0.172, thick: 0.025, open: 0.3, lean: 0.13, tip: 0.1, back: WHITE, inside: PINK, fur: 0.3, furIn: 0.08 }),
     ...sockets({ eye: EYE, r: 0.034, dark: 0xb39a90 }),
-    // A scut: short, upright, and turned up at the end.
     ellipsoid('tail', 'tail0', [0, 0.518, -0.142], [0.036, 0.048, 0.03], { color: WHITE, fur: 0.85, k: 0.04, rot: [-0.35, 0, 0] }),
     ...limbs(B, LOOK),
     ...PAWS.prims,
   ];
 }
 
-/** A sleeveless pullover over a blouse, and a flannel skirt in knife pleats: a working woman's clothes of about 1925. */
 const WEAR: Wear = {
   shoes: { kind: 'strap', color: 0x2c1a10, sock: 0xb9b2a4, heel: 0.012 },
   gloves: { color: 0x263d5c },
@@ -58,17 +55,14 @@ const WEAR: Wear = {
   neck: { kind: 'bow', cloth: { weave: 'satin', color: NAVY } },
 };
 
-/** Round spectacles, nose, whiskers, bow tie and fingers. */
 function dress(rig: Rig, mats: Materials, prims: Prim[], hat?: Hat | null, plain = false): void {
   const h = rig.rest('head');
-  // The arms lie along the sides of the head, in the fur, and hook down behind.
   if (!plain) spectacles(rig.bone('head'), mats.brass, [0.066, 1.21 - h.y, 0.176 - h.z], 0.041, 0.34, [[1.222, 0.11, 0.013], [1.227, 0.07, 0.011], [1.23, 0.03, 0.01], [1.226, -0.02, 0.009], [1.205, -0.055, 0.004], [1.18, -0.07, -0.006]].map(([y, z, off]): V3 => [temple(prims, y, z) + off, y - h.y, z - h.z]));
   snub(rig, [0, 1.164, 0.204], 0.0145, 0xc98a8a, 1.3);
   mouth(rig, prims, { from: [0, 1.134, 0.11], nose: -0.17, part: 0.1, sag: 0.07, lift: 0.22, round: 0.9, out: 0.0035, thick: 0.0016 });
   teeth(rig, [0, 1.115, 0.186], 0.0085, 0.015, mats.paper);
   if (hat) hat.put(rig, mats);
   else if (hat === undefined) {
-    // A ribbon tied round the root of one ear.
     const e = rig.rest('earL'), ribbon = mats.felt(0x3a5f92), tie = earTie(prims, [0.071, 1.352, -0.0325], new Vector3(0.129, 0.987, -0.1).normalize(), new Vector3(Math.sin(0.3), 0, Math.cos(0.3)), 0.014, 0.0065), knot = new Group();
     knot.position.set(-e.x, -e.y, -e.z);
     add(knot, tie.band, ribbon);

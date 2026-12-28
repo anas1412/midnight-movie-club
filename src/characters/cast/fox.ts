@@ -9,7 +9,6 @@ import { tailOf } from './tails';
 import { paws } from './paws';
 import type { Fabric, Wear } from '../tailoring/wear';
 
-/** The Fox: "the detective". Lean, with a huge tail. Trench coat, fedora, a tie. */
 const RUST = 0xb8643a, CREAM = 0xf1e3cc, SOCK = 0x3f2a1f;
 const KHAKI = 0xb39a6c, SUIT = 0x43342a, SHIRT = 0xede0c4, HAT = 0x5a4030;
 
@@ -40,7 +39,6 @@ function bones(): BoneSpec[] {
       { name: `foot${s}`, parent: `shin${s}`, pos: [side * HIP_X, ANKLE_Y, 0] },
     );
   }
-  // The skirts of the coat hang on bones of their own (build.ts).
   list.push(...skirtBones(HIP_X, HIP_Y, KNEE_Y));
   for (let i = 0; i < 5; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: TAIL[i] });
   return list;
@@ -68,7 +66,6 @@ function body(): Prim[] {
     const s = side === 1 ? 'L' : 'R';
     const sh = mirror(SHOULDER, side), elbow = along(sh, side, 0.23), wrist = along(elbow, side, 0.21);
     p.push(
-      // The backs and tips of a fox's ears are black.
       ellipsoid(`earTip${s}`, `ear${s}`, [side * 0.154, 1.535, -0.062], [0.05, 0.075, 0.036], { color: SOCK, fur: 0.3, paint: true }),
       capsule(`arm${s}`, `arm${s}`, sh, elbow, 0.052, 0.043, { color: RUST, fur: 0.55, k: 0.05 }),
       capsule(`fore${s}`, `fore${s}`, elbow, wrist, 0.043, 0.036, { color: RUST, fur: 0.5, k: 0.03 }),
@@ -80,7 +77,6 @@ function body(): Prim[] {
   return p;
 }
 
-/** An officer's trench coat, as worn on after the war: double-breasted and belted, to the knee, with straps, a rain flap and a cape over the shoulders. Under it a brown suit's trousers, a shirt and a tie. */
 const GABARDINE: Fabric = { weave: 'worsted', color: KHAKI };
 const WEAR: Wear = {
   shoes: { kind: 'laced', color: 0x38200f, sock: 0x3a2c22, cap: true },
@@ -91,13 +87,11 @@ const WEAR: Wear = {
   neck: { kind: 'tie', cloth: { weave: 'satin', color: 0x6e1423, stripe: { color: 0xa8895a, gap: 0.021, width: 0.0024 } } },
 };
 
-/** The fedora. Forward of the ears, whose roots are as wide as the brim, and tipped to lie along the head; the brim is cut narrower where the ears stand. */
 const FEDORA: Fedora = {
   crown: 0.075, deep: 0.088, z: 0.08, tip: 0.44, high: 0.08, from: 1.417,
   brim: (a) => { const f = Math.sin(a), side = Math.abs(Math.cos(a)); return 0.118 + 0.022 * Math.max(0, f) ** 1.5 - 0.016 * Math.exp(-(((f + 0.45) / 0.35) ** 2)) * side; },
 };
 
-/** Fedora, nose and whiskers: rigid pieces fixed to bones. */
 function dress(rig: Rig, mats: Materials, fit: Brow, prims: Prim[], hat?: Hat | null): void {
   const head = rig.bone('head'), headAt = rig.rest('head');
   if (hat) hat.put(rig, mats); else if (hat === undefined) fedora(head, headAt, fit, FEDORA, mats.felt(HAT), mats.felt(0x1f1713));
@@ -115,7 +109,6 @@ export function fox(): CharacterSpec {
     body: prims,
     wear: WEAR,
     paws: PAWS,
-    // Nothing stands up through the brim; further down than its underside the coat is as long as ever.
     furMask: pressed(fit, 0.038, 0),
     furLength: 0.03,
     eyes: [

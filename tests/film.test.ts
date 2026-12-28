@@ -33,7 +33,6 @@ describe('subtitle files', () => {
   });
 });
 
-/** A Matroska file by hand: every size in two bytes. */
 const el = (id: number, ...body: (number[] | string)[]): number[] => {
   const b = body.flatMap((x) => (typeof x === 'string' ? [...new TextEncoder().encode(x)] : x)), name: number[] = [];
   for (let n = id; n > 0; n = Math.floor(n / 256)) name.unshift(n % 256);

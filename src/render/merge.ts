@@ -4,11 +4,6 @@ import { LAYER } from './layers';
 
 const EMPTY = new BufferGeometry();
 
-/**
- * Collapses every still mesh under `root` into one mesh per material, which
- * cuts hundreds of draw calls to a few dozen. Anything that moves must be
- * flagged `userData.dynamic` (it and its children are left alone).
- */
 export function mergeStatic(root: Object3D): void {
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert();
@@ -33,7 +28,6 @@ export function mergeStatic(root: Object3D): void {
   };
   visit(root);
 
-  // Children first, so a parent whose children were all merged can go too.
   for (const m of done.reverse()) {
     if (m.children.length === 0) m.removeFromParent();
     else { m.geometry = EMPTY; m.frustumCulled = false; }
@@ -47,10 +41,6 @@ export function mergeStatic(root: Object3D): void {
   }
 }
 
-/**
- * Has everything still under `root` (merged already) cast its shadow as one shape, whatever it is made of: a
- * shadow has no colours, and the lamps draw theirs anew every frame. The shape is on the layer only lamps see.
- */
 export function castAsOne(root: Object3D): void {
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert(), parts: BufferGeometry[] = [];

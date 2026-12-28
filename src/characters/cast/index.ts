@@ -10,9 +10,7 @@ import { rabbit } from './rabbit';
 import { raccoon } from './raccoon';
 import { rat } from './rat';
 
-/** Every guest, in the order the player cycles through them. */
 export const CAST: readonly (() => CharacterSpec)[] = [fox, bear, rabbit, raccoon, cat, rat, crow, owl, dragon].map((make) => () => {
-  // Everyone's hands have fingers that close, whatever else they are made of.
   const spec = make();
   return { ...spec, bones: [...spec.bones, ...fingerBones(spec.bones.find((b) => b.name === 'handL')!.pos, spec.paws.grip)] };
 });

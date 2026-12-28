@@ -3,7 +3,6 @@ import { Comings, GONE } from '../src/net/comings';
 import { isMessage } from '../src/net/protocol';
 import { Giving, LATE, REPEATED, STANDS } from '../src/play/giving';
 
-/** What each says, heard by the other. */
 const pass = (from: Giving, by: number, to: Giving, me: number): ReturnType<Giving['hear']> => { const { o, k } = from.told; return to.hear(by, me, o, k); };
 
 describe('giving', () => {
@@ -14,11 +13,9 @@ describe('giving', () => {
     expect(b.from(4)).toBe(1); expect(b.from(3)).toBeNull();
     b.answer(1, true);
     expect(b.from(4)).toBeNull();
-    // Still being held out, as far as anyone here has heard: it is not offered twice.
     pass(a, 1, b, 4); expect(b.from(4)).toBeNull();
     expect(pass(b, 4, a, 1)).toBe('taken'); expect(a.to).toBeNull();
     expect(pass(b, 4, a, 1)).toBeNull();
-    // Another offer is a new one, numbers going round or not.
     a.offer(4); pass(a, 1, b, 4); expect(b.from(4)).toBe(1);
     expect(pass(b, 4, a, 1)).toBeNull();
     b.answer(1, false); expect(pass(b, 4, a, 1)).toBe('refused');

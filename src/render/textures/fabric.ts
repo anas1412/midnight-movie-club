@@ -1,10 +1,6 @@
 import { bake, type Baked } from './bake';
 import { TileNoise } from './noise';
 
-/**
- * Woven or napped cloth. Near-white so the material's colour tints it.
- * `nap` 0 gives a visible weave; 1 gives a soft pile like velvet or felt.
- */
 export function cloth(nap: number, seed: number, size = 256): Baked {
   const noise = new TileNoise(seed);
   const threads = 48;
@@ -21,13 +17,8 @@ export function cloth(nap: number, seed: number, size = 256): Baked {
   }, 0.4);
 }
 
-/**
- * Upholstery hide: small pebbles with fine creases between them. Its wear is faint: a repeat is a hand wide, and
- * anything broader than a pebble shows across a sofa as a chequer.
- */
 export function hide(size = 256): Baked {
   const noise = new TileNoise(83), cells = 26, at: [number, number][] = [];
-  // One pebble to a square of the grid, off its middle by a fixed scatter.
   for (let i = 0; i < cells * cells; i++) { const a = Math.sin(i * 127.1 + 3.7) * 43758.5453, b = Math.sin(i * 269.5 + 1.3) * 24634.6345; at.push([a - Math.floor(a), b - Math.floor(b)]); }
   return bake(size, (u, v, t) => {
     const x = u * cells, y = v * cells, cx = Math.floor(x), cy = Math.floor(y);
@@ -45,7 +36,6 @@ export function hide(size = 256): Baked {
   }, 0.8);
 }
 
-/** Woven straw for the boater: tight diagonal plait. */
 export function straw(size = 256): Baked {
   const noise = new TileNoise(41);
   return bake(size, (u, v, t) => {

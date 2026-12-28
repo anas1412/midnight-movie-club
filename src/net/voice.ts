@@ -1,7 +1,5 @@
-/** One person's playback setting, kept per guest name. */
 export interface VoiceSetting { volume: number; muted: boolean }
 
-/** How loud a block of samples is, 0..1, with quiet room noise read as silence. */
 export function loudness(samples: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
@@ -9,31 +7,20 @@ export function loudness(samples: Float32Array): number {
   return Math.min(1, Math.max(0, (rms - 0.012) * 9));
 }
 
-/** What became of the microphone: on, off, or why it cannot come on. */
 export type Mic = 'on' | 'off' | 'blocked' | 'missing' | 'busy' | 'unarmed';
 
-/** Why the browser gave no microphone, from the error it gave instead. */
 export function refusal(error: unknown): Mic {
   const name = (error as { name?: string } | null)?.name;
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing';
-  // It is allowed, and something else has hold of it or it does not start.
   if (name === 'NotReadableError' || name === 'AbortError') return 'busy';
   return 'blocked';
 }
 
 interface Heard { audio: HTMLAudioElement; meter: AnalyserNode; source: MediaStreamAudioSourceNode }
 
-/**
- * Voice chat: this browser's microphone, and everyone else's voice played
- * through its own audio element so each can be turned down or muted alone.
- * Until the microphone is allowed, a silent track stands in for it, so the
- * links to other guests exist from the start and you can listen without speaking.
- */
 export class Voice {
-  /** What this browser sends to the others. Its one track is the microphone, or silence. */
   readonly out = new MediaStream();
   micOn = false;
-  /** Called when the track being sent changes, so links already open can switch to it. */
   onTrack: (track: MediaStreamTrack) => void = () => {};
   private ctx: AudioContext | null = null;
   private mic: MediaStreamTrack | null = null;
@@ -41,7 +28,6 @@ export class Voice {
   private heard = new Map<number, Heard>();
   private buffer = new Float32Array(256);
 
-  /** Must be called from a click or key press: browsers allow sound only then. */
   arm(): void {
     if (this.ctx) { void this.ctx.resume(); return; }
     this.ctx = new AudioContext();
@@ -52,7 +38,6 @@ export class Voice {
     return this.ctx !== null;
   }
 
-  /** Turns the microphone on or off. The first time on, the browser asks for permission. */
   async toggleMic(): Promise<Mic> {
     if (!this.ctx) return 'unarmed';
     if (!this.mic) {
@@ -76,7 +61,6 @@ export class Voice {
     return this.micOn ? 'on' : 'off';
   }
 
-  /** Starts playing guest `i`'s voice. */
   attach(i: number, stream: MediaStream, setting: VoiceSetting): void {
     this.detach(i);
     if (!this.ctx) return;
@@ -99,7 +83,6 @@ export class Voice {
     this.heard.delete(i);
   }
 
-  /** Guest `from` plays `to` now: the same voice under a new number. */
   move(from: number, to: number): void {
     const h = this.heard.get(from);
     if (!h) return;
@@ -110,7 +93,6 @@ export class Voice {
     for (const i of [...this.heard.keys()]) this.detach(i);
   }
 
-  /** How loud guest `i` is played here, and whether they are muted here. Nobody else is affected. */
   set(i: number, setting: VoiceSetting): void {
     const h = this.heard.get(i);
     if (!h) return;
@@ -118,19 +100,16 @@ export class Voice {
     h.audio.muted = setting.muted;
   }
 
-  /** Browsers may hold sound back until a click; call this from one. */
   resume(): void {
     void this.ctx?.resume();
     for (const h of this.heard.values()) if (h.audio.paused) void h.audio.play().catch(() => {});
   }
 
-  /** How loudly guest `i` is speaking right now, 0..1. */
   level(i: number): number {
     const h = this.heard.get(i);
     return h ? this.read(h.meter) : 0;
   }
 
-  /** How loudly this browser's own microphone hears its player, 0..1. */
   myLevel(): number {
     return this.micOn && this.micMeter ? this.read(this.micMeter) : 0;
   }

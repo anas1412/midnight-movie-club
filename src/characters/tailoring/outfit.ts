@@ -6,11 +6,9 @@ import type { Figure } from './form';
 import { flower, jacket, jersey, LAYER, necklace, neckwear, scarf, shirt, skirt, trousers, waistcoat } from './garments';
 import type { Fabric, Wear } from './wear';
 
-/** A guest's clothes, made up: one mesh for each cloth, and what they leave bare. */
 export interface Outfit {
   meshes: { fabric: Fabric; geometry: BufferGeometry }[];
   buttons: { bone: string; at: V3; out: V3; size: number; color: number }[];
-  /** Height of the trouser hem, how far down the arm the sleeves end (null for bare arms), and the height of the collar's foot. */
   bare: { hem: number; sleeve: number | null; collar: number };
 }
 
@@ -30,10 +28,8 @@ function joined(parts: BufferGeometry[]): BufferGeometry {
   return out;
 }
 
-/** Cuts, sews and fits everything in `wear` to a measured guest. */
 export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
   const t = new Cutter(fig, cell), buttons: Button[] = [];
-  // Each garment's cloths are finished on their own, knowing what goes on over them, then joined with others of the same cloth.
   const pieces: { fabric: Fabric; cloth: Cloth; layer: number }[] = [], covers: { layer: number; cover: Cover }[] = [];
   const bolt = (layer: number) => (fabric: Fabric): Cloth => { const cloth = new Cloth(); pieces.push({ fabric, cloth, layer }); return cloth; };
   let sleeve: number | null = null;
@@ -46,7 +42,6 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
     const on = bolt(0), made = shirt(t, wear.shirt, on(wear.shirt.cloth), buttons, wear.jacket ? t.armLength * wear.jacket.sleeves - 0.008 : null);
     sleeve = made.ends;
   }
-  // Shirt buttons that are under something else are never seen, and would only push through it.
   const under = buttons.length, knot = wear.neck?.kind === 'tie' ? fig.form.at(fig.form.level(mix(fig.waist, fig.neck, 0.12)).y) : Infinity;
   let open: ((y: number) => number) | null = null;
   if (wear.beads !== undefined) necklace(t, bolt(4)({ weave: 'pearl', color: wear.beads }));
@@ -66,7 +61,6 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
   if (wear.jacket) {
     const on = bolt(3), w = wear.jacket, made = jacket(t, w, on(w.cloth), on(w.facing), w.cuffs ? on(w.cuffs) : null, w.handkerchief ? on(w.handkerchief) : null, buttons, bolt(4));
     covers.push({ layer: 3, cover: t.cover(made.cut) });
-    // A long coat's skirts hide what is under them as far down as they are never parted.
     if (wear.jacket.long) covers.push({ layer: 3, cover: (s) => s > fig.hip && s < fig.waist });
     sleeve = Math.max(sleeve ?? 0, made.ends);
   }

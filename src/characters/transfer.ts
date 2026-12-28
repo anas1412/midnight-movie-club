@@ -3,7 +3,6 @@ import type { BuiltCharacter } from './body';
 
 type TypedArray = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array | Int8Array | Int32Array;
 
-/** A geometry as plain arrays, which can cross to and from a worker. */
 interface PackedGeometry {
   index: TypedArray | null;
   attributes: Record<string, { array: TypedArray; itemSize: number; normalized: boolean }>;
@@ -35,7 +34,6 @@ function unpack(p: PackedGeometry): BufferGeometry {
   return g;
 }
 
-/** A guest's built meshes as plain arrays, and the buffers to hand over rather than copy. */
 export function packCharacter(b: BuiltCharacter): { packed: PackedCharacter; transfer: ArrayBuffer[] } {
   const buffers = new Set<ArrayBufferLike>();
   const packed: PackedCharacter = {

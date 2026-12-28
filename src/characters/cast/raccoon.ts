@@ -8,7 +8,6 @@ import { tailOf } from './tails';
 import { paws } from './paws';
 import type { Fabric, Wear } from '../tailoring/wear';
 
-/** The Raccoon: "the card sharp". Stocky, masked, ringed tail. Ivory dinner jacket, black tie, a red carnation. */
 const GREY = 0x827c75, DARK = 0x2b2624, PALE = 0xe4dccf;
 const IVORY = 0xe9dfc8, WHITE = 0xf4f0e8, BLACK = 0x17161a, RED = 0x9c1626;
 
@@ -37,7 +36,6 @@ function body(): Prim[] {
     ...muzzle({ bridge: [[0, 1.142, 0.11], [0, 1.118, 0.222], 0.054, 0.025], pads: [[0.021, 1.1, 0.2], [0.028, 0.023, 0.036]], chin: [[0, 1.084, 0.11], [0, 1.078, 0.192], 0.036, 0.017], color: PALE, under: PALE, fur: 0.14 }),
     ...cheeks({ at: [0.105, 1.088, 0.035], r: [0.072, 0.056, 0.075], color: PALE, fur: 1, ruff: [[0.2, 1.042, -0.02], 0.042] }),
     ...roundEars({ at: [0.122, 1.262, -0.012], r: 0.048, tall: 0.056, thick: 0.026, open: 0.4, lean: 0.32, back: GREY, inside: DARK, fur: 0.35 }),
-    // The dark line down the nose, between the two halves of the mask.
     capsule('stripe', 'head', [0, 1.21, 0.165], [0, 1.15, 0.2], 0.014, 0.01, { color: DARK, fur: 0.2, paint: true }),
     ellipsoid('brow', 'head', [0, 1.215, 0.13], [0.15, 0.022, 0.05], { color: PALE, fur: 0.4, paint: true }),
     ...limbs(B, LOOK),
@@ -54,7 +52,6 @@ function body(): Prim[] {
   return p;
 }
 
-/** Dressed for the casino: an ivory dinner jacket with a black satin shawl collar, as worn with black tie on warm evenings from the 1930s. */
 const SATIN: Fabric = { weave: 'satin', color: BLACK };
 const WEAR: Wear = {
   shoes: { kind: 'laced', color: 0x0d0d10, sock: 0x131316, shine: true },
@@ -65,7 +62,6 @@ const WEAR: Wear = {
   neck: { kind: 'bow', cloth: SATIN },
 };
 
-/** Nose, whiskers and fingers. A gentleman takes his hat off indoors, and the mask is better seen without. */
 function dress(rig: Rig, mats: Materials, prims: Prim[], hat?: Hat | null): void {
   hat?.put(rig, mats);
   snub(rig, [0, 1.124, 0.248], 0.02, 0x120c0a);

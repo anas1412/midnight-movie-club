@@ -4,7 +4,6 @@ import { mirrored, type Border, type Cloth, type Cover, type Pt, type Pull, type
 import type { Figure } from './form';
 import type { Fabric } from './wear';
 
-/** Asks for more of a cloth. */
 export type Bolt = (f: Fabric) => Cloth;
 
 export const ramp = (a: number, b: number, v: number): number => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -13,59 +12,42 @@ export const line = (n: number): number[] => Array.from({ length: n + 1 }, (_, i
 const { PI, sin, cos, exp, abs, max, min, hypot } = Math;
 const QUARTER = PI / 2;
 
-/** A small disc sewn on: where, facing which way, on which bone. */
 export interface Button { at: V3; out: V3; w: Pull; size: number; color: number; on?: [number, number] }
 
-/** How a garment for the body is cut. Heights are places on the form. */
 export interface TorsoCut {
-  /** How far out from the form it is worn. */
   e: number;
   hem(th: number): number;
-  /** Half the opening at height `y`: negative where the fronts overlap. Without it the front is closed. */
   edge?: (y: number) => number;
-  /** How deep the armhole is cut into the front and the back, as angles; where it ends on the shoulder and under the arm. */
   scye: { front: number; back: number; tip: number; under: number };
-  /** The armhole takes a sleeve, or is finished as an edge. */
   armhole: Border;
-  /** The neck is finished as an edge, or a collar is sewn over it. */
   neckline: Border;
-  /** Extra shape, out from the form. */
   shape?: (s: number, th: number) => number;
   middle?: Border;
-  /** How far past the middle the fronts lie over each other, where that is further than a buttonhole's worth. */
   lapped?: number;
-  /** Below this height the fronts are one piece, with no opening. */
   joined?: number;
 }
 
-/** Lays pieces of cloth on a guest's form. `cell` is about how far apart the points of the finest cloth are. */
 export class Cutter {
   constructor(readonly fig: Figure, readonly cell: number) {}
-  /** How many steps cover `d` metres. */
   steps(d: number, least = 2, size = this.cell): number { return max(least, Math.round(d / size)); }
 
-  /** Which bones move the cloth over the body. It depends only on the place, so every layer moves as one. */
   body(p: V3): Pull {
     const { rig, leg } = this.fig, [x, y, z] = p, hy = rig.rest('hips').y, sy = rig.rest('spine').y, cy = rig.rest('chest').y;
     const up = ramp(hy + 0.3 * (sy - hy), sy + 0.3 * (cy - sy), y), top = ramp(cy - 0.5 * (cy - sy), cy + 0.02, y);
-    // The point of the shoulder goes part of the way with the arm.
     const t = this.fig.tipAt, arm = 0.42 * exp(-((hypot(abs(x) - t[0], y - t[1], z - t[2]) / 0.05) ** 2));
     const thigh = ramp(leg.hip + 0.045, leg.hip - 0.06, y), left = ramp(-0.05, 0.05, x), k = 1 - arm;
     return [['hips', (1 - up) * (1 - thigh) * k], ['spine', up * (1 - top) * k], ['chest', up * top * k], [x > 0 ? 'armL' : 'armR', arm], ['thighL', thigh * left * (1 - up)], ['thighR', thigh * (1 - left) * (1 - up)]];
   }
 
-  /** A point on the form, `e` out from it. */
   lay(s: number, th: number, e: number, uv: [number, number]): Pt {
     const { p, n } = this.fig.form.point(s, th, e);
     return { p, n, uv, w: this.body(p), on: [s, th] };
   }
-  /** The same, given as seen from the front: `x` to the wearer's left, at height `y`. */
   front(x: number, y: number, e: number, uv: [number, number] = [x, y]): Pt {
     const s = this.fig.form.at(y);
     return this.lay(s, this.fig.form.round(s, x), e, uv);
   }
 
-  /** The same on the back, `x` still to the wearer's left. */
   behind(x: number, y: number, e: number, uv: [number, number] = [x, y]): Pt {
     const s = this.fig.form.at(y), want = min(abs(x), this.fig.form.level(s).a * 0.999);
     let lo = 0, hi = QUARTER;
@@ -73,13 +55,8 @@ export class Cutter {
     return this.lay(s, (x < 0 ? -1 : 1) * (PI - lo), e, uv);
   }
 
-  /** Both sides at once. */
   pair(c: Cloth, grid: Pt[][], o?: SheetOptions): void { c.sheet(grid, o); c.sheet(mirrored(grid), o); }
 
-  /**
-   * The body of a garment: two fronts and a back, sewn at the sides and along the shoulders.
-   * Returns the left armhole, from under the arm up the front to the shoulder and down the back.
-   */
   torso(front: Cloth, back: Cloth, c: TorsoCut): Pt[] {
     const { form } = this.fig, { scye } = c, top = this.fig.neck, NB = this.steps(0.13, c.armhole === 'free' ? 16 : 10), NC = this.steps(top - scye.tip, 3), NA = this.steps(scye.under - c.hem(QUARTER), 6, this.cell * 1.15);
     const rows: { s(th: number): number; dip: number; arm: boolean }[] = [];
@@ -97,7 +74,6 @@ export class Cutter {
       const mid = row.s(isBack ? PI : 0);
       let from = isBack ? PI : 0;
       if (!isBack && c.edge) {
-        // The edge is found where it is: the hem may dip or curve away there.
         let th = 0, s = mid;
         for (let k = 0; k < 4; k++) { th = form.round(s, min(c.edge(form.level(s).y), form.level(s).a)); s = row.s(abs(th)); }
         from = th;
@@ -122,7 +98,6 @@ export class Cutter {
     return [...hole.map((i) => f[i][NU]), ...hole.slice(1, -1).reverse().map((i) => b[i][NU])];
   }
 
-  /** What a garment cut like this hides of the layers under it. */
   cover(c: TorsoCut): Cover {
     const { form } = this.fig, m = 0.012;
     return (s, th) => {
@@ -137,7 +112,6 @@ export class Cutter {
     };
   }
 
-  /** The middle of the left arm `d` metres down from the shoulder, and which way it runs there. The elbow is a bend, not a corner. */
   private axis(d: number): { c: Vector3; t: Vector3 } {
     const { shoulder: S, elbow: E, wrist: W } = this.fig.arm, l1 = S.distanceTo(E), u = E.clone().sub(S).normalize(), v = W.clone().sub(E).normalize(), b = 0.05;
     if (d <= l1 - b) return { c: S.clone().addScaledVector(u, d), t: u };
@@ -150,28 +124,21 @@ export class Cutter {
     const a = this.fig.arm, l1 = a.shoulder.distanceTo(a.elbow), l2 = a.elbow.distanceTo(a.wrist);
     return d < l1 ? mix(a.r[0], a.r[1], d / l1) : mix(a.r[1], a.r[2], min(1.2, (d - l1) / l2));
   }
-  /** How wide a cuff is `d` metres down: it has to go over the hand. */
   cuff(d: number): number { return max(this.bare(d) + 0.0085, d > this.armLength * 0.9 ? this.fig.arm.hand + 0.0055 : 0); }
   private armPull(d: number): Pull {
     const l1 = this.fig.arm.shoulder.distanceTo(this.fig.arm.elbow), k = ramp(l1 - 0.045, l1 + 0.045, d);
     return [['armL', 1 - k], ['foreL', k]];
   }
 
-  /** A point round the left arm: `d` down it, `r` out, and `g` round: 0 against the body, a quarter turn to the front, a half outside. */
   round(d: number, g: number, r: number, e: number): Pt {
     const { c, t } = this.axis(d), o = new Vector3(1, 0, 0).addScaledVector(t, -t.x).normalize(), f = new Vector3(0, 0, 1).addScaledVector(t, -t.z);
     f.addScaledVector(o, -f.dot(o)).normalize();
     const n = o.multiplyScalar(-cos(g)).addScaledVector(f, sin(g)), p = c.addScaledVector(n, r);
-    // Where the arm hangs against the body, the sleeve is pressed flat between them.
     const deep = e - this.fig.form.depth([p.x, p.y, p.z]), h = hypot(p.x, p.z) || 1;
     if (deep > 0 && deep < 0.09) { p.x += (p.x / h) * deep; p.z += (p.z / h) * deep; }
     return { p: [p.x, p.y, p.z], n: [n.x, n.y, n.z], uv: [(g - PI) * 0.06, -d], w: this.armPull(d) };
   }
 
-  /**
-   * A sleeve, set into the armhole `hole`: it leaves the shoulder the way the shoulder was going, turns over the
-   * top of the arm and falls. `radius` is how wide it is, `d` metres down. It ends at `end`.
-   */
   sleeve(c: Cloth, hole: Pt[], e: number, end: number, radius: (d: number, g: number) => number, last: Border): void {
     const n = hole.length, NB = n / 2, form = this.fig.form, axisDrop = -this.axis(0).t.y;
     const under = (this.fig.arm.shoulder.y - form.level(form.at(hole[0].p[1])).y) / axisDrop + 0.022, CAP = this.steps(0.1, 6, this.cell * 0.9);
@@ -184,7 +151,6 @@ export class Cutter {
         const out = new Vector3(high ** 0.6 * 1.0, -(1 - high) * 0.9 - 0.12, sin(g) * 0.35).normalize();
         const h00 = 2 * k3 - 3 * k2 + 1, h10 = k3 - 2 * k2 + k, h01 = 3 * k2 - 2 * k3, h11 = k3 - k2;
         const at = (a: 0 | 1 | 2): number => h00 * h.p[a] + h10 * L * out.getComponent(a) + h01 * q.p[a] + h11 * L * t.getComponent(a);
-        // A little wadding rolls the top of the sleeve up over the seam.
         const rope = 0.003 * high * high * sin(PI * min(1, k * 2.5)) * (i ? 1 : 0);
         const w = new Map(h.w.map(([b, x]) => [b, x * (1 - ramp(0, 1, k * 1.25))]));
         w.set('armL', (w.get('armL') ?? 0) + ramp(0, 1, k * 1.25));
@@ -196,13 +162,11 @@ export class Cutter {
     this.pair(c, grid, { tube: true, borders: ['seam', last, 'none', 'none'] });
   }
 
-  /** A band round the arm: a cuff or a roll. */
   band(c: Cloth, from: number, to: number, radius: (d: number, g: number) => number, e: number, borders: [Border, Border] = ['free', 'free']): void {
     const N = this.steps(to - from, 3, this.cell * 0.7), M = this.steps(0.36, 16);
     this.pair(c, line(N).map((k) => Array.from({ length: M }, (_, j) => { const g = (2 * PI * j) / M, d = mix(from, to, k); const q = this.round(d, g, radius(d, g), e); q.uv = [(g - PI) * radius(d, PI), -d]; return q; })), { tube: true, borders: [...borders, 'none', 'none'], thick: 0.0022 });
   }
 
-  /** How sleeve cloth gathers: squeezed in the crook of the elbow, dragged slack above it, resting on the cuff. */
   crumple(d: number, g: number, end: number, deep = 1): number {
     const a = this.fig.arm, el = a.shoulder.distanceTo(a.elbow), crook = max(0, sin(g)), x = d - el;
     const pleat = (v: number): number => (0.5 + 0.5 * cos(v)) ** 1.6 - 0.4;
@@ -211,7 +175,6 @@ export class Cutter {
       + 0.0030 * exp(-(((d - end + 0.035) / 0.03) ** 2)) * pleat(d * 170 + 1.3 * sin(g * 2)));
   }
 
-  /** A flat piece laid on the front, given as a grid of (x, y) spots. */
   patch(c: Cloth, at: (u: number, v: number) => [number, number], e: (u: number, v: number) => number, size: [number, number], o: SheetOptions = {}, both = true): void {
     const U = this.steps(size[0], 3, this.cell * 0.8), V = this.steps(size[1], 2, this.cell * 0.7);
     const grid = line(V).map((v) => line(U).map((u) => { const [x, y] = at(u, v); return this.front(x, y, e(u, v), [x, y]); }));
@@ -219,13 +182,11 @@ export class Cutter {
     if (both) this.pair(c, grid, opts); else c.sheet(grid, opts);
   }
 
-  /** A button on the front of the body. */
   button(x: number, y: number, e: number, size: number, color: number): Button {
     const q = this.front(x, y, e);
     return { at: q.p, out: q.n, w: q.w, size, color, on: q.on };
   }
 
-  /** Links or beads threaded along `path`, hanging in front of the cloth. */
   thread(c: Cloth, path: Pt[], gap: number, bead: number, link: boolean): void {
     let carry = 0, count = 0;
     for (let i = 1; i < path.length; i++) {
@@ -243,7 +204,6 @@ export class Cutter {
     }
   }
 
-  /** An oval ring of wire: `long` half-length along `t`, `wide` half-width along `x`. */
   ring(c: Cloth, at: V3, t: Vector3, x: Vector3, w: Pull, long: number, wide: number, thick: number, around = 10): void {
     const z = new Vector3().crossVectors(t, x).normalize();
     c.sheet(line(around).map((q) => Array.from({ length: 5 }, (_, j) => {

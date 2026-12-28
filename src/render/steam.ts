@@ -1,6 +1,5 @@
 import { DataTexture, Group, LinearFilter, RGBAFormat, Sprite, SpriteMaterial } from 'three';
 
-/** A soft round puff, thin at its edge. */
 let puff: DataTexture | null = null;
 function soft(): DataTexture {
   if (puff) return puff;
@@ -14,7 +13,6 @@ function soft(): DataTexture {
   return puff;
 }
 
-/** Steam off something hot: a few puffs rising `tall` metres, one after another, growing and thinning out as they go. */
 export class Steam {
   readonly group = new Group();
   private puffs: { s: Sprite; m: SpriteMaterial }[];
@@ -27,7 +25,6 @@ export class Steam {
       return { s, m };
     });
   }
-  /** `t` is a running clock in seconds; `much` how strongly it steams, 0 to 1; `fast` how quickly it rises. */
   tick(t: number, much: number, fast = 1): void {
     this.group.visible = much > 0.01;
     if (!this.group.visible) return;

@@ -1,10 +1,5 @@
-/** Finds a browser's public address so two players can try a direct link. Free, and enough on most home networks. */
 const DIRECT: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
-/**
- * Checks the relay pass a server sent before it is used: a list of servers,
- * each with at least one stun:, turn: or turns: address. Anything else gives null.
- */
 export function usable(data: unknown): RTCIceServer[] | null {
   const list = (data as { iceServers?: unknown } | null)?.iceServers;
   if (!Array.isArray(list) || list.length === 0 || list.length > 8) return null;
@@ -22,14 +17,8 @@ export function usable(data: unknown): RTCIceServer[] | null {
 
 let held: { servers: RTCIceServer[]; until: number; relayed: boolean } | null = null;
 
-/** Whether the last connection was set up with a relay to fall back on. */
 export const hasRelay = (): boolean => held?.relayed ?? false;
 
-/**
- * The servers a connection should use: the relay when this site has one set up,
- * and always a way to try a direct link. Never fails; without a relay, players
- * whose networks block direct links cannot reach each other.
- */
 export async function iceServers(): Promise<RTCIceServer[]> {
   if (held && Date.now() < held.until) return held.servers;
   try {
@@ -41,12 +30,11 @@ export async function iceServers(): Promise<RTCIceServer[]> {
       const servers = usable(data);
       if (servers) {
         const ttl = typeof data.ttl === 'number' ? data.ttl : 3600;
-        // Asked for again well before it runs out.
         held = { servers, until: Date.now() + ttl * 500, relayed: true };
         return servers;
       }
     }
-  } catch { /* no relay: carry on with direct links only */ }
+  } catch {}
   held = { servers: DIRECT, until: Date.now() + 60000, relayed: false };
   return DIRECT;
 }

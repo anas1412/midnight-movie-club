@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error plain JavaScript, no types
+// @ts-expect-error
 import { build, eventIn, merge, VISIT_GAP } from '../scripts/visitor-db.mjs';
 
 const MIN = 60000, T0 = Date.UTC(2026, 11, 16, 20, 0, 0);

@@ -1,29 +1,15 @@
-/**
- * Signed distance shapes. A character's body is the smooth union of a few
- * dozen of these, each tied to one bone.
- */
 export type V3 = [number, number, number];
 
 export interface PrimOptions {
-  /** Radius of the smooth blend with neighbouring shapes, in metres. */
   k?: number;
-  /** Surface colour, sRGB hex. */
   color?: number;
-  /** Fur length here, as a fraction of the character's longest fur. */
   fur?: number;
-  /** Colours the surface but adds no volume. */
   paint?: boolean;
-  /** Rotation of an ellipsoid, XYZ Euler angles. */
   rot?: V3;
-  /** Directions of an ellipsoid's own x, y and z, instead of `rot`. */
   axes?: [V3, V3, V3];
-  /** Hollows out what is there instead of adding to it, and colours the hollow: the cup of an ear. List it after what it cuts. */
   carve?: boolean;
-  /** Small enough to need a finer mesh than the body: hands and feet. */
   fine?: boolean;
-  /** The bone that moves it, where that is a joint of the bone it belongs to: a finger of a hand. */
   joint?: string;
-  /** Where one piece bends in its own length, as a feather does: the bone that moves the rest of it, from this far along `way`. */
   bend?: { joint: string; from: V3; way: V3 };
 }
 
@@ -37,21 +23,16 @@ export interface Prim {
   fine: boolean;
   carve: boolean;
   joint?: string; bend?: PrimOptions['bend'];
-  /** Which side of the body it belongs to: +1 is the character's left (+X). */
   side: -1 | 0 | 1;
-  /** The two ends of a capsule: where a sleeve starts and where it stops. */
   ends?: [V3, V3];
-  /** A capsule's radius at each end. */
   radii?: [number, number];
   dist(x: number, y: number, z: number): number;
-  /** For a stretch of a tail: how far along the whole of it a point is, in bones from the root. */
   along?(x: number, y: number, z: number): number;
   min: V3; max: V3;
 }
 
 const sideOf = (x: number): -1 | 0 | 1 => (x > 0.03 ? 1 : x < -0.03 ? -1 : 0);
 
-/** A capsule from `a` to `b` whose radius goes from `ra` to `rb`. */
 export function capsule(name: string, bone: string, a: V3, b: V3, ra: number, rb: number, o: PrimOptions = {}): Prim {
   const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2];
   const len2 = Math.max(bx * bx + by * by + bz * bz, 1e-9), r = Math.max(ra, rb);
@@ -70,11 +51,9 @@ export function capsule(name: string, bone: string, a: V3, b: V3, ra: number, rb
   };
 }
 
-/** An ellipsoid centred on `c` with radii `r`, optionally rotated. */
 export function ellipsoid(name: string, bone: string, c: V3, r: V3, o: PrimOptions = {}): Prim {
   const [ex, ey, ez] = o.rot ?? [0, 0, 0];
   const cx = Math.cos(ex), sx = Math.sin(ex), cy = Math.cos(ey), sy = Math.sin(ey), cz = Math.cos(ez), sz = Math.sin(ez);
-  // Rows of the inverse (transposed) rotation matrix for R = Rx * Ry * Rz.
   const m = o.axes ? o.axes.flat() : [
     cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz,
     -cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz,
@@ -98,14 +77,12 @@ export function ellipsoid(name: string, bone: string, c: V3, r: V3, o: PrimOptio
   };
 }
 
-/** A solid made of blended shapes. */
 export interface Field {
   prims: Prim[];
 }
 
 const FAR = 1e3;
 
-/** Two solids blended into one, and one cut out of the other, the corner between them eased over `k`. */
 const join = (d: number, e: number, k: number): number => { const h = Math.max(k - Math.abs(d - e), 0) / k; return Math.min(d, e) - h * h * k * 0.25; };
 const cut = (d: number, e: number, k: number): number => { const h = Math.max(k - Math.abs(d + e), 0) / k; return Math.max(d, -e) + h * h * k * 0.25; };
 
@@ -128,7 +105,6 @@ export interface Grid {
   data: Float32Array;
 }
 
-/** Samples a field on a regular grid that encloses it. */
 export function sample(f: Field, cell: number): Grid {
   const solid = f.prims.filter((p) => !p.paint), adds = solid.filter((p) => !p.carve);
   const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];

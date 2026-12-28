@@ -9,7 +9,6 @@ import { birdLimbs } from './paws';
 import { monocle } from './fittings';
 import type { Wear } from '../tailoring/wear';
 
-/** The Owl: "the critic". Round and short, wings for arms. Tweed jacket, mustard bow tie, monocle. */
 const TAWNY = 0x8a6a45, BARK = 0x5a4530, DISC = 0xe6d7b8, CLAW = 0x6b6250;
 const TWEED = 0x7d7650, SHIRT = 0xede0c4, UMBER = 0x3d2f24, MUSTARD = 0xc49a2e;
 
@@ -35,9 +34,7 @@ function body(): Prim[] {
     ellipsoid('chest', 'chest', CHEST.c, CHEST.r, { color: TAWNY, fur: 0.9, k: 0.06 }),
     capsule('neck', 'neck', [0, 0.9, 0], [0, 0.99, 0.01], 0.105, 0.1, { color: TAWNY, fur: 1, k: 0.05 }),
     ellipsoid('skull', 'head', [0, 1.13, 0.015], [0.178, 0.162, 0.155], { color: TAWNY, fur: 0.6, k: 0.04 }),
-    // The white throat.
     ellipsoid('throat', 'head', [0, 1.005, 0.12], [0.085, 0.035, 0.06], { color: 0xf0e8d8, fur: 0.8, paint: true }),
-    // The soft feathers over the root of the tail; its long ones are laid out from there (tails.ts).
     capsule('tail', 'tail0', [0, 0.44, -0.07], [0, 0.375, -0.145], 0.03, 0.02, { color: TAWNY, fur: 0.9, k: 0.04 }),
     coverts(FAN, TAWNY),
   ];
@@ -45,7 +42,6 @@ function body(): Prim[] {
     const s = side === 1 ? 'L' : 'R', x = side * B.hipX;
     const sh = mirror(B.shoulder, side), elbow = along(sh, side, B.upperArm), wrist = along(elbow, side, B.foreArm);
     p.push(
-      // Each eye sits in a dish of stiff pale feathers with a dark rim: what makes it an owl.
       ellipsoid(`rim${s}`, 'head', [side * 0.082, 1.135, 0.118], [0.103, 0.11, 0.055], { color: 0x3f2f20, fur: 0.3, k: 0.03, rot: [0, side * 0.32, 0] }),
       ellipsoid(`disc${s}`, 'head', [side * 0.089, 1.133, 0.176], [0.079, 0.085, 0.03], { color: DISC, fur: 0.22, k: 0.012, carve: true, rot: [0, side * 0.32, 0] }),
       ellipsoid(`brow${s}`, 'head', [side * 0.05, 1.212, 0.15], [0.058, 0.013, 0.05], { color: 0xf0e8d8, fur: 0.4, paint: true, rot: [0, 0, side * 0.5] }),
@@ -60,7 +56,6 @@ function body(): Prim[] {
   return p;
 }
 
-/** A critic's herringbone tweed, cut short in the sleeve for a wing. */
 const WEAR: Wear = {
   shoes: { kind: 'laced', color: 0x472a14, sock: 0x5b5a38, cap: true },
   gloves: { color: 0x38261a, shine: true },
@@ -70,13 +65,11 @@ const WEAR: Wear = {
   neck: { kind: 'bow', cloth: { weave: 'satin', color: MUSTARD } },
 };
 
-/** Hooked beak, monocle on a chain, bow tie and claws. */
 function dress(rig: Rig, mats: Materials, hat?: Hat | null, plain = false): void {
   hat?.put(rig, mats);
   const head = rig.bone('head'), h = rig.rest('head');
   tailFan(rig, FAN);
   bill(rig, { at: [0, 1.118, 0.15], long: 0.072, wide: 0.021, deep: 0.026, hook: 0.03, pitch: 0.85, color: 0x4b453e, low: 0.012 });
-  // The eyeglass over the left eye; its silk cord goes back round the head and is lost in the ear tuft.
   if (!plain) monocle(head, mats.brass, mats.felt(0x15120f), [0.078, 1.145 - h.y, 0.2 - h.z], 0.049, 0.14, [[0.128, 1.121 - h.y, 0.19 - h.z], [0.158, 1.06 - h.y, 0.16 - h.z], [0.196, 1.065 - h.y, 0.08 - h.z], [0.206, 1.14 - h.y, 0.0 - h.z], [0.17, 1.24 - h.y, -0.015 - h.z], [0.13, 1.27 - h.y, -0.015 - h.z]]);
 }
 

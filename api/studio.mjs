@@ -1,21 +1,7 @@
-// Runs a room's studio: the Cloudflare Realtime SFU, which takes one copy of the shared screen and of
-// each voice and passes it on to everyone who wants it. Cloudflare knows only connections ("sessions")
-// and the tracks on them, and obeys whoever holds the app's secret. So browsers ask here, and this
-// decides what they may ask for: only things in the room whose secret name they know.
-//
-// Needs two environment variables, from the Serverless SFU app in the Cloudflare dashboard:
-// REALTIME_APP_ID and REALTIME_APP_SECRET. Without them it answers 503, and the players' browsers link
-// to one another directly instead.
-//
-// It keeps nothing between requests. What a session may do is written on signed slips instead:
-//   own   given only to the browser that opened the session; needed to change anything on it
-//   id    `<session>.<slip>`, told to the whole room; enough to receive what that session sends
-
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const BASE = 'https://rtc.live.cloudflare.com/v1/apps';
 const KINDS = ['voice', 'film', 'sound'];
-/** What one browser may ask to receive at once: everybody's voice and the film. */
 const MOST = 16;
 
 const isRoom = (v) => typeof v === 'string' && /^[a-z0-9]{32}$/.test(v);
@@ -25,12 +11,10 @@ const isMid = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,16}$/.test(v);
 const isName = (v) => typeof v === 'string' && /^(voice|film|sound)-[a-z0-9]{4,16}$/.test(v);
 const list = (v, ok) => Array.isArray(v) && v.length > 0 && v.length <= MOST * 2 && v.every(ok);
 
-/** A slip that says `session` is of `room`; `kind` is 'own' or 'see'. */
 export const slip = (secret, kind, room, session) => createHmac('sha256', secret).update(`${kind}:${room}:${session}`).digest('base64url').slice(0, 32);
 
 const matches = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** What the browser did wrong (4xx) or Cloudflare could not do (502). */
 class Refused extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -38,9 +22,8 @@ class Refused extends Error {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
-  // Only pages of this site may ask, same rule as api/turn.mjs.
   let from = '';
-  try { from = new URL(req.headers.origin ?? '').host; } catch { /* no origin */ }
+  try { from = new URL(req.headers.origin ?? '').host; } catch {}
   if (!from || from !== req.headers.host) { res.status(403).json({ error: 'not from this site' }); return; }
 
   const app = process.env.REALTIME_APP_ID?.trim(), secret = process.env.REALTIME_APP_SECRET?.trim();
@@ -48,7 +31,6 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
-  // Not the room code, which is short and gets read aloud, but the long secret the host gives to those it lets in.
   const room = body?.room;
   if (!isRoom(room)) { res.status(400).json({ error: 'no such room' }); return; }
 
@@ -64,7 +46,6 @@ export default async function handler(req, res) {
     if (!answer.ok || out?.errorCode) throw new Refused(502, `studio refused: ${answer.status} ${out?.errorCode ?? ''}`.trim());
     return out;
   };
-  /** The session this browser says is its own, once its slip proves it. */
   const mine = () => {
     if (!isSession(body.session) || !matches(body.own, slip(secret, 'own', room, body.session))) throw new Refused(403, 'not your session');
     return body.session;
@@ -86,14 +67,11 @@ export default async function handler(req, res) {
   };
 
   const ops = {
-    /** Comes in, sending something from the start. */
     async open() {
       const s = await open();
       return { ...s, sdp: await send(s.session) };
     },
-    /** Sends something more. */
     async push() { return { sdp: await send(mine()) }; },
-    /** Stops sending (with an offer) or receiving (without one). */
     async drop() {
       const session = mine();
       if (!list(body.mids, isMid)) throw new Refused(400, 'nothing to drop');
@@ -104,10 +82,6 @@ export default async function handler(req, res) {
       });
       return { sdp: out.sessionDescription?.sdp ?? null };
     },
-    /**
-     * Receives from others in the room. What each of them is sending right now is asked of Cloudflare, so
-     * nobody has to announce it; what is not there yet is left out, to be asked for again.
-     */
     async pull() {
       if (!list(body.want, (w) => typeof w?.id === 'string' && (w.kind === 'voice' || w.kind === 'film'))) throw new Refused(400, 'nothing to receive');
       const want = body.want.map((w) => {
@@ -118,11 +92,9 @@ export default async function handler(req, res) {
       let line = body.session ? { session: mine() } : null;
       const now = new Map();
       await Promise.all([...new Set(want.map((w) => w.session))].map(async (s) => {
-        // Not connected yet, or gone: it is sending nothing.
         const out = await cloud('GET', s).catch(() => null);
         now.set(s, (out?.tracks ?? []).filter((t) => t.location === 'local' && t.status === 'active' && isName(t.trackName)));
       }));
-      // Names end in the time they were made, all of one length: the last in order is the one that counts.
       const latest = (s, kind) => now.get(s).map((t) => t.trackName).filter((n) => n.startsWith(`${kind}-`)).sort().at(-1);
       const same = [], ask = [];
       for (const w of want) {
@@ -146,7 +118,6 @@ export default async function handler(req, res) {
       });
       return { session: line.session, own: line.own ?? body.own, same, got, sdp: out.sessionDescription?.type === 'offer' ? out.sessionDescription.sdp : null };
     },
-    /** Agrees to what `pull` offered. */
     async answer() {
       const session = mine();
       if (!isSdp(body.sdp)) throw new Refused(400, 'no answer');

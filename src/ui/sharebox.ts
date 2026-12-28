@@ -1,35 +1,26 @@
 import type { Clip, Reel } from '../net/protocol';
 import { icon, type IconName } from './icons';
 
-/** A video of the person's own, as the box shows it before it starts. */
 export interface VideoView {
   name: string;
-  /** Its length and size, or what is being done with it. */
   about: string;
-  /** What everyone starts with, by its place in the list; -1 for none. */
   subtitles: string[]; pick: number;
   sounds: { n: number; name: string }[]; sound: number;
-  /** Something the person should know, or why it cannot be. */
   note: string;
-  /** Ready to start; already on its way. */
   can: boolean; busy: boolean;
 }
 
 export interface ShareBoxActions {
-  /** Files chosen from this computer: a video, subtitles, or both. */
   files(files: File[]): void;
   start(): void;
-  /** Back from the video to the other ways. */
   back(): void;
   pick(i: number): void;
   sound(n: number): void;
-  /** Puts on what the pasted line points to. Resolves to '' once it is done, or to why it cannot be. */
   add(line: string): Promise<string>;
   screen(): void;
   stop(): void;
   next(): void;
   drop(id: string): void;
-  /** It has been closed, by its key or its button. */
   closed(): void;
 }
 
@@ -41,7 +32,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: 
   return e;
 };
 
-/** Where whatever goes on the big screen is chosen, and, once something is on, what comes after it. */
 export class ShareBox {
   private shade: HTMLElement;
   private box: HTMLElement;
@@ -62,7 +52,6 @@ export class ShareBox {
   private busy = false;
   open = false;
 
-  /** `accept`: the files to choose from, or '' where there is nowhere to send them. */
   constructor(parent: HTMLElement, accept: string, private on: ShareBoxActions) {
     this.shade = el('div', 'share-shade', parent);
     this.shade.addEventListener('click', (e) => { if (e.target === this.shade) this.close(); });
@@ -91,11 +80,9 @@ export class ShareBox {
     });
     const files = this.files = el('input', 'off', box);
     files.type = 'file'; files.multiple = true; files.accept = accept;
-    // Emptied, so that the same file can be chosen again.
     files.addEventListener('change', () => { const chosen = [...files.files ?? []]; files.value = ''; if (chosen.length) this.on.files(chosen); });
     if (accept) this.way('film', 'Choose a video', 'From your computer. Pick its subtitle file too, if it has one', () => files.click());
     this.way('share', 'Share your screen', 'Games, websites, anything else', () => { this.close(); this.on.screen(); });
-    // On the video's page nothing is typed, so its keys are listened for everywhere.
     addEventListener('keydown', (e) => {
       if (!this.open || !this.view || e.repeat) return;
       if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (this.view.can) this.on.start(); } else if (e.code === 'Escape') this.close(); else return;
@@ -113,7 +100,6 @@ export class ShareBox {
     b.addEventListener('click', () => { b.blur(); press(); });
   }
 
-  /** The person's own video in place of the other ways; null brings those back. */
   setVideo(v: VideoView | null): void {
     const now = JSON.stringify(v);
     if (now === this.shown) return;
@@ -183,9 +169,7 @@ export class ShareBox {
     if (!why) this.field.value = '';
   }
 
-  /** Stands at the side instead of in the middle, for a film that fills the window: nothing may lie on YouTube's player. */
   setAside(on: boolean): void { this.shade.classList.toggle('aside', on); }
-  /** How much of the window it takes at the side, in pixels. */
   get room(): number { return this.open ? innerWidth - this.box.getBoundingClientRect().left + 16 : 0; }
 
   show(): void {
@@ -203,7 +187,6 @@ export class ShareBox {
     this.on.closed();
   }
 
-  /** `may`: whether the person here may stop and skip what is on. `mine`: which of those in line they may take out. */
   update(reel: Reel | null, next: readonly Clip[], may: boolean, mine: (c: Clip) => boolean, nameOf: (i: number) => string, sending: (c: Clip) => string): void {
     const now = JSON.stringify([reel?.clip, next, may, next.map(mine), next.map((c) => nameOf(c.by)), reel && nameOf(reel.clip.by), reel && sending(reel.clip), next.map(sending)]);
     if (now === this.drawn) return;

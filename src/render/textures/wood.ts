@@ -1,10 +1,6 @@
 import { bake, type Baked } from './bake';
 import { hash2, TileNoise } from './noise';
 
-/**
- * Floorboards. One tile is 2 m square: twelve boards across, each a metre long.
- * Colour is near-neutral so the material's colour sets the species.
- */
 export function planks(size = 1024): Baked {
   const noise = new TileNoise(11);
   const ROWS = 12;
@@ -15,8 +11,6 @@ export function planks(size = 1024): Baked {
     const tone = hash2(row, board + 3);
     const grain = noise.fbm(u, v, 3, 96, 4);
     const streak = noise.fbm(u + tone, v, 2, 24, 3);
-    // How far the nearest edge of the board is, in metres. Boards are laid tight: the joint is a line
-    // two millimetres to either side, the same along the board and across its end.
     const edgeV = Math.min(v * ROWS - row, row + 1 - v * ROWS) * (2 / ROWS);
     const edgeU = Math.min(along - Math.floor(along), Math.ceil(along) - along);
     const gap = Math.min(1, Math.min(edgeV, edgeU) / 0.0025);
@@ -27,7 +21,6 @@ export function planks(size = 1024): Baked {
   }, 0.55);
 }
 
-/** Straight furniture grain, one tile per metre. Neutral, tinted by the material. */
 export function grain(size = 256): Baked {
   const noise = new TileNoise(23);
   return bake(size, (u, v, t) => {

@@ -3,10 +3,8 @@ import { BOOKS } from './books';
 import { leaf } from './book';
 
 const WIDE = 760, HIGH = 1108, SIDE = 92, TOP = 134, SIZE = 35, STEP = 50;
-/** A page as it is set: lines of type, each at its height. */
 interface Set { lines: { text: string; y: number; title?: boolean; last?: boolean }[] }
 
-/** Breaks a book into pages. `width` measures a line of type, and `key` gives what stands on a key. */
 export function typeset(text: readonly string[], width: (line: string, title: boolean) => number, key: (code: string) => string): Set[] {
   const pages: Set[] = [{ lines: [] }], room = WIDE - SIDE * 2, foot = HIGH - 104;
   let y = TOP;
@@ -28,7 +26,6 @@ export function typeset(text: readonly string[], width: (line: string, title: bo
 
 const FONT = { title: '700 50px Georgia, "Times New Roman", serif', body: `${SIZE}px Georgia, "Times New Roman", serif`, small: 'italic 26px Georgia, serif' };
 
-/** A book held up before the reader's own eyes: two pages of it at a time. */
 export class Reader {
   readonly group = new Group();
   private canvases = [document.createElement('canvas'), document.createElement('canvas')];
@@ -43,7 +40,6 @@ export class Reader {
     const w = 0.118, h = 0.172;
     this.textures.forEach((map, i) => {
       const side = i ? 1 : -1;
-      // Drawn over the room, whatever stands close by.
       const cover = new Mesh(leaf(side, w + 0.005, h + 0.009, 0.004), new MeshBasicMaterial({ color: 0x2a0f0b, depthTest: false, transparent: true })), page = new Mesh(leaf(side, w, h), new MeshBasicMaterial({ map, depthTest: false, transparent: true }));
       cover.position.y = -0.002; cover.renderOrder = 900; page.renderOrder = 901;
       this.group.add(cover, page);
@@ -64,7 +60,6 @@ export class Reader {
     this.paint();
   }
 
-  /** Turns a page. Says whether there was one. */
   turn(by: -1 | 1): boolean {
     const to = this.spread + by;
     if (to < 0 || to >= this.at.of) return false;
@@ -91,7 +86,6 @@ export class Reader {
     });
   }
 
-  /** Once the camera is where it goes: the book comes up before it, and goes down again. */
   place(camera: Camera, dt: number, reading: boolean): void {
     this.shown += ((reading ? 1 : 0) - this.shown) * (1 - Math.exp(-9 * dt));
     this.group.visible = this.shown > 0.01;

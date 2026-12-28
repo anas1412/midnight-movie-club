@@ -6,18 +6,15 @@ import { EMOTES, LASTS, type Emote } from '../src/characters/emotes';
 import { Rig } from '../src/characters/rig';
 import { fieldAt, type Prim } from '../src/characters/sdf';
 
-/** Those done where one stands or sits; dances have tests of their own (dances.test.ts). */
 const ONCE = EMOTES.filter((what) => what !== 'dance');
 const DT = 1 / 60, SEAT = { x: 0, y: 0.43, z: 0, yaw: 0, tail: 1 as const, width: 0.6, front: 0.45, arm: 0.2 };
 
-/** Points all through what these prims make, `step` metres apart. */
 function filled(prims: Prim[], step: number): Vector3[] {
   const lo = [0, 1, 2].map((k) => Math.min(...prims.map((p) => p.min[k]))), hi = [0, 1, 2].map((k) => Math.max(...prims.map((p) => p.max[k]))), out: Vector3[] = [];
   for (let x = lo[0]; x <= hi[0]; x += step) for (let y = lo[1]; y <= hi[1]; y += step) for (let z = lo[2]; z <= hi[2]; z += step) if (fieldAt({ prims }, x, y, z) <= 0) out.push(new Vector3(x, y, z));
   return out;
 }
 
-/** One emote from start to end and back to rest: how deep a hand gets into the body, the head and the other hand, in metres, and how the arms came back. */
 function play(make: (typeof CAST)[number], what: Emote, seated: boolean) {
   const spec = make(), rig = new Rig(spec.bones), a = new Animator(rig, spec, { setBlink() {}, setGaze() {} });
   const of = (bone: string): Prim[] => spec.body.filter((p) => p.bone === bone && !p.paint && !p.carve), parts = ['hips', 'spine', 'chest', 'neck', 'head'].map((b) => ({ bone: b, prims: of(b) })).filter((b) => b.prims.length);
@@ -25,7 +22,6 @@ function play(make: (typeof CAST)[number], what: Emote, seated: boolean) {
   const m: Motion = { speed: 0, turn: 0, seated, seat: seated ? SEAT : null, gazeYaw: 0, gazePitch: 0, talking: 0 };
   for (let i = 0; i < 90; i++) a.update(DT, m);
   const deep = { body: -1, hand: -1 }, p = new Vector3(), frames = Math.round((LASTS[what] + 0.5) / DT);
-  // Bones carry their pieces from where they were built.
   const built = (bone: string, q: Vector3): Vector3 => rig.bone(bone).worldToLocal(q).add(rig.rest(bone)), now = (bone: string, q: Vector3): Vector3 => rig.bone(bone).localToWorld(p.copy(q).sub(rig.rest(bone)));
   for (let i = 0; i < frames; i++) {
     a.update(DT, { ...m, emote: i * DT < LASTS[what] ? { what, t: i * DT } : null });

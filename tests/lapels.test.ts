@@ -12,7 +12,6 @@ function triangles(g: BufferGeometry): Tri[] {
   return Array.from({ length: g.index!.count / 3 }, (_, t): Tri => { const p: Tri['p'] = [at(t * 3), at(t * 3 + 1), at(t * 3 + 2)]; return { p, n: new Triangle(...p).getNormal(new Vector3()) }; });
 }
 const CELL = 0.03;
-/** Triangles by the cube of space they are in, so that a spot is only held against those round it. */
 function near(list: Tri[]): (c: Vector3) => Set<Tri> {
   const cubes = new Map<string, Tri[]>(), key = (x: number, y: number, z: number): string => `${x},${y},${z}`, k = (v: number): number => Math.floor(v / CELL);
   for (const t of list) for (const v of t.p) { const id = key(k(v.x), k(v.y), k(v.z)), l = cubes.get(id); if (l) l.push(t); else cubes.set(id, [t]); }
@@ -21,7 +20,6 @@ function near(list: Tri[]): (c: Vector3) => Set<Tri> {
 
 describe.each(CAST.map((make) => make()).filter((s) => s.wear.jacket?.lapels === 'shawl'))('the shawl collar of the $name', (spec) => {
   it('lies on the coat, with neither that nor a sleeve showing through it', () => {
-    // Coat and facing each in a colour of their own, to tell them from anything else made of the same cloth.
     const j = spec.wear.jacket!, facing = { ...j.facing, color: 1 }, cloth = { ...j.cloth, color: 2 }, rig = new Rig(spec.bones);
     const { meshes } = dressUp(measure(spec, rig), { ...spec.wear, jacket: { ...j, facing, cloth } }, quality.bodyCell * 0.55);
     const made = (color: number): Tri[] => meshes.filter((m) => m.fabric.color === color).flatMap((m) => triangles(m.geometry));
@@ -30,7 +28,6 @@ describe.each(CAST.map((make) => make()).filter((s) => s.wear.jacket?.lapels ===
     let worst = 0;
     for (const t of leaf) for (const [a, b] of [[0.34, 0.33], [0.9, 0.05], [0.05, 0.9], [0.05, 0.05], [0.48, 0.48], [0.04, 0.48], [0.48, 0.04]]) {
       c.set(0, 0, 0).addScaledVector(t.p[0], a).addScaledVector(t.p[1], b).addScaledVector(t.p[2], 1 - a - b);
-      // At the button the two fronts cross, one over the other.
       if (Math.abs(c.x) < 0.02) continue;
       if (t.n.dot(out.set(c.x, c.y - chest, c.z)) <= 0.3 * out.length()) continue;
       ray.set(c, t.n);

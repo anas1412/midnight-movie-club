@@ -3,12 +3,10 @@ import { damp, seeded } from '../core/math';
 import type { Materials } from '../render/materials/library';
 import { rankOf, suitOf, type Table } from './cards';
 
-/** A playing card, in metres. Larger than life: it is read from a chair's length away. */
 const W = 0.068, D = 0.096, THICK = 0.0008;
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
 const COLS = 13, ROWS = 5, CW = 128, CH = 180;
 
-/** Every face and the back on one sheet. */
 function sheet(): CanvasTexture {
   const c = document.createElement('canvas'), g = c.getContext('2d')!;
   c.width = COLS * CW; c.height = ROWS * CH;
@@ -25,7 +23,6 @@ function sheet(): CanvasTexture {
     }
     g.font = '78px Georgia, serif'; g.fillText(SUITS[suitOf(i)], x + CW / 2, y + CH / 2 + 4);
   }
-  // The back: a crimson lattice in a cream border, as the wallpaper's colours go.
   const y = 4 * CH;
   g.fillStyle = '#efe6cf'; g.fillRect(0, y, CW, CH);
   g.fillStyle = '#7a1420'; g.fillRect(8, y + 8, CW - 16, CH - 16);
@@ -42,14 +39,12 @@ interface Laid { mesh: Mesh; card: number; to: Vector3; turn: number; up: boolea
 
 const box = (face: number, back: number): BoxGeometry => {
   const g = new BoxGeometry(W, THICK, D), uv = g.getAttribute('uv');
-  // Box sides come in fours: +x, -x, +y, -y, +z, -z. The top shows the face, the underside the back.
   const lay = (at: number, i: number): void => { const cx = i % COLS, cy = Math.floor(i / COLS); for (let k = 0; k < 4; k++) uv.setXY(at + k, (cx + uv.getX(at + k)) / COLS, 1 - (cy + 1 - uv.getY(at + k)) / ROWS); };
   lay(8, face); lay(12, back);
   for (const at of [0, 4, 16, 20]) for (let k = 0; k < 4; k++) uv.setXY(at + k, 0.5 / COLS, 1 - (4 + 0.02) / ROWS);
   return g;
 };
 
-/** The cards and chips of the game, on the card table's top. The first chair is at -z and the second at +z. */
 export class CardTable {
   readonly group = new Group();
   private look = new MeshStandardMaterial({ map: sheet(), roughness: 0.55 });
@@ -57,9 +52,7 @@ export class CardTable {
   private hand = -1;
   private chips: InstancedMesh;
   private pack: Mesh;
-  /** Which chair it is seen from: the house's cards are turned to it. */
   view: 0 | 1 = 0;
-  /** Called as a card is put down. */
   onCard: (() => void) | null = null;
 
   constructor(mats: Materials) {
@@ -88,13 +81,11 @@ export class CardTable {
     for (const i of [0, 1] as const) {
       const s = t.sides[i];
       if (!s) continue;
-      // A hand is spread before its player, each card over the last with its corner showing.
       const near = i ? 1 : -1, gap = Math.min(0.036, 0.2 / Math.max(1, s.cards.length));
       s.cards.forEach((card, k) => lay(`${i}:${k}`, card, near * (k - (s.cards.length - 1) / 2) * gap - near * 0.02, near * 0.205, (i ? 0 : Math.PI) + (r() - 0.5) * 0.1, true, k));
     }
     const near = this.view ? 1 : -1, gap = Math.min(0.074, 0.26 / Math.max(1, t.house.length));
     t.house.forEach((card, k) => lay(`h:${k}`, card, near * ((k - (t.house.length - 1) / 2) * gap - 0.04), near * -0.03, this.view ? 0 : Math.PI, !(t.hidden && k === 1), k));
-    // What each has staked stands by their cards, and what they own to the side of them.
     const at = new Object3D();
     let n = 0;
     const pile = (count: number, x: number, z: number): void => { for (let k = 0; k < count && n < 80; k++) { at.position.set(x + (r() - 0.5) * 0.0016, 0.0021 + k * 0.0043, z + (r() - 0.5) * 0.0016); at.updateMatrix(); this.chips.setMatrixAt(n++, at.matrix); } };
@@ -115,7 +106,6 @@ export class CardTable {
       const k = damp(9, dt), far = Math.hypot(c.to.x - c.mesh.position.x, c.to.z - c.mesh.position.z);
       c.mesh.position.x += (c.to.x - c.mesh.position.x) * k; c.mesh.position.z += (c.to.z - c.mesh.position.z) * k;
       c.flip += ((c.up ? 1 : 0) - c.flip) * damp(7, dt);
-      // Up off the felt while it slides, and high enough to turn over.
       c.mesh.position.y = c.to.y + Math.min(0.03, far * 0.25) + Math.sin(Math.PI * Math.min(1, Math.max(0, c.flip))) * W * 0.5;
       c.mesh.quaternion.setFromAxisAngle(UP, c.turn).multiply(roll.setFromAxisAngle(ALONG, Math.PI * (1 - c.flip)));
     }

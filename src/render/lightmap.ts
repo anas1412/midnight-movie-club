@@ -6,34 +6,17 @@ import { lights, normalize, normalViewGeometry, texture, uniform, uv, vec3, vec4
 import { DataUtils } from 'three';
 import { unwrap, PAD, type Atlas } from './lightmap-uv';
 
-/**
- * The house's light, baked. The still surfaces of each room (the merged meshes, render/merge.ts) are
- * laid out in one texture, an atlas (lightmap-uv.ts), and the light of the room's own lamps is drawn
- * into it once, shadows and all, ahead of time (`?bakeLight=1` on the dev server). In play those
- * surfaces read their light from it: the lamps are not worked out for them again, frame after frame.
- * What still changes stays live: the soft fill and environment light, the screen's spill, and the
- * guests, lit by every lamp as before.
- *
- * A texel holds the fixed lights' irradiance in rgb, and in alpha the dimmable lamps' (the cinema's
- * floor lamps, dimmed for the film), as a number of lamp-coloured units: their light is
- * `alpha × LAMP colour × dimmer`, so they dim without being baked again.
- */
-
-/** How far up the dimmable lamps are now, 0..1 (1 = as baked). Set every frame. */
 export const dimmer = uniform(1);
 
-/** Texels per metre: indoors about 6 cm, finer than a lamp's soft pool; the house's front and garden 10 cm, and the streets beyond, seen from further off, 33 cm. */
 export const DENSITY = { hall: 16, cinema: 16, street: 10, beyond: 3 } as const;
 export type RoomName = keyof typeof DENSITY;
 
-/** One room's still surfaces, laid out in one atlas. */
 export interface LightRoom {
   name: RoomName;
   meshes: Mesh[];
   atlas: Atlas;
 }
 
-/** A surface the bake can light: still, single lit material, opaque, unindexed (merged). */
 function bakeable(m: Mesh): boolean {
   const mat = m.material as Material & { isMeshStandardMaterial?: boolean; isMeshStandardNodeMaterial?: boolean };
   if (!m.isMesh || Array.isArray(m.material) || 'isSkinnedMesh' in m || 'isInstancedMesh' in m) return false;
@@ -42,52 +25,29 @@ function bakeable(m: Mesh): boolean {
   return true;
 }
 
-/** Lays out the still surfaces under `roots` in one atlas (each mesh gets `uv1`). */
 export function prepareRoom(name: RoomName, roots: Object3D[]): LightRoom {
   const meshes: Mesh[] = [];
   for (const root of roots) root.traverse((o) => { if (bakeable(o as Mesh)) meshes.push(o as Mesh); });
   return { name, meshes, atlas: unwrap(meshes, DENSITY[name], undefined, (m) => (m.material as Material).userData.lightDetail ?? 1) };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Baking
-// ---------------------------------------------------------------------------------------------
-
-/** The layer only the bake's camera sees: the atlas being drawn. */
 const BAKE_LAYER = 3;
 
-/**
- * Draws one room's atlas lit by the lights as they are now: each surface drawn flat at its place in
- * the atlas, lit where it really is (its world position and normal), shadows included. Returns the
- * irradiance (rgb) and, in alpha, 1 where a surface is.
- */
-/**
- * Lambert, drawn into the light atlas: each triangle lands at its lightmap UV, and is lit where it is in
- * the house. Placed by setupVertex, not vertexNode: with a vertexNode three rebuilds the fragment's view
- * position from clip space (accessors/Position.js positionView), which here is the atlas, so every
- * texel would see the lights from its place in the atlas instead of its place in the room.
- */
 class AtlasPaint extends MeshLambertNodeMaterial {
-  /** How far the drawing is moved in the atlas, in shares of its width and height. */
   readonly shift = uniform(new Vector2());
   override setupVertex(builder: NodeBuilder): Node {
     super.setupVertex(builder);
     const at = uv(1).add(this.shift);
-    // The file's first row is the atlas's v = 0, and so must be the first row read back: the top one
-    // from WebGPU, the bottom one from WebGL. Drawn one way for both, one of them baked upside down.
     const up = builder.renderer.coordinateSystem === WebGPUCoordinateSystem ? -1 : 1;
     return vec4(at.x.mul(2).sub(1), at.y.mul(2).sub(1).mul(up), 0, 1);
   }
 }
 
-/** Where in its texel each sample is taken, both ways: a texel is lit by all of it that is covered, so a face too thin to reach a texel's middle is lit too, and a shadow's edge is even. */
 const SAMPLES = [-1 / 3, 0, 1 / 3];
 
 async function drawAtlas(renderer: WebGPURenderer, scene: Scene, room: LightRoom): Promise<Float32Array> {
   const { width, height } = room.atlas;
-  // Pure diffuse, white: what comes out is the light arriving, over pi (three's Lambert term).
   const paint = new AtlasPaint({ side: DoubleSide });
-  // The surface's own normal on both faces: laid flat in the atlas, a face may be drawn from behind.
   paint.normalNode = normalize(normalViewGeometry);
   const target = new RenderTarget(width, height, { type: FloatType, format: RGBAFormat, depthBuffer: false });
   const camera = new OrthographicCamera();
@@ -98,7 +58,6 @@ async function drawAtlas(renderer: WebGPURenderer, scene: Scene, room: LightRoom
   renderer.setClearColor(0x000000, 0);
   renderer.setRenderTarget(target);
   try {
-    // Once to build the pipelines and the shadow maps.
     renderer.render(scene, camera);
     const sum = new Float32Array(width * height * 4);
     for (const x of SAMPLES) for (const y of SAMPLES) {
@@ -118,10 +77,6 @@ async function drawAtlas(renderer: WebGPURenderer, scene: Scene, room: LightRoom
   }
 }
 
-/**
- * Spreads each covered texel's light into the empty texels round it, `steps` times: the margin round
- * every chart (lightmap-uv.ts PAD) takes its edge's light, so bilinear sampling never reads black.
- */
 function dilate(px: Float32Array, covered: Uint8Array, w: number, h: number, steps: number): void {
   for (let s = 0; s < steps; s++) {
     const grow: number[] = [];
@@ -144,7 +99,6 @@ function dilate(px: Float32Array, covered: Uint8Array, w: number, h: number, ste
   }
 }
 
-/** How many triangles read nothing but empty texels: each would show black. */
 function unlit({ meshes, atlas: { width: w, height: h } }: LightRoom, covered: Uint8Array): number {
   let n = 0;
   for (const m of meshes) {
@@ -157,46 +111,26 @@ function unlit({ meshes, atlas: { width: w, height: h } }: LightRoom, covered: U
   return n;
 }
 
-/** How many lights with shadows one drawing of the bake takes. */
 const SHADOWS_AT_ONCE = 3;
 
-/** The lights a room is baked with: `fixed` in rgb, `dimmable` (all of one colour) in alpha. */
 export interface BakeLights {
-  /** Every light in the house, each set back as it was after the bake. */
   all: Light[];
   fixed: BakeLight[];
   dimmable: BakeLight[];
 }
-/**
- * A light the bake turns on, at `intensity`. It casts shadows unless `shadow` is false: the bulbs
- * of the fittings, whose shades shape their light, and of which there are more than a pass can hold
- * shadow maps for.
- */
 export interface BakeLight { light: Light; intensity: number; shadow?: boolean }
 
-/**
- * Waits for the renderer's next frame. A light's uniforms (its colour times intensity, where it is)
- * are written once a frame, at the first drawing that frame that uses them (three's
- * AnalyticLightNode, NodeUpdateType.FRAME), so lights changed for a pass reach its drawing only in
- * a frame begun after the change; drawn at once, it would show the lights as they were before.
- */
 async function nextFrame(renderer: WebGPURenderer): Promise<void> {
   const was = renderer.info.frame;
   while (renderer.info.frame === was) await new Promise((done) => requestAnimationFrame(done));
 }
 
-/**
- * Bakes one room: its fixed lights, then its dimmable ones, every other light off and every light
- * casting shadows. Returns the room's file (gzipped header and half-float texels).
- */
 export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: LightRoom, set: BakeLights): Promise<ArrayBuffer> {
   const shadowOf = (l: Light): { autoUpdate: boolean; camera: Object3D } | undefined => (l as Light & { shadow?: { autoUpdate: boolean; camera: Object3D } }).shadow;
   const was = set.all.map((l) => ({ l, intensity: l.intensity, cast: l.castShadow, auto: shadowOf(l)?.autoUpdate, sees: shadowOf(l)?.camera.layers.mask }));
   const { environment, environmentNode } = scene;
   scene.environment = scene.environmentNode = null;
-  // A light lights a drawing only when its camera sees the light's layer.
   for (const l of set.all) l.layers.enable(BAKE_LAYER);
-  /** All of `on`, a few at a time: a shader can hold only so many shadow maps. */
   const pass = async (on: BakeLight[]): Promise<Float32Array | null> => {
     let sum: Float32Array | null = null;
     const casting = on.filter((l) => l.shadow !== false), plain = on.filter((l) => l.shadow === false);
@@ -204,7 +138,6 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
     for (let i = 0; i < casting.length; i += SHADOWS_AT_ONCE) groups.push(casting.slice(i, i + SHADOWS_AT_ONCE));
     for (const some of groups) {
       const lit = await draw(some);
-      // Light adds up; alpha only says where a surface is.
       if (!sum) sum = lit; else for (let i = 0; i < lit.length; i++) if (i % 4 !== 3) sum[i] += lit[i];
     }
     return sum;
@@ -214,7 +147,6 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
     for (const { light, intensity, shadow: casts = true } of on) {
       light.intensity = intensity;
       light.castShadow = casts;
-      // The shadow is cast by every solid thing in the house, whatever the bake's own camera sees.
       const shadow = shadowOf(light);
       if (shadow) { shadow.camera.layers.mask = 0b11; shadow.autoUpdate = true; }
     }
@@ -240,9 +172,7 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   const px = new Float32Array(w * h * 4), covered = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
     covered[i] = (fixed?.[i * 4 + 3] ?? 0) > 0.5 || (dimmable?.[i * 4 + 3] ?? 0) > 0.5 ? 1 : 0;
-    // Lambert's output is the irradiance over pi.
     for (let c = 0; c < 3; c++) px[i * 4 + c] = (fixed?.[i * 4 + c] ?? 0) * Math.PI;
-    // The dimmable lamps' light, in lamp-coloured units (least squares: it is the colour times a number).
     if (dimmable) px[i * 4 + 3] = (dimmable[i * 4] * tone.r + dimmable[i * 4 + 1] * tone.g + dimmable[i * 4 + 2] * tone.b) * Math.PI / toneDot;
   }
   let surfaces = 0, brightest = 0;
@@ -251,7 +181,6 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   dilate(px, covered, w, h, PAD + 1);
   console.info('[bake]', room.name, `${unlit(room, covered)} faces with no light of their own`);
   const half = new Uint16Array(px.length);
-  // Kept to one part in 64: finer than an eye can tell, and the files pack to a fraction of the size.
   for (let i = 0; i < px.length; i++) half[i] = (DataUtils.toHalfFloat(px[i]) + 8) & 0xfff0;
   const head = new TextEncoder().encode(JSON.stringify({ version: 1, key: room.atlas.key, width: w, height: h, tone: [tone.r, tone.g, tone.b] }));
   const headBytes = Math.ceil((head.length + 4) / 8) * 8;
@@ -259,19 +188,9 @@ export async function bakeRoom(renderer: WebGPURenderer, scene: Scene, room: Lig
   new DataView(out.buffer).setUint32(0, head.length, true);
   out.set(head, 4);
   out.set(new Uint8Array(half.buffer), headBytes);
-  // Gzipped: light changes slowly across a surface, and the margins are copies.
   return new Response(new Blob([out]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 }
 
-// ---------------------------------------------------------------------------------------------
-// Playing
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Loads a room's baked light and gives its surfaces materials that read it. `live` are the lights
- * still worked out for them each frame. Returns false, changing nothing, when the file is missing or
- * was baked for another layout (the house changed since): the room is then lit live, as before.
- */
 export async function useBakedLight(renderer: WebGPURenderer, room: LightRoom, url: string, live: Light[]): Promise<boolean> {
   const res = await fetch(url);
   if (!res.ok || !res.body) return false;
@@ -288,8 +207,6 @@ export async function useBakedLight(renderer: WebGPURenderer, room: LightRoom, u
   const texel = texture(map, uv(1));
   const light = texel.rgb.add(vec3(...head.tone).mul(texel.a).mul(dimmer));
   const liveLights = lights(live);
-  // Each material of the room once, in a copy of its own: the same material elsewhere in the house
-  // (another room, a guest's hat) keeps its own light.
   const copies = new Map<Material, NodeMaterial>();
   for (const m of room.meshes) {
     const from = m.material as Material;
@@ -298,8 +215,6 @@ export async function useBakedLight(renderer: WebGPURenderer, room: LightRoom, u
       copy = renderer.library.fromMaterial(from.clone()) as NodeMaterial;
       copy.lightsNode = liveLights;
       copy.setupLightMap = () => new IrradianceNode(light);
-      // three shares one built shader, its textures included, between materials with the same key, and the
-      // key does not see inside setupLightMap: without the map in it the hall was lit by the street's light.
       const key = copy.customProgramCacheKey.bind(copy);
       copy.customProgramCacheKey = () => `${key()}:${map.uuid}`;
       copies.set(from, copy);

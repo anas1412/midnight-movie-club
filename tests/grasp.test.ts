@@ -4,7 +4,6 @@ import { CAST } from '../src/characters/cast';
 import { closed, graspOf, heldAt, JOINTS } from '../src/characters/grasp';
 import { Rig } from '../src/characters/rig';
 
-/** How near two stretches of line come to each other, by looking along both. */
 const apart = (a: Vector3, b: Vector3, c: Vector3, d: Vector3): number => {
   let best = 9;
   const p = new Vector3(), q = new Vector3();

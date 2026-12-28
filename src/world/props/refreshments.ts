@@ -14,11 +14,9 @@ import { glassware } from './bar';
 const { PI, sin, cos, min, max } = Math, TAU = PI * 2;
 const ease = (a: number, b: number, t: number): number => { const k = min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-/** What is seen through: a case's panes, a dome. */
 let clear: MeshPhysicalMaterial | null = null;
 const pane = (): MeshPhysicalMaterial => clear ??= new MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.03, roughness: 0.04, envMapIntensity: 1.6, depthWrite: false });
 
-/** Lettering on a panel, in gilt with a dark edge. */
 function sign(text: string, w: number, h: number, ground: string, small = ''): MeshStandardMaterial {
   const c = document.createElement('canvas'), g = c.getContext('2d')!, W = 1024, H = Math.round((W * h) / w);
   c.width = W; c.height = H;
@@ -40,38 +38,22 @@ function sign(text: string, w: number, h: number, ground: string, small = ''): M
   return new MeshStandardMaterial({ map: t, roughness: 0.42, envMapIntensity: 1.6 });
 }
 
-/**
- * The coffee machine's measures, from the middle of its sideboard with the wall at z = 0: where the cup stands under the spout, the knob
- * of the lever while it is up and when it is down, and where a guest stands to work it.
- */
 export const COFFEE = { cup: [-0.27, 0.974, 0.372], up: [-0.155, 1.125, 0.43], down: [-0.155, 1, 0.466], stand: -0.37, front: 0.47 } as const;
-/** What the lever turns on. */
 const PIVOT = { y: 1.02, z: 0.3 };
 const angleOf = ([, y, z]: readonly [number, number, number]): number => Math.atan2(z - PIVOT.z, y - PIVOT.y);
-/** Where the lever's knob is, `k` of the way down. */
 export const knobAt = (k: number): [number, number, number] => { const a = angleOf(COFFEE.up) + (angleOf(COFFEE.down) - angleOf(COFFEE.up)) * k, l = Math.hypot(COFFEE.up[1] - PIVOT.y, COFFEE.up[2] - PIVOT.z); return [COFFEE.up[0], PIVOT.y + Math.cos(a) * l, PIVOT.z + Math.sin(a) * l]; };
-/** How far from the wall a guest who takes up `radius` of the floor stands to work the machine: as near as they can get. */
 export const standOff = (radius: number): number => COFFEE.front + radius + 0.015;
-/** Seconds into the making of a cup: the lever has been pulled, it runs, it stops, the cup is taken, and it is in the hand. */
 export const BREW = { pull: 0.95, run: 1.05, stop: 2.5, take: 2.85, done: 3.4 } as const;
-/** How far down the lever is. */
 export const pulled = (t: number): number => ease(0.5, BREW.pull, t) * (1 - ease(BREW.stop - 0.1, BREW.stop + 0.3, t));
 
 export interface CoffeeBar extends Prop {
-  /** Makes drink `which`, `t` seconds into it (`BREW`), or does nothing with null; `seconds` is a running clock. */
   tick(seconds: number, which: number | null, t: number): void;
 }
 
-/**
- * The coffee bar: a mahogany sideboard under marble, and on it an espresso machine of the upright kind, as Milan and Turin made them:
- * a boiler of copper and brass standing on end, domed, with a gauge, a lever and a steam pipe. Beside it a mill, cups,
- * and doughnuts and eclairs under glass. Its back is on the wall at z = 0; faces +Z.
- */
 export function coffeeBar(mats: Materials): CoffeeBar {
   const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), { brass, iron } = mats, W = 1.36, D = 0.46, H = 0.9;
   const copper = new MeshStandardMaterial({ color: 0xb8623a, metalness: 1, roughness: 0.26, envMapIntensity: 3.4 }), nickel = new MeshStandardMaterial({ color: 0xc9c6bd, metalness: 1, roughness: 0.2, envMapIntensity: 3 });
 
-  // The sideboard: two doors either side of a drawer stack, on turned feet, under marble.
   add(g, rbox(W - 0.06, H - 0.16, D - 0.03, 0.006), wood, { y: 0.12 + (H - 0.16) / 2, z: (D - 0.03) / 2 });
   add(g, mould(W - 0.06, D - 0.03, [[0.0, 0.1], [0.018, 0.105], [0.018, 0.135], [0.008, 0.15], [0, 0.152]]), dark, { z: (D - 0.03) / 2 });
   for (const x of [-1, 1]) for (const z of [0.06, D - 0.075]) add(g, turned([[0, 0], [0.016, 0], [0.02, 0.012], [0.014, 0.03], [0.026, 0.06], [0.03, 0.085], [0.022, 0.1], [0.03, 0.112], [0, 0.114]], 20), dark, { x: x * (W / 2 - 0.09), z });
@@ -79,7 +61,6 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   for (const x of [-0.43, 0.43]) {
     add(g, frame(0.36, 0.6, [[0.026, 0], [0.026, 0.01], [0.014, 0.016], [0.003, 0.007], [0, -0.003]]), dark, { x, y: 0.49, z: face, cast: false });
     add(g, rbox(0.3, 0.54, 0.012, 0.006), wood, { x, y: 0.49, z: face + 0.002, cast: false });
-    // A fan inlaid in the middle of each door.
     for (let i = -2; i <= 2; i++) add(g, turned([[0, 0.012], [0.003, 0.014], [0.0115, 0.095 - Math.abs(i) * 0.008], [0, 0.108 - Math.abs(i) * 0.008]], 8).scale(1, 1, 0.16), i % 2 ? brass : dark, { x, y: 0.44, z: face + 0.009, rz: -i * 0.4, cast: false });
   }
   for (let i = 0; i < 3; i++) {
@@ -92,7 +73,6 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   add(g, rbox(W, 0.032, D + 0.02, 0.01), mats.stone, { y: H - 0.016, z: (D + 0.02) / 2 });
   add(g, rbox(W, 0.09, 0.02, 0.008), mats.stone, { y: H + 0.045, z: 0.055 });
 
-  // The machine. Its foot is a brass-rimmed tray with a grid; the boiler stands on a column over the back of it.
   const m = new Group(), [cx, , cz] = COFFEE.cup;
   m.position.set(cx, H, 0.215);
   add(m, rbox(0.33, 0.03, 0.31, 0.012), iron, { y: 0.02, z: 0.075 });
@@ -101,7 +81,6 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   add(m, rbox(0.25, 0.024, 0.1, 0.006), nickel, { y: 0.047, z: cz - 0.215 });
   for (let i = 0; i < 9; i++) add(m, rbox(0.004, 0.004, 0.092, 0.0015), nickel, { x: -0.108 + i * 0.027, y: 0.0605, z: cz - 0.215, cast: false });
   for (const z of [-0.043, 0, 0.043]) add(m, rbox(0.236, 0.003, 0.004, 0.001), nickel, { y: 0.0615, z: cz - 0.215 + z, cast: false });
-  // The boiler: three belts of copper between brass rings, flaring to its shoulders, and a dome.
   const boiler: [number, number][] = [[0.1, 0.045], [0.112, 0.05], [0.112, 0.075], [0.1, 0.085], [0.1, 0.1], [0.116, 0.112], [0.118, 0.13], [0.108, 0.14]];
   add(m, turned(boiler, 48), brass);
   add(m, turned([[0.106, 0.138], [0.106, 0.5]], 48), copper);
@@ -109,9 +88,7 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   add(m, turned([[0.106, 0.485], [0.116, 0.492], [0.124, 0.506], [0.124, 0.52], [0.114, 0.53], [0.112, 0.54]], 48), brass);
   add(m, turned([[0.112, 0.538], [0.11, 0.56], [0.098, 0.594], [0.072, 0.624], [0.04, 0.641], [0.02, 0.646]], 48), copper);
   add(m, turned([[0.026, 0.64], [0.03, 0.646], [0.026, 0.654], [0.012, 0.66], [0.01, 0.672], [0.02, 0.684], [0.024, 0.7], [0.018, 0.716], [0.008, 0.724], [0.006, 0.738], [0.0095, 0.747], [0, 0.758]], 24), brass);
-  // Rivets round the shoulder, and an eagle's place taken by a star of brass on the front.
   for (let i = 0; i < 20; i++) { const a = (i / 20) * TAU; add(m, new SphereGeometry(0.0035, 8, 6), brass, { x: sin(a) * 0.1245, y: 0.513, z: cos(a) * 0.1245, cast: false }); }
-  // The gauge: a white face, a red mark and a needle.
   const gauge = new Group();
   gauge.position.set(0, 0.425, 0.102);
   add(gauge, turned([[0, 0], [0.036, 0], [0.04, 0.006], [0.04, 0.016], [0.036, 0.021], [0.033, 0.018]], 36), brass, { rx: PI / 2 });
@@ -119,18 +96,15 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   const needle = new Group(); needle.position.z = 0.0185; needle.userData.dynamic = true;
   add(needle, new PlaneGeometry(0.0022, 0.03).translate(0, 0.011, 0), iron, { cast: false }); add(needle, new CircleGeometry(0.0035, 14).translate(0, 0, 0.0004), brass, { cast: false });
   gauge.add(needle); m.add(gauge);
-  // The water glass at the side, between two cocks.
   for (const y of [0.2, 0.36]) { add(m, new CylinderGeometry(0.0075, 0.0075, 0.03, 12).rotateX(PI / 2), brass, { x: -0.066, y, z: 0.1, cast: false }); add(m, new SphereGeometry(0.011, 14, 10), brass, { x: -0.066, y, z: 0.116, cast: false }); }
   add(m, new CylinderGeometry(0.0045, 0.0045, 0.15, 10), glassware().crystal, { x: -0.066, y: 0.28, z: 0.116, cast: false });
   add(m, new CylinderGeometry(0.0032, 0.0032, 0.09, 8), new MeshStandardMaterial({ color: 0x9db7c2, roughness: 0.1 }), { x: -0.066, y: 0.25, z: 0.116, cast: false });
-  // The group: a heavy neck out of the boiler, a bell over the cup, and the handled basket locked in under it.
   const oz = cz - 0.215;
   add(m, drawn(new CatmullRomCurve3([[0, 0.3, 0.09], [0, 0.302, 0.12], [0, 0.292, oz - 0.012], [0, 0.262, oz]].map(([x, y, z]) => new Vector3(x, y, z))), new Vector3(1, 0, 0), () => 0.021, 22, 16), brass);
   add(m, turned([[0, 0.196], [0.036, 0.196], [0.041, 0.202], [0.041, 0.216], [0.034, 0.222], [0.034, 0.24], [0.028, 0.258], [0.02, 0.268], [0, 0.27]], 32), brass, { z: oz });
   add(m, turned([[0, 0.166], [0.012, 0.166], [0.026, 0.172], [0.033, 0.182], [0.034, 0.198], [0, 0.198]], 28), nickel, { z: oz });
   add(m, turned([[0, 0], [0.0065, 0], [0.007, 0.03], [0.0105, 0.036], [0.0125, 0.075], [0.0105, 0.108], [0, 0.114]], 16).rotateX(PI / 2), mats.wood(PALETTE.soot, 0.95), { x: 0, y: 0.183, z: oz + 0.03, rx: 0.12 });
   for (const s of [-1, 1]) add(m, drawn(new CatmullRomCurve3([[0, 0.168, 0], [s * 0.007, 0.158, 0], [s * 0.01, 0.146, 0], [s * 0.01, 0.14, 0]].map(([x, y, z]) => new Vector3(x, y, oz + z))), new Vector3(0, 0, 1), () => 0.0042, 10, 8), nickel, { cast: false });
-  // The lever, on a valve at the group's side: it swings down toward whoever pulls it.
   const [ux, uy, uz] = COFFEE.up, pivot = PIVOT, lx = ux - cx;
   add(m, new CylinderGeometry(0.013, 0.013, lx - 0.02, 16).rotateZ(PI / 2), brass, { x: lx / 2 + 0.002, y: pivot.y - H, z: pivot.z - 0.215 });
   add(m, new SphereGeometry(0.02, 20, 14), brass, { x: lx - 0.004, y: pivot.y - H, z: pivot.z - 0.215 });
@@ -139,12 +113,10 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   add(lever, turned([[0, 0], [0.0095, 0.004], [0.007, 0.03], [0.006, long - 0.04], [0.0085, long - 0.032], [0, long - 0.03]], 14), nickel);
   add(lever, turned([[0, long - 0.034], [0.008, long - 0.032], [0.0135, long - 0.012], [0.0145, long + 0.004], [0.009, long + 0.018], [0, long + 0.022]], 18), mats.wood(PALETTE.soot, 0.95));
   m.add(lever);
-  // The steam pipe, with its tap, down the other side.
   add(m, drawn(new CatmullRomCurve3([[-0.09, 0.4, 0.05], [-0.13, 0.41, 0.075], [-0.152, 0.36, 0.1], [-0.146, 0.24, 0.125], [-0.128, 0.15, 0.15]].map(([x, y, z]) => new Vector3(x, y, z))), new Vector3(0, 0, 1), (u) => 0.0062 - 0.0015 * u, 34, 10), nickel);
   add(m, turned([[0, 0], [0.004, 0], [0.004, 0.018], [0.018, 0.02], [0.02, 0.026], [0.018, 0.032], [0, 0.034]], 18), mats.wood(PALETTE.soot, 0.9), { x: -0.132, y: 0.412, z: 0.076, cast: false });
   g.add(m);
 
-  // A cup for each drink, waiting to be shown, and what runs into it. Steam off the pipe and off the cup.
   const [, cy] = COFFEE.cup, at = new Group();
   at.position.set(cx, cy - 0.0095, cz); at.userData.dynamic = true;
   const cups = new Map(DRINKS.flatMap((d, i) => (d.hot ? [[i, new Glass(mats, d)] as const] : [])));
@@ -154,7 +126,6 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   hiss.group.position.set(cx - 0.13, H + 0.14, 0.37); valve.group.position.set(cx, H + 0.755, 0.215);
   g.add(at, hiss.group, valve.group);
 
-  // A mill beside it: a box with a drawer, a hopper of beans and a crank.
   const mill = new Group();
   mill.position.set(-0.575, H, 0.2); mill.rotation.y = 0.35;
   add(mill, mould(0.13, 0.13, [[0.008, 0], [0.008, 0.012], [0, 0.018]]), dark); add(mill, rbox(0.13, 0.12, 0.13, 0.004), wood, { y: 0.066 }); add(mill, rbox(0.15, 0.012, 0.15, 0.004), dark, { y: 0.13 });
@@ -164,14 +135,12 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   add(mill, drawn(new CatmullRomCurve3([[0, 0.19, 0], [0, 0.232, 0], [0.03, 0.244, 0], [0.105, 0.24, 0]].map(([x, y, z]) => new Vector3(x, y, z))), new Vector3(0, 0, 1), () => 0.0048, 20, 8), iron);
   add(mill, turned([[0, 0], [0.009, 0.002], [0.013, 0.02], [0.008, 0.034], [0, 0.036]], 16), dark, { x: 0.105, y: 0.242 });
   g.add(mill);
-  // Cups on their saucers, two high, and a bowl of sugar.
   const stack = (x: number, z: number, kind: 'cup' | 'demi', n: number, turn: number): void => {
     const k = kind === 'cup' ? 1 : 0.78;
     add(g, turned([[0, 0.003], [0.024 * k, 0.003], [0.026 * k, 0], [0.032 * k, 0.001], [0.058 * k, 0.012], [0.0595 * k, 0.0135], [0.057 * k, 0.0138], [0.03 * k, 0.005], [0, 0.0045]], 32), glassware().milk, { x, y: H, z });
     for (let i = 0; i < n; i++) { const c = china(mats, kind); c.position.set(x, H + 0.0045 + i * (kind === 'cup' ? 0.052 : 0.04), z); c.rotation.y = turn + i * 0.5; g.add(c); }
   };
   stack(0.0, 0.17, 'cup', 2, 2.6); stack(0.03, 0.33, 'demi', 2, 0.4); stack(0.13, 0.23, 'demi', 1, 2.2);
-  // The cake stand under its dome.
   const cake = new Group();
   cake.position.set(0.44, H, 0.235);
   add(cake, turned([[0, 0], [0.06, 0], [0.062, 0.006], [0.03, 0.016], [0.013, 0.03], [0.012, 0.06], [0.03, 0.074], [0.15, 0.08], [0.158, 0.086], [0.156, 0.09], [0.148, 0.087], [0, 0.086]], 48), glassware().milk);
@@ -204,7 +173,6 @@ export function coffeeBar(mats: Materials): CoffeeBar {
   };
 }
 
-/** The gauge's face. */
 function dial(): MeshStandardMaterial {
   const c = document.createElement('canvas'), g = c.getContext('2d')!, N = 256;
   c.width = c.height = N;
@@ -218,21 +186,13 @@ function dial(): MeshStandardMaterial {
 }
 
 export interface PopcornCart extends Prop {
-  /** Keeps the corn popping; `seconds` is a running clock. */
   tick(seconds: number): void;
 }
-/** Where a guest stands to be served at the cart, out from the wall. */
 export const CART = { stand: 1.0, w: 0.78 };
 
-/**
- * The popcorn wagon, as Cretors of Chicago built them: a red cabinet on two spoked wheels, a glazed case with brass corners
- * over it, the kettle hung inside with corn popping out of it, boxes, bags and toffee apples ready, under a striped awning.
- * Its back is toward the wall at z = 0; faces +Z.
- */
 export function popcornCart(mats: Materials): PopcornCart {
   const g = new Group(), { brass, iron, paper } = mats, red = new MeshPhysicalMaterial({ color: 0x8e1512, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 1.4 }), W = 0.7, D = 0.46, Z = 0.3, LOW = 0.34, DECK = 0.86, TOP = 1.5;
 
-  // The cabinet, its corners edged with brass, and its name on the front.
   add(g, rbox(W, DECK - LOW, D, 0.012), red, { y: (LOW + DECK) / 2, z: Z });
   add(g, mould(W, D, [[0, DECK - 0.03], [0.012, DECK - 0.022], [0.02, DECK - 0.008], [0.02, DECK + 0.006], [-0.02, DECK + 0.008]]), brass, { z: Z });
   add(g, rbox(W - 0.002, 0.012, D - 0.002, 0.003), brass, { y: DECK, z: Z });
@@ -241,7 +201,6 @@ export function popcornCart(mats: Materials): PopcornCart {
   add(g, frame(0.57, 0.32, [[0.014, 0], [0.012, 0.007], [0.004, 0.007], [0, 0.001]]), brass, { y: 0.61, z: Z + D / 2, cast: false });
   for (const s of [-1, 1]) add(g, frame(0.32, 0.32, [[0.012, 0], [0.01, 0.006], [0.003, 0.006], [0, 0]]), brass, { x: s * (W / 2), y: 0.61, z: Z, ry: (s * PI) / 2, cast: false });
 
-  // Two wheels, sixteen spokes each, on an axle; a prop leg on either side in front, and the handle to push it by.
   const R = 0.27, wz = Z - 0.03;
   add(g, new CylinderGeometry(0.014, 0.014, W + 0.13, 14).rotateZ(PI / 2), iron, { y: R, z: wz });
   for (const s of [-1, 1]) {
@@ -257,7 +216,6 @@ export function popcornCart(mats: Materials): PopcornCart {
     add(g, drawn(new CatmullRomCurve3([[s * (W / 2 - 0.04), 0.74, Z - D / 2 + 0.02], [s * (W / 2 + 0.03), 0.75, Z - D / 2 + 0.02], [s * (W / 2 + 0.05), 0.77, Z], [s * (W / 2 + 0.05), 0.78, Z + D / 2 - 0.06]].map(([x, y, z]) => new Vector3(x, y, z))), new Vector3(0, 1, 0), () => 0.009, 26, 10), brass);
   }
 
-  // The case: brass posts and rails, panes between them, a mirror-bright floor, and a red roof with a lamp under it.
   const pw = W / 2 - 0.02, pd = D / 2 - 0.02;
   for (const x of [-1, 1]) for (const z of [-1, 1]) add(g, turned([[0, DECK], [0.017, DECK], [0.017, DECK + 0.02], [0.009, DECK + 0.034], [0.009, TOP - 0.03], [0.016, TOP - 0.016], [0.016, TOP], [0, TOP]], 14), brass, { x: x * pw, z: Z + z * pd });
   for (const y of [DECK + 0.014, TOP - 0.01]) { for (const z of [-1, 1]) add(g, rbox(pw * 2, 0.012, 0.012, 0.003), brass, { y, z: Z + z * pd, cast: false }); for (const x of [-1, 1]) add(g, rbox(0.012, 0.012, pd * 2, 0.003), brass, { x: x * pw, y, z: Z, cast: false }); }
@@ -269,7 +227,6 @@ export function popcornCart(mats: Materials): PopcornCart {
   add(g, mould(W + 0.03, D + 0.03, [[0, TOP + 0.03], [0.01, TOP + 0.036], [0.01, TOP + 0.046], [-0.06, TOP + 0.08], [-0.1, TOP + 0.09], [-0.24, TOP + 0.094]]), red, { z: Z });
   add(g, mould(W + 0.03, D + 0.03, [[0.0, TOP - 0.004], [0.006, TOP], [0.006, TOP + 0.008], [0, TOP + 0.012]]), brass, { z: Z, cast: false });
   add(g, turned([[0, 0], [0.05, 0], [0.054, 0.008], [0.03, 0.02], [0.012, 0.03], [0.01, 0.045], [0.026, 0.06], [0.03, 0.078], [0.02, 0.096], [0.006, 0.106], [0.005, 0.12], [0, 0.13]], 28), brass, { y: TOP + 0.09, z: Z });
-  // The awning's edge, cut in scallops, red and white by turns.
   const cream = mats.felt(0xf0e4c8), cloth = mats.felt(0x9c1a16), scallop = (len: number, n: number, x: number, z: number, turn: number): void => {
     const e = new Group(); e.position.set(x, TOP + 0.002, z); e.rotation.y = turn;
     for (let i = 0; i < n; i++) { const w = len / n, at = (i - (n - 1) / 2) * w; add(e, rbox(w, 0.03, 0.006, 0.001), i % 2 ? cream : cloth, { x: at, y: -0.013, cast: false }); add(e, new CylinderGeometry(w / 2, w / 2, 0.006, 20, 1, false, -PI / 2, PI).rotateX(PI / 2).scale(1, 0.85, 1), i % 2 ? cream : cloth, { x: at, y: -0.027, cast: false }); }
@@ -277,11 +234,9 @@ export function popcornCart(mats: Materials): PopcornCart {
   };
   scallop(W + 0.06, 13, 0, Z + D / 2 + 0.028, 0); for (const s of [-1, 1]) scallop(D + 0.05, 9, s * (W / 2 + 0.028), Z, (s * PI) / 2);
 
-  // The lamp under the roof, turned down with the house's lights for a film.
   const lamp = new MeshBasicNodeMaterial(); lamp.colorNode = color(0xffdf9e).mul(dimmer.mul(1.9).add(0.3));
   add(g, turned([[0, -0.052], [0.02, -0.048], [0.027, -0.03], [0.018, -0.01], [0.012, 0]], 18), lamp, { x: 0.08, y: TOP - 0.012, z: Z, cast: false, receive: false });
 
-  // The kettle, hung from the roof with its lid ajar, tipping toward the heap.
   const pot = new Group(), kx = -0.13, ky = 1.27;
   pot.position.set(kx, ky, Z - 0.02); pot.rotation.z = 0.14;
   const steel = new MeshStandardMaterial({ color: 0xc4c0b6, metalness: 1, roughness: 0.24, envMapIntensity: 2.6 });
@@ -293,23 +248,19 @@ export function popcornCart(mats: Materials): PopcornCart {
   pot.add(lid); g.add(pot);
   const corn = mats.felt(0xf6e6b4);
   add(pot, heap(kernel(), 60, 0.08, 0.02, 3), corn, { y: 0.03, cast: false });
-  // The heap on the floor of the case, deepest under the kettle, with a scoop in it.
   for (const [x, z, r, h] of [[-0.115, 0, 0.19, 0.142], [0.04, -0.01, 0.16, 0.042]]) add(g, new SphereGeometry(r, 36, 12, 0, TAU, 0, PI / 2).scale(1, h / r, 1), corn, { x, y: DECK + 0.006, z: Z + z, cast: false });
   add(g, heap(kernel(), 420, 0.2, 0.15, 11).scale(0.98, 1, 0.98), corn, { x: -0.115, y: DECK + 0.012, z: Z, cast: false });
   add(g, heap(kernel(), 130, 0.17, 0.05, 12), corn, { x: 0.04, y: DECK + 0.01, z: Z - 0.01, cast: false });
   add(g, turned([[0, 0], [0.011, 0.002], [0.012, 0.05], [0.007, 0.07], [0, 0.07]], 14), mats.wood(PALETTE.soot, 0.9), { x: 0.055, y: DECK + 0.13, z: Z + 0.1, rz: -0.95, rx: 0.3 });
 
-  // On the deck to the right: boxes waiting, flat bags of peanuts, and toffee apples stood on a tray.
   const stand = (which: number, x: number, z: number, y: number, turn: number, scale = 1): void => { const s = new Snack(mats, which).group; s.position.set(x, y, z); s.rotation.y = turn; s.scale.setScalar(scale); g.add(s); };
   stand(0, 0.245, Z + 0.12, DECK + 0.008, 0.2); stand(0, 0.25, Z - 0.12, DECK + 0.008, -0.15); stand(1, 0.268, Z + 0.0, DECK + 0.008, 0.4);
   add(g, rbox(0.17, 0.008, 0.36, 0.003), brass, { x: 0.235, y: 1.13, z: Z });
   for (const z of [-0.14, 0.14]) add(g, new CylinderGeometry(0.004, 0.004, TOP - 1.13, 8), brass, { x: 0.235, y: (TOP + 1.13) / 2, z: Z + z, cast: false });
   add(g, rbox(0.15, 0.035, 0.33, 0.004), paper, { x: 0.235, y: 1.152, z: Z });
   for (let i = 0; i < 6; i++) stand(2, 0.2 + (i % 2) * 0.072, Z - 0.115 + Math.floor(i / 2) * 0.115, 1.125, i * 1.3, 0.93);
-  // Empty boxes, one in another, on the counter's edge.
   for (let i = 0; i < 3; i++) for (const k of [0, 1]) add(g, stripes(0.031, 0.044, 0.128, 6, k), k ? cloth : paper, { x: -0.27, y: DECK + 0.01 + i * 0.022, z: Z + 0.13, ry: 0.15, cast: i === 0 });
 
-  // Kernels jumping out of the kettle, over its lip and down onto the heap.
   const N = 14, hot = new InstancedMesh(kernel(), corn, N), one = new Matrix4(), turn = new Matrix4();
   hot.userData.dynamic = true; hot.castShadow = false; hot.frustumCulled = false;
   g.add(hot);
@@ -319,7 +270,6 @@ export function popcornCart(mats: Materials): PopcornCart {
     object: g, boxes: [], seats: [],
     tick(seconds) {
       for (let i = 0; i < N; i++) {
-        // Each in its own time, never two leaps alike.
         const span = 0.9 + (i % 5) * 0.37, whole = seconds / span + i * 0.618, n = Math.floor(whole), t = (whole - n) * span, r = (k: number): number => { const v = sin((n * 12.99 + i * 78.2 + k * 37.7)) * 43758.5; return v - Math.floor(v); };
         const a = r(1) * TAU, vx = 0.05 + r(2) * 0.26 * (r(3) > 0.35 ? 1 : -0.4), vz = sin(a) * 0.13, vy = 0.75 + r(4) * 0.35, y = ky + 0.05 + vy * t - 2.9 * t * t, floor = DECK + 0.05 + 0.1 * r(5);
         one.makeRotationFromEuler(spin.set(a + t * 14, t * 9, 0)).premultiply(turn.makeTranslation(kx + 0.03 * cos(a) + vx * t, max(floor, y), Z - 0.02 + vz * t));

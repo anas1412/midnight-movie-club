@@ -3,19 +3,13 @@ import type { Action } from '../core/bindings';
 import { cleanName, NAME_LIMIT } from '../net/protocol';
 
 export interface ArrivalActions {
-  /** Step to the previous (-1) or next (1) guest. */
   turn(by: -1 | 1): void;
-  /** The name as it stands, cleaned; '' while there is none. */
   name(name: string): void;
-  /** Writes the name on the plate as it stands, with the writing mark after `caret` letters (-1 for none). */
   write(name: string, caret: number): void;
-  /** Done writing: the keys go back to the game. */
   done(): void;
 }
 
-/** Where on the street each part stands, in metres (world/exterior.ts, STREET), and how tall the guest there is. */
 export interface ArrivalPlaces {
-  /** Where the name plate is written on: the middle of the place, and its size. A click there takes up the pen. */
   line: { x: number; y: number; z: number; w: number; h: number };
   knob: { x: number; y: number; z: number };
   guest: { x: number; y: number; z: number; height: number };
@@ -23,28 +17,18 @@ export interface ArrivalPlaces {
 
 const at = new Vector3();
 
-/**
- * On the street, before the door. Everything is where it belongs: your name on the line of the brass
- * plate, the keys that change who you come as at either side of the guest with their name overhead, and
- * the way in by the door's knob. Nothing covers the guest. While the name is being written every key is a
- * letter, so E opens the door only once the line is put down (Enter, Escape, or a click elsewhere).
- */
 export class Arrival {
   private root: HTMLElement;
   private field: HTMLInputElement;
-  /** Under the plate: what to do with the line, when there is something to say. */
   private note: HTMLElement;
   private enter: HTMLElement;
   private noteText: HTMLElement;
   private guest: HTMLElement;
   private turners: HTMLElement[] = [];
   private door: HTMLElement;
-  /** The door was tried with no name written: the note says so until there is one. */
   private asked = false;
-  /** The plate as last written. */
   private written = '';
 
-  /** `key` draws the cap of an action's key. */
   constructor(parent: HTMLElement, key: (action: Action, on: HTMLElement) => void, name: string, private act: ArrivalActions) {
     const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, on: HTMLElement): HTMLElementTagNameMap[K] => {
       const e = document.createElement(tag);
@@ -68,11 +52,9 @@ export class Arrival {
       const b = make('button', 'press arrival-turn', this.root);
       b.type = 'button'; b.ariaLabel = by < 0 ? 'Previous guest' : 'Next guest';
       key(by < 0 ? 'left' : 'right', b);
-      // The button never keeps the focus: E is the door's, not its.
       b.addEventListener('click', () => { b.blur(); act.turn(by); });
       this.turners.push(b);
     }
-    // A key's to press, not a thing to click, as at every other door and chair.
     this.door = make('div', 'item arrival-door', this.root);
     key('interact', this.door);
     this.door.append('Step inside');
@@ -102,7 +84,6 @@ export class Arrival {
     this.note.classList.toggle('off', !missing && (!this.writing || empty));
   }
 
-  /** Whether the name is being written just now. */
   get writing(): boolean {
     return this.root.classList.contains('writing');
   }
@@ -113,7 +94,6 @@ export class Arrival {
     if (!on) this.field.blur();
   }
 
-  /** Puts every part where its thing is in the picture just now: once a frame, as the camera drifts. */
   place(camera: Camera, places: ArrivalPlaces): void {
     if (!this.root.classList.contains('on')) return;
     const put = (e: HTMLElement, x: number, y: number, z: number, how: string): [number, number] => {
@@ -123,7 +103,6 @@ export class Arrival {
       return [px, py];
     };
     const { line, knob, guest } = places;
-    // The field lies unseen over its place on the plate, to be clicked and typed in; the letters are the plate's own.
     const [, foot] = put(this.field, line.x, line.y - line.h / 2, line.z, 'translate(-50%, -100%)');
     at.set(line.x, line.y + line.h / 2, line.z).project(camera);
     const tall = foot - ((1 - at.y) / 2) * innerHeight;
@@ -141,7 +120,6 @@ export class Arrival {
     this.guest.textContent = name;
   }
 
-  /** The door was tried with no name written: the line is taken up, and says why. */
   ask(): void {
     this.asked = true;
     this.field.focus();

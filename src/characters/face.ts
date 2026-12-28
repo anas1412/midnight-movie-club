@@ -8,7 +8,6 @@ function irisTexture(iris: number): CanvasTexture {
   const x = c.getContext('2d')!;
   const col = new Color(iris), hex = (k: number): string => `#${col.clone().multiplyScalar(k).getHexString()}`;
   x.fillStyle = '#efe6d2'; x.fillRect(0, 0, 256, 128);
-  // The sphere's texture seam is at the back; its centre (128, 64) faces forward.
   const g = x.createRadialGradient(128, 64, 4, 128, 64, 40);
   g.addColorStop(0, hex(1.25)); g.addColorStop(0.75, hex(0.8)); g.addColorStop(1, hex(0.3));
   x.fillStyle = g; x.beginPath(); x.ellipse(128, 64, 40, 40, 0, 0, Math.PI * 2); x.fill();
@@ -20,13 +19,10 @@ function irisTexture(iris: number): CanvasTexture {
 }
 
 export interface Face {
-  /** 0 is open, 1 is shut. */
   setBlink(amount: number): void;
-  /** Turns the eyes, in radians, relative to the head. */
   setGaze(yaw: number, pitch: number): void;
 }
 
-/** Glass eyes with lids, fixed to the head bone. Balls and lids turn on small bones of their own, so they can be joined to the rest (merge.ts). */
 export function buildFace(spec: CharacterSpec, rig: Rig): Face {
   const head = rig.bone('head'), origin = rig.rest('head');
   const lidMat = new MeshStandardMaterial({ color: spec.lid, roughness: 0.95 });
@@ -38,10 +34,8 @@ export function buildFace(spec: CharacterSpec, rig: Rig): Face {
     let glass = irises.get(e.iris);
     if (!glass) irises.set(e.iris, (glass = new MeshPhysicalMaterial({ map: irisTexture(e.iris), roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 6 })));
     const eye = new Mesh(new SphereGeometry(e.radius, 24, 16), glass);
-    // SphereGeometry puts the texture's centre on +X... turn it to face +Z.
     eye.geometry.rotateY(-Math.PI / 2);
     const upper = new Mesh(new SphereGeometry(e.radius * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
-    // The lower lid does not move; the eye sits in it.
     const under = new Mesh(new SphereGeometry(e.radius * 1.07, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), lidMat);
     under.rotation.x = 0.62;
     const ball = new Bone(), lid = new Bone();
@@ -55,7 +49,6 @@ export function buildFace(spec: CharacterSpec, rig: Rig): Face {
   }
   const face: Face = {
     setBlink(amount) {
-      // Open: the lid sits back over the top of the eye. Shut: it rolls forward over the front.
       for (const e of eyes) e.lid.rotation.x = -0.55 + amount * 1.75;
     },
     setGaze(yaw, pitch) {

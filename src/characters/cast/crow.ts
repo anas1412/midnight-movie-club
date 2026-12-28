@@ -10,11 +10,9 @@ import { birdLimbs } from './paws';
 import { ribbonBow } from './fittings';
 import type { Fabric, Wear } from '../tailoring/wear';
 
-/** The Crow: "the undertaker". Sleek black feathers, wings for arms. Black frock coat, dove-grey waistcoat, a bowler in mourning crape. */
 const INK = 0x2a2c3a, SLATE = 0x40455a, FACE = 0x5f6682, LEG = 0x4a4640;
 const CHARCOAL = 0x33343a, STRIPE_GREY = 0x4c4d54, DOVE = 0x9a9ba2, BLACK = 0x131317;
 
-/** Where the hat band sits, and the room it leaves for the feathers pressed under it. */
 const BAND = 1.3, PAD = 0.006;
 
 const TAIL: V3[] = [[0, 0.53, -0.06], [0, 0.475, -0.135], [0, 0.3, -0.34]];
@@ -35,12 +33,9 @@ function body(): Prim[] {
     ellipsoid('chest', 'chest', [0, 0.9, 0.025], [0.155, 0.14, 0.13], { color: INK, fur: 0.8, k: 0.06 }),
     capsule('neck', 'neck', [0, 0.98, 0], [0, 1.11, 0.01], 0.07, 0.065, { color: INK, fur: 1, k: 0.05 }),
     ellipsoid('skull', 'head', [0, 1.22, 0.015], [0.126, 0.127, 0.13], { color: INK, fur: 0.45, k: 0.04 }),
-    // Bristles run forward from the face over the root of the bill.
     capsule('brow', 'head', [0, 1.215, 0.08], [0, 1.206, 0.168], 0.068, 0.036, { color: INK, fur: 0.4, k: 0.05 }),
-    // Smooth swept-back feathers on the nape, and a paler throat so the head is not one dark mass.
     ellipsoid('nape', 'head', [0, 1.185, -0.07], [0.1, 0.1, 0.075], { color: SLATE, fur: 0.9, k: 0.05 }),
     ellipsoid('hackle', 'neck', [0, 1.1, 0.07], [0.085, 0.08, 0.06], { color: FACE, fur: 1.2, paint: true }),
-    // The soft feathers over the root of the tail; its long ones are laid out from there (tails.ts).
     capsule('tail', 'tail0', [0, 0.53, -0.06], [0, 0.475, -0.135], 0.03, 0.02, { color: INK, fur: 0.9, k: 0.04 }),
     coverts(FAN, INK),
   ];
@@ -52,7 +47,6 @@ function body(): Prim[] {
       ellipsoid(`face${s}`, 'head', [side * 0.085, 1.245, 0.11], [0.065, 0.055, 0.06], { color: FACE, fur: 0.5, paint: true }),
       capsule(`arm${s}`, `arm${s}`, sh, elbow, 0.055, 0.05, { color: INK, fur: 0.8, k: 0.05 }),
       capsule(`fore${s}`, `fore${s}`, elbow, wrist, 0.05, 0.045, { color: INK, fur: 0.9, k: 0.03 }),
-      // Flight feathers hang under the forearm; the wing tip stands in for a hand.
       ellipsoid(`quill${s}`, `fore${s}`, [mid[0], mid[1] - 0.045, mid[2] - 0.01], [0.08, 0.046, 0.032], { color: INK, fur: 1.2, k: 0.03, rot: [0, 0, -side * ARM_DROP] }),
       capsule(`thigh${s}`, `thigh${s}`, [side * B.hipX, B.hipY, 0], [side * B.hipX, B.kneeY, 0], 0.068, 0.045, { color: INK, fur: 0.8, k: 0.05 }),
       capsule(`shin${s}`, `shin${s}`, [side * B.hipX, B.kneeY, 0], [side * B.hipX, B.ankleY, 0], 0.045, 0.032, { color: LEG, fur: 0, k: 0.03 }),
@@ -62,7 +56,6 @@ function body(): Prim[] {
   return p;
 }
 
-/** What an undertaker went on wearing when everyone else had given it up: a double-breasted frock coat faced with silk, striped trousers, a grey waistcoat and a black tie. A white flower, and a pearl pin. */
 const SILK: Fabric = { weave: 'satin', color: BLACK };
 const WEAR: Wear = {
   shoes: { kind: 'laced', color: 0x121215, sock: 0x18181c, cap: true },
@@ -74,17 +67,14 @@ const WEAR: Wear = {
   neck: { kind: 'tie', cloth: SILK, pin: 0xf4ead6 },
 };
 
-/** Bowler hat and beak. */
 function dress(rig: Rig, mats: Materials, fit: Brow, worn?: Hat | null): void {
   const head = rig.bone('head'), h = rig.rest('head');
   if (worn) worn.put(rig, mats);
   else if (worn === undefined) {
     const felt = mats.felt(0x1d1d22);
-    // A bowler the size of the head it sits on: curled brim, straight band, round crown.
     const hat = seat(head, h, fit);
     hat.rotation.set(-0.04, 0, 0.05);
     oval(hat, fit, [[1, 0], [1.34, -0.003], [1.42, 0.006], [1.4, 0.019], [1.33, 0.011], [1.02, 0.012], [1.02, 0.046], ...dome(1.02, 0.046, 0.068)], felt, PAD);
-    // A deep band of crape for mourning, tied on the left. Matt, and paler than the felt, or it would not be seen at all.
     const crape = mats.felt(0x4b4b55);
     oval(hat, fit, [[1.03, 0.013], [1.034, 0.03], [1.028, 0.052]], crape, PAD);
     ribbonBow(hat, crape, { x: fit.rx * 1.034 + PAD, y: 0.032, z: 0, ry: Math.PI / 2 }, 0.034, 0.066);

@@ -19,7 +19,6 @@ import { boxAt, type Bounds, type Box } from '../src/world/colliders';
 const HALL: Bounds = { halfWidth: 8, halfDepth: 8, height: 3 };
 const DT = 1 / 60;
 
-/** A guest with only what jumping needs, keys held down by the test, and what the body and the camera were last told. */
 function jumper(boxes: Box[] = [], seats: Seat[] = []) {
   const keys = { x: 0, z: 0, run: false }, seen = { y: 0, jump: null as number | null, eye: 0, pace: 0 };
   const body = { name: 'x', radius: 0.3, tailReach: 1, noseReach: 0.3, height: 1.4, group: { visible: true }, place: (_x: number, _z: number, _yaw: number, y: number) => { seen.y = y; }, update: (_: number, m: Motion) => { seen.jump = m.jump ?? null; seen.pace = m.speed; }, anchor: (v: Vector3) => v.set(0, seen.y + 1.2, 0) } as unknown as Character;
@@ -169,10 +168,8 @@ describe('jumping', () => {
     both(1.5);
     expect(ups).toBe(1);
     expect(top).toBeCloseTo(RISE, 2);
-    // From its first moment, not from half way down the crouch.
     expect(least).toBeLessThan(0.03);
     expect(other.seen.y).toBe(0);
-    // A second one straight after the first is another jump.
     me.p.jump();
     both(JUMP);
     me.p.jump();
@@ -193,7 +190,6 @@ describe.each(CAST.map((make) => make()))('the $name in a jump', (spec) => {
   const rig = new Rig(spec.bones), worn = dressUp(measure(spec, rig), spec.wear, 0.013).meshes, hangs = spec.wear.skirt?.cloth ?? (spec.wear.jacket?.long ? spec.wear.jacket.cloth : null), skirt = hangs ? worn.find((m) => JSON.stringify(m.fabric) === JSON.stringify(hangs))!.geometry : null;
   const ends = (which: RegExp) => spec.body.filter((q) => which.test(q.bone) && q.ends && !q.paint).map((q) => ({ bone: rig.indexOf(q.bone), a: new Vector3(...q.ends![0]), b: new Vector3(...q.ends![1]), r: q.radii! }));
   const feet = ends(/^(foot|shin)/), shins = ends(/^shin/), tail = ends(/^tail/);
-  /** One jump at this speed: the lowest its feet, its tail and its skirt get, from the floor, and how deep a leg goes into the skirt. */
   const watch = (speed: number, jumps: boolean): { feet: number; tail: number; hem: number; through: number } => {
     const animator = new Animator(rig, spec, still, null, 0.6), out = { feet: 9, tail: 9, hem: 9, through: 0 };
     const v = new Vector3(), at = new Vector3(), a = new Vector3(), b = new Vector3();
@@ -223,7 +219,6 @@ describe.each(CAST.map((make) => make()))('the $name in a jump', (spec) => {
     return out;
   };
   it.each([0, 1.15, RUN])('keeps feet, tail and skirt out of the floor, and legs in the skirt, at %f m/s', (speed) => {
-    // Against the same moments without the jump: a foot rolls over its toes in a walk as it is.
     const w = watch(speed, true), usual = watch(speed, false);
     expect(w.feet).toBeGreaterThan(usual.feet - 0.01);
     expect(w.tail).toBeGreaterThan(Math.min(usual.tail, 0.3) - 0.01);

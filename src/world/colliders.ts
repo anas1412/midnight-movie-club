@@ -1,48 +1,28 @@
-/**
- * Collision boxes on the floor plan, with a height. `min`/`max` bound the box square to the room;
- * a box turned at an angle also carries its own footprint in `turn`, and that is what stops you,
- * so the corners of its bounds are not solid.
- */
 export interface Box {
   minX: number; maxX: number;
   minZ: number; maxZ: number;
-  /** Top of the box above the floor. */
   height: number;
-  /** A wall between two rooms: what is on one side of it never comes out on the other (`backed`). */
   wall?: boolean;
-  /** For a box turned off square: its centre, half sizes, and the cosine and sine of its turn. */
   turn?: Turn;
 }
 export interface Turn { x: number; z: number; hw: number; hd: number; c: number; s: number }
 
-/** A point in a turned box's own space, where it is square: `out.x` across, `out.z` along. */
 function local(t: Turn, x: number, z: number, out: { x: number; z: number }): void {
   const dx = x - t.x, dz = z - t.z;
   out.x = dx * t.c - dz * t.s; out.z = dx * t.s + dz * t.c;
 }
 const inBox = { x: 0, z: 0 }, dirIn = { x: 0, z: 0 };
 
-/**
- * The walls of one floor: a room `halfWidth` by `halfDepth` either side of its middle (`x`, `z`,
- * the origin unless given), `height` high from its floor at `floor` (0 unless given). Boxes on a
- * floor have their heights from that floor.
- */
 export interface Bounds { halfWidth: number; halfDepth: number; height: number; x?: number; z?: number; floor?: number }
 
-/** A box given by centre and size, turned by `yaw` (as a prop is: its +x goes to (cos, -sin)). */
 export function boxAt(x: number, z: number, w: number, d: number, height: number, yaw = 0): Box {
   const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
   const hw = (w * c + d * s) / 2, hd = (w * s + d * c) / 2;
   const box: Box = { minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, height };
-  // Square to the room, or a quarter turn from it: the bounds are the box.
   if (Math.min(c, s) > 1e-3) box.turn = { x, z, hw: w / 2, hd: d / 2, c: Math.cos(yaw), s: Math.sin(yaw) };
   return box;
 }
 
-/**
- * A wall between two rooms as someone at (x, z) meets it: solid on past its far side. What reaches out from them, a snout
- * or a tail, may get further into a wall than half way, and must come back out on their side of it.
- */
 export function backed(b: Box, x: number, z: number): Box {
   if (!b.wall) return b;
   const FAR = 2, out = { ...b };
@@ -51,13 +31,11 @@ export function backed(b: Box, x: number, z: number): Box {
   return out;
 }
 
-/** The corners of a box's own footprint, turned as it is. */
 function corners(b: Box): [number, number][] {
   const t = b.turn;
   if (!t) return [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]];
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [t.x + i * t.hw * t.c + j * t.hd * t.s, t.z - i * t.hw * t.s + j * t.hd * t.c]);
 }
-/** Whether a line square to one of `a`'s sides runs clear between the two. */
 function parted(a: Box, b: Box): boolean {
   const c = a.turn?.c ?? 1, s = a.turn?.s ?? 0, p = corners(a), q = corners(b);
   return [[c, -s], [s, c]].some(([x, z]) => {
@@ -66,7 +44,6 @@ function parted(a: Box, b: Box): boolean {
   });
 }
 
-/** Pairs of boxes that stand inside one another, by index. A sound layout has none. */
 export function overlaps(boxes: readonly Box[]): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
@@ -76,7 +53,6 @@ export function overlaps(boxes: readonly Box[]): [number, number][] {
   return out;
 }
 
-/** Moves a circle out of other circles (other guests), each `{x, z, r}`. */
 export function pushApart(p: { x: number; z: number }, r: number, others: readonly { x: number; z: number; r: number }[]): void {
   for (const o of others) {
     const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = r + o.r;
@@ -86,10 +62,8 @@ export function pushApart(p: { x: number; z: number }, r: number, others: readon
   }
 }
 
-/** How far the panelling, dado rail and skirting stand out from a wall's face: walkers keep clear of them. */
 export const PANELLING = 0.06;
 
-/** Moves a circle of radius `r` out of every box and back inside the room, clear of the panelling. */
 export function pushOut(p: { x: number; z: number }, r: number, boxes: readonly Box[], bounds: Bounds): void {
   const cx = bounds.x ?? 0, cz = bounds.z ?? 0, w = r + PANELLING;
   p.x = Math.max(cx - bounds.halfWidth + w, Math.min(cx + bounds.halfWidth - w, p.x));
@@ -98,7 +72,6 @@ export function pushOut(p: { x: number; z: number }, r: number, boxes: readonly 
     if (p.x <= b.minX - r || p.x >= b.maxX + r || p.z <= b.minZ - r || p.z >= b.maxZ + r) continue;
     const t = b.turn;
     if (t) {
-      // Out along the nearest side, in the box's own square space, and back.
       local(t, p.x, p.z, inBox);
       const ax = t.hw + r, az = t.hd + r;
       if (Math.abs(inBox.x) >= ax || Math.abs(inBox.z) >= az) continue;
@@ -118,11 +91,6 @@ export function pushOut(p: { x: number; z: number }, r: number, boxes: readonly 
   }
 }
 
-/**
- * How far a camera arm can reach from `origin` along `dir` (unit length)
- * before it hits a box, a wall, the floor or the ceiling. `margin` keeps the
- * camera that far off the surface.
- */
 export function castArm(
   origin: { x: number; y: number; z: number },
   dir: { x: number; y: number; z: number },

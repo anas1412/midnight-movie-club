@@ -9,22 +9,16 @@
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#120a07" />
-    <!-- The loading screen is styled here, not in the game's CSS, so it shows before any script arrives.
-         The moon is the icon's own, and it is the progress: --p goes from 0, a crescent, to 1, a full moon. Every
-         class starts with load-, because hud.css reaches in here too once it arrives. -->
     <style>
       html, body { margin: 0; height: 100%; background: #000; }
       #loading { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 42%, #2b0c0d 0%, #0e0505 52%, #030101 100%); color: #e6c078; --p: 0; font-family: Georgia, 'Times New Roman', serif; transition: opacity 0.9s ease; cursor: default; user-select: none; }
       #loading.gone { opacity: 0; pointer-events: none; }
       #loading .load-card { display: grid; justify-items: center; }
-      /* Sizes are in hundredths of the moon's width, so it is the icon's own drawing at any size. */
       #loading .load-moon { --u: calc(clamp(150px,24vh,250px)/100); position: relative; width: calc(100*var(--u)); height: calc(100*var(--u)); border-radius: 50%; margin-bottom: calc(20*var(--u)); isolation: isolate; }
       #loading .load-glow { position: absolute; inset: -55%; border-radius: 50%; background: radial-gradient(circle,rgba(255,178,92,.42) 28%,rgba(255,150,70,.13) 48%,transparent 70%); opacity: calc(.25 + .75*var(--p)); transition: opacity .6s ease; z-index: -1; }
       #loading .load-disc { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: linear-gradient(165deg,#fff0c2 4%,#ffcb74 40%,#e08a2e 96%); box-shadow: 0 calc(3*var(--u)) calc(9*var(--u)) rgba(0,0,0,.6); }
       #loading .load-disc::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 calc(1.1*var(--u)) calc(.6*var(--u)) rgba(255,255,255,.65); }
-      /* The play sign moves to the moon's middle as the moon fills. */
       #loading .load-disc svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: translateX(calc(-11.7*var(--p)*var(--u))); transition: transform .6s ease; }
-      /* The dark half slides away; what is inside it slides back by the same amount, so the play sign stands still. */
       #loading .load-dark,#loading .load-still { transition: transform .6s ease; }
       #loading .load-dark { position: absolute; left: calc(7.45*var(--u)); top: calc(7.45*var(--u)); width: calc(85.1*var(--u)); height: calc(85.1*var(--u)); border-radius: 50%; overflow: hidden; transform: translateX(calc((11.7 + 82*var(--p))*var(--u))); background: #1a0506; }
       #loading .load-still { position: absolute; left: calc(-7.45*var(--u)); top: calc(-7.45*var(--u)); width: calc(100*var(--u)); height: calc(100*var(--u)); transform: translateX(calc((-11.7 - 82*var(--p))*var(--u))); }

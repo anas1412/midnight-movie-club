@@ -12,7 +12,6 @@ import type { Seat } from '../src/player/seats';
 import { pointedAt } from '../src/ui/wheel';
 
 const DT = 1 / 60;
-/** Those that are over by themselves. */
 const ONCE = EMOTES.filter((what) => what !== 'dance');
 const seat = { x: 0, y: 0.43, z: 0, yaw: 0, tail: 1, width: 0.6, front: 0.45, arm: 0.2, occupant: null } as unknown as Seat;
 
@@ -79,7 +78,6 @@ describe('an emote', () => {
 });
 
 describe('in another browser', () => {
-  /** What the other browser shows of one emote, told of it 15 times a second, `lost` of the time not at all. */
   function hear(what: Emote, seconds: number, act?: (me: ReturnType<typeof guest>, t: number) => void, deaf: (t: number) => boolean = () => false) {
     const me = guest(true), them = guest(false), log: { mine: boolean; theirs: boolean; apart: number }[] = [];
     me.p.emote(what);

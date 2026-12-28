@@ -5,7 +5,6 @@ import { Rig } from '../src/characters/rig';
 import { measure, standing } from '../src/characters/tailoring/form';
 import { dressUp } from '../src/characters/tailoring/outfit';
 
-/** Where every point of a mesh is once the guest stands up in it. */
 function worn(g: BufferGeometry, rig: Rig): Vector3[] {
   const pose = standing(rig), name = [...Array(32).keys()].map((i) => rig.skeleton.bones[i].name), still = new Matrix4();
   const p = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
@@ -41,7 +40,6 @@ describe.each(CAST.map((make) => make()))("the $name's clothes", (spec) => {
         expect(Math.abs(p.z)).toBeLessThan(0.34);
         left = Math.max(left, p.x); right = Math.max(right, -p.x);
       }
-      // Chains, a card up a pocket and a flower are worn on one side.
       if (fabric.weave !== 'satin' && Math.max(left, right) > 0.14) expect(Math.abs(left - right)).toBeLessThan(0.03);
     }
   });

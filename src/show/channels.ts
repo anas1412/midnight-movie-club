@@ -1,16 +1,10 @@
 import list from './channels.json';
 
-/**
- * The television's channels. The list lives in `channels.json` beside this file:
- * each entry is a name and a YouTube link (watch, youtu.be, live or embed links,
- * or the bare eleven-character video id). Entries that cannot be read are skipped.
- */
 export interface Channel {
   name: string;
   id: string;
 }
 
-/** The video id in a YouTube link, or `null` if there is none. */
 export function videoId(link: string): string | null {
   const text = link.trim();
   if (/^[\w-]{11}$/.test(text)) return text;
@@ -25,7 +19,6 @@ export function videoId(link: string): string | null {
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
 
-/** Reads the channel list, keeping each readable entry once. */
 export function readChannels(raw: unknown): Channel[] {
   const entries = (raw as { channels?: unknown } | null)?.channels;
   if (!Array.isArray(entries)) return [];

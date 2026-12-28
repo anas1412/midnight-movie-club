@@ -9,22 +9,19 @@ import type { Materials } from '../src/render/materials/library';
 const plain = new MeshPhysicalMaterial(), mats = new Proxy({}, { get: (_, k) => (/^(straw|brass|gold|wood)/.test(String(k)) ? plain : () => plain) }) as Materials;
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** How long the coat is at a point of the skin, as body.ts and fur.ts grow it. The number of layers it is drawn in does not change that. */
 function coat(spec: CharacterSpec, p: Vector3): number {
   let fur = 0, all = 0;
   for (const q of spec.body) { const w = (q.carve ? 40 : q.paint ? 6 : 1) / (Math.max(q.dist(p.x, p.y, p.z), 0) + 0.008) ** 4; fur += q.fur * w; all += w; }
   return (fur / all) * (spec.furMask ? ease(0, 0.015, spec.furMask(p.x, p.y, p.z)) : 1) * spec.furLength;
 }
 
-/** Up and down a hat at angle `a` (from the wearer's left, by the front) and `r` out from its middle: heights over the hat's origin along its own upright. */
-interface Column { /** Every surface of the hat there, from the top. */ hat: number[]; /** The top of the head, brows and shut or open lids. */ head: number; /** And of the hair on it. */ hair: number }
+interface Column { hat: number[]; head: number; hair: number }
 
 function look(spec: CharacterSpec): { hat: Group; at(a: number, r: number, ears?: boolean): Column; into(p: Vector3): number } {
   const rig = new Rig(spec.bones);
   spec.dress!(rig, mats);
   rig.root.updateMatrixWorld(true);
   const groups = rig.bone('head').children.filter((c): c is Group => (c as Group).isGroup && c.children.some((m) => (m as Mesh).isMesh));
-  // The hat is what stands highest of all that is fixed to the head.
   const hat = groups.sort((p, q) => q.position.y - p.position.y)[0];
   hat.traverse((m) => { if ((m as Mesh).isMesh) (m as Mesh).material = new MeshPhysicalMaterial({ side: 2 }); });
   const parts = (ears: boolean): { prims: CharacterSpec['body'] } => ({ prims: spec.body.filter((p) => !p.paint && (p.bone === 'head' || (ears && /^ear/.test(p.bone)))) });
@@ -40,7 +37,6 @@ function look(spec: CharacterSpec): { hat: Group; at(a: number, r: number, ears?
       let head = 0.1;
       while (head > -0.1 && solid(p.copy(foot).addScaledVector(up, head), ears) > 0) head -= 0.0005;
       if (head <= -0.1) return { hat: hits, head: -1, hair: -1 };
-      // The way the skin faces, and the hair along it, hanging a little (fur.ts).
       const f = ears ? both : bare, e = 1e-4, n = new Vector3(fieldAt(f, p.x + e, p.y, p.z) - fieldAt(f, p.x - e, p.y, p.z), fieldAt(f, p.x, p.y + e, p.z) - fieldAt(f, p.x, p.y - e, p.z), fieldAt(f, p.x, p.y, p.z + e) - fieldAt(f, p.x, p.y, p.z - e)).normalize();
       return { hat: hits, head, hair: head + coat(spec, p) * Math.max(0, n.dot(up) - 0.45 * up.y) };
     },
@@ -49,7 +45,6 @@ function look(spec: CharacterSpec): { hat: Group; at(a: number, r: number, ears?
 
 const ROUND = Array.from({ length: 48 }, (_, i) => ((i + 0.3) / 48) * Math.PI * 2);
 
-/** A fedora is longer than it is wide: a place `out` from its crown, as an angle and a distance from its middle. */
 const from = (CROWN: { x: number; z: number }, a: number, out: number): [number, number] => { const x = Math.cos(a) * (CROWN.x + out), z = Math.sin(a) * (CROWN.z + out); return [Math.atan2(z, x), Math.hypot(x, z)]; };
 
 describe.each([['Fox', { x: 0.075, z: 0.088 }], ['Dragon', { x: 0.104, z: 0.125 }]] as const)("the %s's fedora", (name, CROWN) => {
@@ -66,7 +61,6 @@ describe.each([['Fox', { x: 0.075, z: 0.088 }], ['Dragon', { x: 0.104, z: 0.125 
   });
 
   it('sits down on the head: its sweatband reaches the skin all the way round, so no light shows under it', () => {
-    // The lower edge of the sweatband, every point of it, is inside the head: at each angle, what hangs lowest within the crown.
     const p = new Vector3(), edge = new Map<number, { a: number; r: number; y: number }>();
     hat.traverse((m) => {
       const pos = (m as Mesh).geometry?.getAttribute('position');
@@ -107,7 +101,6 @@ it("leaves the Dragon's horns room: they come out from under the brim, and nothi
   expect(horns).toHaveLength(2);
   const p = new Vector3(), q = new Vector3();
   let near = Infinity;
-  // Rings of the horn's skin, and the felt's points nearest them.
   const felt: Vector3[] = [];
   hat.traverse((m) => { const pos = (m as Mesh).geometry?.getAttribute('position'); for (let i = 0; pos && i < pos.count; i++) if (p.fromBufferAttribute(pos, i).y > -0.001) felt.push(p.clone().applyMatrix4(m.matrixWorld)); });
   for (const horn of horns) {
