@@ -249,3 +249,25 @@ it('lets through only messages that are what they say', () => {
   expect(isMessage({ t: 'ask', ask: { do: 'give', to: -1 } })).toBe(false);
   expect(isMessage({ t: 'ask', ask: { do: 'words', id: clip(1).id, ref: 'https://a.b/c' } })).toBe(false);
 });
+
+describe('the clock of what is on', () => {
+  const start = (long = 0): void => { ask(1, { do: 'add', clip: clip(1) }); if (long) p.learn(clip(1).id, { long }); ready(0); };
+  it('stands while it is paused or waits, and never runs back or past the end', () => {
+    start(50); expect(at(10000)).toBe(10); expect(at(-5000)).toBe(0); expect(at(90000)).toBe(50); ask(1, { do: 'pause' }, 10000); expect(at(40000)).toBe(10); ask(1, { do: 'seek', at: 20 }, 40000); expect(at(60000)).toBe(20);
+    ask(1, { do: 'play' }, 60000); expect(at(65000)).toBe(25); p.learn(clip(1).id, { live: true }); expect(at(960000)).toBeGreaterThan(50);
+  });
+  it('waits its full patience and no longer', () => { ask(1, { do: 'add', clip: clip(1) }, 1000); p.tick(1000 + PATIENCE); expect(p.reel!.hold).toBe(true); p.tick(1001 + PATIENCE); expect(p.reel!.hold).toBe(false); });
+  it('waits for everyone whose picture has stopped, not only for the first', () => { start(); p.cue(1, p.reel!.mark, false, 1000); p.cue(2, p.reel!.mark, false, 1100); p.cue(1, p.reel!.mark, true, 1200); expect(p.reel!.hold).toBe(true); p.cue(2, p.reel!.mark, true, 1300); expect(p.reel!.hold).toBe(false); });
+  it('ends by itself only once it has run out, a second late', () => { start(10); p.tick(10900); expect(p.reel).not.toBeNull(); p.tick(11100); expect(p.reel).toBeNull(); start(10); ask(1, { do: 'pause' }, 5000); p.tick(99000); expect(p.reel).not.toBeNull(); });
+  it('knows a film sent whole from one still coming after a change of clip', () => { start(); p.learn(clip(1).id, { ready: 20 }); ask(1, { do: 'add', clip: clip(2) }); ask(1, { do: 'next' }); ready(0); p.tick(40000); expect(p.reel!.hold).toBe(false); });
+});
+describe('what is learnt of a clip', () => {
+  it('is told once, and only when it is news of the clip that is on', () => {
+    ask(1, { do: 'add', clip: { ...clip(1), title: '' } }); told = 0; p.learn(clip(2).id, { title: 'Other' }); expect(told).toBe(0); p.learn(clip(1).id, { title: 'Metropolis', long: 100 }); expect(told).toBe(1); expect(p.reel).toMatchObject({ long: 100, clip: { title: 'Metropolis' } });
+    p.learn(clip(1).id, { title: 'Nosferatu', long: 100.5 }); expect(told).toBe(1); expect(p.reel).toMatchObject({ long: 100, clip: { title: 'Metropolis' } }); p.learn(clip(1).id, { long: 101 }); expect(p.reel!.long).toBe(101); p.learn(clip(1).id, { live: true }); expect(p.reel).toMatchObject({ live: true, long: 0 });
+  });
+});
+describe('an absence', () => {
+  it('is forgiven when they come back in time, however often', () => { ask(1, { do: 'add', clip: clip(1) }); for (let t = 0; t < 5; t++) { here = [0, 2]; p.present(here, t * AWAY); here = [0, 1, 2]; p.present(here, (t + 0.9) * AWAY); p.tick((t + 0.95) * AWAY); expect(p.reel!.clip.by).toBe(1); } });
+  it('is not one a new host counts from before it was host', () => { ask(1, { do: 'add', clip: clip(1) }); here = [0, 2]; p.present(here, 0); p.adopt(p.reel, [], AWAY); p.tick(AWAY + 10); expect(p.reel!.clip.by).toBe(1); });
+});

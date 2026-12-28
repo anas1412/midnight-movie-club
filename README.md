@@ -21,6 +21,11 @@ Then open http://127.0.0.1:5173.
 | `npm run build` | Production build into `dist/` |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Unit tests |
+| `npm run playtest` | Plays the built game in a headless Chrome or Edge |
+| `npm run mutate -- <file>` | Breaks a file on purpose and lists what no test noticed |
+| `npm run check` | All of these, before a change goes out |
+
+GitHub runs the same checks on every push to `main` and on every pull request. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
 ## Television channels
 

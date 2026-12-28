@@ -1,0 +1,198 @@
+import { Scene, Vector3 } from 'three';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Hold } from '../src/characters/holding';
+import { SIP } from '../src/characters/holding';
+import type { Action } from '../src/core/bindings';
+import type { Seat } from '../src/player/seats';
+import { BOOKS } from '../src/play/books';
+import { MOVES, type Table } from '../src/play/cards';
+import { DRINKS, SIPS } from '../src/play/drinks';
+import { STANDS } from '../src/play/giving';
+import { NOTE_OF } from '../src/play/piano';
+import { TREATS } from '../src/play/snacks';
+import { ARCH, COFFEE_BAR, GROUND_FLOOR, POPCORN } from '../src/world/layout';
+import { CARDS, SHELVES, STOOL, WING } from '../src/world/parlour';
+
+vi.mock('../src/play/reader', async () => {
+  const { Group } = await import('three');
+  return { Reader: class { group = new Group(); at = { page: 1, of: 3 }; open(): void { this.at.page = 1; } turn(by: number): boolean { const to = this.at.page + by; if (to < 1 || to > 3) return false; this.at.page = to; return true; } place(): void {} } };
+});
+vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); view = 0; onCard = (): void => {}; show(): void {} update(): void {} } }; });
+const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
+
+class Body {
+  x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
+  character: { name: string; radius: number; height: number; group: { position: Vector3 } };
+  constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() } }; }
+  interact(): void { this.got++; this.seat = null; }
+  stepTo(to: unknown): void { this.steps.push(to); }
+  eyes(v: Vector3): void { v.set(this.x, 1.5, this.z); }
+}
+const seat = (x: number, z: number): Seat => ({ x, z, yaw: 0 }) as unknown as Seat;
+const stool = seat(STOOL.x, STOOL.z), near = seat(CARDS.x, CARDS.z + 0.62), far = seat(CARDS.x, CARDS.z - 0.62), wing = seat(WING.x, WING.z);
+
+function house(online = false, isHost = true) {
+  const players = ['Fox', 'Owl', 'Cat'].map((n) => new Body(n)); players[1].x = 50; players[2].x = -50;
+  const it = {
+    players, me: players[0], up: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false,
+    noises: [] as string[], struck: [] as number[], off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], locks: 0, unlocks: 0, lit: new Set<number>(),
+    session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); } },
+    input: { taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
+    piano: {} as { press(n: number): void; release(n: number): void; tune(i: number): void; leave(): void },
+    p: null as unknown as InstanceType<typeof Pastimes>,
+    act: (...a: Action[]): boolean[] => a.map((x) => it.p.act(x, null)),
+    go: (s: number, dt = 0.05): void => { for (let t = 0; t < s; t += dt) { vi.advanceTimersByTime(dt * 1000); it.p.update(dt); } },
+  };
+  it.p = new Pastimes({
+    scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [stool, near, far, wing], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
+    hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; }, mountPiano: (h: never) => { it.piano = h; return { light: (n: number, on: boolean) => { if (on) it.lit.add(n); else it.lit.delete(n); }, playing: () => {} }; } },
+    sounds: { noise: (n: string) => { it.noises.push(n); }, note: (n: number) => { it.struck.push(n); return { off: () => { it.off++; } }; } },
+  } as never);
+  return it;
+}
+type House = ReturnType<typeof house>;
+let h: House;
+beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', globalThis); h = house(); return () => { vi.useRealTimers(); vi.unstubAllGlobals(); }; });
+const toBar = (x = h): void => { x.me.x = ARCH.x; x.me.z = GROUND_FLOOR.z0 + 0.6; };
+const toCoffee = (): void => { h.up = true; h.me.x = COFFEE_BAR.x; h.me.z = COFFEE_BAR.z - 0.6; };
+const glass = (more = {}): Hold => ({ what: 'glass', which: 0, left: 1, sip: null, toast: null, ...more });
+
+describe('the bar', () => {
+  it('serves only those who stand at it', () => {
+    expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact')).toEqual([false]); expect(h.p.busy).toBe(false);
+    toBar(); expect(h.p.prompt(null)!.text).toBe('Order a drink'); h.me.seat = wing; expect(h.p.prompt(null)).toBeNull();
+    h.me.seat = null; h.up = true; expect(h.p.prompt(null)).toBeNull();
+  });
+  it('shows its drinks one after another, round and round, and never a coffee', () => {
+    toBar(); h.act('interact'); expect(h.p.still).toBe(true); expect(h.p.facing).toBe(Math.PI);
+    const names = MENUS.order.map(() => { const { name } = h.chooser!; h.act('right'); return name; });
+    expect(names).toEqual(DRINKS.filter((d) => !d.hot).map((d) => d.name)); expect(h.chooser!.name).toBe(names[0]); h.act('left'); expect(h.chooser!.name).toBe(names.at(-1));
+  });
+  it('mixes the one that was chosen and puts it, full, in their hand', () => {
+    toBar(); h.act('interact', 'right', 'interact'); expect(h.chooser).toBeNull(); h.go(0.5);
+    const { which } = MENUS.order[1]; expect(h.me.hold).toMatchObject({ what: 'mix', which }); expect(h.p.busy).toBe(true);
+    expect(h.act('forward', 'interact', 'mic', 'chat', 'pause')).toEqual([true, true, false, false, false]);
+    h.go(12); expect(h.me.hold).toMatchObject({ what: 'glass', which, left: 1, sip: null, toast: null }); expect(h.p.busy).toBe(false); expect(h.noises.filter((n) => n === 'pour')).toHaveLength(1); expect(h.said[0]).toMatch(/^R to sip, .*X to put it down$/);
+  });
+  it('lets them step away with nothing', () => { toBar(); h.act('interact', 'back'); h.go(1); expect([h.chooser, h.me.hold, h.p.busy]).toEqual([null, null, false]); });
+  it('waits to mix until they have walked up to it', () => { toCoffee(); h.act('interact'); h.act('interact'); h.me.underWay = true; h.go(2); expect(h.me.hold).toBeNull(); h.me.underWay = false; h.go(0.2); expect(h.me.hold!.what).toBe('mix'); expect(h.me.steps).toHaveLength(1); });
+});
+
+describe('a glass in the hand', () => {
+  it('is drunk in so many sips, one at a time, and then empty', () => {
+    h.me.hold = glass();
+    for (let i = 1; i <= SIPS; i++) { h.act('use'); h.go(0.1); h.act('use', 'toast'); expect(h.me.hold).toMatchObject({ toast: null }); expect((h.me.hold as { sip: number }).sip).toBeGreaterThan(0.05); h.go(SIP + 0.2); expect(h.me.hold).toMatchObject({ sip: null }); expect((h.me.hold as { left: number }).left).toBeCloseTo(1 - i / SIPS, 5); }
+    h.act('use'); expect(h.said.at(-1)).toContain('empty'); expect(h.me.hold).toMatchObject({ sip: null });
+  });
+  it('is raised, and rings against another raised beside it, once', () => {
+    h.act('toast'); expect(h.said.at(-1)).toContain('Get a drink'); h.me.hold = glass(); h.players[1].hold = glass({ toast: 0 }); h.act('toast'); h.go(4);
+    expect(h.noises.filter((n) => n === 'clink')).toHaveLength(1); expect(h.me.hold).toMatchObject({ toast: null });
+    h.noises.length = 0; h.players[1].hold = null; h.act('toast'); h.go(4); expect(h.noises).toEqual([]);
+  });
+  it('is put down, and not twice', () => { h.me.hold = glass(); expect(h.act('drop', 'drop')).toEqual([true, false]); expect(h.me.hold).toBeNull(); });
+  it('goes along when they become another guest', () => { h.me.hold = glass(); h.go(0.05); h.me = h.players[1]; h.go(0.05); expect(h.players[1].hold!.what).toBe('glass'); expect(h.players[0].hold).toBeNull(); });
+});
+
+describe('food', () => {
+  it('is taken from the cart, eaten bite by bite, and then gone', () => {
+    h.up = true; h.me.x = POPCORN.x; h.me.z = POPCORN.z - 0.6; expect(h.p.prompt(null)!.text).toContain('Popcorn'); h.act('interact', 'interact');
+    const { which } = MENUS.cart[0]; expect(h.me.hold).toEqual({ what: 'snack', which, left: 1, bite: null }); let bites = 0;
+    while (h.me.hold && bites < 99) { h.act('use'); h.go(5); bites++; } expect(bites).toBe(TREATS[which].bites); expect(h.said.at(-1)).toBe('That was the last of it'); expect(h.noises.filter((n) => n === 'crunch')).toHaveLength(bites);
+  });
+  it('and coffee are made at the coffee bar, which has no wine', () => { toCoffee(); expect(h.p.prompt(null)!.text).toBe('Coffee and cakes'); h.act('interact'); expect(h.chooser!.confirm).toBe('Make it'); expect(MENUS.coffee.every((d) => (d.what === 'drink' ? DRINKS[d.which].hot : TREATS[d.which].from === 'coffee'))).toBe(true); h.act('interact'); h.go(12); expect(h.me.hold).toMatchObject({ what: 'glass' }); expect(h.holding[1]).toBe('cup'); });
+});
+
+describe('a book', () => {
+  it('is taken, read page by page, shut, opened again and put back', () => {
+    h.me.x = SHELVES.x + 0.5; h.me.z = SHELVES.z; expect(h.p.prompt(null)!.text).toBe('Take a book'); h.act('interact', 'right', 'interact');
+    expect(h.me.hold).toEqual({ what: 'book', which: 1 % BOOKS.length }); expect(h.p.eyes).toBe(true); expect(h.chooser!.name).toBe('1 of 3');
+    h.act('left'); expect(h.chooser!.name).toBe('1 of 3'); h.act('right', 'right', 'right'); expect(h.chooser!.name).toBe('3 of 3'); expect(h.noises.filter((n) => n === 'page')).toHaveLength(2);
+    h.act('back'); expect(h.p.eyes).toBe(false); expect(h.me.hold!.what).toBe('book'); h.act('use'); expect(h.p.eyes).toBe(true); h.act('drop'); expect([h.me.hold, h.p.busy]).toEqual([null, false]);
+  });
+});
+
+describe('giving', () => {
+  const beside = (i: number, x: number, z: number): void => { h.players[i].x = x; h.players[i].z = z; };
+  it('needs something to give and somebody near to take it', () => {
+    h.p.give(); expect(h.said.at(-1)).toContain('nothing to give'); h.me.hold = glass(); h.p.give(); expect(h.said.at(-1)).toContain('Stand next to somebody'); expect(h.p.saying).toEqual({});
+    beside(1, 0, 1); h.players[1].present = false; h.p.give(); expect(h.p.saying).toEqual({}); h.players[1].present = true; h.players[1].floor = 3; h.p.give(); expect(h.p.saying).toEqual({});
+  });
+  it('is to the one they look at, not the one behind', () => { h.me.hold = glass(); beside(1, 0, 1); beside(2, 0, -1); h.p.give(); expect(h.p.saying.o![0]).toBe(2); h.p.give(); h.look = Math.PI; h.p.give(); expect(h.p.saying.o![0]).toBe(1); });
+  it('takes the thing out of their hand only when it is accepted', () => {
+    for (const yes of [0, 1]) { h.me.hold = glass(); beside(1, 0, -1); h.p.give(); h.go(0.05); expect(h.me.hold).toMatchObject({ out: true }); const [, n] = h.p.saying.o!; h.p.hearGiving(1, undefined, [0, n, yes]); expect(h.said.at(-1)).toContain(yes ? 'took it' : 'said no'); if (yes) expect(h.me.hold).toBeNull(); else expect(h.me.hold).not.toBeNull(); h.go(0.05); }
+  });
+  it('ends when they walk away or nobody takes it', () => {
+    h.me.hold = glass(); beside(1, 0, -1); h.p.give(); beside(1, 0, -9); h.go(0.05); expect(h.p.saying.o).toBeUndefined(); expect(h.me.hold).not.toMatchObject({ out: true });
+    beside(1, 0, -1); h.p.give(); h.go(STANDS + 0.5); expect(h.said.at(-1)).toBe('Nobody took it'); expect(h.p.saying.o).toBeUndefined();
+  });
+  it('is taken with the same key, as full as it was, or turned down', () => {
+    beside(1, 0, -1); h.players[1].hold = glass({ left: 0.5 }); h.p.hearGiving(1, [0, 7]); h.go(0.05); expect(h.said.at(-1)).toMatch(/^Owl is holding out/); h.p.give();
+    expect(h.me.hold).toMatchObject({ what: 'glass', left: 0.5, sip: null, out: false }); expect(h.p.saying.k).toEqual([1, 7, 1]);
+    h.me.hold = null; h.p.hearGiving(1, [0, 8]); expect(h.act('drop')).toEqual([true]); expect(h.me.hold).toBeNull(); expect(h.p.saying.k).toEqual([1, 8, 0]);
+    h.p.hearGiving(1, [2, 9]); h.said.length = 0; h.go(0.1); expect(h.said).toEqual([]);
+  });
+});
+
+describe('the piano', () => {
+  const [key, n] = [...NOTE_OF][0];
+  beforeEach(() => { h.me.seat = stool; h.go(0.05); });
+  it('is played by whoever sits at it, with the mouse free, until they get up', () => {
+    expect(h.p.mouse).toBe(true); expect(h.playing).toBe(true); expect(h.unlocks).toBe(1); expect(h.me.hold!.what).toBe('piano'); expect(h.act('drop')).toEqual([false]);
+    h.input.taken!('Escape', true, false); expect([h.me.seat, h.me.hold, h.playing, h.p.busy, h.locks]).toEqual([null, null, false, false, 1]);
+  });
+  it('sounds a note from press to release, once however long it is held, and lets the others hear it', () => {
+    const { taken } = h.input; expect([taken!(key, true, false), taken!(key, true, true), taken!('Enter', true, false)]).toEqual([true, true, false]); expect(h.struck).toEqual([n]); expect([...h.lit]).toEqual([n]);
+    taken!(key, false, false); expect(h.off).toBe(1); expect(h.lit.size).toBe(0); h.go(0.1); expect(h.sent.map(([a, hard]) => [a, hard > 0])).toEqual([[n, true], [n, false]]); h.go(0.2); expect(h.sent).toHaveLength(2);
+  });
+  it('is silent once they have left, and gives the keys back', () => { h.input.taken!(key, true, false); h.me.seat = null; h.go(0.05); expect(h.off).toBe(1); expect(h.input.taken!(key, true, false)).toBe(false); });
+  it('plays a tune to its end, or until a key is touched, or the tune is chosen again', () => {
+    h.piano.tune(0); h.go(3); expect(h.struck.length).toBeGreaterThan(2); h.piano.tune(0); expect(h.lit.size).toBe(0); const had = h.struck.length; h.go(3); expect(h.struck).toHaveLength(had);
+    h.piano.tune(1); h.go(2); h.input.taken!(key, true, false); const then = h.struck.length; expect([...h.lit]).toEqual([n]); h.go(3); expect(h.struck).toHaveLength(then);
+  });
+  it('is heard from the others too, a little late and in order', () => { h.p.hearNotes(1, [[60, 1, 0], [64, 1, 200], [60, 0, 300]]); expect(h.struck).toEqual([]); vi.advanceTimersByTime(100); expect(h.struck).toEqual([60]); vi.advanceTimersByTime(400); expect(h.struck).toEqual([60, 64]); expect(h.off).toBe(1); h.p.hearNotes(9, [[60, 1, 0]]); });
+});
+
+describe('the cards', () => {
+  const sit = (x: House): void => { x.me.seat = near; x.go(0.05); };
+  it('are dealt to whoever sits down alone, and played by the keys', () => {
+    sit(h); expect(h.p.eyes).toBe(true); expect(h.chooser).toMatchObject({ name: 'Twenty-one', confirm: 'Deal' }); h.act('interact'); const t = h.tables.at(-1)![0]; expect(t.hand).toBe(1); expect(t.sides[1]!.cards).toHaveLength(2); expect(t.sides[0]).toBeNull();
+    for (let i = 0; i < 9 && h.tables.at(-1)![0].turn === 1; i++) h.act('use'); expect(h.tables.at(-1)![0].sides[1]!.won).not.toBeNull(); expect(h.chooser!.confirm).toBe('Deal'); h.act('back'); expect(h.me.got).toBe(1); h.go(0.05); expect([h.p.busy, h.chooser]).toEqual([false, null]);
+  });
+  it('are asked of the host by a guest, and only what may be played', () => { const g = house(true, false); g.me.seat = near; g.go(0.05); g.p.hearTable({ hand: 0, sides: [null, { cards: [], done: true, chips: 100, bet: 0, won: null }], house: [], hidden: false, turn: -1 }); g.act('use', 'drop'); expect(g.asked).toEqual([]); g.act('interact'); expect(g.asked).toEqual([MOVES.indexOf('deal')]); expect(g.tables).toEqual([]); });
+  it('are dealt by the host for a guest who sits there, and for nobody who does not', () => {
+    h = house(true, true); h.players[1].seat = far; h.go(0.05); h.tables.length = 0; h.p.asked(2, MOVES.indexOf('deal')); expect(h.tables).toEqual([]); h.p.asked(1, MOVES.indexOf('deal')); expect(h.tables.at(-1)![0].sides[0]!.cards).toHaveLength(2);
+    h.p.arrived(2); expect(h.tables.at(-1)![1]).toBe(2); h.players[1].present = false; h.go(0.05); expect(h.tables.at(-1)![0].sides).toEqual([null, null]);
+  });
+  it('stay on the table as they lie when the host changes', () => { h = house(true, false); h.players[1].seat = far; const t: Table = { hand: 5, sides: [{ cards: [3, 4], done: false, chips: 70, bet: 10, won: null }, null], house: [20, 30], hidden: true, turn: 0 }; h.p.hearTable(t); h.go(0.05); h.session.isHost = true; h.go(0.05); h.p.asked(1, MOVES.indexOf('hit')); const now = h.tables.at(-1)![0]; expect(now.hand).toBe(5); expect(now.sides[0]!.cards.slice(0, 2)).toEqual([3, 4]); expect(now.sides[0]!.cards).toHaveLength(3); expect(new Set([...now.sides[0]!.cards, ...now.house]).size).toBe(3 + now.house.length); });
+});
+
+describe('leaving the room', () => {
+  it('empties their hands and forgets what was held out', () => { h.me.hold = glass(); h.players[1].x = 0; h.players[1].z = -1; h.p.give(); toBar(); h.p.empty(); expect([h.me.hold, h.p.busy, h.p.saying]).toEqual([null, false, {}]); });
+});
+describe('what is held, told to the others', () => {
+  it('comes out as it went in', () => { for (const x of [glass({ left: 0.5, sip: 0.4 }), { what: 'book', which: 1 }, { what: 'mix', which: 1, t: 1.5 }, { what: 'snack', which: 0, left: 0.25, bite: 0.5 }] as Hold[]) expect(hearHold(tellHold(x), null)).toEqual(x); expect(hearHold(tellHold(null), glass())).toBeNull(); });
+  it('is nothing when it makes no sense, and goes on smoothly when it is only a little off', () => { for (const bad of [[1, 99, 1], [2, 99], [5, 99, 1], [9], []]) expect(hearHold(bad, null)).toBeNull(); expect(hearHold([1, 0, 5, 0.6, -1], glass({ sip: 0.5 }))).toMatchObject({ left: 1, sip: 0.5 }); expect(hearHold([1, 0, 1, 0.9, -1], glass({ sip: 0.5 }))).toMatchObject({ sip: 0.9 }); });
+});
+
+describe('served where they sit', () => {
+  it('a drink on the bar\'s own stools and a book in the wing chair, and nothing anywhere else', () => {
+    h.me.seat = seat(ARCH.x + 0.5, GROUND_FLOOR.z0 + 0.8); expect(h.act('use')).toEqual([true]); expect(h.chooser!.confirm).toBe('Order'); h.act('back'); h.me.seat = wing; h.act('use'); expect(h.chooser!.name).toBe(BOOKS[0].title); h.act('back'); h.me.seat = seat(ARCH.x + 5, 0); expect(h.act('use')).toEqual([false]); expect(h.p.busy).toBe(false);
+  });
+  it('and somebody by the shelf who looks at a chair is offered the chair', () => { h.me.x = SHELVES.x + 1; h.me.z = SHELVES.z; const chair = seat(SHELVES.x + 2, SHELVES.z), shelf = Math.atan2(h.me.x - SHELVES.x, 0); h.look = shelf; expect(h.p.prompt(chair)!.text).toBe('Take a book'); h.look = shelf + Math.PI; expect(h.p.prompt(chair)).toBeNull(); });
+  it('with the last thing they had already chosen', () => { toBar(); h.me.hold = glass({ which: MENUS.order[2].which }); h.act('interact'); expect(h.chooser!.name).toBe(DRINKS[MENUS.order[2].which].name); });
+});
+describe('the view of it', () => {
+  const from = new Vector3(), at = new Vector3();
+  it('is their own eyes for a book and the cards, close up at the counters, and otherwise left alone', () => {
+    expect(h.p.shot(from, at)).toBe(false); toBar(); h.act('interact'); expect(h.p.shot(from, at)).toBe(true); expect(from.distanceTo(at)).toBeLessThan(1.5); expect(from.z).toBeGreaterThan(GROUND_FLOOR.z0); expect(from.z).toBeLessThan(h.me.z); expect(at.y).toBeGreaterThan(0.9); h.act('back');
+    h.up = true; for (const [spot, text] of [[COFFEE_BAR, 'coffee'], [POPCORN, 'cart']] as const) { h.me.x = spot.x; h.me.z = spot.z - 0.6; h.me.floor = 4; h.act('interact'); expect(h.p.shot(from, at), text).toBe(true); expect(from.y).toBeGreaterThan(5); expect(from.y).toBeLessThan(6.2); expect(at.y).toBeLessThan(from.y); expect(from.distanceTo(at)).toBeLessThan(2.5); expect(h.p.facing).toBe(0); h.act('back'); } h.me.floor = 0;
+    for (const s of [near, far]) { h.me.seat = s; h.go(0.05); expect(h.p.shot(from, at)).toBe(true); expect(Math.sign(from.z - at.z)).toBe(Math.sign(s.z - CARDS.z)); expect(from.y).toBeGreaterThan(at.y); }
+    h.me.seat = null; h.go(0.05); h.me.hold = { what: 'book', which: 0 }; h.me.yaw = 0; h.act('use'); h.p.shot(from, at); expect(at.z).toBeCloseTo(from.z + 1); expect(at.x).toBeCloseTo(from.x);
+  });
+});
+describe('what is held out to them', () => {
+  it('is shown while it lasts, and not to somebody whose hands are busy', () => {
+    const show = (): string | null => { h.p.place3d(null as never, 0.05); return h.offer; }; h.players[1].x = 0; h.players[1].z = -1; h.players[1].hold = glass(); expect(show()).toBeNull(); h.p.hearGiving(1, [0, 3]); expect(show()).toMatch(/^Take the /); toBar(); h.players[1].x = h.me.x; h.players[1].z = h.me.z + 1; h.act('interact'); expect(show()).toBeNull(); h.act('back'); expect(show()).not.toBeNull(); h.p.hearGiving(1); expect(show()).toBeNull(); h.p.hearGiving(1, [0, 4]); h.p.gone(1); expect(show()).toBeNull();
+  });
+  it('is told on the screen as something they can give', () => { h.me.hold = glass(); h.go(0.05); expect(h.holding).toEqual(['Sip', 'glass', 'Put it down', '']); h.players[2].x = 0; h.players[2].z = -1; h.go(0.05); expect(h.holding[3]).toBe('Give to Cat'); h.p.give(); h.go(0.05); expect(h.holding[3]).toBe('Keep it'); h.act('drop'); h.go(0.05); expect(h.holding[0]).toBeNull(); });
+});

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeNet, FakePeer, FakeStudio, FakeStudios, type Browser, type FakeConn } from './fake-net';
 import type { Session as SessionType, SessionEvents } from '../src/net/session';
-import { pickFree, type Reel } from '../src/net/protocol';
+import { emptyTable } from '../src/play/cards';
+import { pickFree, PROTOCOL, type Reel } from '../src/net/protocol';
 
 vi.mock('../src/net/relay', () => ({ iceServers: () => Promise.resolve([]), hasRelay: () => false }));
 vi.mock('../src/net/broker', async () => {
@@ -49,11 +50,11 @@ function player(name: string, want: number): Player {
     assigned: (i) => p.log.push(`assigned ${i}`),
     roster: (g) => { p.roster = [...g].sort((a, b) => a - b); p.log.push(`roster ${p.roster.join(',')}`); },
     state: (st) => p.seen.set(st.i, { at: Date.now(), x: st.x }),
-    screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: () => {}, channel: (i) => { p.channel = i; }, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: () => {}, unshare: () => {},
+    screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: (on) => { p.log.push(`show ${on}`); }, channel: (i) => { p.channel = i; }, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: (by, text) => { p.log.push(`chat ${by} ${text}`); }, unshare: () => { p.log.push('unshare'); },
     arrived: (i) => p.s.tellReel(p.reel, [], i), reel: (r) => { p.reel = r; }, ask: (by, ask) => p.log.push(`ask ${by} ${ask.do}`), cue: (by, mark, ok) => p.log.push(`cue ${by} ${mark} ${ok}`), ownTime: () => p.log.push('own time'),
     changed: () => {},
     note: (t) => { if (t) p.log.push(`note ${t}`); },
-    notes: () => {}, play: () => {}, table: () => {}, closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
+    notes: (by, n) => { p.log.push(`played ${by} ${n.length}`); }, play: (by, move) => { p.log.push(`move ${by} ${move}`); }, table: (t) => { p.log.push(`table ${t.hand}`); }, closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
   };
   const real = globalThis.setInterval;
   globalThis.setInterval = ((f: () => void, ms: number) => real(() => { if (!p.asleep) f(); }, ms)) as typeof setInterval;
@@ -512,4 +513,148 @@ describe('a tab that slept', () => {
     settled([a, b, c], 0, [0, 1, 2]);
     hearing([a, b, c]);
   });
+});
+
+describe('what is said in a room', () => {
+  const news = (p: Player, from: number, what: RegExp): string[] => p.log.slice(from).filter((l) => what.test(l));
+  it('reaches everyone else once, whoever says it, and never its own speaker', async () => {
+    const all = await room(), from = all.map((p) => p.log.length);
+    all.forEach((p) => { p.s.say(`hello from ${p.name}`); p.s.playNotes([[60, 1, 0]]); });
+    await run(200);
+    expect(all.map((p, i) => news(p, from[i], /^chat/).sort())).toEqual([
+      ['chat 1 hello from B', 'chat 2 hello from C'], ['chat 0 hello from A', 'chat 2 hello from C'], ['chat 0 hello from A', 'chat 1 hello from B'],
+    ]);
+    expect(all.map((p, i) => news(p, from[i], /^played/).sort())).toEqual([['played 1 1', 'played 2 1'], ['played 0 1', 'played 2 1'], ['played 0 1', 'played 1 1']]);
+  });
+  it('is not believed when a guest says it in the name of another', async () => {
+    const [a, b, c] = await room(), from = [a, c].map((p) => p.log.length);
+    for (const m of [{ t: 'chat', by: 2, text: 'not me' }, { t: 'notes', by: 2, n: [[60, 1, 0]] }, { t: 'swap', from: 2, to: 5 }, { t: 'state', s: { i: 2, x: 99, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 } }, { t: 'media', by: 2, id: '' }, { t: 'share', on: true, by: 2 }, { t: 'leave', i: 2 }, { t: 'lock', on: true }]) b.link().send(m);
+    await run(500);
+    for (const [p, at] of [[a, from[0]], [c, from[1]]] as const) expect(news(p, at, /^(chat|played|roster|table)/), p.name).toEqual([]);
+    expect(c.s.me).toBe(2); expect(a.seen.get(2)!.x).toBe(2); expect(a.s.locked).toBe(false);
+    settled([a, b, c], 0, [0, 1, 2]);
+  });
+  it('about the television and the film is told to all, and to whoever comes later', async () => {
+    const [a, b, c] = await room();
+    b.s.setShow(true); await run(100); expect(c.log).not.toContain('show true');
+    a.s.setShow(true); c.s.setChannel(6); await run(200);
+    expect(b.log).toContain('show true'); expect(c.log).toContain('show true'); expect([a.channel, b.channel]).toEqual([6, 6]);
+    const d = player('D', 3); d.s.join(a.s.code); await run(2000);
+    expect(d.log).toContain('show true'); expect(d.channel).toBe(6);
+  });
+  it('about the cards goes to the host, and the table from the host alone', async () => {
+    const [a, b, c] = await room(), table = { ...emptyTable(), hand: 4 };
+    b.s.askPlay(2); a.s.askPlay(1); b.s.showTable({ ...table, hand: 9 }); await run(100);
+    expect(news(a, 0, /^move/)).toEqual(['move 1 2']); expect(news(c, 0, /^(move|table)/)).toEqual([]);
+    a.s.showTable(table, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^table/))).toEqual([['table 4'], []]);
+    a.s.showTable(table); await run(100); expect(news(c, 0, /^table/)).toEqual(['table 4']);
+  });
+});
+
+describe('who may show their screen', () => {
+  const stream = (name: string): MediaStream => ({ name }) as unknown as MediaStream;
+  const shown = (p: Player): string | null => (p.screen as { name: string } | null)?.name ?? null;
+  it('is everyone, until the host locks it, which also ends a guest\'s', async () => {
+    const [a, b, c] = await room();
+    b.s.setLock(true); expect(b.s.locked).toBe(false);
+    b.s.startShare(stream('film')); await run(1500); expect([shown(a), shown(c)]).toEqual(['film', 'film']);
+    a.s.setLock(true); await run(500);
+    expect([shown(a), shown(c)]).toEqual([null, null]); expect(b.log).toContain('unshare'); expect(b.studio.myFilm).toBeNull();
+    expect([a, b, c].map((p) => p.s.mayShare)).toEqual([true, false, false]);
+    b.s.startShare(stream('again')); b.link().send({ t: 'share', on: true, by: 1 }); await run(1000); expect([shown(a), shown(c)]).toEqual([null, null]);
+    const d = player('D', 3); d.s.join(a.s.code); await run(2000); expect(d.s.mayShare).toBe(false);
+    a.s.setLock(false); await run(200); expect(b.s.mayShare).toBe(true);
+  });
+  it('leaves a host\'s own screen on when it is locked, and stops only a guest\'s when asked', async () => {
+    const [a, b] = await room();
+    a.s.startShare(stream('film')); await run(1000); a.s.setLock(true); a.s.endShare(); await run(500); expect(shown(b)).toBe('film');
+    a.s.stopShare(); await run(500); expect(shown(b)).toBeNull(); expect(a.studio.myFilm).toBeNull();
+    a.s.setLock(false); await run(200); b.s.startShare(stream('theirs')); await run(1000); expect(shown(a)).toBe('theirs');
+    b.s.endShare(); await run(300); expect(shown(a)).toBe('theirs'); a.s.endShare(); await run(500); expect(shown(a)).toBeNull(); expect(b.log).toContain('unshare');
+  });
+  it('goes dark for everybody when the one showing leaves', async () => {
+    const [a, b, c] = await room();
+    b.s.startShare(stream('film')); await run(1500); b.s.close(); await run(1000);
+    expect([shown(a), shown(c)]).toEqual([null, null]);
+  });
+});
+
+describe('the door', () => {
+  it('says so when there is no such room, no way to it, or no server at all', async () => {
+    const [a] = await room(), b = player('B2', 4), c = player('C2', 5), d = player('D2', 6);
+    b.s.join('ZZZZ'); await run(15000); expect(b.closed).toBe('There is no room ZZZZ'); expect(b.s.online).toBe(false);
+    a.peer().crashed = true; c.s.join(a.s.code); await run(30000); expect(c.closed).toContain('Nobody answered');
+    net.up.clear(); d.s.join(a.s.code); await run(9000); expect(d.closed).toContain('Could not reach the connection server');
+  });
+  it('is shut when the house is full', async () => {
+    const a = player('H', 0), code = await new Promise<string>((resolve) => { void a.s.host(0).then(resolve); void run(100); });
+    for (let i = 1; i < CAST; i++) player(`G${i}`, i).s.join(code);
+    await run(5000); expect(a.roster).toHaveLength(CAST);
+    const late = player('L', 3); late.s.join(code); await run(3000);
+    expect(late.closed).toBe('The house is full'); expect(a.roster).toHaveLength(CAST);
+  });
+  it('gives a guest who is taken to nobody else, and lets them choose again', async () => {
+    const [a, b] = await room(), late = player('L', 5); late.s.join(a.s.code);
+    for (let t = 0; t < 2000 && !late.log.some((l) => l.startsWith('door')); t += 5) await run(5);
+    late.link().send({ t: 'pick', v: PROTOCOL, i: 1, k: 'somebody-else-entirely', name: 'Thief' }); await run(500);
+    expect(a.s.nameOf(1)).toBe('B'); expect(b.s.me).toBe(1);
+  });
+  it('turns away a game of another version, and tells it why', async () => {
+    const [a] = await room(), Raw = net.peerClass({ offline: false }), peer = new Raw({ host: 'own' }); await run(50);
+    const conn = peer.connect(`midnight-movie-club-${a.s.code}`), heard: { t: string }[] = []; conn.on('data', (d) => heard.push(d as { t: string })); await run(100);
+    conn.send({ t: 'pick', v: PROTOCOL - 1, i: 5, k: 'k'.repeat(20), name: 'Old' }); await run(100);
+    expect(heard.map((m) => m.t)).toEqual(['hello', 'mismatch']); expect(a.roster).toEqual([0, 1, 2]);
+  });
+  it('tells the others who comes and goes while they are still choosing', async () => {
+    const [a, , c] = await room(), late = player('L', 5); late.s.pick = () => {};
+    late.s.join(a.s.code); await run(1000); expect(late.log.at(-1)).toBe('door 0,1,2'); expect(late.s.me).toBe(-1);
+    c.s.close(); await run(500); expect(late.log.at(-1)).toBe('door 0,1');
+    a.s.close(); await run(1000); expect(late.closed).not.toBe('');
+  });
+});
+
+describe('changing guest', () => {
+  it('is refused for one who is taken or does not exist, and then changes nothing', async () => {
+    const all = await room(), [a, b] = all;
+    b.s.change(2); b.s.change(CAST); a.s.change(1); await run(500);
+    expect(all.map((p) => p.s.me)).toEqual([0, 1, 2]); settled(all, 0, [0, 1, 2]);
+  });
+  it('takes the host\'s chair along with the host', async () => {
+    const all = await room(); all[0].s.change(8); await run(500);
+    expect(all.map((p) => p.s.me)).toEqual([8, 1, 2]); settled(all, 8, [1, 2, 8]); await run(3000); hearing(all);
+  });
+});
+
+describe('leaving', () => {
+  it('leaves nothing behind: no name, room, seat or line', async () => {
+    const [a, b, c] = await room(), peer = b.peer(); b.s.close(); await run(1000);
+    expect({ me: b.s.me, host: b.s.hostIndex, online: b.s.online, isHost: b.s.isHost, locked: b.s.locked }).toEqual({ me: -1, host: -1, online: false, isHost: false, locked: false });
+    expect(peer.destroyed).toBe(true); expect(b.s.nameOf(0)).toBe('Guest'); settled([a, c], 0, [0, 2]);
+    const from = a.log.length; b.s.say('still here?'); b.s.sendState({ i: 1, x: 5, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 }); await run(500); expect(a.log.slice(from)).toEqual([]);
+  });
+});
+
+describe('a guest who is choosing', () => {
+  it('is told to refresh when the host never answers their choice', async () => {
+    const [a] = await room(), late = player('L', 5), { pick } = late.s; late.s.pick = () => {}; late.s.join(a.s.code); await run(1000); a.asleep = true; a.peer().conns.forEach((c) => { c.cut = true; }); pick.call(late.s, 5); await run(9000); expect(late.closed).toContain('different version');
+  });
+});
+describe('everybody\'s voice', () => {
+  it('stops for a guest who leaves, and for the others of that guest', async () => {
+    studios.up = false; const all = await room(), [a, b, c] = all; for (const p of all) p.s.setVoice({ name: p.name, getAudioTracks: () => [] } as never); await run(3000); expect(all.map((p) => [...p.voices.keys()].sort())).toEqual([[1, 2], [0, 2], [0, 1]]);
+    b.s.close(); await run(1000); expect(b.voices.size).toBe(0); expect([[...a.voices.keys()], [...c.voices.keys()]]).toEqual([[2], [0]]);
+  });
+});
+describe('a screen shared while the host changes', () => {
+  const film = { name: 'film' } as unknown as MediaStream;
+  it('goes dark for all, and only whoever shared it is told that it stopped', async () => {
+    const all = await room(), [a, b, c] = all; b.s.startShare(film); await run(1500); expect([a.screen, c.screen]).toEqual([film, film]);
+    a.s.giveHost(2); await run(6000); settled(all, 2, [0, 1, 2]); expect(all.map((p) => p.screen)).toEqual([null, null, null]); expect(b.studio.myFilm).toBeNull();
+    expect(all.map((p) => p.log.filter((l) => l === 'unshare').length)).toEqual([0, 1, 0]);
+    b.s.startShare(film); await run(1500); expect([a.screen, c.screen]).toEqual([film, film]);
+  });
+});
+describe('a name', () => {
+  it('goes with whoever leaves, so that nobody later wears it', async () => { const [a, b, c] = await room(); b.s.close(); await run(1000); expect([a, c].map((p) => p.s.nameOf(1))).toEqual(['Guest', 'Guest']); });
+  it('goes too when somebody does not come back after a change of host', async () => { const [a, b, c] = await room(); a.s.giveHost(1); net.cut(c.browser, true); await run(26000); expect([a, b].map((p) => p.s.nameOf(2))).toEqual(['Guest', 'Guest']); settled([a, b], 1, [0, 1]); });
 });
