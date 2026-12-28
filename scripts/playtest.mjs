@@ -68,15 +68,17 @@ const step = async (what, act, wanted, seconds = 12) => {
   const news = wrong.slice(before);
   if (!ok || news.length) failed++;
   console.log(`${ok && !news.length ? 'ok  ' : 'FAIL'} ${what} (${((Date.now() - from) / 1000).toFixed(1)} s)${ok ? '' : `\n     never true: ${wanted}${why && ` (${why.split('\n')[0]})`}`}${news.map((n) => `\n     ${n}`).join('')}`);
+  if (!ok) console.log(`     how it stood: ${await ask(HOW).catch((e) => e.message)}`);
   if (!ok) { mkdirSync('playtest', { recursive: true }); const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); writeFileSync(`playtest/${what.replace(/\W+/g, '-')}.jpg`, Buffer.from(shot.data, 'base64')); }
   return ok;
 };
 const stand = (x, z, yaw) => ask(`(g.player.standAt(${x}, ${z}, ${yaw}), g.view.yaw = ${yaw} + Math.PI, true)`);
 const nothing = async () => {};
+const HOW = "JSON.stringify({ state: g?.state.current, walk: Boolean(g?.walk), level: g?.level, name: document.querySelector('.arrival-field')?.value, focus: document.activeElement?.className || document.activeElement?.tagName, mouse: Boolean(document.pointerLockElement), at: g && [g.player.x, g.player.z].map((n) => Math.round(n * 10) / 10), frame: g?.engine.time })";
 
 const arrive = async () => {
-  await step('E does not open it to somebody without a name', () => press('KeyE'), "g.state.current === 'title' && document.querySelector('.arrival-note').textContent.includes('Write your name')");
-  await step('a name is typed without the keys doing anything', async () => { await ask("(document.querySelector('.arrival-field').focus(), true)"); for (const c of 'EDNA') await press(`Key${c}`); await press('Enter'); }, "g.state.current === 'title' && document.querySelector('.arrival-field').value === 'edna'");
+  await step('E does not open it to somebody without a name', () => press('KeyE'), "g.state.current === 'title' && document.querySelector('.arrival-note').textContent.includes('Write your name') && document.activeElement.className === 'arrival-field'");
+  await step('a name is typed without the keys doing anything', async () => { for (const c of 'EDNA') await press(`Key${c}`); await press('Enter'); }, "g.state.current === 'title' && document.querySelector('.arrival-field').value === 'edna'");
   const was = await ask('g.player.character.name');
   await step('another guest is chosen', () => press('ArrowRight'), `g.player.character.name !== ${JSON.stringify(was)}`);
   return step('E opens the door and walks in', () => press('KeyE'), "g.state.current === 'room' && !g.walk", 30);
@@ -86,7 +88,7 @@ await send('Runtime.enable'); await send('Page.enable'); await send('Network.ena
 await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 if (soft) await send('Emulation.setDeviceMetricsOverride', { width: 384, height: 216, deviceScaleFactor: 1, mobile: false });
 let from;
-const doors = await step('the house loads and shows its door', () => send('Page.navigate', { url }), "g.state.current === 'title' && !document.querySelector('#loading:not(.gone)')", LOAD / PATIENCE);
+const doors = await step('the house loads and shows its door', () => send('Page.navigate', { url }), "g.state.current === 'title' && !document.querySelector('#loading:not(.gone)') && getComputedStyle(document.querySelector('.arrival')).opacity === '1'", LOAD / PATIENCE);
 if (doors && await arrive()) {
   await step('the hall is what is there', nothing, "g.level === 'hall' && Number.isFinite(g.player.x) && Number.isFinite(g.player.z)");
   await stand(1, 1.5, Math.PI); from = await ask('g.player.z');
