@@ -988,7 +988,7 @@ const session = new Session(players.length, {
   },
   voice: (i, stream) => { if (stream) voice.attach(i, stream, voiceOf(i)); else voice.detach(i); },
   chat: (by, text) => chat.add(nameOf(by), text),
-  unshare: () => { if (share.own) share.stop(); hud.say('The host ended your screen share'); },
+  unshare: (by) => { if (share.own) share.stop(); hud.say(by === 'host' ? 'The host ended your screen share' : 'Your screen share stopped when the room was lost · share it again'); },
   changed: () => { netLine(); listPeople(); session.setShow(showOn); },
   state: (s) => {
     const p = players[s.i];

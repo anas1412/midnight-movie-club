@@ -41,7 +41,7 @@ export interface SessionEvents {
   notes(by: number, n: [number, number, number][]): void;
   play(by: number, move: number): void;
   table(table: Table): void;
-  unshare(): void;
+  unshare(by: 'host' | 'lost line'): void;
   changed(): void;
   arrived(i: number): void;
   reel(reel: Reel | null, next: Clip[]): void;
@@ -568,10 +568,11 @@ export class Session {
 
   private readmit(i: number, conn: DataConnection): void {
     const old = this.links.get(i);
-    this.links.set(i, conn);
-    this.heard.set(i, Date.now());
+    this.links.delete(i);
     old?.close();
     if (this.sharer === i) this.shareEnded(i);
+    this.links.set(i, conn);
+    this.heard.set(i, Date.now());
     this.welcome(i, conn, [...this.everyone].filter((g) => g !== i));
     this.ids.set(i, conn.peer);
     this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
@@ -745,7 +746,7 @@ export class Session {
       this.endCalls();
       if (data.by === this.me) this.studio.sendFilm(null);
       this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
-      if (data.by === this.me) this.on.unshare(); else this.on.screen(null);
+      if (data.by === this.me) this.on.unshare('host'); else this.on.screen(null);
     }
   }
 
@@ -788,7 +789,7 @@ export class Session {
     if (this.stream && !wasSharing) this.on.screen(null);
     if (wasSharing) this.studio.sendFilm(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
-    if (wasSharing) this.on.unshare();
+    if (wasSharing) this.on.unshare('lost line');
     this.expected = new Set(this.here.filter((i) => i !== me));
     this.everyone = new Set([me]);
     this.on.roster(this.here);

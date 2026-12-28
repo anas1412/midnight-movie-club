@@ -24,8 +24,9 @@ if (since) {
   for (const f of changed.keys()) if (SEEN.test(f)) { console.log(`${f}: is looked at in the playtest, not measured here`); changed.delete(f); }
   if (!changed.size) { console.log('No logic has changed'); process.exit(0); }
 }
+const from = option('from', 0), to = option('to', Infinity);
 const files = since ? [...changed.keys()] : args.filter((a) => !a.startsWith('--')), most = option('most', 30), floor = option('floor', 0);
-if (!files.length || files.some((f) => !existsSync(f))) { console.error('npm run mutate -- <source file>... [--most=30] [--floor=80]\nnpm run mutate -- --since=<commit> [--most=30] [--floor=80]'); process.exit(2); }
+if (!files.length || files.some((f) => !existsSync(f))) { console.error('npm run mutate -- <source file>... [--most=30] [--floor=80] [--from=<line>] [--to=<line>]\nnpm run mutate -- --since=<commit> [--most=30] [--floor=80]'); process.exit(2); }
 
 function mutantsOf(file) {
   const code = readFileSync(file, 'utf8'), out = [], textual = (n) => n.type === 'TemplateLiteral' || (n.type === 'Literal' && typeof n.value === 'string');
@@ -50,10 +51,11 @@ function sample(list, n) {
   return Array.from({ length: n }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / n)]);
 }
 
-const naming = (file) => readdirSync('tests').filter((t) => t.endsWith('.test.ts')).map((t) => `tests/${t}`).filter((t) => {
-  const code = readFileSync(t, 'utf8'), path = `../${file.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\.ts$/, '')}'`;
-  return code.includes(path);
-});
+const withHelpers = (test) => { const code = readFileSync(test, 'utf8'); return [code, ...[...code.matchAll(/from '\.\/([\w-]+)'/g)].map(([, name]) => `tests/${name}.ts`).filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8'))].join('\n'); };
+const naming = (file) => {
+  const path = `../${file.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\.ts$/, '')}'`;
+  return readdirSync('tests').filter((t) => t.endsWith('.test.ts')).map((t) => `tests/${t}`).filter((t) => withHelpers(t).includes(path));
+};
 
 function worker(file) {
   const child = fork('scripts/mutate-worker.mjs', [resolve(file).replaceAll('\\', '/'), ...naming(file)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
@@ -67,7 +69,7 @@ function worker(file) {
 
 let failed = false;
 for (const file of files) {
-  const all = mutantsOf(file).filter((m) => !since || changed.get(file).has(m.line)), chosen = sample(all, most), queue = [...chosen], missed = [];
+  const all = mutantsOf(file).filter((m) => (!since || changed.get(file).has(m.line)) && m.line >= from && m.line <= to), chosen = sample(all, most), queue = [...chosen], missed = [];
   let endless = 0;
   if (!all.length) { console.log(`${file}: nothing in it to break`); continue; }
   const first = worker(file), state = await first.ready;
@@ -78,6 +80,8 @@ for (const file of files) {
     await w.ready;
     for (let m = queue.shift(); m; m = queue.shift()) {
       const said = await w.ask(m, SPARE + state.took * SLOWER);
+      if (said?.wrong) throw new Error(said.wrong);
+      if (process.env.MUTATE_LOG) console.log(m.line, said ? (said.passed ? 'missed' : 'caught') : 'never ended');
       if (said?.passed) missed.push(m);
       if (!said) { endless++; w = worker(file); await w.ready; }
     }

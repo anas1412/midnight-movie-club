@@ -91,11 +91,12 @@ export class Arrival {
   show(on: boolean): void {
     if (this.root.classList.contains('on') === on) return;
     this.root.classList.toggle('on', on);
-    if (!on) this.field.blur();
+    if (!on) { this.asked = false; this.field.blur(); }
   }
 
   place(camera: Camera, places: ArrivalPlaces): void {
     if (!this.root.classList.contains('on')) return;
+    if (this.asked && !this.writing) this.field.focus();
     const put = (e: HTMLElement, x: number, y: number, z: number, how: string): [number, number] => {
       at.set(x, y, z).project(camera);
       const px = ((at.x + 1) / 2) * innerWidth, py = ((1 - at.y) / 2) * innerHeight;

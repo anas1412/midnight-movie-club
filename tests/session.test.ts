@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeNet, FakePeer, FakeStudio, FakeStudios, type Browser, type FakeConn } from './fake-net';
-import type { Session as SessionType, SessionEvents } from '../src/net/session';
+import type { FakeNet, FakeStudios } from './fake-net';
+import { CAST, house, run, type House, type Player } from './fake-room';
 import { emptyTable } from '../src/play/cards';
-import { pickFree, PROTOCOL, type Reel } from '../src/net/protocol';
+import { PROTOCOL, type Reel } from '../src/net/protocol';
 
 vi.mock('../src/net/relay', () => ({ iceServers: () => Promise.resolve([]), hasRelay: () => false }));
 vi.mock('../src/net/broker', async () => {
@@ -16,68 +16,11 @@ vi.mock('../src/net/broker', async () => {
   };
 });
 
-const { Session } = await import('../src/net/session');
-
-const CAST = 9;
-
-interface Player {
-  name: string;
-  s: SessionType;
-  log: string[]; channel: number;
-  closed: string;
-  roster: number[];
-  seen: Map<number, { at: number; x: number }>;
-  asleep: boolean;
-  browser: Browser;
-  studio: FakeStudio;
-  screen: unknown;
-  voices: Map<number, unknown>;
-  x: number;
-  reel: Reel | null;
-  peer(): FakePeer;
-  link(): FakeConn;
-}
-
 let net: FakeNet;
 let studios: FakeStudios;
 let players: Player[];
-
-function player(name: string, want: number): Player {
-  const p = { name, log: [], channel: -1, closed: '', roster: [], seen: new Map(), asleep: false, browser: { offline: false }, studio: new FakeStudio(studios), reel: null, screen: null, voices: new Map(), x: want } as unknown as Player;
-  const Peer = net.peerClass(p.browser);
-  const ev: SessionEvents = {
-    door: (taken, refused) => { p.log.push(`door ${taken.join(',')}${refused ? ' refused' : ''}`); p.s.pick(taken.includes(want) ? pickFree(taken, CAST) : want); },
-    assigned: (i) => p.log.push(`assigned ${i}`),
-    roster: (g) => { p.roster = [...g].sort((a, b) => a - b); p.log.push(`roster ${p.roster.join(',')}`); },
-    state: (st) => p.seen.set(st.i, { at: Date.now(), x: st.x }),
-    screen: (s) => { p.screen = s; }, voice: (i, s) => { if (s) p.voices.set(i, s); else p.voices.delete(i); }, show: (on) => { p.log.push(`show ${on}`); }, channel: (i) => { p.channel = i; }, swapped: (from, to) => { const v = p.voices.get(from); if (v) { p.voices.delete(from); p.voices.set(to, v); } }, chat: (by, text) => { p.log.push(`chat ${by} ${text}`); }, unshare: () => { p.log.push('unshare'); },
-    arrived: (i) => p.s.tellReel(p.reel, [], i), reel: (r) => { p.reel = r; }, ask: (by, ask) => p.log.push(`ask ${by} ${ask.do}`), cue: (by, mark, ok) => p.log.push(`cue ${by} ${mark} ${ok}`), ownTime: () => p.log.push('own time'),
-    changed: () => {},
-    note: (t) => { if (t) p.log.push(`note ${t}`); },
-    notes: (by, n) => { p.log.push(`played ${by} ${n.length}`); }, play: (by, move) => { p.log.push(`move ${by} ${move}`); }, table: (t) => { p.log.push(`table ${t.hand}`); }, closed: (why) => { p.closed = why; p.log.push(`closed ${why}`); },
-  };
-  const real = globalThis.setInterval;
-  globalThis.setInterval = ((f: () => void, ms: number) => real(() => { if (!p.asleep) f(); }, ms)) as typeof setInterval;
-  try { p.s = new Session(CAST, ev, () => Promise.resolve(Peer as never), p.studio); } finally { globalThis.setInterval = real; }
-  p.s.callMe(name);
-  real(() => { if (!p.asleep && p.s.me >= 0) p.s.sendState({ i: p.s.me, x: p.x, z: 0, yaw: 0, seat: -1, gy: 0, gp: 0, y: 0 }); }, 66);
-  const inner = p.s as unknown as { peer: FakePeer; links: Map<number, FakeConn> };
-  p.peer = () => inner.peer;
-  p.link = () => inner.links.get(-1)!;
-  players.push(p);
-  return p;
-}
-
-const run = async (ms: number): Promise<void> => { await vi.advanceTimersByTimeAsync(ms); };
-
-async function room(): Promise<[Player, Player, Player]> {
-  const a = player('A', 0), b = player('B', 1), c = player('C', 2);
-  const code = await new Promise<string>((resolve, reject) => { a.s.host(0).then(resolve, reject); void run(100); });
-  b.s.join(code);
-  c.s.join(code);
-  await run(2000);
-  return [a, b, c];
-}
+let player: House['player'];
+let room: House['room'];
 
 function settled(list: Player[], host: number, roster: number[]): void {
   for (const p of list) {
@@ -94,10 +37,7 @@ function hearing(list: Player[]): void {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  net = FakePeer.net = new FakeNet();
-  studios = new FakeStudios();
-  players = [];
-  Object.assign(globalThis, { window: globalThis, addEventListener: () => {}, document: { addEventListener: () => {}, visibilityState: 'visible' } });
+  ({ net, studios, players, player, room } = house());
 });
 
 afterEach(() => {
@@ -559,7 +499,7 @@ describe('who may show their screen', () => {
     b.s.setLock(true); expect(b.s.locked).toBe(false);
     b.s.startShare(stream('film')); await run(1500); expect([shown(a), shown(c)]).toEqual(['film', 'film']);
     a.s.setLock(true); await run(500);
-    expect([shown(a), shown(c)]).toEqual([null, null]); expect(b.log).toContain('unshare'); expect(b.studio.myFilm).toBeNull();
+    expect([shown(a), shown(c)]).toEqual([null, null]); expect(b.heard(/^unshare/)).toEqual(['unshare host']); expect(b.studio.myFilm).toBeNull();
     expect([a, b, c].map((p) => p.s.mayShare)).toEqual([true, false, false]);
     b.s.startShare(stream('again')); b.link().send({ t: 'share', on: true, by: 1 }); await run(1000); expect([shown(a), shown(c)]).toEqual([null, null]);
     const d = player('D', 3); d.s.join(a.s.code); await run(2000); expect(d.s.mayShare).toBe(false);
@@ -570,7 +510,7 @@ describe('who may show their screen', () => {
     a.s.startShare(stream('film')); await run(1000); a.s.setLock(true); a.s.endShare(); await run(500); expect(shown(b)).toBe('film');
     a.s.stopShare(); await run(500); expect(shown(b)).toBeNull(); expect(a.studio.myFilm).toBeNull();
     a.s.setLock(false); await run(200); b.s.startShare(stream('theirs')); await run(1000); expect(shown(a)).toBe('theirs');
-    b.s.endShare(); await run(300); expect(shown(a)).toBe('theirs'); a.s.endShare(); await run(500); expect(shown(a)).toBeNull(); expect(b.log).toContain('unshare');
+    b.s.endShare(); await run(300); expect(shown(a)).toBe('theirs'); a.s.endShare(); await run(500); expect(shown(a)).toBeNull(); expect(b.heard(/^unshare/)).toEqual(['unshare host']);
   });
   it('goes dark for everybody when the one showing leaves', async () => {
     const [a, b, c] = await room();
@@ -650,7 +590,7 @@ describe('a screen shared while the host changes', () => {
   it('goes dark for all, and only whoever shared it is told that it stopped', async () => {
     const all = await room(), [a, b, c] = all; b.s.startShare(film); await run(1500); expect([a.screen, c.screen]).toEqual([film, film]);
     a.s.giveHost(2); await run(6000); settled(all, 2, [0, 1, 2]); expect(all.map((p) => p.screen)).toEqual([null, null, null]); expect(b.studio.myFilm).toBeNull();
-    expect(all.map((p) => p.log.filter((l) => l === 'unshare').length)).toEqual([0, 1, 0]);
+    expect(all.map((p) => p.heard(/^unshare/))).toEqual([[], ['unshare lost line'], []]);
     b.s.startShare(film); await run(1500); expect([a.screen, c.screen]).toEqual([film, film]);
   });
 });

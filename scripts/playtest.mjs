@@ -77,7 +77,7 @@ const nothing = async () => {};
 const HOW = "JSON.stringify({ state: g?.state.current, walk: Boolean(g?.walk), level: g?.level, name: document.querySelector('.arrival-field')?.value, focus: document.activeElement?.className || document.activeElement?.tagName, mouse: Boolean(document.pointerLockElement), at: g && [g.player.x, g.player.z].map((n) => Math.round(n * 10) / 10), frame: g?.engine.time })";
 
 const arrive = async () => {
-  await step('E does not open it to somebody without a name', () => press('KeyE'), "g.state.current === 'title' && document.querySelector('.arrival-note').textContent.includes('Write your name') && document.activeElement.className === 'arrival-field'");
+  await step('E pressed before the name plate shows opens nothing, and the cursor is in the plate once it does', () => press('KeyE'), "g.state.current === 'title' && document.querySelector('.arrival-note').textContent.includes('Write your name') && document.activeElement.className === 'arrival-field'");
   await step('a name is typed without the keys doing anything', async () => { for (const c of 'EDNA') await press(`Key${c}`); await press('Enter'); }, "g.state.current === 'title' && document.querySelector('.arrival-field').value === 'edna'");
   const was = await ask('g.player.character.name');
   await step('another guest is chosen', () => press('ArrowRight'), `g.player.character.name !== ${JSON.stringify(was)}`);
@@ -87,8 +87,9 @@ const arrive = async () => {
 await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable');
 await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 if (soft) await send('Emulation.setDeviceMetricsOverride', { width: 384, height: 216, deviceScaleFactor: 1, mobile: false });
+await send('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('DOMContentLoaded', () => { const late = document.createElement('style'); late.textContent = '.arrival.on { transition-delay: 1.5s }'; document.head.append(late); })" });
 let from;
-const doors = await step('the house loads and shows its door', () => send('Page.navigate', { url }), "g.state.current === 'title' && !document.querySelector('#loading:not(.gone)') && getComputedStyle(document.querySelector('.arrival')).opacity === '1'", LOAD / PATIENCE);
+const doors = await step('the house loads and shows its door', () => send('Page.navigate', { url }), "g.state.current === 'title' && !document.querySelector('#loading:not(.gone)')", LOAD / PATIENCE);
 if (doors && await arrive()) {
   await step('the hall is what is there', nothing, "g.level === 'hall' && Number.isFinite(g.player.x) && Number.isFinite(g.player.z)");
   await stand(1, 1.5, Math.PI); from = await ask('g.player.z');

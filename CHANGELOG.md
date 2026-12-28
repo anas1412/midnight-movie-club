@@ -2,6 +2,12 @@
 
 What changed in Midnight Movie Club, newest first. Every change goes live at https://midnight-movie-club.vercel.app, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
 
+## 2026-12-28
+
+### Fixed
+- Pressing E at the front door before the name plate had appeared left you unable to write your name until you clicked it. The plate now takes your name as soon as it shows.
+- When your connection dropped while you were sharing your screen, the game said twice that the host had ended it. It now says once that the room was lost, and to share again.
+
 ## 2026-12-26
 
 ### Added

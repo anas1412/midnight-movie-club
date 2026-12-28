@@ -17,6 +17,7 @@ export class FakeConn extends Emitter {
   open = false;
   other: FakeConn | null = null;
   cut = false;
+  reliable = false;
   constructor(public owner: FakePeer, public peer: string) { super(); }
 
   send(data: unknown): void {
@@ -93,6 +94,7 @@ export class FakeNet {
   calls: FakeCall[] = [];
   names = new Map<string, Map<string, FakePeer>>([['own', new Map()], ['public', new Map()]]);
   up = new Set(['own', 'public']);
+  silent = new Set<string>();
   linger = 75000;
   peers: FakePeer[] = [];
   private next = 0;
@@ -148,6 +150,7 @@ export class FakePeer extends Emitter {
   private register(again: boolean): void {
     if (this.destroyed) return;
     const net = FakePeer.net, names = net.names.get(this.broker)!;
+    if (net.silent.has(this.broker)) return;
     if (!net.up.has(this.broker) || this.offline) {
       this.emit('error', { type: 'network' });
       if (again) { this.disconnected = true; this.emit('disconnected', this.id); } else this.destroy();
@@ -192,8 +195,9 @@ export class FakePeer extends Emitter {
     return out;
   }
 
-  connect(dst: string): FakeConn {
+  connect(dst: string, options?: { reliable?: boolean }): FakeConn {
     const conn = new FakeConn(this, dst);
+    conn.reliable = options?.reliable ?? false;
     this.conns.push(conn);
     setTimeout(() => {
       if (this.destroyed || this.offline) return;
