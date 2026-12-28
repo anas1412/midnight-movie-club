@@ -41,7 +41,7 @@ export interface SessionEvents {
   notes(by: number, n: [number, number, number][]): void;
   play(by: number, move: number): void;
   table(table: Table): void;
-  unshare(by: 'host' | 'lost line'): void;
+  unshare(by: 'host' | 'somebody else'): void;
   changed(): void;
   arrived(i: number): void;
   reel(reel: Reel | null, next: Clip[]): void;
@@ -78,6 +78,7 @@ export class Session {
   private mouth: MediaStream | null = null;
   private stream: MediaStream | null = null;
   private sharer = -1;
+  private carried: MediaStream | null = null;
   private film = -1;
   private fromStudio = false;
   private sentTo = new Map<string, MediaConnection>();
@@ -248,7 +249,7 @@ export class Session {
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false;
-    this.asked = false; this.returning = false; this.plan = null; this.heir = -1;
+    this.asked = false; this.returning = false; this.plan = null; this.heir = -1; this.carried = null;
   }
 
   sendState(s: GuestState): void {
@@ -287,8 +288,8 @@ export class Session {
     const x = this.media.get(a), y = this.media.get(b);
     if (x && y) return 'studio';
     if (x === '' || y === '') return 'direct';
-    const since = Math.max(this.met.get(a) ?? 0, this.met.get(b) ?? 0);
-    return Date.now() - since < GRACE ? 'wait' : 'direct';
+    const now = Date.now(), since = Math.max(this.met.get(a) ?? now, this.met.get(b) ?? now);
+    return now - since < GRACE ? 'wait' : 'direct';
   }
 
   private enterStudio(): void {
@@ -383,6 +384,7 @@ export class Session {
   }
 
   startShare(stream: MediaStream): void {
+    if (this.returning) { this.carried = stream; return; }
     if (!this.peer || !this.mayShare) return;
     this.endCalls();
     this.stream = stream; this.sharer = this.me; this.film = this.me; this.fromStudio = false;
@@ -392,11 +394,22 @@ export class Session {
   }
 
   stopShare(): void {
+    if (this.carried) { this.carried = null; this.studio.sendFilm(null); return; }
     if (!this.peer || this.sharer !== this.me) return;
     this.send({ t: 'share', on: false, by: this.me });
     this.endCalls();
     this.studio.sendFilm(null);
     this.stream = null; this.sharer = -1; this.film = -1;
+  }
+
+  private shareAgain(): void {
+    const { carried } = this;
+    if (!carried) return;
+    this.carried = null;
+    const other = !this.isHost && this.film >= 0 && this.film !== this.me;
+    if (this.mayShare && !other) { this.startShare(carried); return; }
+    this.studio.sendFilm(null);
+    this.on.unshare(other ? 'somebody else' : 'host');
   }
 
   private start(epoch: number, b: Broker, id: string | null): Promise<Peer> {
@@ -661,12 +674,12 @@ export class Session {
         this.relay(data, i);
         this.tune();
       }
-      else if (this.sharer === i) this.shareEnded(i);
+      else if (this.sharer === i) this.shareEnded(i, i);
     }
   }
 
-  private shareEnded(by: number): void {
-    for (const conn of this.links.values()) if (conn.open) void conn.send({ t: 'share', on: false, by } satisfies Message);
+  private shareEnded(by: number, knows = -1): void {
+    this.relay({ t: 'share', on: false, by }, knows);
     this.endCalls();
     if (by === this.me) this.studio.sendFilm(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
@@ -714,6 +727,7 @@ export class Session {
       this.on.roster(this.here);
       this.on.changed();
       this.expectOthers(this.epoch);
+      this.shareAgain();
       this.enterStudio();
       this.tune();
       this.askTime();
@@ -774,6 +788,7 @@ export class Session {
 
   private rehome(line: number[], note: string): void {
     const me = this.me, wasSharing = this.sharer === me;
+    if (wasSharing) this.carried = this.stream;
     this.isHost = false;
     this.heir = -1;
     this.asked = false;
@@ -787,9 +802,7 @@ export class Session {
     this.peer?.destroy();
     this.peer = null;
     if (this.stream && !wasSharing) this.on.screen(null);
-    if (wasSharing) this.studio.sendFilm(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
-    if (wasSharing) this.on.unshare('lost line');
     this.expected = new Set(this.here.filter((i) => i !== me));
     this.everyone = new Set([me]);
     this.on.roster(this.here);
@@ -806,7 +819,7 @@ export class Session {
     if (step.act === 'wait') { this.timer = window.setTimeout(() => this.follow(epoch, plan.next(Date.now())), step.ms); return; }
     if (step.act === 'claim') {
       this.claim(epoch).then(
-        () => { if (epoch === this.epoch) { this.returning = false; this.plan = null; this.on.note(''); } },
+        () => { if (epoch === this.epoch) { this.returning = false; this.plan = null; this.on.note(''); this.shareAgain(); } },
         (why: unknown) => { if (why !== 'cancelled') this.follow(epoch, plan.after(why as Outcome, Date.now())); },
       );
       return;

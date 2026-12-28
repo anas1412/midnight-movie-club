@@ -587,11 +587,12 @@ describe('everybody\'s voice', () => {
 });
 describe('a screen shared while the host changes', () => {
   const film = { name: 'film' } as unknown as MediaStream;
-  it('goes dark for all, and only whoever shared it is told that it stopped', async () => {
+  it('is on every screen again once the new host is there, without whoever shares it doing anything', async () => {
     const all = await room(), [a, b, c] = all; b.s.startShare(film); await run(1500); expect([a.screen, c.screen]).toEqual([film, film]);
-    a.s.giveHost(2); await run(6000); settled(all, 2, [0, 1, 2]); expect(all.map((p) => p.screen)).toEqual([null, null, null]); expect(b.studio.myFilm).toBeNull();
-    expect(all.map((p) => p.heard(/^unshare/))).toEqual([[], ['unshare lost line'], []]);
-    b.s.startShare(film); await run(1500); expect([a.screen, c.screen]).toEqual([film, film]);
+    const sent: unknown[] = [], send = b.studio.sendFilm.bind(b.studio); b.studio.sendFilm = (s) => { sent.push(s); send(s); };
+    a.s.giveHost(2); await run(6000); settled(all, 2, [0, 1, 2]); expect(all.map((p) => p.screen)).toEqual([film, null, film]); expect(new Set(sent)).toEqual(new Set([film])); expect(b.studio.myFilm).toBe(film);
+    expect(all.map((p) => p.heard(/^unshare/))).toEqual([[], [], []]);
+    b.s.stopShare(); await run(500); expect(all.map((p) => p.screen)).toEqual([null, null, null]); expect(b.studio.myFilm).toBeNull();
   });
 });
 describe('a name', () => {

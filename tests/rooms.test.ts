@@ -164,9 +164,6 @@ describe('the way back', () => {
   it('brings the lock, the show and the voices to nobody who was not told them, and leaves no old host behind', async () => {
     const [a, b, c] = await h.room(); await speak([a, b, c]); a.s.giveHost(1); await run(8000); settled([a, b, c], 1, [0, 1, 2]); a.s.setLock(true); a.s.setShow(true); await run(200); expect([b.s.locked, c.s.locked]).toEqual([false, false]); b.s.setLock(true); await run(200); expect([a.s.locked, c.s.locked]).toEqual([true, true]); expect(h.net.peers.filter((p) => !p.destroyed)).toHaveLength(3);
   });
-  it('ends a screen when the line of whoever shares it breaks, so that it can be shared again', async () => {
-    const [a, b, c] = await h.room(); b.s.startShare(stream('film')); await run(1500); expect(shown(c)).toBe('film'); b.link().close(); await run(8000); settled([a, b, c], 0, [0, 1, 2]); expect([shown(a), shown(c)]).toEqual([null, null]); expect(b.heard(/^unshare/)).toEqual(['unshare lost line']); b.s.startShare(stream('again')); await run(1500); expect([shown(a), shown(c)]).toEqual(['again', 'again']);
-  });
 });
 
 describe('guest number 0, when somebody else is host', () => {
@@ -210,9 +207,6 @@ describe('a film', () => {
     const code = await h.open(a); b.s.join(code); c.s.join(code); await run(14000); b.s.startShare(stream('film')); await run(500); expect([shown(a), shown(c)]).toEqual(['film', 'film']); expect(open('film')).toHaveLength(2); let_in(); await run(3000); expect([shown(a), shown(c)]).toEqual(['film', 'film']); expect(open('film')).toHaveLength(0); expect((b.studio.myFilm as { name: string }).name).toBe('film');
   });
   it('is on every screen within half a second, and off as fast', async () => { const [a, b, c] = await h.room(); b.s.startShare(stream('film')); await run(500); expect([shown(a), shown(c)]).toEqual(['film', 'film']); b.s.stopShare(); await run(100); expect([shown(a), shown(c)]).toEqual([null, null]); });
-  it('ends for all when whoever shares it walks back in on a line the host still thought was good', async () => {
-    const all = await h.room(), [a, b, c] = all; b.s.startShare(stream('film')); await run(1500); const line = b.link(); line.cut = true; line.close(); await run(3000); settled(all, 0, [0, 1, 2]); expect([shown(a), shown(b), shown(c)]).toEqual([null, null, null]); expect(b.heard(/^unshare/)).toEqual(['unshare lost line']); expect(a.heard(/^arrived 1/)).toHaveLength(2);
-  });
 });
 
 describe('what outlives a change of host', () => {
@@ -223,6 +217,7 @@ describe('one room after another', () => {
   it('starts clean: nothing of the first is held against the second', async () => {
     const [a, b, c] = await h.room(), z = h.player('Z', 8), other = await h.open(z); a.s.close(); await run(1000); a.s.join(other); await run(30000); settled([a, z], 8, [0, 8]); settled([b, c], 1, [1, 2]); expect(a.closed).toBe('');
   });
+  it('does not wait for the heir of the first when the second loses its host', async () => { const [a, b] = await h.room(), z = h.player('Z', 8), y = h.player('Y', 2), other = await h.open(z); y.s.join(other); await run(1500); a.s.giveHost(2); await run(100); b.s.close(); b.s.join(other); await run(1500); z.s.close(); await run(20000); expect(b.heard(/^note/)).toEqual(['note Lost the room · getting back in']); settled([b, y], 1, [1, 2]); });
   it('does not call a guest refused who left the first before being answered', async () => { const a = h.player('A', 0), z = h.player('Z', 8), b = h.player('B', 1), one = await h.open(a), two = await h.open(z); b.s.join(one); while (!b.heard(/^door/).length) await run(5); b.s.close(); b.s.join(two); await run(1500); expect(b.heard(/refused/)).toEqual([]); settled([b, z], 8, [1, 8]); });
   it('frees its name at once when nobody is left to say goodbye to', async () => { const a = h.player('A', 0), b = h.player('B', 1), code = await h.open(a), first = a.peer(); a.s.close(); expect(first.destroyed).toBe(true); const again = await h.open(a); b.s.join(again); await run(1500); const line = b.peer(); b.s.close(); expect(line.destroyed).toBe(true); expect(code).not.toBe(again); });
 });
@@ -241,13 +236,43 @@ describe('whoever shared', () => {
   it('and left, or came back, is not taken for sharing still', async () => {
     for (const back of [false, true]) {
       h = house(); const [a, b, c] = await h.room(); b.s.startShare(stream('film')); await run(1500); let next = b;
-      if (back) { const line = b.link(); line.cut = true; line.close(); } else { b.s.close(); await run(500); next = h.player('N', 1); next.s.join(a.s.code); }
+      if (back) { const line = b.link(); line.cut = true; line.close(); await run(100); b.s.stopShare(); } else { b.s.close(); await run(500); next = h.player('N', 1); next.s.join(a.s.code); }
       await run(3000); settled([a, next, c], 0, [0, 1, 2]); const from = next.heard(/^unshare/).length; a.s.setLock(true); a.s.endShare(); await run(500); expect(next.heard(/^unshare/), `came back ${back}`).toHaveLength(from); for (const p of [a, b, c, next]) p.s.close();
     }
+  });
+  it('and stopped it is not told that the host did, and may start another at once', async () => {
+    for (const up of [true, false]) { h = house(); h.studios.up = up; const all = await h.room(), [, b] = all; b.s.startShare(stream('film')); await run(15000); b.s.stopShare(); await run(500); expect(all.map(shown)).toEqual([null, null, null]); b.s.startShare(stream('second')); await run(1500); b.s.stopShare(); b.s.startShare(stream('third')); await run(3000); expect(b.heard(/^unshare/), `studio ${up}`).toEqual([]); expect(all.map(shown), `studio ${up}`).toEqual(['third', null, 'third']); for (const p of all) p.s.close(); }
   });
   it('has every direct line of it ended by the lock', async () => { h.studios.up = false; const [a, b, c] = await h.room(); b.s.startShare(stream('film')); await run(15000); expect(open('film')).toHaveLength(2); a.s.setLock(true); await run(500); expect(open('film')).toHaveLength(0); expect([shown(a), shown(c)]).toEqual([null, null]); });
 });
 
 describe('a host of another version', () => {
   it('is told of at once, not after a wait', async () => { const [a, b] = await h.room(); void a; b.link().other!.send({ t: 'hello', v: PROTOCOL + 1, taken: [] }); await run(100); expect(b.closed).not.toBe(''); expect(b.s.online).toBe(false); });
+});
+
+describe('a screen whose owner loses the room', () => {
+  const film = stream('film');
+  const away = async (p: Player, ms: number, meanwhile: () => void = () => {}): Promise<void> => { h.net.cut(p.browser, true); await run(15000); expect(p.note).not.toBe(''); meanwhile(); await run(ms); h.net.cut(p.browser, false); await run(15000); };
+  const never = (list: Player[]): void => { for (const p of list) expect(p.heard(/^unshare/), p.name).toEqual([]); };
+  it('comes back with them, whichever side noticed the line break, and whichever way it travels', async () => {
+    for (const up of [true, false]) for (const both of [true, false]) {
+      h = house(); h.studios.up = up; const all = await h.room(), [a, b, c] = all, how = `studio ${up}, both sides ${both}`; b.s.startShare(film); await run(15000); expect([shown(a), shown(c)], how).toEqual(['film', 'film']);
+      const line = b.link(); line.cut = !both; line.close(); expect(b.note, how).not.toBe(''); await run(15000); settled(all, 0, [0, 1, 2]); expect(all.map(shown), how).toEqual(['film', null, 'film']); expect(open('film'), how).toHaveLength(up ? 0 : 2); never(all);
+      b.s.stopShare(); await run(500); expect(all.map(shown), how).toEqual([null, null, null]); for (const p of all) p.s.close();
+    }
+  });
+  it('comes back after a long time away, for whoever came in meanwhile too', async () => { const all = await h.room(), [a, b, c] = all, d = h.player('D', 4); b.s.startShare(film); await run(1500); await away(b, 5000, () => { expect([shown(a), shown(c)]).toEqual([null, null]); d.s.join(a.s.code); }); settled([...all, d], 0, [0, 1, 2, 4]); expect([a, b, c, d].map(shown)).toEqual(['film', null, 'film', 'film']); never(all); });
+  it('comes back when the host shares it and gives the room away', async () => {
+    for (const up of [true, false]) { h = house(); h.studios.up = up; const all = await h.room(), [a, b, c] = all; a.s.startShare(film); await run(15000); expect([shown(b), shown(c)]).toEqual(['film', 'film']); a.s.giveHost(1); await run(20000); settled(all, 1, [0, 1, 2]); expect(all.map(shown), `studio ${up}`).toEqual([null, 'film', 'film']); never(all); for (const p of all) p.s.close(); }
+  });
+  it('comes back when the host is gone and its owner is the new one', async () => {
+    for (const up of [true, false]) { h = house(); h.studios.up = up; const all = await h.room(), [a, b, c] = all; b.s.startShare(film); await run(15000); a.s.close(); await run(25000); settled([b, c], 1, [1, 2]); expect([shown(b), shown(c)], `studio ${up}`).toEqual([null, 'film']); const d = h.player('D', 4); d.s.join(b.s.code); await run(15000); expect(shown(d)).toBe('film'); never([b, c]); b.s.stopShare(); await run(500); expect([shown(c), shown(d)]).toEqual([null, null]); for (const p of [...all, d]) p.s.close(); }
+  });
+  it('comes back every time, not only the first', async () => { const all = await h.room(), [a, b, c] = all; b.s.startShare(film); await run(1500); a.s.giveHost(2); await run(6000); c.s.giveHost(1); await run(6000); b.s.giveHost(0); await run(6000); settled(all, 0, [0, 1, 2]); expect(all.map(shown)).toEqual(['film', null, 'film']); never(all); });
+  it('does not come back when its owner stopped it meanwhile', async () => { const all = await h.room(), [, b] = all; b.s.startShare(film); await run(1500); await away(b, 1000, () => b.s.stopShare()); settled(all, 0, [0, 1, 2]); expect(all.map(shown)).toEqual([null, null, null]); expect(b.studio.myFilm).toBeNull(); never(all); });
+  it('gives way to the lock, and says it was the host', async () => { const all = await h.room(), [a, b] = all; b.s.startShare(film); await run(1500); await away(b, 1000, () => a.s.setLock(true)); settled(all, 0, [0, 1, 2]); expect(all.map(shown)).toEqual([null, null, null]); expect(b.studio.myFilm).toBeNull(); expect(b.heard(/^unshare/)).toEqual(['unshare host']); a.s.setLock(false); await run(5000); expect(all.map(shown)).toEqual([null, null, null]); });
+  it('gives way to whoever shares by then, and says so', async () => { const all = await h.room(), [a, b, c] = all; b.s.startShare(film); await run(1500); await away(b, 1000, () => c.s.startShare(stream('other'))); settled(all, 0, [0, 1, 2]); expect(all.map(shown)).toEqual(['other', 'other', null]); expect(b.studio.myFilm).toBeNull(); expect(b.heard(/^unshare/)).toEqual(['unshare somebody else']); expect(a.heard(/^unshare/)).toEqual([]); });
+  it('gives way to guest number 0 like to any other', async () => { const all = await h.room(), [a, b, c] = all; a.s.giveHost(2); await run(6000); b.s.startShare(film); await run(1500); await away(b, 1000, () => a.s.startShare(stream('other'))); settled(all, 2, [0, 1, 2]); expect(all.map(shown)).toEqual([null, 'other', 'other']); expect(b.heard(/^unshare/)).toEqual(['unshare somebody else']); expect(c.s.isHost).toBe(true); });
+  it('goes up on the way in when it was begun on the way back', async () => { const all = await h.room(), [, b] = all; await away(b, 1000, () => b.s.startShare(film)); settled(all, 0, [0, 1, 2]); expect(all.map(shown)).toEqual(['film', null, 'film']); never(all); });
+  it('is never shown to another room', async () => { const [, b] = await h.room(), z = h.player('Z', 8), other = await h.open(z); b.s.startShare(film); await run(1500); h.net.cut(b.browser, true); await run(15000); b.s.close(); h.net.cut(b.browser, false); b.s.join(other); await run(15000); settled([z, b], 8, [1, 8]); expect(shown(z)).toBeNull(); expect(b.studio.myFilm).toBeNull(); });
 });

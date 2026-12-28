@@ -4,9 +4,13 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-28
 
+### Added
+- A screen share carries on by itself when the host changes or your connection drops: as soon as you are back in the room, so is the picture. It stays off if you stopped it meanwhile, if the host has locked sharing, or if somebody else is sharing by then.
+
 ### Fixed
+- Stopping your own screen share no longer says that the host ended it.
 - Pressing E at the front door before the name plate had appeared left you unable to write your name until you clicked it. The plate now takes your name as soon as it shows.
-- When your connection dropped while you were sharing your screen, the game said twice that the host had ended it. It now says once that the room was lost, and to share again.
+- When your connection dropped while you were sharing your screen, the game said twice that the host had ended it. It no longer does.
 
 ## 2026-12-26
 
