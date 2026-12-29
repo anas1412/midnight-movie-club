@@ -1,38 +1,19 @@
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
+import { openBrowser, sleep, talkTo } from './browser.mjs';
 
-const BROWSERS = [process.env.BROWSER_PATH, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
 const KEYS = { Space: [' ', 32], Escape: ['Escape', 27], Enter: ['Enter', 13], ArrowRight: ['ArrowRight', 39] };
 const soft = process.argv.includes('--software'), LOAD = soft ? 400 : 90, SLOW = soft ? 6 : 1, PATIENCE = soft ? 12 : 1;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const path = BROWSERS.find((p) => p && existsSync(p));
-if (!path) { console.error('No Chrome or Edge found. Set BROWSER_PATH to one'); process.exit(2); }
 if (!existsSync('dist/index.html')) { console.error('Nothing is built yet: npm run build'); process.exit(2); }
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
-const url = `http://127.0.0.1:${server.httpServer.address().port}/`, profile = mkdtempSync(join(tmpdir(), 'playtest-'));
-const browser = spawn(path, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,720', '--no-first-run', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-  ...(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebGPU'] : []), ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-const devtools = await new Promise((resolve, reject) => {
-  let said = '';
-  browser.stderr.on('data', (d) => { said += d; const m = /ws:\/\/[^/]+/.exec(said); if (m) resolve(m[0].replace('ws', 'http')); });
-  browser.on('exit', () => reject(new Error(`The browser did not start: ${said}`)));
-});
-const page = (await (await fetch(`${devtools}/json`)).json()).find((t) => t.type === 'page');
-const line = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map(), wrong = [];
-await new Promise((r) => { line.onopen = r; });
-let id = 0;
-line.onmessage = ({ data }) => {
-  const m = JSON.parse(data);
+const url = `http://127.0.0.1:${server.httpServer.address().port}/`, wrong = [];
+const browser = await openBrowser(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebGPU'] : []);
+const send = await talkTo((await browser.tabs())[0], (m) => {
   if (m.method === 'Runtime.exceptionThrown') wrong.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') wrong.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
   if (m.method === 'Network.responseReceived' && m.params.response.url.startsWith(url) && m.params.response.status >= 400) wrong.push(`${m.params.response.status} ${m.params.response.url}`);
-  waiting.get(m.id)?.(m); waiting.delete(m.id);
-};
-const send = (method, params = {}) => new Promise((resolve, reject) => { waiting.set(++id, (m) => (m.error ? reject(new Error(m.error.message)) : resolve(m.result))); line.send(JSON.stringify({ id, method, params })); });
+});
 const ask = async (expression) => {
   const r = await send('Runtime.evaluate', { expression: `(() => { const g = window.game; return (${expression}); })()`, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'failed');
@@ -50,11 +31,7 @@ const finish = async (late = false) => {
   if (late) { failed++; console.log('FAIL it took far too long'); }
   if (wrong.length && !failed) { failed++; console.log(`FAIL something went wrong in between:\n     ${wrong.join('\n     ')}`); }
   console.log(failed ? `${failed} of the steps failed` : 'The whole evening went well');
-  const over = new Promise((r) => browser.on('exit', r));
-  void send('Browser.close').catch(() => {});
-  await Promise.race([over, sleep(5000)]);
-  browser.kill();
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  await browser.close(send);
   process.exit(failed ? 1 : 0);
 };
 setTimeout(() => void finish(true), (soft ? 1200 : 180) * 1000);

@@ -1,5 +1,7 @@
 import { Session } from '../src/net/session';
 import { pickFree, type GuestState } from '../src/net/protocol';
+import { Voice } from '../src/net/voice';
+import { ScreenShare } from '../src/show/share';
 
 const CAST = 9;
 const want = Number(new URLSearchParams(location.search).get('want') ?? 0);
@@ -12,19 +14,37 @@ const note = (line: string): void => {
 
 const heard = new Map<number, { x: number; at: number }>();
 let roster: number[] = [];
+const share = new ScreenShare(), voice = new Voice();
+const lines = new Set<number>();
+let screens = 0;
 
 const session = new Session(CAST, {
   door: (taken, refused) => { note(`door taken=${taken} refused=${refused}`); session.pick(taken.includes(want) ? pickFree(taken, CAST) : want); },
   assigned: (i) => note(`assigned ${i}`),
   roster: (g) => { roster = [...g].sort((a, b) => a - b); note(`roster ${roster}`); },
   state: (s) => heard.set(s.i, { x: s.x, at: Date.now() }),
-  screen: () => {}, voice: () => {}, show: () => {}, channel: () => {}, chat: (by, text) => note(`chat ${by}: ${text}`),
-  swapped: (from, to) => note(`swapped ${from}->${to}`),
-  unshare: () => {}, arrived: () => {}, reel: () => {}, ask: () => {}, cue: () => {}, ownTime: () => {},
+  screen: (s) => { note(`screen ${s ? 'on' : 'off'}`); if (s) { screens++; share.watch(s); } else if (!share.own) share.stop(); },
+  voice: (i, s) => { note(`voice ${i} ${s ? 'on' : 'off'}`); if (s) { lines.add(i); voice.attach(i, s, { volume: 1, muted: false }); } else { lines.delete(i); voice.detach(i); } },
+  show: () => {}, channel: () => {}, chat: (by, text) => note(`chat ${by}: ${text}`),
+  swapped: (from, to) => { note(`swapped ${from}->${to}`); voice.move(from, to); },
+  unshare: (by) => { note(`unshare ${by}`); if (share.own) share.stop(); }, arrived: () => {}, reel: () => {}, ask: () => {}, cue: () => {}, ownTime: () => {},
   changed: () => note(`changed host=${session.hostIndex} isHost=${session.isHost} broker=${session.brokerName}`),
   note: (t) => { if (t) note(`note ${t}`); },
-  notes: () => {}, play: () => {}, table: () => {}, closed: (why) => note(`closed ${why}`),
+  notes: () => {}, play: () => {}, table: () => {}, closed: (why) => { note(`closed ${why}`); if (!share.own) share.stop(); voice.detachAll(); },
 });
+share.onChange = (active) => {
+  if (share.own && share.source) session.startShare(share.source);
+  else if (!active) session.stopShare();
+};
+voice.onTrack = (track) => session.swapVoice(track);
+
+const sight = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+const coloursSeen = (): number => {
+  if (!share.active || !share.video.videoWidth) return 0;
+  sight.canvas.width = 64; sight.canvas.height = 36;
+  sight.drawImage(share.video, 0, 0, 64, 36);
+  return new Set(new Uint32Array(sight.getImageData(0, 0, 64, 36).data.buffer)).size;
+};
 
 session.callMe(new URLSearchParams(location.search).get('name') ?? `Tab ${want}`);
 
@@ -48,6 +68,13 @@ Object.assign(window, {
       line: inner.peer ? (inner.peer.disconnected ? 'lost' : 'up') : 'none', peerId: inner.peer?.id ?? null,
       heard: Object.fromEntries([...heard].map(([i, h]) => [i, { x: Number(h.x.toFixed(3)), ageMs: Date.now() - h.at }])),
     }),
+    talk: async (): Promise<string> => { voice.arm(); session.setVoice(voice.out); return voice.toggleMic(); },
+    listen: (): void => { voice.arm(); session.setVoice(voice.out); },
+    hasLine: (i: number): boolean => lines.has(i),
+    level: (i: number): number => voice.level(i),
+    showScreen: () => share.start(),
+    hideScreen: (): void => share.stop(),
+    picture: () => ({ on: share.active, own: share.own, colours: coloursSeen(), at: share.video.currentTime, screens }),
     dropHostLink: (): boolean => { const pc = inner.links.get(-1)?.peerConnection; pc?.close(); return !!pc; },
   },
 });
