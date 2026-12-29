@@ -79,7 +79,11 @@ describe('feedback at the door', () => {
     expect((await post({ text: 'Hi' })).code).toBe(502);
     expect(console.error).toHaveBeenLastCalledWith('feedback: mail unreachable');
     answer = async () => Response.json({});
-    expect((await post({ text: 'Hi' })).code).toBe(204);
+    for (let i = 0; i < 4; i++) expect((await post({ text: 'Hi' })).code).toBe(204);
+    answer = async () => new Response('busy', { status: 500 });
+    expect((await post({ text: 'Hi' })).code).toBe(502);
+    answer = async () => Response.json({});
+    expect((await post({ text: 'Hi' })).code).toBe(204); expect((await post({ text: 'Hi' })).code).toBe(429);
   });
   it('is shut until there is a key and somebody to write to', async () => {
     for (const name of ['RESEND_API_KEY', 'FEEDBACK_TO']) { vi.stubEnv(name, ''); expect((await post({ text: 'Hi' })).code).toBe(503); expect((await post(null, { origin: '' }, 'GET')).code).toBe(503); vi.stubEnv(name, 'x'); }
@@ -113,20 +117,20 @@ describe('feedback in the page', () => {
   const paper = (sizes: number[]): { sides: number[]; close: ReturnType<typeof vi.fn> } => {
     const seen = { sides: [] as number[], close: vi.fn() };
     vi.stubGlobal('createImageBitmap', async () => ({ width: 4000, height: 2000, close: seen.close }));
-    vi.stubGlobal('document', { createElement: () => { const c = { width: 0, height: 0, getContext: () => pen, toBlob: (done: (b: unknown) => void, type: string) => { seen.sides.push(c.width); done({ size: sizes.shift(), type }); } }; return c; } });
+    vi.stubGlobal('document', { createElement: () => { const c = { width: 0, height: 0, getContext: () => pen, toBlob: (done: (b: unknown) => void, type: string) => { seen.sides.push(c.width, c.height); done({ size: sizes.shift(), type }); } }; return c; } });
     return seen;
   };
   it('draws a picture smaller until it is light enough to send, on white where it was clear', async () => {
     pen.fillRect.mockClear(); pen.drawImage.mockClear();
     const seen = paper([MOST_BYTES + 1, MOST_BYTES]);
     expect(await shrink(new Blob())).toEqual({ size: MOST_BYTES, type: 'image/jpeg' });
-    expect(seen.sides).toEqual([1920, 1600]); expect(seen.close).toHaveBeenCalledOnce();
+    expect(seen.sides).toEqual([1920, 960, 1600, 800]); expect(seen.close).toHaveBeenCalledOnce();
     expect(pen.fillStyle).toBe('#fff'); expect(pen.fillRect).toHaveBeenLastCalledWith(0, 0, 1600, 800);
     expect(pen.drawImage).toHaveBeenLastCalledWith(expect.anything(), 0, 0, 1600, 800);
   });
   it('gives up on what is no picture, or never gets light enough', async () => {
     const seen = paper([1e9, 1e9, 1e9, 1e9]);
-    expect(await shrink(new Blob())).toBeNull(); expect(seen.sides).toHaveLength(4);
+    expect(await shrink(new Blob())).toBeNull(); expect(seen.sides).toHaveLength(8);
     vi.stubGlobal('createImageBitmap', async () => { throw new Error('no'); });
     expect(await shrink(new Blob())).toBeNull();
   });
