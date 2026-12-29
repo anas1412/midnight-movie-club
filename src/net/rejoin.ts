@@ -3,7 +3,8 @@ export type Outcome =
   | 'no-answer'
   | 'held'
   | 'unreachable'
-  | 'limited';
+  | 'limited'
+  | 'stranger';
 
 export type Step =
   | { act: 'knock' }
@@ -43,7 +44,7 @@ export class Rejoin {
   after(outcome: Outcome, now: number): Step {
     if (now >= this.until) return { act: 'stop' };
     if (outcome === 'held') return { act: 'knock' };
-    if (outcome === 'unreachable' || outcome === 'limited') return { act: 'wait', ms: this.times.pause * 2 };
+    if (outcome === 'unreachable' || outcome === 'limited' || outcome === 'stranger') return { act: 'wait', ms: this.times.pause * 2 };
     if (outcome === 'no-room') this.freeAt = Math.min(this.freeAt, now);
     if (now >= this.turnAt && outcome === 'no-room') return { act: 'claim' };
     return { act: 'wait', ms: Math.max(0, Math.min(this.times.pause, this.until - now)) };

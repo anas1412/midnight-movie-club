@@ -8,9 +8,11 @@ import { hasRelay, iceServers } from './relay';
 import { Rejoin, type Outcome, type Step } from './rejoin';
 import { Studio, type StudioLike } from './studio';
 import { localTime, RoomClock } from './clock';
+import { forgetPass, roomPass } from './room-pass';
 import { cleanName, isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type Ask, type Clip, type GuestState, type Message, type Reel } from './protocol';
 
 export const TOO_MANY = 'Too many tries from your network. Wait a minute, then try again.';
+export const STRANGER = 'The house does not know you yet. Sign in at the front door again, then try once more.';
 const MISMATCH = 'This room is running a different version of the game. Everyone should refresh the page, the host first.';
 
 export const inviteLink = (code: string): string => `${location.origin}${location.pathname}?room=${code}`;
@@ -30,7 +32,7 @@ const FAILED = 'failed';
 const LIST_AGAIN = 30000, LIST_RETRY = 10000;
 const TEN_SECONDS = 10000, CHATS = 10, CHATS_HEARD = 15, MESSAGES = 600;
 
-const refused = (e: { type: string; message?: string }): boolean => e.type === 'server-error' && e.message === 'Too many tries';
+const refusal = (e: { type: string; message?: string }): 'limited' | 'stranger' | null => (e.type !== 'server-error' ? null : e.message === 'Too many tries' ? 'limited' : e.message === 'Sign in first' ? 'stranger' : null);
 
 interface Answer { peer: Peer; conn: DataConnection; broker: Broker; first: unknown }
 
@@ -165,7 +167,7 @@ export class Session {
       }
     }
     if (epoch === this.epoch) this.close();
-    throw new Error(why === 'limited' ? TOO_MANY : why === 'unreachable' ? 'Could not reach the connection server' : why === 'held' ? 'Could not find a free room code' : 'Cancelled');
+    throw new Error(why === 'limited' ? TOO_MANY : why === 'stranger' ? STRANGER : why === 'unreachable' ? 'Could not reach the connection server' : why === 'held' ? 'Could not find a free room code' : 'Cancelled');
   }
 
   join(code: string): void {
@@ -175,7 +177,7 @@ export class Session {
       (answer) => this.enter(epoch, answer),
       (why: unknown) => {
         if (epoch !== this.epoch) return;
-        this.fail(why === 'limited' ? TOO_MANY : why === 'no-room' ? `There is no room ${code}`
+        this.fail(why === 'limited' ? TOO_MANY : why === 'stranger' ? STRANGER : why === 'no-room' ? `There is no room ${code}`
           : why === 'no-answer' ? `Nobody answered at room ${code}. It may have closed, or ${hasRelay() ? 'a network is blocking the connection' : 'your network and the host\'s cannot reach each other directly'}.`
           : 'Could not reach the connection server. Check the network and try again.');
       },
@@ -453,15 +455,16 @@ export class Session {
   }
 
   private start(epoch: number, b: Broker, id: string | null): Promise<Peer> {
-    return Promise.all([iceServers(), this.load()]).then(([servers, Peer]) => new Promise<Peer>((resolve, reject) => {
+    return Promise.all([iceServers(), this.load(), b.name === 'own' ? roomPass() : null]).then(([servers, Peer, pass]) => new Promise<Peer>((resolve, reject) => {
       if (epoch !== this.epoch) { reject('cancelled'); return; }
-      const token = newKey(), options = { ...b.options, token, config: { iceServers: servers } };
+      const token = newKey(), options = { ...b.options, token: pass ? `${token}&pass=${pass}` : token, config: { iceServers: servers } };
       const peer = id ? new Peer(id, options) : new Peer(options);
       let opened = false;
       const limit = window.setTimeout(() => { if (!opened) { peer.destroy(); reject('unreachable'); } }, OPEN_LIMIT);
       peer.on('open', () => { opened = true; clearTimeout(limit); if (id) this.pass = token; resolve(peer); });
       peer.on('error', (e) => {
-        if (!opened) { clearTimeout(limit); peer.destroy(); reject(e.type === 'unavailable-id' ? 'held' : refused(e) ? 'limited' : 'unreachable'); return; }
+        if (refusal(e) === 'stranger') forgetPass();
+        if (!opened) { clearTimeout(limit); peer.destroy(); reject(e.type === 'unavailable-id' ? 'held' : refusal(e) ?? 'unreachable'); return; }
         if (e.type === 'unavailable-id' && peer === this.peer && this.isHost) this.nameLost();
       });
       peer.on('call', (call) => { if (peer === this.peer) this.receive(call); else call.close(); });
@@ -495,7 +498,7 @@ export class Session {
         return;
       } catch (e) {
         if (e === 'cancelled') throw e;
-        if (e === 'held' || e === 'limited') throw e;
+        if (e === 'held' || e === 'limited' || e === 'stranger') throw e;
         why = 'unreachable';
       }
     }
@@ -523,11 +526,11 @@ export class Session {
 
   private async knock(epoch: number, list: Broker[]): Promise<Answer> {
     let best: Outcome = 'unreachable';
-    const rank: Record<Outcome, number> = { unreachable: 0, 'no-room': 1, held: 2, 'no-answer': 3, limited: 4 };
+    const rank: Record<Outcome, number> = { unreachable: 0, 'no-room': 1, held: 2, 'no-answer': 3, limited: 4, stranger: 5 };
     for (const b of list) {
       if (epoch !== this.epoch) throw 'cancelled';
       let peer: Peer;
-      try { peer = await this.start(epoch, b, null); } catch (e) { if (e === 'cancelled') throw e; if (e === 'limited') best = e; continue; }
+      try { peer = await this.start(epoch, b, null); } catch (e) { if (e === 'cancelled') throw e; if (e === 'limited' || e === 'stranger') best = e; continue; }
       try {
         return await this.ask(epoch, peer, b);
       } catch (e) {
@@ -545,7 +548,7 @@ export class Session {
       let done = false;
       const end = (f: () => void): void => { if (!done) { done = true; clearTimeout(limit); f(); } };
       const limit = window.setTimeout(() => end(() => reject('no-answer')), KNOCK);
-      peer.on('error', (e) => { if (e.type === 'peer-unavailable') end(() => reject('no-room')); else if (refused(e)) end(() => reject('limited')); });
+      peer.on('error', (e) => { if (e.type === 'peer-unavailable') end(() => reject('no-room')); else if (refusal(e)) end(() => reject(refusal(e))); });
       conn.on('data', (d) => end(() => (epoch === this.epoch ? resolve({ peer, conn, broker, first: d }) : reject('cancelled'))));
       conn.on('close', () => end(() => reject('no-answer')));
     });

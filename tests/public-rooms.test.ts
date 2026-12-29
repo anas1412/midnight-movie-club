@@ -19,12 +19,12 @@ beforeEach(() => { vi.useFakeTimers(); told.length = 0; takes = true; wait = 20;
 afterEach(() => { for (const p of h.players) p.s.close(); vi.useRealTimers(); });
 const openRoom = async (p: Player, open: boolean): Promise<string> => { const said = p.s.host(p.x, open); await run(100); return said; };
 const TOO_MANY = 'Too many tries from your network. Wait a minute, then try again.';
-const refuseAll = (p: Player, when: (id: string) => boolean = () => true): void => {
+const refuseAll = (p: Player, when: (id: string) => boolean = () => true, message = 'Too many tries'): void => {
   const Peer = h.net.peerClass(p.browser);
   Object.assign(p.s, { load: () => Promise.resolve(class extends Peer {
     constructor(a?: string | { host?: string }, b?: { host?: string }) {
       super(a, b);
-      if (this.broker === 'own' && when(this.id)) { h.net.silent.add('own'); setTimeout(() => { h.net.silent.delete('own'); this.emit('error', { type: 'server-error', message: 'Too many tries' }); }, 15); }
+      if (this.broker === 'own' && when(this.id)) { h.net.silent.add('own'); setTimeout(() => { h.net.silent.delete('own'); this.emit('error', { type: 'server-error', message }); }, 15); }
     }
   }) });
 };
@@ -84,6 +84,15 @@ describe('a public room', () => {
     await openRoom(a, false); await run(60000); expect(a.s.isPublic).toBe(false); expect(told).toEqual([]);
     a.s.close(); await run(1000); await openRoom(a, true); expect(told).toHaveLength(1);
     const b = h.player('B', 1), code = a.s.code; a.s.setPublic(false); b.s.isPublic = true; b.s.join(code); expect(b.s.isPublic).toBe(false);
+  });
+});
+
+describe('a visitor the house does not know', () => {
+  const STRANGER = 'The house does not know you yet. Sign in at the front door again, then try once more.';
+  it('is told to sign in again, whether they open a room or ring one', async () => {
+    const a = h.player('A', 0); refuseAll(a, undefined, 'Sign in first');
+    const said = expect(a.s.host(0)).rejects.toThrow(STRANGER); await run(200); await said; expect(a.s.online).toBe(false);
+    const b = h.player('B', 1); refuseAll(b, undefined, 'Sign in first'); b.s.join('ABC234'); await run(8000); expect(b.closed).toBe(STRANGER);
   });
 });
 

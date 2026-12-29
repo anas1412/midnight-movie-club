@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export const USER_COOKIE = '__Host-mmc-user';
 export const STAYS = 30 * 24 * 60 * 60;
+const PASS_STAYS = 7 * 24 * 60 * 60;
 
 const sign = (secret, text) => createHmac('sha256', secret).update(`user:${text}`).digest('base64url');
 
@@ -13,6 +14,13 @@ export function cookieOf(req, name) {
     if (part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
   }
   return null;
+}
+
+export function roomPass() {
+  const secret = process.env.ROOM_PASS_SECRET?.trim();
+  if (!secret) return null;
+  const until = Date.now() + PASS_STAYS * 1000;
+  return `${until}.${createHmac('sha256', secret).update(`room:${until}`).digest('base64url')}`;
 }
 
 export function seal(user, secret) {

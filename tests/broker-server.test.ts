@@ -1,5 +1,6 @@
 import live from '../server/wrangler.jsonc?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { roomPass } from '../api/_user.mjs';
 import { FakeSocket, FakeSockets, only } from './fake-worker';
 
 vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
@@ -39,6 +40,29 @@ describe('the broker as it goes live', () => {
     env.ALLOWED_ORIGINS = JSON.parse(live).vars.ALLOWED_ORIGINS;
     for (const origin of ['https://www.midnightmovie.club', 'https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/health', { Origin: origin })).status, origin).toBe(200);
     expect((await call('GET', '/health', { Origin: 'https://evil.test' })).status).toBe(403);
+  });
+});
+
+describe('who has signed in', () => {
+  const SECRET = 'shared by the two', STRANGER = { type: 'ERROR', payload: { msg: 'Sign in first' } };
+  const come = async (pass?: string): Promise<FakeSocket> => { await broker.fetch(new Request(`https://b.test/peerjs?${new URLSearchParams({ id: 'guest', token: 't', key: 'peerjs', ...(pass && { pass }) })}`)); return pairs.at(-1)!; };
+  const strict = (): void => { broker = new Broker(ctx, { ROOM_PASS_SECRET: SECRET }); };
+  const passed = (): string => { vi.stubEnv('ROOM_PASS_SECRET', SECRET); const pass = roomPass()!; vi.unstubAllEnvs(); return pass; };
+  it('is not asked until the broker has the secret', async () => { expect(heard(await come())).toEqual(['OPEN']); });
+  it('comes in with the pass the site gives them, for seven days', async () => {
+    strict();
+    const pass = passed(), week = 7 * 24 * 60 * 60 * 1000;
+    expect(heard(await come(pass))).toEqual(['OPEN']);
+    vi.setSystemTime(Date.now() + week - 1); expect(heard(await come(pass))).toEqual(['OPEN']);
+    vi.setSystemTime(Date.now() + 1); expect((await come(pass)).sent).toEqual([STRANGER]);
+  });
+  it('is told to sign in when the pass is missing, altered or made with another secret', async () => {
+    strict();
+    const [until, mark] = passed().split('.');
+    vi.stubEnv('ROOM_PASS_SECRET', 'another'); const other = roomPass()!; vi.unstubAllEnvs();
+    for (const bad of [undefined, 'x', `${until}.`, `${Number(until) + 1}.${mark}`, `9${until}.${mark}`, `${until}.${mark}A`, other]) {
+      const ws = await come(bad); expect(ws.sent, bad).toEqual([STRANGER]); expect(ws.closed).not.toBeNull();
+    }
   });
 });
 

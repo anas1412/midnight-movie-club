@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { cookieOf, seal, signingSecret, STAYS, USER_COOKIE, whoIs } from '../_user.mjs';
+import { cookieOf, roomPass, seal, signingSecret, STAYS, USER_COOKIE, whoIs } from '../_user.mjs';
 
 const WAY_COOKIE = '__Host-mmc-way';
 const HOMES = new Set(['www.midnightmovie.club', 'midnight-movie-club.vercel.app', 'localhost:3000']);
@@ -93,7 +93,11 @@ export default async function handler(req, res) {
     return;
   }
   if (req.method !== 'GET') { res.status(405).json({ error: 'GET only' }); return; }
-  if (step === 'me') { res.status(200).json({ user: whoIs(req), doors: home ? Object.keys(DOORS).filter(isOpen) : [] }); return; }
+  if (step === 'me') {
+    const user = whoIs(req), pass = user && roomPass();
+    res.status(200).json({ user, doors: home ? Object.keys(DOORS).filter(isOpen) : [], ...(pass && { pass }) });
+    return;
+  }
   if (!home) { res.status(404).json({ error: 'no sign-in at this address' }); return; }
   if (step === 'start') { start(req, res, home); return; }
   if (Object.hasOwn(DOORS, step)) { await finish(req, res, home, step); return; }

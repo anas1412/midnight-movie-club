@@ -1,4 +1,5 @@
 import { cleanName, NAME_LIMIT } from './protocol';
+import { forgetPass } from './room-pass';
 
 export type Door = 'google' | 'discord';
 export interface User { id: string; name: string }
@@ -38,6 +39,7 @@ export class Account {
       const answer = await fetch('/api/auth/me', { signal: AbortSignal.timeout(8000) });
       if (answer.ok) next = readStanding(await answer.json());
     } catch {}
+    if (next.user?.id !== this.standing.user?.id) forgetPass();
     this.standing = next;
     this.known = true;
     this.onChange(next);

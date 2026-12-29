@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { household, Pace } from './pace.js';
+import { admits } from './pass.js';
 
 const KEY = 'peerjs';
 const ALIVE = 75000;
@@ -10,6 +11,7 @@ const LINES = 120, OPENINGS = 30, KNOCKS = 60, LOOKS = 120, NOTICES = 60;
 const LISTED = 5, PAGE = 6, FRESH = 2000;
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const TOO_MANY = { type: 'ERROR', payload: { msg: 'Too many tries' } };
+const STRANGER = { type: 'ERROR', payload: { msg: 'Sign in first' } };
 const INFO = { name: 'PeerJS Server', description: 'Midnight Movie Club signalling.', website: 'https://peerjs.com/' };
 
 const origins = (env) => (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -95,6 +97,7 @@ export class Broker extends DurableObject {
     if (id.length > 128 || token.length > 128) return refuse({ type: 'ERROR', payload: { msg: 'Invalid id or token' } });
 
     if (!this.lines.takes(who)) return refuse(TOO_MANY);
+    if (this.env.ROOM_PASS_SECRET && !(await admits(this.env.ROOM_PASS_SECRET, q.get('pass')))) return refuse(STRANGER);
     const held = this.holder(id), before = held?.deserializeAttachment();
     if (roomOf(id) && before?.token !== token && !this.openings.takes(who)) return refuse(TOO_MANY);
     if (held) {

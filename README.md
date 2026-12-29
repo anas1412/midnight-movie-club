@@ -55,7 +55,14 @@ Nobody steps inside without signing in with Google or Discord, on the name plate
 
 There is no database. The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for, and nothing is kept on the server. The same person signing in through Google and through Discord is two users.
 
-A button shows only for a service that has its keys. Where neither has any, as in `npm run dev`, or when the server does not answer, the plate takes a typed name instead. The page keeps the door; the server that lets people into rooms does not check who has signed in. On Vercel:
+A button shows only for a service that has its keys. Where neither has any, as in `npm run dev`, or when the server does not answer, the plate takes a typed name instead. 
+
+The page keeps the front door. The broker, `server/worker.js`, keeps the rooms: `api/auth/me` gives whoever has signed in a pass signed with `ROOM_PASS_SECRET`, good for seven days, and the broker turns away anyone without one. It does so only once it has the same secret, so set it in this order, or nobody gets into a room:
+
+1. Put `ROOM_PASS_SECRET`, a long random string, on Vercel and redeploy the page.
+2. Deploy the broker, then give it the same string: `npx wrangler secret put ROOM_PASS_SECRET`, from `server/`.
+
+To stop checking, take it away again with `npx wrangler secret delete ROOM_PASS_SECRET`. The broker's own check, `server/check.mjs`, brings no pass and works only against a broker without the secret. On Vercel:
 
 | Variable | Where it comes from |
 |---|---|

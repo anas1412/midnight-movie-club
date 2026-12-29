@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler from '../api/auth/[step].mjs';
+import { roomPass as wanted, forgetPass } from '../src/net/room-pass';
 import { seal, USER_COOKIE, whoIs } from '../api/_user.mjs';
 import { Account, mayEnter, nameToShow, readStanding, type Standing } from '../src/net/account';
 
@@ -156,6 +157,33 @@ describe('who someone is', () => {
     const good = seal(edna, SECRET);
     vi.stubEnv('SIGN_IN_SECRET', '');
     expect(as(good)).toBeNull();
+  });
+});
+
+describe('the pass to the rooms', () => {
+  const cookie = `${USER_COOKIE}=${seal({ id: 'google:42', name: 'Edna' }, SECRET)}`;
+  it('goes only to someone who has signed in, and only once the site has the secret', async () => {
+    expect((await call('me', {}, { headers: { cookie } })).data).not.toHaveProperty('pass');
+    vi.stubEnv('ROOM_PASS_SECRET', 'shared');
+    expect((await call('me', {}, { headers: { cookie } })).data.pass).toMatch(/^\d{13}\.[\w-]{43}$/);
+    expect((await call('me')).data).not.toHaveProperty('pass');
+  });
+  it('is asked for once an hour, and again after somebody else has signed in', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let n = 0;
+    vi.stubGlobal('fetch', async () => ({ json: async () => ({ pass: `pass${++n}` }) }));
+    forgetPass();
+    expect(await wanted()).toBe('pass1');
+    vi.setSystemTime(Date.now() + 3_599_999); expect(await wanted()).toBe('pass1');
+    vi.setSystemTime(Date.now() + 1); expect(await wanted()).toBe('pass2');
+    forgetPass(); expect(await wanted()).toBe('pass3');
+    forgetPass();
+  });
+  it('is nothing when the site gives none, sends nonsense or does not answer', async () => {
+    forgetPass();
+    for (const pass of [undefined, 7, 'a&id=b']) { vi.stubGlobal('fetch', async () => ({ json: async () => ({ pass }) })); expect(await wanted()).toBeNull(); }
+    vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+    expect(await wanted()).toBeNull();
   });
 });
 

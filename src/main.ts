@@ -52,7 +52,7 @@ import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { RoomBoard } from './net/board';
 import { publicRooms } from './net/directory';
-import { inviteLink, Session, TOO_MANY } from './net/session';
+import { inviteLink, Session, STRANGER, TOO_MANY } from './net/session';
 import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
 import { Plates } from './ui/plates';
 import { Hud } from './ui/hud';
@@ -790,7 +790,7 @@ Object.assign(menuActions, {
         if (using === 'book') book.show({ step: 'invite', code, open });
         hud.say(`${open ? 'Public' : 'Private'} room ${code} is open`);
       },
-      (why: Error) => { book.say(why.message === TOO_MANY ? TOO_MANY : 'Could not open the room. Check the connection and try again.'); book.show({ step: 'host' }); },
+      (why: Error) => { book.say(why.message === TOO_MANY || why.message === STRANGER ? why.message : 'Could not open the room. Check the connection and try again.'); book.show({ step: 'host' }); },
     );
   },
   join: (code: string) => {

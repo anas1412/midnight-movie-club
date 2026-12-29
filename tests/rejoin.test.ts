@@ -49,7 +49,7 @@ describe('the way back into a room', () => {
 
   it('waits longer when no broker answers at all', () => {
     expect(new Rejoin([1], 1, 0, T).after('unreachable', 10)).toEqual({ act: 'wait', ms: 2 * T.pause });
-    expect(new Rejoin([1], 1, 0, T).after('limited', 10)).toEqual({ act: 'wait', ms: 2 * T.pause });
+    for (const no of ['limited', 'stranger'] as const) expect(new Rejoin([1], 1, 0, T).after(no, 10)).toEqual({ act: 'wait', ms: 2 * T.pause });
   });
 
   it('stops at the deadline, whatever happened', () => {
