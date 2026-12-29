@@ -9,3 +9,4 @@ The code has no comments. What it must do is written down in `tests/`, and the n
 5. Say what was not checked. `src/main.ts`, `src/ui`, `src/render`, `src/world` and `src/characters` are only partly tested: look at the game as well. `npm run meet` uses the real session, screen and voice but not `src/main.ts`, and the direct lines but not the studio.
 6. Write no comments. Name things well and put the reason into the name of a test.
 7. Two players on different versions cannot meet. When a message in `src/net/protocol.ts` changes, raise `PROTOCOL`.
+8. Give no credit to Claude or any other tool: no `Co-Authored-By` line, session link or "Generated with" footer in a commit or a pull request, and commit under the name of the person whose repository this is.
