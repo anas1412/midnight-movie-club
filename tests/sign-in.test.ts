@@ -252,6 +252,18 @@ describe('the page', () => {
     await a.look();
     expect(a.known).toBe(true);
   });
+  it('keeps the pass to the rooms while the same person stays, and drops it when another comes', async () => {
+    const a = page(true);
+    let n = 0;
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ ...(standing as object), pass: `pass${++n}` }) }));
+    standing = { user: { id: 'google:1', name: 'Edna' }, doors: ['google'] };
+    await a.look(); forgetPass();
+    const first = await wanted();
+    await a.look(); expect(await wanted()).toBe(first);
+    standing = { user: { id: 'google:2', name: 'Bob' }, doors: ['google'] };
+    await a.look(); expect(await wanted()).not.toBe(first);
+    forgetPass();
+  });
   it('takes only what it knows from the answer', () => {
     for (const odd of [null, 'x', {}, { user: { id: 1, name: 'E' }, doors: 'google' }, { user: { id: 'google:1' } }]) expect(readStanding(odd)).toEqual({ user: null, doors: [] });
     expect(readStanding({ doors: ['google', 'myspace', 'discord'] }).doors).toEqual(['google', 'discord']);

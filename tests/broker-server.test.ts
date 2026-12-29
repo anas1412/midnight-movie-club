@@ -60,7 +60,7 @@ describe('who has signed in', () => {
     strict();
     const [until, mark] = passed().split('.');
     vi.stubEnv('ROOM_PASS_SECRET', 'another'); const other = roomPass()!; vi.unstubAllEnvs();
-    for (const bad of [undefined, 'x', `${until}.`, `${Number(until) + 1}.${mark}`, `9${until}.${mark}`, `${until}.${mark}A`, other]) {
+    for (const bad of [undefined, 'x', `${until}.`, `${Number(until) + 1}.${mark}`, `9${until}.${mark}`, `${until}.${mark}A`, `${until}.not/a mark`, `soon.${mark}`, other]) {
       const ws = await come(bad); expect(ws.sent, bad).toEqual([STRANGER]); expect(ws.closed).not.toBeNull();
     }
   });
