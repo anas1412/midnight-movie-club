@@ -37,8 +37,10 @@ import { HEIGHTS, type Subtitles } from './show/player';
 import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
 import { loudnessAt, Tube } from './show/tube';
+import { Account } from './net/account';
 import { warm } from './net/broker';
 import { loadPeer } from './net/peer-loader';
+import { AccountStrip } from './ui/account';
 import { Chat } from './ui/chat';
 import { Talkers } from './ui/talkers';
 import { HouseSounds } from './world/sounds';
@@ -862,6 +864,14 @@ hud.mountArrival(settings.name, {
   done: () => canvas.focus(),
 });
 hud.arrival.setGuest(player.character.name);
+
+const account = new Account();
+const accountStrip = new AccountStrip(hud.element, { enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave() });
+account.onChange = (standing, arrived) => {
+  accountStrip.show(standing);
+  if (arrived && !settings.name && !hud.arrival.writing) hud.arrival.setName(standing.user!.name);
+};
+void account.look();
 
 let layoutKnown = false;
 const useLayout = (layout: Layout): void => { layoutKnown = true; hud.setLayout(layout); };

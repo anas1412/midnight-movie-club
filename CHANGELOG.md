@@ -5,6 +5,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 ## 2026-12-29
 
 ### Added
+- Sign in with Google or Discord at the front door, if you like. It writes your name on the plate when you have not. Nobody has to: guests come in as before.
 - The club has an address of its own: https://midnightmovie.club. The old one still works, and people on either can meet in the same room.
 
 ## 2026-12-28

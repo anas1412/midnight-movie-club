@@ -121,6 +121,12 @@ export class Arrival {
     this.guest.textContent = name;
   }
 
+  setName(name: string): void {
+    this.field.value = cleanName(name);
+    this.act.name(this.field.value);
+    this.say();
+  }
+
   ask(): void {
     this.asked = true;
     this.field.focus();

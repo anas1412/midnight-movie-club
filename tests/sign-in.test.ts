@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import handler from '../api/auth/[step].mjs';
+import { seal, USER_COOKIE, whoIs } from '../api/_user.mjs';
+import { Account, readStanding, type Standing } from '../src/net/account';
+
+const HOST = 'www.midnightmovie.club', SECRET = 'a long secret';
+interface Answer { code: number; data: Record<string, unknown>; to: string; page: string; cookies: string[]; heads: Record<string, unknown> }
+
+async function call(step: string, query: Record<string, string> = {}, more: { method?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
+  const out: Answer = { code: 0, data: {}, to: '', page: '', cookies: [], heads: {} };
+  const res = {
+    setHeader: (k: string, v: string | string[]) => { out.heads[k] = v; if (k === 'Set-Cookie') out.cookies = [v].flat(); },
+    status: (n: number) => { out.code = n; return res; },
+    json: (d: Record<string, unknown>) => { out.data = d; }, send: (t: string) => { out.page = t; },
+    redirect: (n: number, to: string) => { out.code = n; out.to = to; },
+  };
+  await handler({ method: more.method ?? 'GET', headers: { host: HOST, ...more.headers }, query: { step, ...query } }, res);
+  return out;
+}
+const plain = (text: string): string => btoa(text).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const jar = (cookies: string[]): string => cookies.map((c) => c.split(';')[0]).join('; ');
+const kept = (a: Answer): string | undefined => a.cookies.find((c) => c.startsWith(`${USER_COOKIE}=`));
+
+let asked: { url: string; init: { method?: string; headers: Record<string, string>; body?: string } }[];
+let people: Record<string, { ok: boolean; status: number; body: unknown }>;
+
+beforeEach(() => {
+  asked = [];
+  people = {
+    'https://oauth2.googleapis.com/token': { ok: true, status: 200, body: { access_token: 'g-pass' } },
+    'https://openidconnect.googleapis.com/v1/userinfo': { ok: true, status: 200, body: { sub: '42', name: 'Edna Mode', given_name: 'Edna' } },
+    'https://discord.com/api/oauth2/token': { ok: true, status: 200, body: { access_token: 'd-pass' } },
+    'https://discord.com/api/users/@me': { ok: true, status: 200, body: { id: '77', username: 'edna_m', global_name: 'Edna M' } },
+  };
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET']) vi.stubEnv(k, `the ${k}`);
+  vi.stubEnv('SIGN_IN_SECRET', SECRET);
+  vi.stubGlobal('fetch', async (url: string, init: (typeof asked)[number]['init']) => { asked.push({ url, init }); const p = people[url]; return { ok: p.ok, status: p.status, json: async () => p.body }; });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+async function through(door: string, query: Record<string, string> = {}): Promise<Answer> {
+  const out = await call('start', { with: door, ...query });
+  return call(door, { code: 'a-code', state: new URL(out.to).searchParams.get('state')! }, { headers: { cookie: jar(out.cookies) } });
+}
+
+describe('signing in', () => {
+  it.each([['google', 'accounts.google.com', 'openid profile'], ['discord', 'discord.com', 'identify']])('%s is asked for no more than who it is, and sends them back to the page they are on', async (door, host, scope) => {
+    const out = await call('start', { with: door }), to = new URL(out.to);
+    expect(out.code).toBe(302);
+    expect(to.host).toBe(host);
+    expect(to.searchParams.get('scope')).toBe(scope);
+    expect(to.searchParams.get('redirect_uri')).toBe(`https://${HOST}/api/auth/${door}`);
+    expect(out.cookies[0]).toMatch(/^__Host-.*; Path=\/; Max-Age=600; HttpOnly; Secure; SameSite=Lax$/);
+  });
+  it.each([['google', { id: 'google:42', name: 'Edna' }], ['discord', { id: 'discord:77', name: 'Edna M' }]])('through %s they come back as themselves', async (door, user) => {
+    const back = await through(door);
+    expect(back.page).toContain("postMessage('back')");
+    expect(back.heads).toMatchObject({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    expect(kept(back)).toMatch(/; Path=\/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax$/);
+    expect(whoIs({ headers: { cookie: jar(back.cookies) } })).toEqual(user);
+    expect((await call('me', {}, { headers: { cookie: jar(back.cookies) } })).data).toEqual({ user, doors: ['google', 'discord'] });
+  });
+  it('someone without a display name is called by the other name they have', async () => {
+    people['https://discord.com/api/users/@me'].body = { id: '77', username: 'edna_m', global_name: null };
+    expect(whoIs({ headers: { cookie: jar((await through('discord')).cookies) } })?.name).toBe('edna_m');
+  });
+  it('the code is exchanged with the key that only this browser has', async () => {
+    const out = await call('start', { with: 'google' }), q = new URL(out.to).searchParams;
+    await call('google', { code: 'a-code', state: q.get('state')! }, { headers: { cookie: jar(out.cookies) } });
+    const sent = new URLSearchParams(asked[0].init.body);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sent.get('code_verifier')!)));
+    expect(plain(String.fromCharCode(...hash))).toBe(q.get('code_challenge'));
+    expect(Object.fromEntries(sent)).toMatchObject({ code: 'a-code', client_secret: 'the GOOGLE_CLIENT_SECRET', redirect_uri: q.get('redirect_uri') });
+    expect(asked[1].init.headers.Authorization).toBe('Bearer g-pass');
+  });
+  it('without a pop-up they return to the room they were invited to, and to nowhere else', async () => {
+    expect((await through('google', { page: '1', room: 'ABC234' })).to).toBe('/?room=ABC234');
+    expect((await through('google', { page: '1', room: '//evil.test' })).to).toBe('/');
+    expect((await through('google', { page: '1' })).to).toBe('/');
+  });
+});
+
+describe('signing in is refused', () => {
+  const nobody = (a: Answer): void => { expect(kept(a)).toBeUndefined(); };
+  it('when it was started in another browser, or for the other service', async () => {
+    const out = await call('start', { with: 'google' }), state = new URL(out.to).searchParams.get('state')!, cookie = jar(out.cookies);
+    for (const a of [
+      await call('google', { code: 'c', state }), await call('google', { code: 'c', state: 'x' }, { headers: { cookie } }),
+      await call('google', { code: 'c' }, { headers: { cookie } }), await call('discord', { code: 'c', state }, { headers: { cookie } }),
+    ]) { expect(a.code).toBe(400); nobody(a); }
+    expect(asked).toEqual([]);
+  });
+  it.each(['https://oauth2.googleapis.com/token', 'https://openidconnect.googleapis.com/v1/userinfo'])('when %s says no', async (url) => {
+    people[url].ok = false;
+    const back = await through('google');
+    nobody(back);
+    expect(back.page).toContain('close this window');
+  });
+  it('when nobody is named', async () => {
+    people['https://openidconnect.googleapis.com/v1/userinfo'].body = { name: 'Edna' };
+    nobody(await through('google'));
+    people['https://openidconnect.googleapis.com/v1/userinfo'].body = { sub: '', name: 'Edna' };
+    nobody(await through('google'));
+  });
+  it('when they changed their mind at the service', async () => {
+    const out = await call('start', { with: 'google' });
+    const back = await call('google', { error: 'access_denied', state: new URL(out.to).searchParams.get('state')! }, { headers: { cookie: jar(out.cookies) } });
+    nobody(back);
+    expect(back.code).toBe(200);
+    expect(asked).toEqual([]);
+  });
+  it('at an address the services do not know', async () => {
+    const headers = { host: 'some-preview.vercel.app' };
+    expect((await call('start', { with: 'google' }, { headers })).code).toBe(404);
+    expect((await call('me', {}, { headers })).data).toEqual({ user: null, doors: [] });
+  });
+  it('without keys: the service is not offered', async () => {
+    vi.stubEnv('GOOGLE_CLIENT_SECRET', '');
+    expect((await call('me')).data.doors).toEqual(['discord']);
+    expect((await call('start', { with: 'google' })).code).toBe(503);
+    expect((await call('start', { with: 'toString' })).code).toBe(503);
+    vi.stubEnv('SIGN_IN_SECRET', '');
+    expect((await call('me')).data.doors).toEqual([]);
+  });
+  it('for steps and methods that do not exist', async () => {
+    expect((await call('toString')).code).toBe(404);
+    expect((await call('me', {}, { method: 'POST' })).code).toBe(405);
+  });
+  it('on localhost it comes back without https', async () => {
+    const out = await call('start', { with: 'google' }, { headers: { host: 'localhost:3000' } });
+    expect(new URL(out.to).searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/google');
+  });
+});
+
+describe('who someone is', () => {
+  const edna = { id: 'google:42', name: 'Edna' };
+  const as = (value: string): ReturnType<typeof whoIs> => whoIs({ headers: { cookie: `other=1; ${USER_COOKIE}=${value}` } });
+  it('cannot be made up or altered', () => {
+    const good = seal(edna, SECRET), [, mark] = good.split('.');
+    expect(as(good)).toEqual(edna);
+    expect(as(`${plain(JSON.stringify({ ...edna, id: 'google:1', until: 1e15 }))}.${mark}`)).toBeNull();
+    expect(as(seal(edna, 'another secret'))).toBeNull();
+    for (const bad of ['', '.', 'x', 'x.y', good.slice(0, -1)]) expect(as(bad)).toBeNull();
+    expect(whoIs({ headers: {} })).toBeNull();
+  });
+  it('is forgotten after 30 days', () => {
+    vi.useFakeTimers();
+    const good = seal(edna, SECRET), day = 24 * 60 * 60 * 1000;
+    vi.advanceTimersByTime(30 * day - 1);
+    expect(as(good)).toEqual(edna);
+    vi.advanceTimersByTime(1);
+    expect(as(good)).toBeNull();
+  });
+  it('is unknown to everybody once the secret is gone', () => {
+    const good = seal(edna, SECRET);
+    vi.stubEnv('SIGN_IN_SECRET', '');
+    expect(as(good)).toBeNull();
+  });
+});
+
+describe('signing out', () => {
+  it('forgets them, and only the site itself can ask for it', async () => {
+    const out = await call('leave', {}, { method: 'POST', headers: { origin: `https://${HOST}` } });
+    expect(out.code).toBe(200);
+    expect(out.cookies[0]).toContain(`${USER_COOKIE}=; Path=/; Max-Age=0`);
+    for (const headers of [{ origin: 'https://evil.test' }, {}] as Record<string, string>[]) {
+      const no = await call('leave', {}, { method: 'POST', headers });
+      expect(no.code).toBe(403); expect(no.cookies).toEqual([]);
+    }
+    expect((await call('leave')).code).toBe(405);
+  });
+});
+
+describe('the page', () => {
+  class Channel { static all: Channel[] = []; onmessage: (() => void) | null = null; constructor(public name: string) { Channel.all.push(this); } }
+  let standing: unknown, ok: boolean, heard: [Standing, boolean][], opened: string[], went: string[];
+  const settle = (): Promise<void> => new Promise((r) => setTimeout(r));
+  const page = (popup: boolean): Account => {
+    Channel.all = []; heard = []; opened = []; went = []; ok = true;
+    vi.stubGlobal('BroadcastChannel', Channel);
+    vi.stubGlobal('window', { open: (url: string) => { opened.push(url); return popup ? {} : null; } });
+    vi.stubGlobal('location', { assign: (url: string) => { went.push(url); } });
+    vi.stubGlobal('fetch', async (url: string) => { if (url === '/api/auth/leave') standing = { user: null, doors: ['google'] }; return { ok, json: async () => standing }; });
+    const a = new Account();
+    a.onChange = (s, arrived) => { heard.push([s, arrived]); };
+    return a;
+  };
+  it('looks again when the pop-up is back, and says once that somebody arrived', async () => {
+    standing = { user: null, doors: ['google'] };
+    const a = page(true);
+    await a.look();
+    a.enter('google', null);
+    expect(opened).toEqual(['/api/auth/start?with=google']); expect(went).toEqual([]);
+    standing = { user: { id: 'google:42', name: 'Edna' }, doors: ['google'] };
+    Channel.all[0].onmessage!(); await settle();
+    await a.look();
+    expect(heard.map(([s, arrived]) => [s.user?.name, arrived])).toEqual([[undefined, false], ['Edna', true], ['Edna', false]]);
+    await a.leave();
+    expect(a.standing.user).toBeNull();
+  });
+  it('goes there itself when the pop-up is blocked, and remembers the room', () => {
+    const a = page(false);
+    a.enter('discord', 'ABC234'); a.enter('discord', null);
+    expect(went).toEqual(['/api/auth/start?with=discord&page=1&room=ABC234', '/api/auth/start?with=discord&page=1']);
+  });
+  it('offers nothing when the server does not answer', async () => {
+    standing = { user: null, doors: ['google'] };
+    const a = page(true);
+    ok = false;
+    await a.look();
+    vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+    await a.look();
+    expect(heard).toEqual([[{ user: null, doors: [] }, false], [{ user: null, doors: [] }, false]]);
+  });
+  it('takes only what it knows from the answer', () => {
+    for (const odd of [null, 'x', {}, { user: { id: 1, name: 'E' }, doors: 'google' }, { user: { id: 'google:1' } }]) expect(readStanding(odd)).toEqual({ user: null, doors: [] });
+    expect(readStanding({ doors: ['google', 'myspace', 'discord'] }).doors).toEqual(['google', 'discord']);
+  });
+});

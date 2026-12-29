@@ -49,6 +49,22 @@ The shared screen and the voices go through [Cloudflare Realtime](https://develo
 
 Without them, or for anyone who cannot get in, browsers link to each other directly, as chat and movement always do. `src/net/session.ts` decides that pair by pair, and `src/net/studio.ts` is the browser's side of the studio.
 
+## Signing in
+
+Guests can play without an account. Whoever signs in with Google or Discord at the front door gets their name written on the plate, if it is still empty, and an id that stays the same on every device. `api/auth/[step].mjs` does it, and any other function in `api/` can ask `whoIs(req)` from `api/_user.mjs`: it answers `{ id, name }`, where the id looks like `google:123` or `discord:123`, or `null` for a guest. The id is for the server; never show it to other players.
+
+There is no database. The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for, and nothing Google or Discord hands over is kept. The same person signing in through Google and through Discord is two users.
+
+A button shows only for a service that has its keys. On Vercel:
+
+| Variable | Where it comes from |
+|---|---|
+| `SIGN_IN_SECRET` | Any long random string. Changing it signs everybody out |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | [Google Cloud console](https://console.cloud.google.com/auth/clients), a client of the type Web application |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | [Discord developer portal](https://discord.com/developers/applications), under OAuth2 |
+
+Both services want the exact addresses they may send people back to: `https://www.midnightmovie.club/api/auth/google` and `https://midnight-movie-club.vercel.app/api/auth/google`, and the same two ending in `/discord` for Discord. Preview deployments offer no sign-in. With `npx vercel dev`, add `http://localhost:3000/api/auth/google` and `/discord`.
+
 ## Visitors
 
 When someone enters or leaves a room, the page tells [`api/visit.mjs`](api/visit.mjs), which writes one line to Vercel's runtime log: an id, the room code, join or leave. The id is a keyed hash of IP address + User-Agent (the address itself is never logged), so it names a browser on a network, not a person; the same person on another network or browser is someone new. Needs a `VISITOR_SALT` environment variable on Vercel (any long random string; changing it resets everyone's ids).
