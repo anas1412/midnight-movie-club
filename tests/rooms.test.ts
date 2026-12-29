@@ -3,8 +3,6 @@ import { FakePeer, type FakeCall } from './fake-net';
 import { PROTOCOL } from '../src/net/protocol';
 import { CAST, house, run, type House, type Player } from './fake-room';
 
-const visits: string[] = [];
-vi.mock('../src/net/visits', () => ({ reportVisit: (what: string, code: string, host: boolean) => { visits.push(`${what} ${code} ${host}`); } }));
 vi.mock('../src/net/relay', () => ({ iceServers: () => Promise.resolve([]), hasRelay: () => false }));
 vi.mock('../src/net/broker', async () => {
   const { FakePeer } = await import('./fake-net');
@@ -14,7 +12,7 @@ vi.mock('../src/net/broker', async () => {
 const { Session } = await import('../src/net/session');
 
 let h: House;
-beforeEach(() => { vi.useFakeTimers(); visits.length = 0; h = house(); });
+beforeEach(() => { vi.useFakeTimers(); h = house(); });
 afterEach(() => { for (const p of h.players) p.s.close(); vi.useRealTimers(); });
 
 const settled = (list: Player[], host: number, roster: number[]): void => {
@@ -77,13 +75,6 @@ describe('telling only what is new', () => {
     const [a, b] = await h.room(), from = b.log.length, mine = a.log.length; a.s.setLock(true); a.s.setLock(true); a.s.setShow(true); a.s.setShow(true); await run(200); expect(b.log.slice(from)).toEqual(['changed', 'show true']); expect(a.log.slice(mine)).toEqual(['changed']); a.s.setShow(false); await run(100); expect(b.log.at(-1)).toBe('show false');
   });
   it('tells one guest alone what is meant for one', async () => { const [a, b, c] = await h.room(), reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, again: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] } as never; a.s.tellReel(reel, [], 2); a.s.tellReel(reel, [], 7); await run(100); expect(b.reel).toBeNull(); expect(c.reel).toEqual(reel); });
-});
-
-describe('the list of visits', () => {
-  it('has each person once for each room, in and out, and not again when the host changes', async () => {
-    const [a, b, c] = await h.room(), { code } = a.s; expect(visits.sort()).toEqual([`join ${code} false`, `join ${code} false`, `join ${code} true`]); visits.length = 0;
-    a.s.giveHost(2); await run(6000); settled([a, b, c], 2, [0, 1, 2]); expect(visits).toEqual([]); b.s.close(); b.s.close(); expect(visits).toEqual([`leave ${code} false`]);
-  });
 });
 
 describe('the page', () => {

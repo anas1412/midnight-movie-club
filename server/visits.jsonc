@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "midnight-movie-club-visits",
+  "main": "visits.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "VISITS", "class_name": "Visits" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Visits"] }],
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://www.midnightmovie.club, https://midnightmovie.club, https://midnight-movie-club.vercel.app"
+  }
+}

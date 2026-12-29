@@ -62,20 +62,22 @@ It needs two environment variables on Vercel:
 
 `npm run dev` does not run `api/`, so there the menu does not offer it.
 
-## Visitors
+## Visits
 
-When someone enters or leaves a room, the page tells [`api/visit.mjs`](api/visit.mjs), which writes one line to Vercel's runtime log: an id, the room code, join or leave. The id is a keyed hash of IP address + User-Agent (the address itself is never logged), so it names a browser on a network, not a person; the same person on another network or browser is someone new. Needs a `VISITOR_SALT` environment variable on Vercel (any long random string; changing it resets everyone's ids).
+How many people come, how long they stay and what they do is counted by a Cloudflare Worker of its own, `server/visits.js`, which keeps the numbers in its database. The page tells it when somebody opens the game, every five minutes after that, when they enter or leave a room, and when they go. It is set up once, from `server/`:
 
-Nothing is stored on the server and nothing is served. The list is built on your own computer:
+1. `npm run visits:deploy`
+2. `npx wrangler secret put STATS_KEY -c visits.jsonc`, and give it a long random key (16 characters at least; `openssl rand -hex 24` makes one). Without it nobody can see the numbers.
+3. Put the address the first step prints in `VITE_VISITS_SERVER` on Vercel, and deploy the page. Without it the page counts nothing.
 
-```
-npx vercel login && npx vercel link   # once
-npm run visitors                      # fetch the last hour, update data/, print who is back
-npm run visitors -- --watch           # the same every 10 minutes
-npm run visitors -- --report          # just print what is already saved
-```
+To see the numbers, open that address in a browser and enter the key. It shows who is there now, people a day, a week and a month, who came back, hours in the house, rooms, and what people spend their time on.
 
-**Vercel's free plan keeps runtime logs for one hour**, so run it at least that often (`--watch`, or cron every 30 minutes); visits in a gap are lost. It writes `data/visits.jsonl` (every event) and `data/visitors.json` (first and last seen, visits, minutes, rooms, who is inside now), both ignored by git. Being back after 30 minutes or more counts as a new visit. A leave is sent when the page closes and can be missed; someone with no leave is counted as gone after 30 minutes.
+- A person is a keyed hash of network address and browser. The address, the browser and the room code themselves are never stored, and nothing is kept in the player's browser. The same person on another network or browser is counted again, and two people with the same browser on one network count as one.
+- A goodbye can get lost; whoever has been silent for 11 minutes is counted as gone.
+- Numbers are kept for 400 days. Days begin at midnight UTC.
+- It stops counting for the day at about 40,000 database writes, and the page says so, because the free plan's 100,000 a day are shared with the server that lets people into rooms.
+
+Locally: `npm run visits`, `npm run visits:check -- --write`, and `VITE_VISITS_SERVER=http://127.0.0.1:9002`. For the live one: `STATS_KEY=... npm run visits:check -- <address> --origin=https://www.midnightmovie.club`.
 
 ## Layout
 
