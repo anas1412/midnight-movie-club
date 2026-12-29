@@ -71,7 +71,7 @@ import { layFog } from './world/street/weather';
 import { photographStreet } from './world/street/window';
 import { loadPhotos } from './render/photos';
 import { boxAt, PANELLING, type Box } from './world/colliders';
-import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, PROPS } from './world/hall';
+import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
@@ -699,12 +699,7 @@ let calling: PropName | null = null;
 let usingView = 0;
 const propShot: Shot = { from: new Vector3(), at: new Vector3() };
 const PROP_PROMPTS: Record<PropName, string> = { book: 'Sign the guest book', phone: 'Use the telephone', board: 'See the rooms open tonight' };
-const atProp = (): PropName | null => {
-  if (level !== hallLevel || player.seat) return null;
-  const far = (name: PropName): number => Math.hypot(player.x - PROPS[name].stand.x, player.z - PROPS[name].stand.z);
-  const nearest = (Object.keys(PROPS) as PropName[]).reduce((a, b) => (far(b) < far(a) ? b : a));
-  return far(nearest) < 0.7 ? nearest : null;
-};
+const atProp = (): PropName | null => (level !== hallLevel || player.seat ? null : propAt(player.x, player.z));
 const propStep = (name: PropName): MenuStep => {
   const invited = validCode(roomParam) ? roomParam : '';
   if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code, open: session.isPublic } : { step: 'inside', code: session.code, host: session.isHost };

@@ -41,6 +41,16 @@ export const PROPS = {
   board: { x: -0.42, z: HALL.z0, stand: { x: -0.42, z: HALL.z0 + 1.45, yaw: Math.PI } },
 } as const;
 export type PropName = keyof typeof PROPS;
+const REACH = 0.7;
+
+function awayFrom({ x, z, stand }: (typeof PROPS)[PropName], px: number, pz: number): number {
+  const dx = x - stand.x, dz = z - stand.z, along = Math.min(1, Math.max(0, ((px - stand.x) * dx + (pz - stand.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(px - stand.x - dx * along, pz - stand.z - dz * along);
+}
+export function propAt(x: number, z: number): PropName | null {
+  const nearest = (Object.keys(PROPS) as PropName[]).reduce((a, b) => (awayFrom(PROPS[b], x, z) < awayFrom(PROPS[a], x, z) ? b : a));
+  return awayFrom(PROPS[nearest], x, z) < REACH ? nearest : null;
+}
 
 export interface Hall {
   group: Group;

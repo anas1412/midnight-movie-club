@@ -7,7 +7,7 @@ import { standPoint, type Seat } from '../src/player/seats';
 import type { Materials } from '../src/render/materials/library';
 import { quality } from '../src/render/quality';
 import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders';
-import { buildHall, GROUND_BOUNDS, PROPS } from '../src/world/hall';
+import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/world/hall';
 import { ARCH, CLOCK, COFFEE_BAR, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
 import { BOOKTABLE, HEARTH, SHELVES } from '../src/world/parlour';
 import { buildRoom, ROOM } from '../src/world/room';
@@ -59,6 +59,14 @@ describe.each(guests)('the %s', (_name, r) => {
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
     for (const s of below.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
+  });
+  it('can use the board, the telephone and the guest book from where it stands to read them right up to the wall', () => {
+    const walked = ground(below, r);
+    for (const name of Object.keys(PROPS) as PropName[]) {
+      const { stand } = PROPS[name], before = walked.filter((p) => Math.abs(p.x - stand.x) < 0.3 && p.z <= stand.z + 0.3);
+      expect(before.length, name).toBeGreaterThan(20); expect(before.filter((p) => propAt(p.x, p.z) !== name), name).toEqual([]);
+    }
+    expect(propAt(PROPS.board.stand.x, PROPS.board.stand.z + 0.8)).toBeNull();
   });
   it('can get to everything in the cinema', () => {
     const walked = ground(above, r);

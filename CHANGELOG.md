@@ -15,6 +15,9 @@ Everyone in a room has to refresh the page after this update.
 - Limits on how fast rooms can be opened, codes can be tried and chat can be sent, so that nobody can guess their way into a private room or flood a public one.
 - The club has an address of its own: https://midnightmovie.club. The old one still works, and people on either can meet in the same room.
 
+### Fixed
+- The board, the telephone and the guest book can be used however close you stand. The prompt used to go away when you walked right up to them.
+
 ## 2026-12-28
 
 ### Added
