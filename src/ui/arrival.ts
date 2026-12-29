@@ -2,13 +2,13 @@ import { Vector3, type Camera } from 'three';
 import type { Action } from '../core/bindings';
 import { cleanName, NAME_LIMIT } from '../net/protocol';
 import { mayEnter, nameToShow, type Standing } from '../net/account';
-import type { PlateSign } from '../world/exterior';
+import type { PlateText } from '../world/nameplate';
 import type { AccountStrip } from './account';
 
 export interface ArrivalActions {
   turn(by: -1 | 1): void;
   name(name: string): void;
-  write(name: string, caret: number, sign: PlateSign): void;
+  write(text: PlateText): void;
   done(): void;
 }
 
@@ -32,7 +32,7 @@ export class Arrival {
   private door: HTMLElement;
   private asked = false;
   private written = '';
-  private sign: PlateSign = 'none';
+  private sign: PlateText['sign'] = 'none';
   private strip: AccountStrip | null = null;
 
   constructor(parent: HTMLElement, key: (action: Action, on: HTMLElement) => void, name: string, private act: ArrivalActions) {
@@ -83,8 +83,8 @@ export class Arrival {
   }
 
   private say(): void {
-    const empty = !cleanName(this.field.value), locked = this.sign === 'offered', missing = this.asked && (locked || empty);
-    this.noteText.textContent = missing ? (locked ? 'Sign in first' : 'Write your name first') : this.writing ? 'Done' : '';
+    const empty = !cleanName(this.field.value), missing = this.asked && empty;
+    this.noteText.textContent = missing ? 'Write your name first' : this.writing ? 'Done' : '';
     this.enter.classList.toggle('off', !this.writing || empty);
     this.note.classList.toggle('lit', missing);
     this.note.classList.toggle('off', !missing && (!this.writing || empty));
@@ -116,14 +116,14 @@ export class Arrival {
     this.field.style.height = `${tall}px`; this.field.style.width = `${(line.w / line.h) * tall}px`;
     const text = this.field.value, on = this.writing && performance.now() % 1060 < 530;
     const caret = on ? [...text.slice(0, this.field.selectionStart ?? text.length)].length : -1;
-    const wanted = `${this.sign} ${caret} ${text}`;
-    if (this.written !== wanted) { this.written = wanted; this.act.write(text, caret, this.sign); }
+    const plate: PlateText = { name: text, caret, sign: this.sign, ...(this.strip?.glow(performance.now()) ?? { doors: [], lit: {}, pressed: null }) }, wanted = JSON.stringify(plate);
+    if (this.written !== wanted) { this.written = wanted; this.act.write(plate); }
     if (this.strip && this.sign !== 'none') {
       const sign = places.sign[this.sign];
       const [, low] = put(this.strip.element, sign.x, sign.y - sign.h / 2, sign.z, 'translate(-50%, -100%)');
       at.set(sign.x, sign.y + sign.h / 2, sign.z).project(camera);
       const high = low - ((1 - at.y) / 2) * innerHeight;
-      Object.assign(this.strip.element.style, { height: `${high}px`, width: `${(sign.w / sign.h) * high}px`, fontSize: `${high * (this.sign === 'signed' ? 0.5 : 0.2)}px` });
+      Object.assign(this.strip.element.style, { height: `${high}px`, width: `${(sign.w / sign.h) * high}px` });
     }
     put(this.note, line.x, line.y - 0.2575, line.z, 'translate(-50%, 0)');
     put(this.guest, guest.x, guest.y + guest.height + 0.03, guest.z, 'translate(-50%, -100%)');
@@ -154,6 +154,7 @@ export class Arrival {
   }
 
   ask(): void {
+    if (this.sign === 'offered') { this.strip?.call(); return; }
     this.asked = true;
     this.field.focus();
     this.say();

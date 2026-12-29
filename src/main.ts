@@ -886,7 +886,7 @@ hud.setTaught(settings.taught);
 settings.name = cleanName(settings.name);
 hud.mountArrival(settings.name, {
   turn: (by) => turnArrival(by),
-  write: (name, caret, sign) => outside.writeName(name, caret, sign),
+  write: (text) => outside.writePlate(text),
   name: (name) => { if (settings.name !== name) { settings.name = name; saveSettings(settings); } },
   done: () => canvas.focus(),
 });

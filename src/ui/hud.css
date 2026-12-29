@@ -226,11 +226,5 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hands { flex: 0 0 100%; order: -1; display: flex; justify-content: center; gap: 2em; }
 .hands:not(:has(.item:not(.off))), .hud[data-state='paused'] .hands { display: none; }
 
-.account { display: flex; justify-content: center; align-items: center; line-height: 1; text-shadow: none; }
-.account.choosing { gap: .75em; color: #e2bd62; font: italic 400 1em/1 Georgia, serif; }
-.press.account-door { box-sizing: border-box; display: grid; place-items: center; width: 3.1em; height: 3.1em; border-radius: 50%; background: #f8f1e0; box-shadow: 0 0 0 .1em #b8923f, 0 .12em .4em #000a; transition: transform .15s, box-shadow .15s; }
-.press.account-door svg { width: 1.6em; height: 1.6em; }
-.press.account-door.discord svg { width: 1.8em; height: 1.8em; }
-.press.account-door:hover:not(:disabled), .press.account-door:focus-visible { transform: scale(1.08); box-shadow: 0 0 0 .14em var(--lamp), 0 0 1em #ffc56b80; }
-.press.account-out { color: #e2bd62; font: italic 400 .85em/1 Georgia, serif; text-decoration: underline; text-underline-offset: .25em; }
-.arrival.writing .account { opacity: .35; }
+.account { display: flex; }
+.account-spot { flex: 1; padding: 0; border: 0; background: none; outline: none; cursor: pointer; pointer-events: auto; }

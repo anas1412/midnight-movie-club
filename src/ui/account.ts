@@ -1,38 +1,55 @@
 import type { Door, Standing } from '../net/account';
+import type { PlateText } from '../world/nameplate';
 
-const MARKS: Record<Door, string> = {
-  google: '<svg viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>',
-  discord: '<svg viewBox="0 0 24 24" fill="#5865f2"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>',
-};
-const NAMES: Record<Door, string> = { google: 'Google', discord: 'Discord' };
+type Spot = Door | 'leave';
+
+const SAYS: Record<Spot, string> = { google: 'Sign in with Google', discord: 'Sign in with Discord', leave: 'Sign out' };
+const KINDLE = 9, FADE = 0.45;
 
 export class AccountStrip {
   readonly element = document.createElement('div');
+  private doors: Door[] = [];
+  private over: Spot | null = null;
+  private pressed: Spot | null = null;
+  private lit = new Map<Spot | 'hint', number>();
+  private at = 0;
 
   constructor(private act: { enter(door: Door): void; leave(): void }) {
     this.element.className = 'account';
   }
 
   show({ user, doors }: Standing): void {
-    this.element.classList.toggle('choosing', !user);
-    if (user) {
-      this.element.replaceChildren(this.button('press account-out', 'Sign out', () => this.act.leave()));
-      return;
-    }
-    this.element.replaceChildren(...doors.flatMap((door, i) => {
-      const b = this.button(`press account-door ${door}`, '', () => this.act.enter(door));
-      b.innerHTML = MARKS[door];
-      b.title = b.ariaLabel = `Sign in with ${NAMES[door]}`;
-      if (!i) return [b];
-      const or = document.createElement('span');
-      or.textContent = 'or';
-      return [or, b];
-    }));
+    this.doors = doors;
+    this.over = this.pressed = null;
+    this.lit.clear();
+    this.element.replaceChildren(...(user ? [this.spot('leave', () => this.act.leave())] : doors.map((door) => this.spot(door, () => this.act.enter(door)))));
   }
 
-  private button(cls: string, text: string, run: () => void): HTMLButtonElement {
+  call(): void {
+    for (const what of ['hint', ...this.doors] as const) this.lit.set(what, 1);
+  }
+
+  glow(now: number): Pick<PlateText, 'doors' | 'lit' | 'pressed'> {
+    const dt = Math.min(0.1, Math.max(0, (now - this.at) / 1000));
+    this.at = now;
+    const lit: PlateText['lit'] = {};
+    for (const what of ['hint', 'leave', ...this.doors] as const) {
+      const was = this.lit.get(what) ?? 0;
+      const next = what === this.over ? was + (1 - was) * (1 - Math.exp(-KINDLE * dt)) : Math.max(0, was - dt * (was > 0.6 ? FADE : FADE * 3));
+      this.lit.set(what, next);
+      if (next > 0.02) lit[what] = Math.round(next * 24) / 24;
+    }
+    return { doors: this.doors, lit, pressed: this.pressed };
+  }
+
+  private spot(what: Spot, run: () => void): HTMLButtonElement {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = cls; b.textContent = text;
+    b.type = 'button'; b.className = 'account-spot'; b.ariaLabel = SAYS[what];
+    const over = (on: boolean) => (): void => { if (on) this.over = what; else if (this.over === what) this.over = this.pressed = null; };
+    b.addEventListener('pointerenter', over(true)); b.addEventListener('focus', over(true));
+    b.addEventListener('pointerleave', over(false)); b.addEventListener('blur', over(false));
+    b.addEventListener('pointerdown', () => { this.pressed = what; });
+    b.addEventListener('pointerup', () => { this.pressed = null; });
     b.addEventListener('click', () => { b.blur(); run(); });
     return b;
   }

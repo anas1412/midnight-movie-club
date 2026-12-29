@@ -9,6 +9,7 @@ import type { BakeLight } from '../render/lightmap';
 import type { Materials } from '../render/materials/library';
 import { mergeStatic } from '../render/merge';
 import { CINEMA_WINDOW, DOORWAY, FACADE, WALL } from './layout';
+import { BLANK_PLATE, paintNamePlate, type PlateText } from './nameplate';
 import { block, canvasTexture, chimney, hipRoof, neighbours, paintInside, type House, type Inside } from './street/houses';
 import { bareTree } from './street/trees';
 import { GROUND, halos, LAMP_HEIGHT, lampLights, lamplit, LAMPS, sky, wet } from './street/weather';
@@ -22,22 +23,20 @@ const END = 75;
 export const STREET = {
   plate: { x: -1.3, y: 1.42, z: FRONT },
   nameLine: { x: -1.3, y: 1.3675, z: FRONT + 0.02, w: 0.5, h: 0.073 },
-  signLine: { x: -1.3, y: 1.244, z: FRONT + 0.02, w: 0.452, h: 0.071 },
-  signDoors: { x: -1.3, y: 1.294, z: FRONT + 0.02, w: 0.42, h: 0.168 },
+  signLine: { x: -1.3, y: 1.246, z: FRONT + 0.02, w: 0.16, h: 0.06 },
+  signDoors: { x: -1.3, y: 1.305, z: FRONT + 0.02, w: 0.362, h: 0.148 },
   knob: { x: 0.4, y: 1.04, z: BACK },
   front: FRONT,
   ground: GROUND,
   gate: { x: 0, z: GATE_Z },
 };
 
-export type PlateSign = 'none' | 'offered' | 'signed';
-
 export interface Exterior {
   group: Group;
   near: Group;
   far: Group;
   show(shown: boolean): void;
-  writeName(name: string, caret: number, sign: PlateSign): void;
+  writePlate(text: PlateText): void;
   attachLamps(): BakeLight[];
 }
 
@@ -57,42 +56,6 @@ export function wallPieces(wall: Rect, holes: Rect[]): Rect[] {
     if (y < wall.y1) out.push({ x0, x1, y0: y, y1: wall.y1 });
   }
   return out;
-}
-
-function paintNamePlate(c: HTMLCanvasElement, name: string, caret: number, sign: PlateSign): void {
-  c.width = 768; c.height = 640;
-  const g = c.getContext('2d')!;
-  const enamel = g.createLinearGradient(0, 0, 0, 640);
-  enamel.addColorStop(0, '#173a2c'); enamel.addColorStop(1, '#0c2219');
-  g.fillStyle = '#b8923f'; g.fillRect(0, 0, 768, 640);
-  g.fillStyle = enamel; g.fillRect(14, 14, 740, 612);
-  g.strokeStyle = '#d9b25a'; g.lineWidth = 4; g.strokeRect(34, 34, 700, 572);
-  g.lineWidth = 1.5; g.strokeRect(46, 46, 676, 548);
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  const letters = (text: string, y: number, font: string, spacing: string): void => {
-    g.font = font;
-    (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = spacing;
-    g.fillStyle = '#05100b'; g.fillText(text, 384 + 2, y + 3);
-    g.fillStyle = '#e2bd62'; g.fillText(text, 384, y);
-  };
-  letters('MIDNIGHT', 150, '700 94px Georgia, serif', '8px');
-  letters('MOVIE CLUB', 238, '700 74px Georgia, serif', '6px');
-  g.strokeStyle = '#d9b25a'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(200, 272); g.lineTo(568, 272); g.stroke();
-  g.fillStyle = '#d9b25a'; g.beginPath(); g.moveTo(384, 264); g.lineTo(392, 272); g.lineTo(384, 280); g.lineTo(376, 272); g.fill();
-  letters({ none: 'Type your name here', offered: 'Sign in to step inside', signed: 'Good evening' }[sign], 326, 'italic 400 38px Georgia, serif', '1px');
-  if (sign === 'offered') return;
-  const LINE = 436, BASE = 414, WIDE = 540;
-  g.lineWidth = 2.5; g.beginPath(); g.moveTo(384 - WIDE / 2, LINE); g.lineTo(384 + WIDE / 2, LINE); g.stroke();
-  const font = (size: number): string => `700 ${size}px Georgia, serif`;
-  (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '2px';
-  g.font = font(76);
-  const size = Math.min(76, (76 * (WIDE - 20)) / Math.max(1, g.measureText(name).width));
-  letters(name, BASE, font(size), '2px');
-  if (caret >= 0) {
-    const all = g.measureText(name).width, before = g.measureText([...name].slice(0, caret).join('')).width;
-    g.fillStyle = '#e2bd62'; g.fillRect(384 - all / 2 + before, BASE - 54, 4, 64);
-  }
 }
 
 function bush(rough: number, seed: number): BufferGeometry {
@@ -262,7 +225,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   near.add(lantern);
 
   const plate = document.createElement('canvas');
-  paintNamePlate(plate, '', -1, 'none');
+  paintNamePlate(plate, BLANK_PLATE);
   const plateFace = canvasTexture(plate);
   const plateMat = new MeshStandardMaterial({ map: plateFace, roughness: 0.32, metalness: 0.15, emissive: 0xffffff, emissiveIntensity: 0.16 });
   plateMat.emissiveMap = plateMat.map;
@@ -394,7 +357,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   return {
     group, near, far,
     show: (shown) => { group.visible = shown; },
-    writeName(name, caret, sign) { paintNamePlate(plate, name, caret, sign); plateFace.needsUpdate = true; },
+    writePlate(text) { paintNamePlate(plate, text); plateFace.needsUpdate = true; },
     attachLamps() {
       const rooms = [[-3.25, 1.95], [3.25, 1.95], [3.25, 5.3]].map(([x, y]) => {
         const light = new SpotLight(0xffb365, 0, 0, 1.0, 0.6, 2);
