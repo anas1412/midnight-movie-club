@@ -50,6 +50,7 @@ import { Comings } from './net/comings';
 import { countVisit, type Doing } from './net/visits';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
+import { RoomBoard } from './net/board';
 import { publicRooms } from './net/directory';
 import { inviteLink, Session, TOO_MANY } from './net/session';
 import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
@@ -128,7 +129,7 @@ const gpu = new GpuTimer(renderer);
 const post = new Post(renderer, scene, camera, quality);
 
 const menuActions: MenuActions = {
-  host: () => {}, setPublic: () => {}, rooms: () => {}, ring: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
+  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
 };
 
 let afford = Infinity;
@@ -404,10 +405,13 @@ const guest = player.character;
 const plates: Record<PropName, Plates> = {
   book: new Plates(hall.faces.book, 'book', camera, canvas, input.bindings, menuActions),
   phone: new Plates(hall.faces.phone, 'card', camera, canvas, input.bindings, menuActions),
+  board: new Plates(hall.faces.board, 'board', camera, canvas, input.bindings, menuActions),
 };
+const houses = new RoomBoard((ask) => publicRooms(players.length, ask), () => { if (plates.board.listing) plates.board.show(RESTING.board); });
 const RESTING: Record<PropName, MenuStep> = {
   book: { step: 'rest', title: 'Guest book', hint: 'Sign it to open a room' },
-  phone: { step: 'rest', title: 'Telephone', hint: 'Ring a room, or find a public one' },
+  phone: { step: 'rest', title: 'Telephone', hint: 'Ring a room by its code' },
+  board: { step: 'rooms', board: houses, seats: players.length },
 };
 for (const name of Object.keys(plates) as PropName[]) plates[name].show(RESTING[name]);
 progress(0.88, 'Warming up the projector');
@@ -693,22 +697,22 @@ let using: PropName | null = null;
 let calling: PropName | null = null;
 let usingView = 0;
 const propShot: Shot = { from: new Vector3(), at: new Vector3() };
-const PROP_PROMPTS: Record<PropName, string> = { book: 'Sign the guest book', phone: 'Use the telephone' };
+const PROP_PROMPTS: Record<PropName, string> = { book: 'Sign the guest book', phone: 'Use the telephone', board: 'See the rooms open tonight' };
 const atProp = (): PropName | null => {
   if (level !== hallLevel || player.seat) return null;
-  for (const name of Object.keys(PROPS) as PropName[]) {
-    const s = PROPS[name].stand;
-    if (Math.hypot(player.x - s.x, player.z - s.z) < 0.7) return name;
-  }
-  return null;
+  const far = (name: PropName): number => Math.hypot(player.x - PROPS[name].stand.x, player.z - PROPS[name].stand.z);
+  const nearest = (Object.keys(PROPS) as PropName[]).reduce((a, b) => (far(b) < far(a) ? b : a));
+  return far(nearest) < 0.7 ? nearest : null;
 };
 const propStep = (name: PropName): MenuStep => {
   const invited = validCode(roomParam) ? roomParam : '';
-  if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code, open: session.isPublic } : { step: 'inside', code: session.code };
+  if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code, open: session.isPublic } : { step: 'inside', code: session.code, host: session.isHost };
+  if (name === 'board') return RESTING.board;
   return name === 'book' ? { step: 'host' } : { step: 'code', code: invited };
 };
 const startUsing = (name: PropName): void => {
-  using = name;
+  using = name; closing = false;
+  if (name === 'board') houses.open();
   const s = PROPS[name].stand;
   player.standAt(s.x, s.z, s.yaw);
   player.still = true;
@@ -727,11 +731,11 @@ const startUsing = (name: PropName): void => {
 };
 const stopUsing = (): void => {
   if (!using) return;
-  lookedUp++;
   const p = plates[using];
   p.active = false;
   p.say('');
   if (calling !== using) p.show(RESTING[using]);
+  if (using === 'board') houses.search('');
   using = null;
   hud.setUsing(false);
   player.still = false;
@@ -763,7 +767,7 @@ const stepInside = (): void => {
   hud.say(`Joining room ${roomParam}`);
   menuActions.join(roomParam);
 };
-let invitedOnce = false, lookedUp = 0;
+let invitedOnce = false, closing = false;
 let cameAs = '';
 const callSays = (text: string, important = false): void => {
   if (calling && using === calling) plates[calling].say(text);
@@ -804,20 +808,18 @@ Object.assign(menuActions, {
     if (!session.isHost) return;
     session.setPublic(on);
     if (using === 'book') plates.book.show(propStep('book'));
-    tell(on ? 'Anyone can find this room at the telephone now, under your name' : 'Off the list. Whoever has the code can still come in');
+    tell(on ? 'This room is on the board in the hall now, under your name' : 'Off the list. Whoever has the code can still come in');
   },
-  rooms: () => {
-    const phone = plates.phone, asked = ++lookedUp;
-    phone.say('');
-    phone.show({ step: 'busy', text: 'Looking for rooms' });
-    void publicRooms(players.length).then((rooms) => {
-      if (using !== 'phone' || asked !== lookedUp || calling || session.online) return;
-      if (typeof rooms !== 'string') { phone.show({ step: 'rooms', rooms, seats: players.length, page: 0 }); return; }
-      phone.show(propStep('phone'));
-      phone.say(rooms === 'limited' ? TOO_MANY : 'The list of public rooms does not answer. A code still works.');
-    });
+  page: (by: -1 | 1) => houses.turn(by),
+  find: (text: string) => houses.search(text),
+  quit: () => {
+    const others = taken.size - 1;
+    if (using && session.isHost && others > 0 && !closing) { closing = true; plates[using].show({ step: 'closing', others }); return; }
+    const said = session.isHost ? 'Your room is closed' : `You left room ${session.code}`;
+    closing = false;
+    session.quit();
+    hud.say(said);
   },
-  ring: () => { plates.phone.say(''); plates.phone.show(propStep('phone')); },
   turn: (by: -1 | 1) => {
     const i = free((players.indexOf(player) + by + players.length) % players.length, by);
     if (i < 0 || !calling) return;
@@ -959,7 +961,7 @@ const session = new Session(players.length, {
       const was = calling;
       calling = null;
       plates[was].say('');
-      if (using === was) plates[was].show({ step: 'inside', code: session.code });
+      if (using === was) plates[was].show({ step: 'inside', code: session.code, host: false });
       else { plates[was].show(RESTING[was]); hud.say(`You are in room ${session.code}. ${cameAs}The film is upstairs: take the stairs in the corner. The bar is through the arch.`); }
       cameAs = '';
     }
@@ -978,7 +980,7 @@ const session = new Session(players.length, {
       if (using === was) plates[was].say(reason); else hud.say(reason, true);
       plates[was].show(using === was ? propStep(was) : RESTING[was]);
     } else if (state.current !== 'title') hud.say(reason, true);
-    if (using === 'book') plates.book.show(propStep('book'));
+    if (using) plates[using].show(propStep(using));
     hud.setHost(false, false, false);
     voice.detachAll();
     listPeople();
@@ -1539,6 +1541,7 @@ const frame = (dt: number, time: number): void => {
       camera.quaternion.slerpQuaternions(leanFromQ, leanToQ, lean);
     }
   }
+  houses.watch(using === 'board' && plates.board.listing ? 'reading' : level === hallLevel && !walk && !street && Math.hypot(player.x - PROPS.board.x, player.z - PROPS.board.z) < 3.2 ? 'near' : 'away');
   for (const name of Object.keys(plates) as PropName[]) plates[name].update(dt, time);
   const nearer = !using && !leanIn && (dressingShot(dt) || pastimes.shot(propShot.from, propShot.at));
   usingView = lerp(usingView, using || nearer ? 1 : 0, damp(4, dt));

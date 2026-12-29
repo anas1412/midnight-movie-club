@@ -1,10 +1,11 @@
-import type { Listing } from '../net/directory';
+import type { RoomBoard } from '../net/board';
 
 export interface MenuActions {
   host(open: boolean): void;
   setPublic(on: boolean): void;
-  rooms(): void;
-  ring(): void;
+  page(by: -1 | 1): void;
+  find(text: string): void;
+  quit(): void;
   join(code: string): void;
   turn(by: -1 | 1): void;
   confirm(): void;
@@ -22,6 +23,7 @@ export type MenuStep =
   | { step: 'code'; code?: string }
   | { step: 'busy'; text: string }
   | { step: 'pick'; name: string; go: string }
-  | { step: 'rooms'; rooms: Listing[]; seats: number; page: number }
+  | { step: 'rooms'; board: RoomBoard; seats: number }
+  | { step: 'closing'; others: number }
   | { step: 'invite'; code: string; open: boolean }
-  | { step: 'inside'; code: string };
+  | { step: 'inside'; code: string; host: boolean };

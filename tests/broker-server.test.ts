@@ -24,9 +24,11 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 
 const join = async (id: string, token = `of ${id}`, key = 'peerjs'): Promise<FakeSocket> => { await broker.fetch(new Request(`https://b.test/peerjs?${new URLSearchParams({ id, token, key })}`)); return pairs.at(-1)!; };
 const joinFrom = async (address: string, id: string, token = `of ${id}`): Promise<FakeSocket> => { await broker.fetch(new Request(`https://b.test/peerjs?${new URLSearchParams({ id, token, key: 'peerjs' })}`, { headers: { 'CF-Connecting-IP': address } })); return pairs.at(-1)!; };
-const list = async (address = '1.1.1.1'): Promise<Response> => await broker.fetch(new Request('https://b.test/rooms', { headers: { 'CF-Connecting-IP': address } })) as Response;
-const listed = async (): Promise<unknown> => (await (await list()).json() as { rooms: unknown }).rooms;
-const notice = async (more: Record<string, unknown> = {}, address = '1.1.1.1'): Promise<number> => ((await broker.fetch(new Request('https://b.test/rooms', { method: 'POST', headers: { 'CF-Connecting-IP': address }, body: JSON.stringify({ code: 'ABC234', token: `of ${ROOM}`, open: true, host: 'Edna', guests: 2, v: 27, ...more }) }))) as Response).status;
+const list = async (address = '1.1.1.1', more: Record<string, string> = {}): Promise<Response> => await broker.fetch(new Request(`https://b.test/rooms?${new URLSearchParams({ v: '27', seats: '9', ...more })}`, { headers: { 'CF-Connecting-IP': address } })) as Response;
+const page = async (more: Record<string, string> = {}): Promise<{ total: number; rooms: { code: string; host: string; guests: number }[] }> => (await list('1.1.1.1', more)).json();
+const listed = async (): Promise<unknown> => (await page()).rooms;
+const publish = async (code: string, more: Record<string, unknown> = {}, address = code): Promise<number> => { await joinFrom(address, `midnight-movie-club-${code}`); return notice({ code, token: `of midnight-movie-club-${code}`, ...more }, address); };
+const notice = async (more: Record<string, unknown> = {}, address = '1.1.1.1'): Promise<number> => ((await broker.fetch(new Request('https://b.test/rooms', { method: 'POST', headers: { 'CF-Connecting-IP': address }, body: JSON.stringify({ code: 'ABC234', token: `of ${ROOM}`, open: true, host: 'Edna', guests: 2, showing: false, v: 27, ...more }) }))) as Response).status;
 const TOLD_OFF = { type: 'ERROR', payload: { msg: 'Too many tries' } };
 const send = (ws: FakeSocket, m: unknown): Promise<void> => broker.webSocketMessage(ws, typeof m === 'string' ? m : JSON.stringify(m));
 const heard = (ws: FakeSocket): string[] => ws.sent.map((m) => m.type);
@@ -136,34 +138,45 @@ describe('the broker\'s door', () => {
 });
 
 describe('the list of public rooms', () => {
-  it('has no room in it until its own host asks, and shows no more than the code, the name and the number', async () => {
+  it('has no room in it until its own host asks, and shows no more than the code, the name, the number and whether a film is on', async () => {
     await join(ROOM); expect(await listed()).toEqual([]);
     expect(await notice({ token: 'a guess' })).toBe(403); expect(await notice({ code: 'ZZZ999' })).toBe(403); expect(await listed()).toEqual([]);
-    expect(await notice()).toBe(200); expect(await listed()).toEqual([{ code: 'ABC234', host: 'Edna', guests: 2, v: 27 }]);
-    expect(await notice({ guests: 3 })).toBe(200); expect(await listed()).toMatchObject([{ guests: 3 }]);
+    expect(await notice()).toBe(200); expect(await listed()).toEqual([{ code: 'ABC234', host: 'Edna', guests: 2, showing: false }]);
+    expect(await notice({ guests: 3, showing: true })).toBe(200); vi.setSystemTime(Date.now() + 2000); expect(await listed()).toMatchObject([{ guests: 3, showing: true }]);
   });
   it('drops a room at once when it is made private or its host goes, and keeps it over a new line', async () => {
     const host = await join(ROOM); await notice();
     await send(host, { type: 'HEARTBEAT' }); expect(await listed()).toHaveLength(1);
     const again = await join(ROOM); expect(await listed()).toHaveLength(1);
     expect(await notice({ open: false })).toBe(200); expect(await listed()).toEqual([]);
-    await notice(); again.close(1000, 'left'); expect(await listed()).toEqual([]);
+    await notice(); expect(await listed()).toHaveLength(1); again.close(1000, 'left'); await broker.webSocketClose(again, 1000, 'left'); expect(await listed()).toEqual([]);
   });
   it('takes no notice that makes no sense', async () => {
     await join(ROOM);
-    for (const bad of [{ host: '' }, { host: ' Edna' }, { host: 'x'.repeat(29) }, { host: 'a\u202eb' }, { host: 5 }, { guests: 0 }, { guests: 65 }, { guests: 1.5 }, { v: 'x' }, { open: 'yes' }, { code: 7 }]) expect(await notice(bad), JSON.stringify(bad)).toBe(400);
+    for (const bad of [{ host: '' }, { host: ' Edna' }, { host: 'x'.repeat(29) }, { host: 'a\u202eb' }, { host: 5 }, { guests: 0 }, { guests: 65 }, { guests: 1.5 }, { v: 'x' }, { showing: 'yes' }, { open: 'yes' }, { code: 7 }]) expect(await notice(bad), JSON.stringify(bad)).toBe(400);
     expect(await notice({ host: 'x'.repeat(28), guests: 64 })).toBe(200);
   });
-  it('puts the fullest rooms first', async () => {
-    for (const [code, guests] of [['AAA222', 1], ['BBB222', 5], ['CCC222', 3]] as const) { await join(`midnight-movie-club-${code}`); await notice({ code, token: `of midnight-movie-club-${code}`, guests }); }
-    expect((await listed() as { guests: number }[]).map((r) => r.guests)).toEqual([5, 3, 1]);
+  it('comes six at a time, the fullest first and always in the same order, with how many there are', async () => {
+    for (let i = 0; i < 8; i++) await publish(`AAAAA${i + 2}`, { guests: 1 + (i % 2) });
+    const one = await page(), two = await page({ from: '6' });
+    expect([one.total, two.total]).toEqual([8, 8]); expect([...one.rooms, ...two.rooms].map((r) => r.code)).toEqual(['AAAAA3', 'AAAAA5', 'AAAAA7', 'AAAAA9', 'AAAAA2', 'AAAAA4', 'AAAAA6', 'AAAAA8']);
+    expect(one.rooms).toHaveLength(6); expect((await page({ from: '-3' })).rooms).toEqual(one.rooms); expect((await page({ from: 'x' })).rooms).toEqual(one.rooms); expect((await page({ from: '60' }))).toEqual({ total: 8, rooms: [] });
+  });
+  it('is searched by the host\'s name, whatever the capitals and accents', async () => {
+    await publish('AAAAA2', { host: 'Zoé' }); await publish('AAAAA3', { host: 'Edna' }); await publish('AAAAA4', { host: 'ZOEY' });
+    for (const find of ['zoe', 'ZOÉ', 'oe']) expect((await page({ find })).rooms.map((r) => r.host), find).toEqual(['Zoé', 'ZOEY']);
+    expect(await page({ find: 'nobody' })).toEqual({ total: 0, rooms: [] });
+  });
+  it('leaves out rooms that cannot be entered: full ones, and those of another version', async () => {
+    await publish('AAAAA2', { guests: 9 }); await publish('AAAAA3', { guests: 8 }); await publish('AAAAA4', { v: 26 });
+    const got = await page(); expect(got.total).toBe(1); expect(got.rooms[0].code).toBe('AAAAA3');
   });
   it('holds five rooms of one network, and leaves space for the others', async () => {
-    const open = async (n: number, address: string): Promise<number> => { const code = `AAAAA${n}`; await joinFrom(address, `midnight-movie-club-${code}`); return notice({ code, token: `of midnight-movie-club-${code}` }, address); };
+    const open = (n: number, address: string): Promise<number> => publish(`AAAAA${n}`, {}, address);
     for (const n of [2, 3, 4, 5, 6]) expect(await open(n, '1.1.1.1')).toBe(200);
     expect(await open(7, '1.1.1.1')).toBe(429); expect(await open(8, '2.2.2.2')).toBe(200);
     expect(await notice({ code: 'AAAAA2', token: 'of midnight-movie-club-AAAAA2', guests: 4 })).toBe(200);
-    expect(await listed()).toHaveLength(6);
+    expect((await page()).total).toBe(6);
   });
   it('is read and written through the club\'s door alone, in small notices', async () => {
     const asked: string[] = []; env.BROKER = only({ fetch: async (r: Request) => { asked.push(r.method); return Response.json({ rooms: [] }, { status: 200 }); } });

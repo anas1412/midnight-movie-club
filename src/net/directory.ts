@@ -1,8 +1,9 @@
 import { OWN, type Broker } from './broker';
 import { cleanName, PROTOCOL, validCode } from './protocol';
 
-export interface Listing { code: string; host: string; guests: number }
+export interface Listing { code: string; host: string; guests: number; showing: boolean }
 export interface Notice extends Listing { token: string; open: boolean; v: number }
+export interface Page { rooms: Listing[]; total: number }
 
 const PATIENCE = 6000;
 
@@ -16,22 +17,22 @@ export async function tellDirectory(b: Broker, notice: Notice): Promise<boolean>
   } catch { return false; }
 }
 
-export function readListings(data: unknown, seats: number): Listing[] {
-  const rooms = (data as { rooms?: unknown } | null)?.rooms;
-  if (!Array.isArray(rooms)) return [];
-  return (rooms as (Partial<Notice> | null)[]).flatMap((r) => {
+export function readPage(data: unknown): Page {
+  const { rooms, total } = (data ?? {}) as { rooms?: unknown; total?: unknown };
+  const read = !Array.isArray(rooms) ? [] : (rooms as (Partial<Listing> | null)[]).flatMap((r) => {
     const host = cleanName(r?.host);
-    return r && typeof r.code === 'string' && validCode(r.code) && r.v === PROTOCOL && host && typeof r.guests === 'number' && r.guests > 0 && r.guests < seats
-      ? [{ code: r.code, host, guests: r.guests }] : [];
+    return r && typeof r.code === 'string' && validCode(r.code) && host && typeof r.guests === 'number' && r.guests > 0
+      ? [{ code: r.code, host, guests: r.guests, showing: r.showing === true }] : [];
   });
+  return { rooms: read, total: typeof total === 'number' && total >= read.length ? total : read.length };
 }
 
-export async function publicRooms(seats: number, b: Broker | null = OWN): Promise<Listing[] | 'limited' | 'unreachable'> {
+export async function publicRooms(seats: number, { from, find }: { from: number; find: string }, b: Broker | null = OWN): Promise<Page | 'limited' | 'unreachable'> {
   const url = place(b);
   if (!url) return 'unreachable';
   try {
-    const said = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) });
+    const said = await fetch(`${url}?${new URLSearchParams({ v: String(PROTOCOL), seats: String(seats), from: String(from), find })}`, { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) });
     if (said.status === 429) return 'limited';
-    return said.ok ? readListings(await said.json(), seats) : 'unreachable';
+    return said.ok ? readPage(await said.json()) : 'unreachable';
   } catch { return 'unreachable'; }
 }

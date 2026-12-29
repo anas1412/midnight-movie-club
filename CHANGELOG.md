@@ -9,7 +9,8 @@ Everyone in a room has to refresh the page after this update.
 ### Added
 - Sign in with Google or Discord on the name plate at the front door to come in. The plate shows the name of your account, and an invite link still takes you to its room.
 - Send feedback from the Esc menu: say what went wrong or what you would like, add up to three pictures or paste them, and leave your email if you want an answer.
-- Public rooms. The guest book opens a private room, as before, or a public one, which anybody can find at the telephone under its host's name. The host can change it later, in the book or in the Esc menu.
+- Close your room: the guest book and the Esc menu end it for everybody in it. Leaving the house still hands it to the next guest.
+- Public rooms. The guest book opens a private room, as before, or a public one, which goes on the board in the hall under its host's name. Turn its pages, or look for a host by name. The host can change it later, in the book or in the Esc menu.
 - Limits on how fast rooms can be opened, codes can be tried and chat can be sent, so that nobody can guess their way into a private room or flood a public one.
 - The club has an address of its own: https://midnightmovie.club. The old one still works, and people on either can meet in the same room.
 

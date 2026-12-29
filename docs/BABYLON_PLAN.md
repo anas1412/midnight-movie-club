@@ -155,7 +155,7 @@ Still to do:
 2. **Check it on the live site:** play a room and check `game.session.brokerName` in the console: it should be `'own'`.
 3. **Origins:** if the game is served from anywhere other than https://midnight-movie-club.vercel.app, add those origins to `ALLOWED_ORIGINS` in `server/wrangler.jsonc` and run `npx wrangler deploy` again from `server/`. Vercel preview URLs are not listed, and `VITE_PEER_SERVER` is not set for Preview, so previews use the public broker.
 
-To redeploy the Worker later, from `server/`: `npm ci`, `npx wrangler deploy`, then `node check.mjs https://midnight-movie-club-signal.anas-bassoumi.workers.dev --origin=https://midnight-movie-club.vercel.app`.
+To redeploy the Worker later, from `server/`: `npm ci`, `npx wrangler deploy`, then `npm run check -- https://midnight-movie-club-signal.anas-bassoumi.workers.dev --origin=https://midnight-movie-club.vercel.app`.
 
 #### For the two-browser tests (1a)
 
