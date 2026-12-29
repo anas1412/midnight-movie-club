@@ -60,12 +60,13 @@ describe.each(guests)('the %s', (_name, r) => {
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
     for (const s of below.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
   });
-  it('can use the board, the telephone and the guest book from where it stands to read them right up to the wall', () => {
+  it('can use the board, the telephone and the guest book from where it stands to read them right up to the wall, but not through it', () => {
     const walked = ground(below, r);
     for (const name of Object.keys(PROPS) as PropName[]) {
-      const { stand } = PROPS[name], before = walked.filter((p) => Math.abs(p.x - stand.x) < 0.3 && p.z <= stand.z + 0.3);
+      const { stand } = PROPS[name], before = walked.filter((p) => Math.abs(p.x - stand.x) < 0.3 && p.z >= HALL.z0 && p.z <= stand.z + 0.3);
       expect(before.length, name).toBeGreaterThan(20); expect(before.filter((p) => propAt(p.x, p.z) !== name), name).toEqual([]);
     }
+    const behind = walked.filter((p) => p.z < HALL.z0); expect(behind.length).toBeGreaterThan(20); expect(behind.filter((p) => propAt(p.x, p.z))).toEqual([]);
     expect(propAt(PROPS.board.stand.x, PROPS.board.stand.z + 0.8)).toBeNull();
   });
   it('can get to everything in the cinema', () => {

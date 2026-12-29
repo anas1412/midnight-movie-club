@@ -48,6 +48,7 @@ function awayFrom({ x, z, stand }: (typeof PROPS)[PropName], px: number, pz: num
   return Math.hypot(px - stand.x - dx * along, pz - stand.z - dz * along);
 }
 export function propAt(x: number, z: number): PropName | null {
+  if (z < HALL.z0) return null;
   const nearest = (Object.keys(PROPS) as PropName[]).reduce((a, b) => (awayFrom(PROPS[b], x, z) < awayFrom(PROPS[a], x, z) ? b : a));
   return awayFrom(PROPS[nearest], x, z) < REACH ? nearest : null;
 }
