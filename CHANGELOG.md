@@ -1,6 +1,11 @@
 # Changelog
 
-What changed in Midnight Movie Club, newest first. Every change goes live at https://midnight-movie-club.vercel.app, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
+What changed in Midnight Movie Club, newest first. Every change goes live at https://midnightmovie.club, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
+
+## 2026-12-29
+
+### Added
+- The club has an address of its own: https://midnightmovie.club. The old one still works, and people on either can meet in the same room.
 
 ## 2026-12-28
 

@@ -1,3 +1,4 @@
+import live from '../server/films.jsonc?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeBucket, FakeStorage, only } from './fake-worker';
 
@@ -25,6 +26,14 @@ const put = (f: Film, name: string, body: string | Uint8Array, headers: Record<s
 const why = async (res: Response): Promise<[number, string]> => [res.status, ((await res.json()) as { why: string }).why];
 const free = async (): Promise<number> => ((await (await call('GET', '/room')).json()) as { free: number }).free;
 const later = (ms: number): void => { vi.setSystemTime(Date.now() + ms); };
+
+describe('the store of films as it goes live', () => {
+  it('lets in the game from both of its addresses, and from no other', async () => {
+    env.ALLOWED_ORIGINS = JSON.parse(live).vars.ALLOWED_ORIGINS;
+    for (const origin of ['https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/room', { Origin: origin })).status, origin).toBe(200);
+    expect((await call('GET', '/room', { Origin: 'https://evil.test' })).status).toBe(403);
+  });
+});
 
 describe('the store of films', () => {
   it('answers only pages it knows, and names the one that asked', async () => {

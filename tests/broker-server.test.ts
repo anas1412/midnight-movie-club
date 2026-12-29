@@ -1,3 +1,4 @@
+import live from '../server/wrangler.jsonc?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket, FakeSockets, only } from './fake-worker';
 
@@ -25,6 +26,14 @@ const join = async (id: string, token = `of ${id}`, key = 'peerjs'): Promise<Fak
 const send = (ws: FakeSocket, m: unknown): Promise<void> => broker.webSocketMessage(ws, typeof m === 'string' ? m : JSON.stringify(m));
 const heard = (ws: FakeSocket): string[] => ws.sent.map((m) => m.type);
 const call = (method: string, path: string, headers: Record<string, string> = { Origin: HOME }): Promise<Response> => server.fetch(new Request(`https://b.test${path}`, { method, headers }), env);
+
+describe('the broker as it goes live', () => {
+  it('lets in the game from both of its addresses, and from no other', async () => {
+    env.ALLOWED_ORIGINS = JSON.parse(live).vars.ALLOWED_ORIGINS;
+    for (const origin of ['https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/health', { Origin: origin })).status, origin).toBe(200);
+    expect((await call('GET', '/health', { Origin: 'https://evil.test' })).status).toBe(403);
+  });
+});
 
 describe('the names the broker keeps', () => {
   it('are given to whoever asks first, and held from everybody else', async () => {
