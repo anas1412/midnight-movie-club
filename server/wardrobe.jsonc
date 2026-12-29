@@ -3,6 +3,6 @@
   "name": "midnight-movie-club-wardrobe",
   "main": "wardrobe.js",
   "compatibility_date": "2026-11-01",
-  "d1_databases": [{ "binding": "WARDROBE", "database_name": "midnight-movie-club-wardrobe", "database_id": "DATABASE_ID" }],
+  "d1_databases": [{ "binding": "WARDROBE", "database_name": "midnight-movie-club-wardrobe", "database_id": "bd9d4eb0-feca-4c42-a579-7a3fd283771f" }],
   "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } }
 }
