@@ -3,7 +3,6 @@ import type { DataConnection, MediaConnection, Peer } from 'peerjs';
 import { brokers, type Broker } from './broker';
 import { loadPeer } from './peer-loader';
 import { hasRelay, iceServers } from './relay';
-import { reportVisit } from './visits';
 import { Rejoin, type Outcome, type Step } from './rejoin';
 import { Studio, type StudioLike } from './studio';
 import { localTime, RoomClock } from './clock';
@@ -141,7 +140,6 @@ export class Session {
       this.code = roomCode();
       try {
         await this.claim(epoch);
-        this.noteIn();
         return this.code;
       } catch (e) {
         why = e;
@@ -219,23 +217,10 @@ export class Session {
     this.on.closed(reason);
   }
 
-  private reported = '';
-  private noteIn(): void {
-    if (this.reported === this.code) return;
-    this.noteOut();
-    this.reported = this.code;
-    reportVisit('join', this.code, this.isHost);
-  }
-  private noteOut(): void {
-    if (this.reported) reportVisit('leave', this.reported, this.isHost);
-    this.reported = '';
-  }
-
   close(): void {
     if (!this.isHost) this.on.ownTime(this.clock.reset());
     const told = this.isHost && this.links.size > 0;
     if (told) this.send({ t: 'leave', i: this.me });
-    this.noteOut();
     this.epoch++;
     clearTimeout(this.timer);
     this.endCalls();
@@ -719,7 +704,6 @@ export class Session {
       this.film = data.sharing;
       if (this.den !== data.studio) { this.studio.leave(); this.entering = ''; this.den = data.studio; }
       this.on.note('');
-      this.noteIn();
       this.on.assigned(data.you);
       this.on.show(data.show);
       this.tuned = data.channel;
