@@ -1,6 +1,8 @@
+import { Pace } from '../../server/pace.js';
 import type { Table } from '../play/cards';
 import type { DataConnection, MediaConnection, Peer } from 'peerjs';
 import { brokers, type Broker } from './broker';
+import { tellDirectory } from './directory';
 import { loadPeer } from './peer-loader';
 import { hasRelay, iceServers } from './relay';
 import { Rejoin, type Outcome, type Step } from './rejoin';
@@ -8,6 +10,7 @@ import { Studio, type StudioLike } from './studio';
 import { localTime, RoomClock } from './clock';
 import { cleanName, isMessage, newKey, pickFree, PROTOCOL, roomCode, successors, type Ask, type Clip, type GuestState, type Message, type Reel } from './protocol';
 
+export const TOO_MANY = 'Too many tries from your network. Wait a minute, then try again.';
 const MISMATCH = 'This room is running a different version of the game. Everyone should refresh the page, the host first.';
 
 export const inviteLink = (code: string): string => `${location.origin}${location.pathname}?room=${code}`;
@@ -23,6 +26,11 @@ const OPEN_LIMIT = 8000;
 const CODE_TRIES = 3;
 const EXPECT = 10000;
 const GOODBYE = 250;
+const FAILED = 'failed';
+const LIST_AGAIN = 30000, LIST_RETRY = 10000;
+const TEN_SECONDS = 10000, CHATS = 10, CHATS_HEARD = 15, MESSAGES = 600;
+
+const refused = (e: { type: string; message?: string }): boolean => e.type === 'server-error' && e.message === 'Too many tries';
 
 interface Answer { peer: Peer; conn: DataConnection; broker: Broker; first: unknown }
 
@@ -42,6 +50,8 @@ export interface SessionEvents {
   table(table: Table): void;
   unshare(by: 'host' | 'somebody else'): void;
   changed(): void;
+  opened(on: boolean): void;
+  unlisted(): void;
   arrived(i: number): void;
   reel(reel: Reel | null, next: Clip[]): void;
   ask(by: number, ask: Ask): void;
@@ -57,6 +67,7 @@ export class Session {
   me = -1;
   hostIndex = -1;
   locked = false;
+  isPublic = false;
   readonly clock = new RoomClock();
   private showing = false;
   private tuned = 0;
@@ -92,6 +103,14 @@ export class Session {
   private returning = false;
   private plan: Rejoin | null = null;
   private epoch = 0;
+  private pass = '';
+  private listedAs = '';
+  private listDue = 0;
+  private listing = false;
+  private unlistedSaid = false;
+  private readonly said = new Pace(CHATS, TEN_SECONDS);
+  private readonly chats = new Pace(CHATS_HEARD, TEN_SECONDS);
+  private readonly messages = new Pace(MESSAGES, TEN_SECONDS);
   private timer = 0;
 
   constructor(private castSize: number, private on: SessionEvents, private load: () => Promise<typeof Peer> = loadPeer, private studio: StudioLike = new Studio()) {
@@ -131,8 +150,8 @@ export class Session {
     return this.broker?.name ?? '';
   }
 
-  async host(me: number): Promise<string> {
-    this.me = me;
+  async host(me: number, open = false): Promise<string> {
+    this.me = me; this.isPublic = open;
     this.den = newKey();
     const epoch = ++this.epoch;
     let why: unknown = 'held';
@@ -146,17 +165,17 @@ export class Session {
       }
     }
     if (epoch === this.epoch) this.close();
-    throw new Error(why === 'unreachable' ? 'Could not reach the connection server' : why === 'held' ? 'Could not find a free room code' : 'Cancelled');
+    throw new Error(why === 'limited' ? TOO_MANY : why === 'unreachable' ? 'Could not reach the connection server' : why === 'held' ? 'Could not find a free room code' : 'Cancelled');
   }
 
   join(code: string): void {
-    this.isHost = false; this.code = code; this.returning = false; this.plan = null;
+    this.isHost = false; this.isPublic = false; this.code = code; this.returning = false; this.plan = null;
     const epoch = ++this.epoch;
     void brokers(null).then((list) => this.knock(epoch, list)).then(
       (answer) => this.enter(epoch, answer),
       (why: unknown) => {
         if (epoch !== this.epoch) return;
-        this.fail(why === 'no-room' ? `There is no room ${code}`
+        this.fail(why === 'limited' ? TOO_MANY : why === 'no-room' ? `There is no room ${code}`
           : why === 'no-answer' ? `Nobody answered at room ${code}. It may have closed, or ${hasRelay() ? 'a network is blocking the connection' : 'your network and the host\'s cannot reach each other directly'}.`
           : 'Could not reach the connection server. Check the network and try again.');
       },
@@ -211,6 +230,32 @@ export class Session {
     this.on.changed();
   }
 
+  setPublic(on: boolean): void {
+    if (!this.isHost || this.isPublic === on) return;
+    this.isPublic = on; this.unlistedSaid = false; this.listDue = 0;
+    this.send({ t: 'open', on });
+    this.on.changed();
+    this.keepListed();
+  }
+
+  private keepListed(): void {
+    if (!this.isHost || !this.broker || this.listing) return;
+    const now = Date.now(), line = this.isPublic ? `${this.everyone.size} ${this.myName}` : '';
+    if (line === this.listedAs ? !line || now < this.listDue : this.listedAs === FAILED && now < this.listDue) return;
+    const epoch = this.epoch;
+    this.listing = true; this.listedAs = line; this.listDue = now + LIST_AGAIN;
+    void tellDirectory(this.broker, { code: this.code, token: this.pass, open: this.isPublic, host: this.myName, guests: this.everyone.size, v: PROTOCOL }).then((ok) => {
+      if (epoch !== this.epoch) return;
+      this.listing = false;
+      if (ok) this.unlistedSaid = false;
+      else {
+        this.listedAs = FAILED; this.listDue = Date.now() + LIST_RETRY;
+        if (this.isPublic && !this.unlistedSaid) { this.unlistedSaid = true; this.on.unlisted(); }
+      }
+      this.keepListed();
+    });
+  }
+
   private fail(reason: string): void {
     this.close();
     this.on.note('');
@@ -233,7 +278,7 @@ export class Session {
     this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear(); this.expected.clear();
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
-    this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false;
+    this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false; this.isPublic = false;
     this.asked = false; this.returning = false; this.plan = null; this.heir = -1; this.carried = null;
   }
 
@@ -353,8 +398,11 @@ export class Session {
     this.voices.clear();
   }
 
-  say(text: string): void {
-    if (this.me >= 0) this.send({ t: 'chat', by: this.me, text });
+  say(text: string): boolean {
+    if (this.me < 0) return true;
+    if (!this.said.takes('me')) return false;
+    this.send({ t: 'chat', by: this.me, text });
+    return true;
   }
 
   playNotes(n: [number, number, number][]): void {
@@ -400,13 +448,13 @@ export class Session {
   private start(epoch: number, b: Broker, id: string | null): Promise<Peer> {
     return Promise.all([iceServers(), this.load()]).then(([servers, Peer]) => new Promise<Peer>((resolve, reject) => {
       if (epoch !== this.epoch) { reject('cancelled'); return; }
-      const options = { ...b.options, config: { iceServers: servers } };
+      const token = newKey(), options = { ...b.options, token, config: { iceServers: servers } };
       const peer = id ? new Peer(id, options) : new Peer(options);
       let opened = false;
       const limit = window.setTimeout(() => { if (!opened) { peer.destroy(); reject('unreachable'); } }, OPEN_LIMIT);
-      peer.on('open', () => { opened = true; clearTimeout(limit); resolve(peer); });
+      peer.on('open', () => { opened = true; clearTimeout(limit); if (id) this.pass = token; resolve(peer); });
       peer.on('error', (e) => {
-        if (!opened) { clearTimeout(limit); peer.destroy(); reject(e.type === 'unavailable-id' ? 'held' : 'unreachable'); return; }
+        if (!opened) { clearTimeout(limit); peer.destroy(); reject(e.type === 'unavailable-id' ? 'held' : refused(e) ? 'limited' : 'unreachable'); return; }
         if (e.type === 'unavailable-id' && peer === this.peer && this.isHost) this.nameLost();
       });
       peer.on('call', (call) => { if (peer === this.peer) this.receive(call); else call.close(); });
@@ -435,10 +483,12 @@ export class Session {
         this.on.roster(this.here);
         this.on.changed();
         this.expectOthers(epoch);
+        this.listing = false; this.listedAs = ''; this.listDue = 0; this.unlistedSaid = false;
+        this.keepListed();
         return;
       } catch (e) {
         if (e === 'cancelled') throw e;
-        if (e === 'held') throw e;
+        if (e === 'held' || e === 'limited') throw e;
         why = 'unreachable';
       }
     }
@@ -466,11 +516,11 @@ export class Session {
 
   private async knock(epoch: number, list: Broker[]): Promise<Answer> {
     let best: Outcome = 'unreachable';
-    const rank: Record<Outcome, number> = { unreachable: 0, 'no-room': 1, held: 2, 'no-answer': 3 };
+    const rank: Record<Outcome, number> = { unreachable: 0, 'no-room': 1, held: 2, 'no-answer': 3, limited: 4 };
     for (const b of list) {
       if (epoch !== this.epoch) throw 'cancelled';
       let peer: Peer;
-      try { peer = await this.start(epoch, b, null); } catch (e) { if (e === 'cancelled') throw e; continue; }
+      try { peer = await this.start(epoch, b, null); } catch (e) { if (e === 'cancelled') throw e; if (e === 'limited') best = e; continue; }
       try {
         return await this.ask(epoch, peer, b);
       } catch (e) {
@@ -488,7 +538,7 @@ export class Session {
       let done = false;
       const end = (f: () => void): void => { if (!done) { done = true; clearTimeout(limit); f(); } };
       const limit = window.setTimeout(() => end(() => reject('no-answer')), KNOCK);
-      peer.on('error', (e) => { if (e.type === 'peer-unavailable') end(() => reject('no-room')); });
+      peer.on('error', (e) => { if (e.type === 'peer-unavailable') end(() => reject('no-room')); else if (refused(e)) end(() => reject('limited')); });
       conn.on('data', (d) => end(() => (epoch === this.epoch ? resolve({ peer, conn, broker, first: d }) : reject('cancelled'))));
       conn.on('close', () => end(() => reject('no-answer')));
     });
@@ -519,6 +569,7 @@ export class Session {
     }
     this.askTime();
     this.tune();
+    this.keepListed();
   }
 
   private admit(conn: DataConnection): void {
@@ -579,7 +630,7 @@ export class Session {
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
   }
 
   private guestOf(conn: DataConnection): number {
@@ -639,9 +690,10 @@ export class Session {
   }
 
   private fromGuest(i: number, data: unknown): void {
-    if (!isMessage(data)) return;
+    const who = this.keys.get(i) ?? '';
+    if (!this.messages.takes(who) || !isMessage(data)) return;
     if (data.t === 'state' && data.s.i === i) { this.on.state(data.s); this.relay(data, i); }
-    else if (data.t === 'chat' && data.by === i) { this.on.chat(i, data.text); this.relay(data, i); }
+    else if (data.t === 'chat' && data.by === i) { if (!this.chats.takes(who)) return; this.on.chat(i, data.text); this.relay(data, i); }
     else if (data.t === 'notes' && data.by === i) { this.on.notes(i, data.n); this.relay(data, i); }
     else if (data.t === 'play') this.on.play(i, data.move);
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
@@ -694,7 +746,7 @@ export class Session {
       }
       this.on.door(data.taken, this.asked); this.asked = false;
     } else if (data.t === 'welcome') {
-      this.me = data.you; this.hostIndex = data.host; this.locked = data.lock;
+      this.me = data.you; this.hostIndex = data.host; this.locked = data.lock; this.isPublic = data.open;
       this.asked = false; this.returning = false; this.plan = null;
       this.everyone = new Set([...data.taken, data.you]);
       for (const i of this.everyone) this.expected.delete(i);
@@ -736,6 +788,7 @@ export class Session {
     else if (data.t === 'handover') {
       this.heir = data.to;
     } else if (data.t === 'lock') { this.locked = data.on; this.on.changed(); }
+    else if (data.t === 'open') { this.isPublic = data.on; this.on.changed(); if (this.me >= 0) this.on.opened(data.on); }
     else if (data.t === 'share' && data.on) {
       if (this.sharer === this.me) { this.closeSent(); this.studio.sendFilm(null); this.sharer = -1; this.stream = null; }
       this.film = data.by;
