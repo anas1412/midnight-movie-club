@@ -61,8 +61,8 @@ const next = await open('room-A', 'tokC');
 await pause(300);
 check(types(next.got).join() === 'OPEN', 'a name is free once its holder closes');
 
-const rooms = async () => (await (await fetch(new URL('/rooms', base), { headers: { Origin: allowed } })).json()).rooms.filter((r) => r.code === 'CHECK2');
-const notice = async (token, open) => (await fetch(new URL('/rooms', base), { method: 'POST', headers: { Origin: allowed, 'Content-Type': 'text/plain' }, body: JSON.stringify({ code: 'CHECK2', token, open, host: 'Check', guests: 1, v: 1 }) })).status;
+const rooms = async () => (await (await fetch(new URL('/rooms?v=1&seats=9&find=check', base), { headers: { Origin: allowed } })).json()).rooms.filter((r) => r.code === 'CHECK2');
+const notice = async (token, open) => (await fetch(new URL('/rooms', base), { method: 'POST', headers: { Origin: allowed, 'Content-Type': 'text/plain' }, body: JSON.stringify({ code: 'CHECK2', token, open, host: 'Check', guests: 1, showing: false, v: 1 }) })).status;
 const host = await open('midnight-movie-club-CHECK2', 'tokH');
 await pause(300);
 check((await rooms()).length === 0, 'a room is on no list until its host asks');

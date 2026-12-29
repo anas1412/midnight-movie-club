@@ -32,7 +32,7 @@ describe('room protocol', () => {
   it('says to everyone who comes in whether the room is public', () => {
     const welcome = { t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [] };
     expect(isMessage({ ...welcome, open: true })).toBe(true); expect(isMessage(welcome)).toBe(false);
-    expect(isMessage({ t: 'open', on: true })).toBe(true); expect(isMessage({ t: 'open', on: 'yes' })).toBe(false);
+    expect(isMessage({ t: 'over' })).toBe(true); expect(isMessage({ t: 'open', on: true })).toBe(true); expect(isMessage({ t: 'open', on: 'yes' })).toBe(false);
   });
   it('makes room codes that pass its own check', () => {
     for (let i = 0; i < 50; i++) expect(validCode(roomCode())).toBe(true);

@@ -17,6 +17,7 @@ import { pierGlass, type MirrorProp } from './props/mirror';
 import { clock } from './props/clock';
 import { hatStand } from './props/comforts';
 import { DESK, hallLantern, lectern, phoneCard } from './props/entry';
+import { houseBoard } from './props/houseboard';
 import { phoneTable } from './props/phone';
 import { flight, turning } from './props/staircase';
 import { cupboard, flightSide } from './props/spandrel';
@@ -37,6 +38,7 @@ export const PHONE = { x: HALL.x0 + 0.45, z: HALL.z0 + 0.5, yaw: Math.PI / 4 };
 export const PROPS = {
   book: { x: 0.55, z: HALL.z0 + 0.45, stand: { x: 0.55, z: HALL.z0 + 1.35, yaw: Math.PI } },
   phone: { x: HALL.x0 + 0.75, z: HALL.z0, stand: { x: HALL.x0 + 0.95, z: HALL.z0 + 1.2, yaw: Math.PI } },
+  board: { x: -0.42, z: HALL.z0, stand: { x: -0.42, z: HALL.z0 + 1.45, yaw: Math.PI } },
 } as const;
 export type PropName = keyof typeof PROPS;
 
@@ -84,14 +86,17 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   group.add(phone.object);
   boxes.push({ minX: x0, maxX: PHONE.x + 0.31, minZ: z0, maxZ: PHONE.z + 0.31, height: phone.boxes[0].h });
 
-  const { book, phone: card } = PROPS;
+  const { book, phone: card, board } = PROPS;
   lectern(mats, group, book.x, book.z);
   boxes.push({ minX: book.x - 0.31, maxX: book.x + 0.31, minZ: z0, maxZ: book.z + 0.25, height: 1.1 });
   phoneCard(mats, group, card.x, 1.42, card.z);
   const faces = {
     book: face(book.x, DESK.y + Math.cos(DESK.slope) * 0.062, book.z + 0.02 + Math.sin(DESK.slope) * 0.062, 0.4, Math.PI / 2 - DESK.slope),
     phone: face(card.x, 1.42, card.z + 0.04, 0.5),
+    board: face(board.x, 1.62, board.z + 0.05, 0.9),
   };
+  const houses = houseBoard(mats);
+  houses.position.set(board.x, 1.62, board.z);
   const tall = clock(mats);
   place(tall, CLOCK.x, CLOCK.z, 0, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
@@ -127,7 +132,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
     { minX: west, maxX: x0 + p, minZ: south, maxZ: z1, height: H, wall: true },
   );
   mergeStatic(group);
-  for (const face of Object.values(faces)) group.add(face);
+  for (const face of [houses, ...Object.values(faces)]) group.add(face);
   return {
     group, boxes, seats, mirror, faces, fittings: lit, show: shower(group),
     tick(seconds) { parlour.burn(seconds); tall.tick(new Date(), seconds); },

@@ -230,6 +230,13 @@ export class Session {
     this.on.changed();
   }
 
+  quit(): void {
+    if (!this.online) return;
+    const hosting = this.isHost;
+    if (hosting) this.send({ t: 'over' });
+    this.fail(hosting ? 'Your room is closed' : `You left room ${this.code}`);
+  }
+
   setPublic(on: boolean): void {
     if (!this.isHost || this.isPublic === on) return;
     this.isPublic = on; this.unlistedSaid = false; this.listDue = 0;
@@ -240,11 +247,11 @@ export class Session {
 
   private keepListed(): void {
     if (!this.isHost || !this.broker || this.listing) return;
-    const now = Date.now(), line = this.isPublic ? `${this.everyone.size} ${this.myName}` : '';
+    const now = Date.now(), line = this.isPublic ? `${this.everyone.size} ${this.showing} ${this.myName}` : '';
     if (line === this.listedAs ? !line || now < this.listDue : this.listedAs === FAILED && now < this.listDue) return;
     const epoch = this.epoch;
     this.listing = true; this.listedAs = line; this.listDue = now + LIST_AGAIN;
-    void tellDirectory(this.broker, { code: this.code, token: this.pass, open: this.isPublic, host: this.myName, guests: this.everyone.size, v: PROTOCOL }).then((ok) => {
+    void tellDirectory(this.broker, { code: this.code, token: this.pass, open: this.isPublic, host: this.myName, guests: this.everyone.size, showing: this.showing, v: PROTOCOL }).then((ok) => {
       if (epoch !== this.epoch) return;
       this.listing = false;
       if (ok) this.unlistedSaid = false;
@@ -770,6 +777,7 @@ export class Session {
     } else if (data.t === 'reel') { this.clock.hint(data.h); if (this.me >= 0) this.on.reel(data.reel, data.next); }
     else if (data.t === 'pong') { this.clock.answer(data.c, data.h); if (!this.clock.sure) this.askTime(); }
     else if (data.t === 'full') this.fail('The house is full');
+    else if (data.t === 'over') this.fail('The host closed the room');
     else if (data.t === 'state') { if (data.s.i !== this.me) this.on.state(data.s); }
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'notes') { if (data.by !== this.me) this.on.notes(data.by, data.n); }

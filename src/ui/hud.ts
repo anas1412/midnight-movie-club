@@ -16,6 +16,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 };
 const projected = new Vector3();
+const CLOSE = 'Close the room';
 
 interface Item { root: HTMLElement; label: HTMLElement }
 
@@ -46,6 +47,9 @@ export class Hud {
   private openRow: HTMLButtonElement;
   private openLabel: HTMLElement;
   private isOpen = false;
+  private closeRow: HTMLButtonElement;
+  private closeText: HTMLElement;
+  private sure = 0;
   readonly people: People;
   arrival!: Arrival;
   private dress: HTMLElement;
@@ -107,6 +111,17 @@ export class Hud {
     el('span', 'row-what', this.openRow).textContent = 'Who can come in';
     this.openLabel = el('span', 'menu-value', this.openRow);
     this.openRow.addEventListener('click', () => { this.openRow.blur(); actions.setPublic(!this.isOpen); });
+    this.closeRow = el('button', 'row press', keys);
+    this.closeRow.type = 'button';
+    this.closeRow.append(icon('door'));
+    this.closeText = el('span', '', this.closeRow);
+    this.closeText.textContent = CLOSE;
+    this.closeRow.addEventListener('click', () => {
+      this.closeRow.blur();
+      if (this.sure) { this.unsure(); actions.quit(); return; }
+      this.closeText.textContent = 'Everyone goes home. Press again to close';
+      this.sure = window.setTimeout(() => this.unsure(), 5000);
+    });
     this.menuRow(keys, 'Jump', 'jump', false);
     const feedback = this.feedback = el('button', 'row press off', keys);
     feedback.type = 'button';
@@ -114,7 +129,7 @@ export class Hud {
     feedback.addEventListener('click', () => { feedback.blur(); actions.feedback(); });
     const leave = el('button', 'row press', keys);
     leave.type = 'button';
-    leave.append(icon('leave'), 'Leave the room');
+    leave.append(icon('leave'), 'Leave the house');
     leave.addEventListener('click', () => { leave.blur(); actions.leave(); });
 
     this.bar = el('div', 'bar', this.root);
@@ -374,7 +389,14 @@ export class Hud {
     this.mic.root.classList.toggle('lit', on);
   }
 
+  private unsure(): void {
+    clearTimeout(this.sure);
+    this.sure = 0;
+    this.closeText.textContent = CLOSE;
+  }
+
   setHost(host: boolean, locked: boolean, open: boolean): void {
+    this.closeRow.classList.toggle('off', !host);
     this.root.classList.toggle('hosting', host);
     (this.lockRow as HTMLButtonElement).disabled = !host;
     this.openRow.disabled = !host; this.isOpen = open;

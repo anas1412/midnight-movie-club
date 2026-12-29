@@ -80,7 +80,9 @@ It needs two environment variables on Vercel:
 
 ## Public and private rooms
 
-A room is private unless its host opens it as a public one: only those with its code or the invite link can come in. A public room is also on the list at the telephone, with its host's name and how many are in it. The host can change it at any time, in the guest book or in the Esc menu. Making a room private takes it off the list; whoever already has the code can still use it.
+A room is private unless its host opens it as a public one: only those with its code or the invite link can come in. A public room is also on the board in the hall, between the telephone and the guest book, with its host's name, how many are in it and whether a film is on. The host can change it at any time, in the guest book or in the Esc menu, and can close the room for everyone in the same places. A host who only leaves hands the room to the next guest. Making a room private takes it off the list; whoever already has the code can still use it.
+
+The board shows six rooms at a time, the fullest first, and finds a room by its host's name. The broker sends one page of it, and leaves out rooms that are full or run another version.
 
 The list is kept by the broker, `server/worker.js`, and nowhere else: a room is on it only while its host is connected, and only that host can put it there. The page works without it, so after a change to the Worker, deploy it first (`npm run deploy` in `server/`) and the page second.
 

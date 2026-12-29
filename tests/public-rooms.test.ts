@@ -39,7 +39,7 @@ describe('a private room', () => {
 describe('a public room', () => {
   it('is on the list from the start, by its host\'s name and with the proof that it is theirs', async () => {
     const a = h.player('A', 0), code = await openRoom(a, true);
-    expect(told).toEqual([{ code, token: expect.stringMatching(/^[0-9a-f]{32}$/), open: true, host: 'A', guests: 1, v: PROTOCOL }]);
+    expect(told).toEqual([{ code, token: expect.stringMatching(/^[0-9a-f]{32}$/), open: true, host: 'A', guests: 1, showing: false, v: PROTOCOL }]);
     expect(FakePeer.net.peers.at(-1)!.id).toContain(code);
   });
   it('is told again when somebody comes or goes, and now and then so that it is not forgotten', async () => {
@@ -47,6 +47,9 @@ describe('a public room', () => {
     b.s.join(code); await run(4000); expect(told.map((n) => n.guests)).toEqual([1, 2]);
     b.s.close(); await run(4000); expect(told.map((n) => n.guests)).toEqual([1, 2, 1]);
     await run(24000); expect(told).toHaveLength(3); await run(6000); expect(told).toHaveLength(4);
+  });
+  it('says on the list when a film is on', async () => {
+    const a = h.player('A', 0); await openRoom(a, true); a.s.setShow(true); await run(4000); expect(told.map((n) => n.showing)).toEqual([false, true]);
   });
   it('is known to be public by everyone in it, those who come later too', async () => {
     const [a, b, c] = await h.room(); a.s.setPublic(true); a.s.setPublic(true); await run(100);
@@ -116,4 +119,18 @@ describe('too much at once', () => {
     for (let s = 0; s < 40; s++) { for (let k = 0; k < 10; k++) { b.s.playNotes([[60, 1, 0]]); await run(100); } }
     expect(a.heard(/^played 1/)).toHaveLength(400); expect(Date.now() - a.seen.get(1)!.at).toBeLessThan(200);
   });
+});
+
+describe('closing a room', () => {
+  it('sends everybody home and hands it to nobody', async () => {
+    const [a, b, c] = await h.room(), code = a.s.code; a.s.quit(); await run(30000);
+    expect([a, b, c].map((p) => p.closed)).toEqual(['Your room is closed', 'The host closed the room', 'The host closed the room']);
+    expect([a, b, c].map((p) => p.s.online)).toEqual([false, false, false]); expect(h.net.holder('own', `midnight-movie-club-${code}`)).toBeUndefined();
+    await openRoom(a, false); expect(a.s.isHost).toBe(true);
+  });
+  it('is the host\'s to do: a guest only leaves, and the others stay', async () => {
+    const [a, b, c] = await h.room(); b.link().send({ t: 'over' }); await run(500); expect([a.closed, c.closed]).toEqual(['', '']);
+    b.s.quit(); await run(3000); expect(b.closed).toBe(`You left room ${a.s.code}`); expect(a.roster).toEqual([0, 2]); expect(c.roster).toEqual([0, 2]); expect(c.closed).toBe('');
+  });
+  it('does nothing for someone who is in none', () => { const p = h.player('A', 0); p.s.quit(); expect(p.log).toEqual([]); });
 });

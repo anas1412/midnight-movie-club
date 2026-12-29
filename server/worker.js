@@ -7,7 +7,8 @@ const SWEEP = 30000;
 const HEARTBEAT = '{"type":"HEARTBEAT"}';
 const RELAYED = new Set(['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE']);
 const LINES = 120, OPENINGS = 30, KNOCKS = 60, LOOKS = 120, NOTICES = 60;
-const LISTED = 5, SHOWN = 100;
+const LISTED = 5, PAGE = 6, FRESH = 2000;
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const TOO_MANY = { type: 'ERROR', payload: { msg: 'Too many tries' } };
 const INFO = { name: 'PeerJS Server', description: 'Midnight Movie Club signalling.', website: 'https://peerjs.com/' };
 
@@ -80,7 +81,7 @@ export class Broker extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url), q = url.searchParams;
     const who = await nameless(household(request.headers.get('CF-Connecting-IP') ?? ''));
-    if (url.pathname === '/rooms') return request.method === 'POST' ? this.notice(await request.json().catch(() => null), who) : this.look(who);
+    if (url.pathname === '/rooms') return request.method === 'POST' ? this.notice(await request.json().catch(() => null), who) : this.look(q, who);
     const id = q.get('id'), token = q.get('token'), key = q.get('key');
     const [client, server] = Object.values(new WebSocketPair());
     const refuse = (message) => {
@@ -115,21 +116,32 @@ export class Broker extends DurableObject {
     return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => ws.deserializeAttachment()).filter((a) => a?.room);
   }
 
-  look(who) {
+  inOrder() {
+    const now = Date.now();
+    if (!this.order || now - this.order.at >= FRESH) {
+      const rooms = this.listed().map(({ id, room }) => ({ ...room, code: roomOf(id), name: fold(room.host) }));
+      this.order = { at: now, rooms: rooms.sort((a, b) => b.guests - a.guests || (a.code < b.code ? -1 : 1)) };
+    }
+    return this.order.rooms;
+  }
+
+  look(q, who) {
     if (!this.looks.takes(who)) return Response.json({ why: 'too many' }, { status: 429 });
-    const rooms = this.listed().map(({ id, room }) => ({ code: roomOf(id), ...room }));
-    return Response.json({ rooms: rooms.sort((a, b) => b.guests - a.guests).slice(0, SHOWN) });
+    const v = Number(q.get('v')), seats = Number(q.get('seats')), find = fold((q.get('find') ?? '').slice(0, 28)), from = Math.max(0, Math.trunc(Number(q.get('from'))) || 0);
+    const fit = this.inOrder().filter((r) => r.v === v && r.guests < seats && r.name.includes(find));
+    return Response.json({ total: fit.length, rooms: fit.slice(from, from + PAGE).map(({ code, host, guests, showing }) => ({ code, host, guests, showing })) });
   }
 
   notice(said, who) {
     const no = (status, why) => Response.json({ why }, { status });
     if (!this.notices.takes(who)) return no(429, 'too many');
-    const { code, token, open, host, guests, v } = said ?? {};
-    if (typeof code !== 'string' || typeof open !== 'boolean' || (open && !(isName(host) && isCount(guests, 64) && isCount(v, 1e6)))) return no(400, 'no sense');
+    const { code, token, open, host, guests, showing, v } = said ?? {};
+    if (typeof code !== 'string' || typeof open !== 'boolean' || (open && !(isName(host) && isCount(guests, 64) && isCount(v, 1e6) && typeof showing === 'boolean'))) return no(400, 'no sense');
     const ws = this.holder(ROOM + code), me = ws?.deserializeAttachment();
     if (!me || me.token !== token) return no(403, 'not yours');
     if (open && !me.room && this.listed().filter((a) => a.who === me.who).length >= LISTED) return no(429, 'too many rooms');
-    ws.serializeAttachment({ ...me, room: open ? { host, guests, v } : undefined });
+    ws.serializeAttachment({ ...me, room: open ? { host, guests, showing, v } : undefined });
+    if (open !== Boolean(me.room)) this.order = null;
     return Response.json({ ok: true });
   }
 
@@ -159,6 +171,7 @@ export class Broker extends DurableObject {
   }
 
   async webSocketClose(ws, code, reason) {
+    if (ws.deserializeAttachment()?.room) this.order = null;
     try { ws.close(code === 1005 ? 1000 : code, reason); } catch {}
   }
 

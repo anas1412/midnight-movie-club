@@ -1,23 +1,26 @@
 import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, SRGBColorSpace, Vector2, type Camera, type Object3D } from 'three';
 import { damp } from '../core/math';
 import type { Bindings } from '../core/bindings';
+import { CARDS, type RoomBoard } from '../net/board';
 import type { MenuActions, MenuStep } from './menu';
 
 type Look = 'brass' | 'main' | 'enamel' | 'paper' | 'tile' | 'small'
   | 'inkTitle' | 'ink' | 'inkSmall' | 'inkNote' | 'inkValue'
+  | 'slip' | 'slot' | 'gilt'
   | 'typeTitle' | 'type' | 'typeSmall' | 'typeNote' | 'typeValue' | 'typeTile';
 
-export type PlateStyle = 'book' | 'card';
+export type PlateStyle = 'book' | 'card' | 'board';
 
 type Role = 'title' | 'choice' | 'main' | 'small' | 'info' | 'value' | 'tile';
 
 const STYLES: Record<PlateStyle, Record<Role, Look>> = {
   book: { title: 'inkTitle', choice: 'ink', main: 'ink', small: 'inkSmall', info: 'inkNote', value: 'inkValue', tile: 'inkValue' },
   card: { title: 'typeTitle', choice: 'type', main: 'type', small: 'typeSmall', info: 'typeNote', value: 'typeValue', tile: 'typeTile' },
+  board: { title: 'brass', choice: 'enamel', main: 'main', small: 'small', info: 'gilt', value: 'enamel', tile: 'tile' },
 };
 
-const BARE = new Set<Look>(['inkTitle', 'ink', 'inkSmall', 'inkNote', 'inkValue', 'typeTitle', 'type', 'typeSmall', 'typeNote', 'typeValue', 'typeTile']);
-const PAPER = new Set<Look>(['paper']);
+const BARE = new Set<Look>(['inkTitle', 'ink', 'inkSmall', 'inkNote', 'inkValue', 'typeTitle', 'type', 'typeSmall', 'typeNote', 'typeValue', 'typeTile', 'gilt', 'slot']);
+const PAPER = new Set<Look>(['paper', 'slip']);
 
 interface PlateSpec {
   look: Look;
@@ -26,6 +29,8 @@ interface PlateSpec {
   h: number;
   run?: () => void;
   waiting?: boolean;
+  key?: string;
+  room?: { guests: number; seats: number; showing: boolean };
 }
 
 interface Plate {
@@ -42,7 +47,6 @@ const DENSITY = 1100;
 const AMBER = 0xffa64d;
 const PAGE = 0.34;
 const MARGIN = 0.13;
-const PAGE_ROOMS = 3;
 const EDGE = new MeshStandardMaterial({ color: 0xb8923f, metalness: 0.9, roughness: 0.35, envMapIntensity: 3 });
 const PAPER_EDGE = new MeshStandardMaterial({ color: 0xd8ccb0, roughness: 0.95 });
 
@@ -60,6 +64,9 @@ const GROUNDS: Record<Look, { top: string; bottom: string; ink: string; light: s
   typeNote: { top: '', bottom: '', ink: '#5a4632', light: '', font: TYPE, caps: false, spacing: 0 },
   typeValue: { top: '', bottom: '', ink: '#8a1c14', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0.2 },
   typeTile: { top: '', bottom: '', ink: '#202020', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0 },
+  slip: { top: '#f1e8d2', bottom: '#e0d2b0', ink: '#2c1a0e', light: '', font: '700 %px Georgia, serif', caps: false, spacing: 0.01 },
+  slot: { top: '', bottom: '', ink: '#c9a24b', light: '', font: HAND, caps: false, spacing: 0 },
+  gilt: { top: '', bottom: '', ink: '#ecd08a', light: '', font: 'italic 400 %px Georgia, serif', caps: false, spacing: 0.02 },
   brass: { top: '#d8b25a', bottom: '#a98634', ink: '#2a1d0a', light: '#f2d998', font: '700 %px Georgia, serif', caps: true, spacing: 0.16 },
   main: { top: '#e2bd62', bottom: '#b08a36', ink: '#1e1405', light: '#fbe7ae', font: '700 %px Georgia, serif', caps: true, spacing: 0.18 },
   small: { top: '#cfa954', bottom: '#9d7c30', ink: '#2a1d0a', light: '#eed39a', font: '700 %px Georgia, serif', caps: true, spacing: 0.16 },
@@ -71,6 +78,7 @@ const GROUNDS: Record<Look, { top: string; bottom: string; ink: string; light: s
 function paint(p: Plate): void {
   const { canvas: c, spec } = p;
   const g = c.getContext('2d')!, look = GROUNDS[spec.look], W = c.width, H = c.height;
+  if (spec.look === 'slip') { paintSlip(p); return; }
   if (BARE.has(spec.look)) { paintBare(p); return; }
   const ground = g.createLinearGradient(0, 0, 0, H);
   ground.addColorStop(0, look.top); ground.addColorStop(1, look.bottom);
@@ -111,7 +119,39 @@ function paint(p: Plate): void {
   p.texture.needsUpdate = true;
 }
 
+function paintSlip(p: Plate): void {
+  const { canvas: c, spec: { room, text } } = p, { guests, seats, showing } = room!;
+  const g = c.getContext('2d')!, look = GROUNDS.slip, W = c.width, H = c.height, pip = H * 0.115, gap = pip * 2.5;
+  const ground = g.createLinearGradient(0, 0, 0, H);
+  ground.addColorStop(0, look.top); ground.addColorStop(1, look.bottom);
+  g.fillStyle = ground; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#6e1423'; g.lineWidth = Math.max(2, H * 0.025); g.strokeRect(H * 0.09, H * 0.09, W - H * 0.18, H - H * 0.18);
+  g.beginPath(); g.arc(H * 0.5, H / 2, H * 0.15, 0, 7); g.fillStyle = showing ? '#f0932b' : '#cbbb98'; g.fill();
+  g.strokeStyle = '#7a5f26'; g.lineWidth = H * 0.03; g.stroke();
+  const right = W - H * 0.42, first = right - (seats - 1) * gap;
+  for (let i = 0; i < seats; i++) {
+    g.beginPath(); g.arc(first + i * gap, H / 2, pip, 0, 7);
+    if (i < guests) { g.fillStyle = '#6e1423'; g.fill(); } else { g.strokeStyle = '#a08a62'; g.lineWidth = H * 0.025; g.stroke(); }
+  }
+  const from = H * 0.9, wide = first - pip * 2.5 - from;
+  let size = H * 0.46;
+  const fit = (): void => { g.font = look.font.replace('%', String(Math.round(size))); };
+  for (fit(); size > 10 && g.measureText(text).width > wide; fit()) size *= 0.94;
+  g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = look.ink;
+  g.fillText(text, from, H * 0.53);
+  p.texture.needsUpdate = true;
+}
+
+function paintSlot({ canvas: c, texture }: Plate): void {
+  const g = c.getContext('2d')!, W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(20,4,6,.34)'; g.fillRect(0, H * 0.06, W, H * 0.88);
+  g.fillStyle = '#c9a24b'; g.fillRect(0, H * 0.9, W, H * 0.06);
+  texture.needsUpdate = true;
+}
+
 function paintBare(p: Plate): void {
+  if (p.spec.look === 'slot') { paintSlot(p); return; }
   const { canvas: c, spec } = p;
   const g = c.getContext('2d')!, look = GROUNDS[spec.look], W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
@@ -167,12 +207,15 @@ export class Plates {
   private choices: Plate[] = [];
   private primary: (() => void) | null = null;
   private code = '';
+  private finding = false;
+  private turned = 0;
   private ray = new Raycaster();
   private pointer = new Vector2();
   private hovered: Plate | null = null;
   get active(): boolean { return this.on; }
   set active(on: boolean) {
     if (on && !this.on) this.since = performance.now();
+    if (!on) this.finding = false;
     this.on = on;
   }
   private on = false;
@@ -191,6 +234,11 @@ export class Plates {
       this.hovered?.spec.run?.();
     });
     addEventListener('keydown', this.onKey);
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.active || this.current.step !== 'rooms' || e.timeStamp - this.turned < 250 || !e.deltaY) return;
+      this.turned = e.timeStamp;
+      this.act.page(e.deltaY > 0 ? 1 : -1);
+    }, { passive: true });
     addEventListener('paste', (e) => {
       if (!this.active || this.current.step !== 'code') return;
       const text = e.clipboardData?.getData('text') ?? '';
@@ -200,6 +248,8 @@ export class Plates {
       e.preventDefault();
     });
   }
+
+  get listing(): boolean { return this.current.step === 'rooms'; }
 
   get typing(): boolean {
     return this.active && this.current.step === 'code';
@@ -216,6 +266,14 @@ export class Plates {
   private onKey = (e: KeyboardEvent): void => {
     if (!this.active || e.timeStamp <= this.since || e.target instanceof HTMLInputElement) return;
     const step = this.current.step, action = this.bindings.actionFor(e.code);
+    if (this.current.step === 'rooms' && this.finding && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const { find } = this.current.board;
+      if (e.key.length === 1) this.act.find(find + e.key);
+      else if (e.key === 'Backspace') this.act.find([...find].slice(0, -1).join(''));
+      else if (['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(e.key)) { this.finding = false; this.focus = this.current.board.rooms.length ? 0 : -1; this.show(this.current); }
+      e.preventDefault();
+      return;
+    }
     if (step === 'code') {
       if (/^Key[A-Z]$|^Digit[0-9]$|^Numpad[0-9]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (this.code.length < 6) { this.code += e.code.slice(-1); this.show(this.current); }
@@ -232,6 +290,8 @@ export class Plates {
     } else if (e.code === 'Escape') {
       this.act.back();
       e.preventDefault();
+    } else if (step === 'rooms' && (arrows === 'left' || arrows === 'right')) {
+      this.act.page(arrows === 'left' ? -1 : 1);
     } else if (step === 'pick' && (arrows === 'left' || arrows === 'right')) {
       this.act.turn(arrows === 'left' ? -1 : 1);
     } else if (arrows === 'forward' || arrows === 'back') {
@@ -248,7 +308,8 @@ export class Plates {
   }
 
   show(next: MenuStep): void {
-    if (next.step !== this.current.step) { this.focus = -1; if (next.step === 'code') this.code = next.code ?? ''; }
+    const held = this.choices[this.focus]?.spec.key;
+    if (next.step !== this.current.step) { this.focus = -1; this.finding = false; if (next.step === 'code') this.code = next.code ?? ''; }
     this.current = next;
     for (const p of this.plates) this.drop(p);
     this.plates = [];
@@ -257,8 +318,8 @@ export class Plates {
     this.hovered = null;
     const style = STYLES[this.style];
     const rows: { specs: PlateSpec[]; left?: boolean }[] = [];
-    const book = this.style === 'book';
-    const span = book ? 0.56 : this.style === 'card' ? 0.62 : 0.7;
+    const book = this.style === 'book', board = this.style === 'board';
+    const span = book ? 0.56 : board ? 0.98 : 0.62;
     const part = (role: Role, text: string, run?: () => void, w = span, h?: number): PlateSpec => {
       const look = style[role];
       const tall = h ?? (role === 'title' ? (text.includes('\n') ? 0.16 : 0.1) : role === 'small' ? 0.08 : role === 'info' ? 0.07 : role === 'value' ? 0.11 : 0.105);
@@ -266,7 +327,7 @@ export class Plates {
     };
     const title = (text: string, waiting = false): { specs: PlateSpec[]; left: boolean } => ({ specs: [{ ...part('title', text), waiting }], left: true });
     const info = (text: string): { specs: PlateSpec[]; left: boolean } => {
-      const lines = wrap(text, book ? 26 : 30);
+      const lines = wrap(text, book ? 26 : board ? 50 : 30);
       return { specs: [part('info', lines.join('\n'), undefined, span, 0.02 + lines.length * 0.05)], left: true };
     };
     const choose = (text: string, run: () => void, role: Role = 'choice'): { specs: PlateSpec[] } => ({ specs: [part(role, text, run)] });
@@ -274,27 +335,37 @@ export class Plates {
     if (next.step === 'rest') {
       rows.push(title(next.title), info(next.hint));
     } else if (next.step === 'host') {
-      rows.push(title('Guests tonight'), info('Private: friends come in with its code, or the invite link.'), info('Public: anyone can also find it at the telephone.'));
+      rows.push(title('Guests tonight'), info('Private: friends come in with its code, or the invite link.'), info('Public: it is on the board in the hall too, for anyone.'));
       rows.push(choose('Open a private room', () => this.act.host(false)), choose('Open a public room', () => this.act.host(true)), back());
       this.primary = () => this.act.host(false);
     } else if (next.step === 'code') {
       const go = (): void => this.act.join(this.code);
-      rows.push(title('Ring a room'), info('Type the six letters of its code'));
+      rows.push(title('Ring a room'), info('Type the six letters of its code. Public rooms are on the board beside you.'));
       rows.push({ specs: Array.from({ length: 6 }, (_, i) => part('tile', this.code[i] ?? '', undefined, 0.085, 0.11)) });
-      rows.push(choose('Ring', go, 'main'), { specs: [part('small', 'Public rooms', () => this.act.rooms(), 0.34), part('small', 'Hang up', () => this.act.back(), 0.26)] });
+      rows.push(choose('Ring', go, 'main'), back('Hang up'));
       this.primary = go;
     } else if (next.step === 'rooms') {
-      const pages = Math.max(1, Math.ceil(next.rooms.length / PAGE_ROOMS)), page = next.page % pages;
-      rows.push(title('Public rooms'));
-      if (!next.rooms.length) rows.push(info('None are open now. Sign the guest book to open one.'));
-      for (const r of next.rooms.slice(page * PAGE_ROOMS, (page + 1) * PAGE_ROOMS)) rows.push(choose(`${r.host} · ${r.guests} of ${next.seats}`, () => this.act.join(r.code)));
-      if (pages > 1) rows.push(choose(`More (${page + 1} of ${pages})`, () => this.show({ ...next, page: page + 1 }), 'small'));
-      rows.push({ specs: [part('small', 'Look again', () => this.act.rooms(), 0.3), part('small', 'Ring a code', () => this.act.ring(), 0.3)] }, back('Hang up'));
+      const { board: b, seats } = next, turn = b.pages > 1;
+      rows.push(title('Rooms open tonight'), { specs: [part('info', boardSays(b, this.finding), undefined, span, 0.065)] });
+      for (let i = 0; i < CARDS; i++) {
+        const r = b.rooms[i];
+        rows.push({ specs: [r ? { look: 'slip', text: r.host, w: span, h: 0.1, key: r.code, room: { guests: r.guests, seats, showing: r.showing }, run: () => this.act.join(r.code) } : { look: 'slot', text: '', w: span, h: 0.1 }] });
+      }
+      const find = (): void => { this.finding = true; this.act.find(''); this.show(this.current); };
+      rows.push({ specs: [
+        ...(turn ? [{ ...part('small', '‹', () => this.act.page(-1), 0.14), key: 'before' }] : []),
+        { ...part('small', b.find ? 'Another host' : 'Find a host', find, 0.42), key: 'find' },
+        { ...part('small', 'Step away', () => this.act.back(), turn ? 0.36 : 0.42), key: 'away' },
+        ...(turn ? [{ ...part('small', '›', () => this.act.page(1), 0.14), key: 'after' }] : []),
+      ].map((x) => (turn && x.w > 0.3 ? { ...x, w: 0.32 } : x)) });
     } else if (next.step === 'inside') {
       rows.push(title("You're in"), { specs: [part('value', next.code, undefined, 0.5)], left: true }, info('The others are upstairs in the cinema: take the stairs in the corner.'));
-      rows.push(back(this.style === 'card' ? 'Put it down' : 'Step away'));
+      rows.push(choose(next.host ? 'Close the room' : 'Leave the room', () => this.act.quit()), back(this.style === 'card' ? 'Put it down' : 'Step away'));
+    } else if (next.step === 'closing') {
+      rows.push(title('Close the room?'), info(next.others === 1 ? 'The other guest goes home too.' : `The ${next.others} others go home too.`));
+      rows.push(choose('Close it', () => this.act.quit(), 'main'), back('Keep it open'));
     } else if (next.step === 'busy') {
-      rows.push(title(next.text, true), back('Hang up'));
+      rows.push(title(next.text, true), back(this.style === 'card' ? 'Hang up' : 'Step away'));
     } else if (next.step === 'pick') {
       const go = (): void => this.act.confirm();
       rows.push(title('Choose your guest'));
@@ -303,8 +374,8 @@ export class Plates {
       this.primary = go;
     } else {
       const go = (): void => this.act.copyLink();
-      rows.push(title(next.open ? 'Your public room' : 'Your private room'), { specs: [part('value', next.code, undefined, 0.5)], left: true }, info(next.open ? 'Anyone can find it at the telephone, under your name.' : 'Friends ring this code from the telephone, or follow your invite link.'));
-      rows.push(choose('Copy invite link', go, 'main'), choose(next.open ? 'Make it private' : 'Make it public', () => this.act.setPublic(!next.open)), back());
+      rows.push(title(next.open ? 'Your public room' : 'Your private room'), { specs: [part('value', next.code, undefined, 0.5)], left: true }, info(next.open ? 'It is on the board in the hall, under your name.' : 'Friends ring this code from the telephone, or follow your invite link.'));
+      rows.push(choose('Copy invite link', go, 'main'), choose(next.open ? 'Make it private' : 'Make it public', () => this.act.setPublic(!next.open)), choose('Close the room', () => this.act.quit()), back());
       this.primary = go;
     }
     const columns: { rows: PlateSpec[][]; x: number }[] = book
@@ -333,20 +404,24 @@ export class Plates {
     });
     this.noteAt = lowest - 0.01;
     this.noteX = book ? PAGE : 0;
+    this.noteOver = board ? 0.03 : 0.002;
+    if (board) this.noteAt = -0.4;
+    if (held) this.focus = this.choices.findIndex((p) => p.spec.key === held);
     if (this.focus >= this.choices.length) this.focus = -1;
     this.layNote();
   }
 
   private noteX = 0;
+  private noteOver = 0.002;
   private noteAt = 1.2;
 
   private layNote(): void {
     if (this.note) { this.drop(this.note); this.note = null; }
     if (!this.noteText) return;
     const lines = wrap(this.noteText, 34);
-    const look: Look = this.style === 'book' ? 'inkNote' : 'typeNote';
+    const look: Look = this.style === 'book' ? 'inkNote' : this.style === 'board' ? 'paper' : 'typeNote';
     this.note = this.make({ look, text: lines.join('\n'), w: 0.56, h: (BARE.has(look) ? 0.02 : 0.05) + lines.length * 0.045 });
-    this.note.mesh.position.set(this.noteX + 0.02, this.noteAt - this.note.spec.h / 2, 0.002);
+    this.note.mesh.position.set(this.noteX + 0.02, this.noteAt - this.note.spec.h / 2, this.noteOver);
     this.note.mesh.rotation.z = BARE.has(look) ? 0 : -0.025;
   }
 
@@ -402,6 +477,15 @@ export class Plates {
   get meshes(): Mesh[] {
     return this.plates.map((p) => p.mesh);
   }
+}
+
+function boardSays(b: RoomBoard, finding: boolean): string {
+  if (finding || b.find) return `${b.find ? `“${b.find}${finding ? '_' : ''}”` : 'Type a host’s name_'}${b.find && b.standing === 'ready' ? ` · ${b.total || 'no'} ${b.total === 1 ? 'room' : 'rooms'}` : ''}`;
+  if (b.standing === 'limited') return 'Too many looks from your network. It comes back in a minute';
+  if (b.standing === 'unreachable') return 'The board does not answer. A room still opens by its code';
+  if (b.standing === 'new') return 'Asking who is open';
+  if (!b.total) return 'Nobody is open yet. The guest book opens a room';
+  return `${b.total} ${b.total === 1 ? 'room' : 'rooms'}${b.pages > 1 ? ` · page ${b.page + 1} of ${b.pages}` : ''}`;
 }
 
 function wrap(text: string, width: number): string[] {

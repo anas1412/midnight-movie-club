@@ -52,9 +52,9 @@ describe.each(guests)('the %s', (_name, r) => {
   const near = (walked: { x: number; z: number }[], x: number, z: number): number => Math.min(...walked.map((p) => Math.hypot(p.x - x, p.z - z)));
   it('can get to everything on the ground floor', () => {
     const walked = ground(below, r);
-    const { book, phone } = PROPS;
+    const { book, phone, board } = PROPS;
     for (const [what, x, z, reach] of [
-      ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
+      ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the board of public rooms', board.stand.x, board.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
       ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);

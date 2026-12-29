@@ -15,7 +15,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 27;
+export const PROTOCOL = 28;
 
 export const NAME_LIMIT = 14;
 
@@ -82,6 +82,7 @@ export type Message =
   | { t: 'channel'; i: number }
   | { t: 'lock'; on: boolean }
   | { t: 'open'; on: boolean }
+  | { t: 'over' }
   | { t: 'reel'; reel: Reel | null; next: Clip[]; h: number }
   | { t: 'ask'; ask: Ask }
   | { t: 'cue'; mark: number; ok: boolean }
@@ -134,7 +135,7 @@ export function isMessage(v: unknown): v is Message {
   if (typeof v !== 'object' || v === null) return false;
   const m = v as Record<string, unknown>;
   switch (m.t) {
-    case 'full': case 'mismatch': return true;
+    case 'full': case 'mismatch': case 'over': return true;
     case 'hello': return Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
     case 'leave': return index(m.i) && m.i >= 0;
     case 'pick': return index(m.i) && m.i >= 0 && validKey(m.k) && validName(m.name);
