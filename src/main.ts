@@ -45,6 +45,7 @@ import { HouseSounds } from './world/sounds';
 import { beatAt, DANCES, type DanceName } from './characters/dances';
 import { hearHold, Pastimes, tellHold } from './play/pastimes';
 import { Comings } from './net/comings';
+import { countVisit, type Doing } from './net/visits';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
 import { inviteLink, Session } from './net/session';
@@ -1661,6 +1662,14 @@ step = (dt, time) => {
 };
 engine.start();
 const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
+countVisit(() => {
+  const inside = state.current !== 'title', joined = session.online && session.me >= 0, upstairs = inside && level === roomLevel, kind = cinema.reel?.clip.kind, held = player.hold?.what;
+  const doing: Record<Doing, boolean> = {
+    house: inside, room: inside && joined, video: upstairs && (kind === 'film' || kind === 'link'), youtube: upstairs && kind === 'youtube', share: upstairs && share.active, channels: inside && tuning,
+    mic: joined && voice.micOn, piano: held === 'piano', cards: pastimes.atCards, drinks: held === 'glass' || held === 'mix', food: held === 'snack', books: held === 'book',
+  };
+  return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined };
+});
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
 const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();

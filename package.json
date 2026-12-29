@@ -14,7 +14,6 @@
     "mutate": "node scripts/mutate.mjs",
     "check": "npm run typecheck && npm test && npm run meet && npm run build && npm run playtest && npm run mutate -- --since=origin/main --floor=70",
     "signal": "npm --prefix server run dev",
-    "visitors": "node scripts/visitors.mjs",
     "deploy": "vercel deploy --prod --yes"
   },
   "dependencies": {

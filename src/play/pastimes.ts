@@ -111,6 +111,7 @@ export class Pastimes {
   get busy(): boolean { return this.mode !== null || this.making !== null; }
   get still(): boolean { return isMenu(this.mode) || this.mode === 'shelf' || this.mode === 'read' || this.making !== null; }
   get mouse(): boolean { return this.mode === 'piano'; }
+  get atCards(): boolean { return this.mode === 'cards'; }
   get eyes(): boolean { return this.mode === 'read' || this.mode === 'cards'; }
 
   shot(from: Vector3, at: Vector3): boolean {
