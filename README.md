@@ -26,7 +26,7 @@ Then open http://127.0.0.1:5173.
 | `npm run mutate -- <file>` | Breaks a file on purpose and lists what no test noticed |
 | `npm run check` | All of these, before a change goes out |
 
-GitHub runs the same checks on every push to `main` and on every pull request. The rules for changing the code are in [AGENTS.md](AGENTS.md).
+GitHub runs the same checks on every push to `main` and on every pull request. Vercel builds each push to `main` at once but puts it live only when all four jobs in `.github/workflows/check.yml` pass. It knows them by name, so a job that is renamed, added or removed there has to be changed in the Vercel project too, under Build and Deployment, Deployment Checks. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
 ## Television channels
 
