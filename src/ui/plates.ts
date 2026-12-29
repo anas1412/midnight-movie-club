@@ -42,6 +42,7 @@ const DENSITY = 1100;
 const AMBER = 0xffa64d;
 const PAGE = 0.34;
 const MARGIN = 0.13;
+const PAGE_ROOMS = 3;
 const EDGE = new MeshStandardMaterial({ color: 0xb8923f, metalness: 0.9, roughness: 0.35, envMapIntensity: 3 });
 const PAPER_EDGE = new MeshStandardMaterial({ color: 0xd8ccb0, roughness: 0.95 });
 
@@ -273,15 +274,22 @@ export class Plates {
     if (next.step === 'rest') {
       rows.push(title(next.title), info(next.hint));
     } else if (next.step === 'host') {
-      rows.push(title('Guests tonight'), info('Sign to open a room. Friends come in with its code, or the invite link.'));
-      rows.push(choose('Open a room', () => this.act.host(), 'main'), back());
-      this.primary = () => this.act.host();
+      rows.push(title('Guests tonight'), info('Private: friends come in with its code, or the invite link.'), info('Public: anyone can also find it at the telephone.'));
+      rows.push(choose('Open a private room', () => this.act.host(false)), choose('Open a public room', () => this.act.host(true)), back());
+      this.primary = () => this.act.host(false);
     } else if (next.step === 'code') {
       const go = (): void => this.act.join(this.code);
       rows.push(title('Ring a room'), info('Type the six letters of its code'));
       rows.push({ specs: Array.from({ length: 6 }, (_, i) => part('tile', this.code[i] ?? '', undefined, 0.085, 0.11)) });
-      rows.push(choose('Ring', go, 'main'), back('Hang up'));
+      rows.push(choose('Ring', go, 'main'), { specs: [part('small', 'Public rooms', () => this.act.rooms(), 0.34), part('small', 'Hang up', () => this.act.back(), 0.26)] });
       this.primary = go;
+    } else if (next.step === 'rooms') {
+      const pages = Math.max(1, Math.ceil(next.rooms.length / PAGE_ROOMS)), page = next.page % pages;
+      rows.push(title('Public rooms'));
+      if (!next.rooms.length) rows.push(info('None are open now. Sign the guest book to open one.'));
+      for (const r of next.rooms.slice(page * PAGE_ROOMS, (page + 1) * PAGE_ROOMS)) rows.push(choose(`${r.host} · ${r.guests} of ${next.seats}`, () => this.act.join(r.code)));
+      if (pages > 1) rows.push(choose(`More (${page + 1} of ${pages})`, () => this.show({ ...next, page: page + 1 }), 'small'));
+      rows.push({ specs: [part('small', 'Look again', () => this.act.rooms(), 0.3), part('small', 'Ring a code', () => this.act.ring(), 0.3)] }, back('Hang up'));
     } else if (next.step === 'inside') {
       rows.push(title("You're in"), { specs: [part('value', next.code, undefined, 0.5)], left: true }, info('The others are upstairs in the cinema: take the stairs in the corner.'));
       rows.push(back(this.style === 'card' ? 'Put it down' : 'Step away'));
@@ -295,8 +303,8 @@ export class Plates {
       this.primary = go;
     } else {
       const go = (): void => this.act.copyLink();
-      rows.push(title('Your room is open'), { specs: [part('value', next.code, undefined, 0.5)], left: true }, info('Friends ring this code from the telephone, or follow your invite link. The cinema is up the stairs.'));
-      rows.push(choose('Copy invite link', go, 'main'), back());
+      rows.push(title(next.open ? 'Your public room' : 'Your private room'), { specs: [part('value', next.code, undefined, 0.5)], left: true }, info(next.open ? 'Anyone can find it at the telephone, under your name.' : 'Friends ring this code from the telephone, or follow your invite link.'));
+      rows.push(choose('Copy invite link', go, 'main'), choose(next.open ? 'Make it private' : 'Make it public', () => this.act.setPublic(!next.open)), back());
       this.primary = go;
     }
     const columns: { rows: PlateSpec[][]; x: number }[] = book

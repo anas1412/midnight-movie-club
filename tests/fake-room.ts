@@ -55,7 +55,7 @@ export function house(): House {
       chat: (by, text) => log(`chat ${by} ${text}`), unshare: (by) => { p.s.stopShare(); log(`unshare ${by}`); },
       arrived: (i) => { log(`arrived ${i}`); p.s.tellReel(p.reel, [], i); }, reel: (r) => { p.reel = r; },
       ask: (by, ask) => log(`ask ${by} ${ask.do}`), cue: (by, mark, ok) => log(`cue ${by} ${mark} ${ok}`), ownTime: () => log('own time'),
-      changed: () => log('changed'),
+      changed: () => log('changed'), opened: (on) => log(`opened ${on}`), unlisted: () => log('unlisted'),
       note: (t) => { p.note = t; if (t) log(`note ${t}`); },
       notes: (by, n) => log(`played ${by} ${n.length}`), play: (by, move) => log(`move ${by} ${move}`), table: (t) => log(`table ${t.hand}`),
       closed: (why) => { p.closed = why; log(`closed ${why}`); },

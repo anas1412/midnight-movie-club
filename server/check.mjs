@@ -61,6 +61,16 @@ const next = await open('room-A', 'tokC');
 await pause(300);
 check(types(next.got).join() === 'OPEN', 'a name is free once its holder closes');
 
+const rooms = async () => (await (await fetch(new URL('/rooms', base), { headers: { Origin: allowed } })).json()).rooms.filter((r) => r.code === 'CHECK2');
+const notice = async (token, open) => (await fetch(new URL('/rooms', base), { method: 'POST', headers: { Origin: allowed, 'Content-Type': 'text/plain' }, body: JSON.stringify({ code: 'CHECK2', token, open, host: 'Check', guests: 1, v: 1 }) })).status;
+const host = await open('midnight-movie-club-CHECK2', 'tokH');
+await pause(300);
+check((await rooms()).length === 0, 'a room is on no list until its host asks');
+check((await notice('wrong', true)) === 403 && (await notice('tokH', true)) === 200 && (await rooms())[0]?.host === 'Check', 'a public room is listed, for its own host alone');
+check((await notice('tokH', false)) === 200 && (await rooms()).length === 0, 'and is off the list once it is private');
+await notice('tokH', true); host.ws.close(); await pause(500);
+check((await rooms()).length === 0, 'and once its host is gone');
+
 let refused = false;
 await open('x', 'y', 'https://evil.example').catch(() => { refused = true; });
 check(refused || process.env.ANY_ORIGIN === '1', 'a page from another site is refused (skip with ANY_ORIGIN=1 for `wrangler dev`)');

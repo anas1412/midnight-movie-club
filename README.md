@@ -65,6 +65,43 @@ A button shows only for a service that has its keys. On Vercel:
 
 Both services want the exact addresses they may send people back to: `https://www.midnightmovie.club/api/auth/google` and `https://midnight-movie-club.vercel.app/api/auth/google`, and the same two ending in `/discord` for Discord. Preview deployments offer no sign-in. With `npx vercel dev`, add `http://localhost:3000/api/auth/google` and `/discord`.
 
+## Feedback
+
+The Esc menu has "Send feedback": words, up to three pictures, and an email address if the player wants an answer. The page makes the pictures small enough to send, which also takes out where and when a photo was taken. [`api/feedback.mjs`](api/feedback.mjs) sends it all as one email through [Resend](https://resend.com), and keeps nothing itself. Answering that email answers the player, if they left an address.
+
+It needs two environment variables on Vercel:
+
+- `RESEND_API_KEY`, from a free Resend account (100 emails a day, 3,000 a month).
+- `FEEDBACK_TO`, the address that gets the feedback. Until a domain is verified with Resend, this has to be the address of the Resend account itself.
+
+`FEEDBACK_FROM` is optional, once a domain is verified: for example `Midnight Movie Club <feedback@midnightmovie.club>`. Without the first two, the menu does not offer feedback. It takes five an hour from one address and sixty in all, counted by each running copy of the function, so it slows a flood down rather than ruling it out.
+
+`npm run dev` does not run `api/`, so there the menu does not offer it.
+
+## Public and private rooms
+
+A room is private unless its host opens it as a public one: only those with its code or the invite link can come in. A public room is also on the list at the telephone, with its host's name and how many are in it. The host can change it at any time, in the guest book or in the Esc menu. Making a room private takes it off the list; whoever already has the code can still use it.
+
+The list is kept by the broker, `server/worker.js`, and nowhere else: a room is on it only while its host is connected, and only that host can put it there. The page works without it, so after a change to the Worker, deploy it first (`npm run deploy` in `server/`) and the page second.
+
+## Limits
+
+Each is per network (an IPv4 address, or an IPv6 /64) and per minute, and is counted under a hash of the address.
+
+| Where | What | Most |
+|---|---|---|
+| `server/worker.js` | Connections to the broker | 120 |
+| | Rooms opened | 30 |
+| | Knocks at rooms by their code, right or wrong | 60 |
+| | Looks at the list of public rooms | 120 |
+| | Notices from hosts to the list | 60, and 5 rooms listed at once |
+| `api/turn.mjs` | Relay passes | 30 |
+| `api/studio.mjs` | Requests to the studio | 600 |
+
+In a room, a guest can send 10 chat messages in 10 seconds, and the host passes on at most 15 from anyone, and 600 messages of all kinds.
+
+The counts in `api/` are kept by each running copy of a function, so they slow a flood down and do not stop one spread over many copies. For that, add a rate limit on `/api/` in the Vercel dashboard, under Firewall; the free plan has room for one such rule.
+
 ## Visits
 
 How many people come, how long they stay and what they do is counted by a Cloudflare Worker of its own, `server/visits.js`, which keeps the numbers in its database. The page tells it when somebody opens the game, every five minutes after that, when they enter or leave a room, and when they go. It is set up once, from `server/`:

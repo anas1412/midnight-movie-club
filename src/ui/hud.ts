@@ -39,9 +39,13 @@ export class Hud {
   private volume: HTMLInputElement;
   private house: HTMLInputElement;
   private roomRow: HTMLElement;
+  private feedback: HTMLElement;
   private code: HTMLElement;
   private lockRow: HTMLElement;
   private lockLabel: HTMLElement;
+  private openRow: HTMLButtonElement;
+  private openLabel: HTMLElement;
+  private isOpen = false;
   readonly people: People;
   arrival!: Arrival;
   private dress: HTMLElement;
@@ -98,7 +102,16 @@ export class Hud {
     this.lockRow = this.menuRow(keys, 'Who can share', 'lock');
     this.lockLabel = el('span', 'menu-value');
     this.lockRow.insertBefore(this.lockLabel, this.lockRow.lastChild);
+    this.openRow = el('button', 'row press', keys);
+    this.openRow.type = 'button';
+    el('span', 'row-what', this.openRow).textContent = 'Who can come in';
+    this.openLabel = el('span', 'menu-value', this.openRow);
+    this.openRow.addEventListener('click', () => { this.openRow.blur(); actions.setPublic(!this.isOpen); });
     this.menuRow(keys, 'Jump', 'jump', false);
+    const feedback = this.feedback = el('button', 'row press off', keys);
+    feedback.type = 'button';
+    feedback.append(icon('letter'), 'Send feedback');
+    feedback.addEventListener('click', () => { feedback.blur(); actions.feedback(); });
     const leave = el('button', 'row press', keys);
     leave.type = 'button';
     leave.append(icon('leave'), 'Leave the room');
@@ -161,7 +174,7 @@ export class Hud {
     this.setLayout('qwerty');
     this.setSeated(false);
     this.setOnline(false);
-    this.setHost(false, false);
+    this.setHost(false, false, false);
   }
 
   mountArrival(name: string, actions: ArrivalActions): void {
@@ -230,6 +243,10 @@ export class Hud {
 
   setTaught(taught: boolean): void {
     this.root.classList.toggle('taught', taught);
+  }
+
+  offerFeedback(): void {
+    this.feedback.classList.remove('off');
   }
 
   setSharing(on: boolean): void {
@@ -357,9 +374,11 @@ export class Hud {
     this.mic.root.classList.toggle('lit', on);
   }
 
-  setHost(host: boolean, locked: boolean): void {
+  setHost(host: boolean, locked: boolean, open: boolean): void {
     this.root.classList.toggle('hosting', host);
     (this.lockRow as HTMLButtonElement).disabled = !host;
+    this.openRow.disabled = !host; this.isOpen = open;
+    this.openLabel.textContent = open ? 'Anyone' : 'By invite';
     this.lockLabel.textContent = locked ? 'Only the host' : 'Everyone';
   }
 
@@ -387,7 +406,7 @@ export class Hud {
 
   setOnline(online: boolean): void {
     if (!online) this.setRoom(null);
-    for (const e of [this.chat.root, this.mic.root, this.lockRow]) e.classList.toggle('off', !online);
+    for (const e of [this.chat.root, this.mic.root, this.lockRow, this.openRow]) e.classList.toggle('off', !online);
     this.root.classList.toggle('online', online);
   }
 

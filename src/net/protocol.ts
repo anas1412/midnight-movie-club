@@ -15,7 +15,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 26;
+export const PROTOCOL = 27;
 
 export const NAME_LIMIT = 14;
 
@@ -65,7 +65,7 @@ export type Message =
   | { t: 'hello'; v?: number; taken: number[] }
   | { t: 'pick'; v?: number; i: number; k: string; name: string }
   | { t: 'mismatch' }
-  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][] }
+  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; open: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][] }
   | { t: 'full' }
   | { t: 'state'; s: GuestState }
   | { t: 'join'; i: number; id: string; name: string }
@@ -81,6 +81,7 @@ export type Message =
   | { t: 'table'; table: Table }
   | { t: 'channel'; i: number }
   | { t: 'lock'; on: boolean }
+  | { t: 'open'; on: boolean }
   | { t: 'reel'; reel: Reel | null; next: Clip[]; h: number }
   | { t: 'ask'; ask: Ask }
   | { t: 'cue'; mark: number; ok: boolean }
@@ -142,7 +143,7 @@ export function isMessage(v: unknown): v is Message {
     case 'join': return index(m.i) && m.i >= 0 && address(m.id) && validName(m.name);
     case 'share': return typeof m.on === 'boolean' && index(m.by) && m.by >= 0;
     case 'media': return index(m.by) && m.by >= 0 && mediaId(m.id);
-    case 'lock': case 'show': return typeof m.on === 'boolean';
+    case 'lock': case 'open': case 'show': return typeof m.on === 'boolean';
     case 'channel': return index(m.i) && m.i >= 0;
     case 'reel': return (m.reel === null || isReel(m.reel)) && Array.isArray(m.next) && m.next.length <= 64 && m.next.every(isClip) && num(m.h);
     case 'ask': return isAsk(m.ask);
@@ -154,7 +155,7 @@ export function isMessage(v: unknown): v is Message {
     case 'ping': return num(m.c);
     case 'pong': return num(m.c) && num(m.h);
     case 'chat': return index(m.by) && m.by >= 0 && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 200;
-    case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && typeof m.lock === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
+    case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && typeof m.lock === 'boolean' && typeof m.open === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
       && Array.isArray(m.ids) && m.ids.length < 64 && m.ids.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && address(p[1]))
       && Array.isArray(m.names) && m.names.length < 64 && m.names.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validName(p[1]))
       && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);

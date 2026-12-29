@@ -50,11 +50,14 @@ import { Comings } from './net/comings';
 import { countVisit, type Doing } from './net/visits';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
-import { inviteLink, Session } from './net/session';
+import { publicRooms } from './net/directory';
+import { inviteLink, Session, TOO_MANY } from './net/session';
 import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
 import { Plates } from './ui/plates';
 import { Hud } from './ui/hud';
 import { DANCE_CHOICES, EMOTE_CHOICES } from './ui/wheel';
+import { takesFeedback } from './net/feedback';
+import { FeedbackBox } from './ui/feedback';
 import { ShareBox } from './ui/sharebox';
 import { Strip } from './ui/strip';
 import type { MenuActions, MenuStep } from './ui/menu';
@@ -125,7 +128,7 @@ const gpu = new GpuTimer(renderer);
 const post = new Post(renderer, scene, camera, quality);
 
 const menuActions: MenuActions = {
-  host: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, giveHost: () => {}, giveRemote: () => {},
+  host: () => {}, setPublic: () => {}, rooms: () => {}, ring: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
 };
 
 let afford = Infinity;
@@ -404,7 +407,7 @@ const plates: Record<PropName, Plates> = {
 };
 const RESTING: Record<PropName, MenuStep> = {
   book: { step: 'rest', title: 'Guest book', hint: 'Sign it to open a room' },
-  phone: { step: 'rest', title: 'Telephone', hint: 'Ring a room by its code' },
+  phone: { step: 'rest', title: 'Telephone', hint: 'Ring a room, or find a public one' },
 };
 for (const name of Object.keys(plates) as PropName[]) plates[name].show(RESTING[name]);
 progress(0.88, 'Warming up the projector');
@@ -677,7 +680,7 @@ const finishWalk = (): void => {
     cinema.clear();
     pastimes.empty();
     for (const name of Object.keys(plates) as PropName[]) plates[name].show(RESTING[name]);
-    hud.setOnline(false); hud.setHost(false, false); hud.setRoom(null);
+    hud.setOnline(false); hud.setHost(false, false, false); hud.setRoom(null);
     voice.detachAll();
     taken.clear();
     for (const p of players) p.setPresent(false);
@@ -701,7 +704,7 @@ const atProp = (): PropName | null => {
 };
 const propStep = (name: PropName): MenuStep => {
   const invited = validCode(roomParam) ? roomParam : '';
-  if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code } : { step: 'inside', code: session.code };
+  if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code, open: session.isPublic } : { step: 'inside', code: session.code };
   return name === 'book' ? { step: 'host' } : { step: 'code', code: invited };
 };
 const startUsing = (name: PropName): void => {
@@ -724,6 +727,7 @@ const startUsing = (name: PropName): void => {
 };
 const stopUsing = (): void => {
   if (!using) return;
+  lookedUp++;
   const p = plates[using];
   p.active = false;
   p.say('');
@@ -758,7 +762,7 @@ const stepInside = (): void => {
   hud.say(`Joining room ${roomParam}`);
   menuActions.join(roomParam);
 };
-let invitedOnce = false;
+let invitedOnce = false, lookedUp = 0;
 let cameAs = '';
 const callSays = (text: string, important = false): void => {
   if (calling && using === calling) plates[calling].say(text);
@@ -769,19 +773,19 @@ const copyLink = (): void => {
   void navigator.clipboard.writeText(inviteLink(session.code)).then(() => tell('Invite link copied'), () => tell('Could not copy the link'));
 };
 Object.assign(menuActions, {
-  host: () => {
+  host: (open: boolean) => {
     if (session.online) return;
     const book = plates.book;
     armVoice();
     book.say('');
     book.show({ step: 'busy', text: 'Opening the room' });
-    session.host(players.indexOf(player)).then(
+    session.host(players.indexOf(player), open).then(
       (code) => {
         hud.setOnline(true); netLine();
-        if (using === 'book') book.show({ step: 'invite', code });
-        hud.say(`Room ${code} is open`);
+        if (using === 'book') book.show({ step: 'invite', code, open });
+        hud.say(`${open ? 'Public' : 'Private'} room ${code} is open`);
       },
-      () => { book.say('Could not open the room. Check the connection and try again.'); book.show({ step: 'host' }); },
+      (why: Error) => { book.say(why.message === TOO_MANY ? TOO_MANY : 'Could not open the room. Check the connection and try again.'); book.show({ step: 'host' }); },
     );
   },
   join: (code: string) => {
@@ -795,6 +799,24 @@ Object.assign(menuActions, {
     where.show({ step: 'busy', text: `Ringing room ${code}` });
     session.join(code);
   },
+  setPublic: (on: boolean) => {
+    if (!session.isHost) return;
+    session.setPublic(on);
+    if (using === 'book') plates.book.show(propStep('book'));
+    tell(on ? 'Anyone can find this room at the telephone now, under your name' : 'Off the list. Whoever has the code can still come in');
+  },
+  rooms: () => {
+    const phone = plates.phone, asked = ++lookedUp;
+    phone.say('');
+    phone.show({ step: 'busy', text: 'Looking for rooms' });
+    void publicRooms(players.length).then((rooms) => {
+      if (using !== 'phone' || asked !== lookedUp || calling || session.online) return;
+      if (typeof rooms !== 'string') { phone.show({ step: 'rooms', rooms, seats: players.length, page: 0 }); return; }
+      phone.show(propStep('phone'));
+      phone.say(rooms === 'limited' ? TOO_MANY : 'The list of public rooms does not answer. A code still works.');
+    });
+  },
+  ring: () => { plates.phone.say(''); plates.phone.show(propStep('phone')); },
   turn: (by: -1 | 1) => {
     const i = free((players.indexOf(player) + by + players.length) % players.length, by);
     if (i < 0 || !calling) return;
@@ -807,6 +829,7 @@ Object.assign(menuActions, {
     session.pick(players.indexOf(player));
   },
   copyLink,
+  feedback: () => feedbackBox.show(),
   giveHost: (i: number) => session.giveHost(i),
   giveRemote: (i: number | null) => run({ do: 'give', to: i ?? session.me }),
   leave: () => {
@@ -958,7 +981,7 @@ const session = new Session(players.length, {
       plates[was].show(using === was ? propStep(was) : RESTING[was]);
     } else if (state.current !== 'title') hud.say(reason, true);
     if (using === 'book') plates.book.show(propStep('book'));
-    hud.setHost(false, false);
+    hud.setHost(false, false, false);
     voice.detachAll();
     listPeople();
   },
@@ -1000,6 +1023,8 @@ const session = new Session(players.length, {
   voice: (i, stream) => { if (stream) voice.attach(i, stream, voiceOf(i)); else voice.detach(i); },
   chat: (by, text) => chat.add(nameOf(by), text),
   unshare: (by) => { if (share.own) share.stop(); hud.say(by === 'host' ? 'The host ended your screen share' : 'Somebody else is sharing now, so your screen share stopped'); },
+  opened: (on) => hud.say(on ? 'The host made this room public: anyone can come in' : 'The host made this room private'),
+  unlisted: () => tell('This room could not be put on the public list. Friends can still come in with the code'),
   changed: () => { netLine(); listPeople(); session.setShow(showOn); },
   state: (s) => {
     const p = players[s.i];
@@ -1016,7 +1041,7 @@ const session = new Session(players.length, {
 const netLine = (): void => {
   if (!session.online || session.me < 0) { hud.setRoom(null); return; }
   hud.setRoom(session.code);
-  hud.setHost(session.isHost, session.locked);
+  hud.setHost(session.isHost, session.locked, session.isPublic);
 };
 const snapshot = (): GuestState => {
   const g = player.gaze, doing = player.emoting;
@@ -1025,7 +1050,7 @@ const snapshot = (): GuestState => {
 setInterval(() => { if (session.online && session.me >= 0) session.sendState(snapshot()); }, 66);
 const roomParam = (params.get('room') ?? '').toUpperCase();
 const talkers = new Talkers(hud.element, sight);
-const chat = new Chat(hud.corner, (text) => { chat.add(nameOf(players.indexOf(player)), text); session.say(text); }, () => canvas.focus());
+const chat = new Chat(hud.corner, (text) => { if (session.say(text)) chat.add(nameOf(players.indexOf(player)), text); else hud.say('Not so fast: that was not sent. Wait a few seconds'); }, () => canvas.focus());
 const tvAt = LAYOUT.find((p) => p.prop === 'tv')!;
 let channel = Math.floor(Math.random() * CHANNELS.length);
 session.setChannel(channel);
@@ -1227,6 +1252,8 @@ const shareBox = new ShareBox(hud.element, STORE ? ACCEPT : '', {
     if (state.current === 'room' && !using && !(leanIn && cinema.reel)) { mouseFree = false; carryOn(); }
   },
 });
+const feedbackBox = new FeedbackBox(hud.element, () => settings.name, () => hud.say('Thank you, your feedback is on its way'));
+void takesFeedback().then((yes) => { if (yes) hud.offerFeedback(); });
 stage.onClick = () => { if (cinema.reel && cinema.mine) toggleFilm(); };
 wishes();
 addEventListener('resize', wishes);
@@ -1688,7 +1715,7 @@ Object.assign(window, {
   game: {
     loaded, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, sounds,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
-    setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, plates, door, outside, lights, hall,
+    setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },
     pastimes,
     use: (name: PropName) => startUsing(name),

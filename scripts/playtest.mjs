@@ -89,6 +89,9 @@ if (doors && await arrive()) {
   await step('T opens sharing', () => press('KeyT'), 'g.shareBox.open');
   await step('Escape shuts it again', () => press('Escape'), "!g.shareBox.open && g.state.current === 'room'");
   await step('Escape opens the menu', () => press('Escape'), "g.state.current === 'paused'");
+  await step('the feedback form opens over the menu, ready to write in', () => ask('(g.feedbackBox.show(), true)'), "g.feedbackBox.open && document.activeElement.classList.contains('feedback-words')");
+  await step('and the keys write there instead of playing', async () => { for (const c of 'EWT') await press(`Key${c}`); }, "document.activeElement.value === 'ewt' && g.state.current === 'paused' && !g.shareBox.open");
+  await step('Escape shuts the form and leaves the menu', () => press('Escape'), "!g.feedbackBox.open && g.state.current === 'paused'");
   await step('and Escape goes back to the room', () => press('Escape'), "g.state.current === 'room'");
   await step('they leave by the door', () => ask('(g.leave(), true)'), "g.state.current === 'title'", 30);
   await step('every guest is still in one piece', nothing, 'g.players.every((p) => [p.x, p.z, p.floor, p.yaw].every(Number.isFinite))');

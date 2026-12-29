@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { paced } from './_paced.mjs';
 
 const BASE = 'https://rtc.live.cloudflare.com/v1/apps';
 const KINDS = ['voice', 'film', 'sound'];
@@ -19,12 +20,15 @@ class Refused extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
+const within = paced(600);
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
   let from = '';
   try { from = new URL(req.headers.origin ?? '').host; } catch {}
   if (!from || from !== req.headers.host) { res.status(403).json({ error: 'not from this site' }); return; }
+  if (!within(req, res)) return;
 
   const app = process.env.REALTIME_APP_ID?.trim(), secret = process.env.REALTIME_APP_SECRET?.trim();
   if (!app || !secret) { res.status(503).json({ error: 'studio not configured' }); return; }
