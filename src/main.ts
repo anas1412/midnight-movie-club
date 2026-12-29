@@ -37,7 +37,7 @@ import { HEIGHTS, type Subtitles } from './show/player';
 import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
 import { loudnessAt, Tube } from './show/tube';
-import { Account } from './net/account';
+import { Account, mayEnter } from './net/account';
 import { warm } from './net/broker';
 import { loadPeer } from './net/peer-loader';
 import { AccountStrip } from './ui/account';
@@ -742,7 +742,8 @@ const tell = (text: string): void => { if (using) plates[using].say(text); else 
 
 const tryDoor = (): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
-  if (settings.name) stepInside(); else hud.arrival.ask();
+  if (!account.known) return;
+  if (mayEnter(account.standing) && settings.name) stepInside(); else hud.arrival.ask();
 };
 const turnArrival = (by: -1 | 1): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
@@ -883,18 +884,15 @@ hud.setTaught(settings.taught);
 settings.name = cleanName(settings.name);
 hud.mountArrival(settings.name, {
   turn: (by) => turnArrival(by),
-  write: (name, caret) => outside.writeName(name, caret),
+  write: (name, caret, sign) => outside.writeName(name, caret, sign),
   name: (name) => { if (settings.name !== name) { settings.name = name; saveSettings(settings); } },
   done: () => canvas.focus(),
 });
 hud.arrival.setGuest(player.character.name);
 
 const account = new Account();
-const accountStrip = new AccountStrip(hud.element, { enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave() });
-account.onChange = (standing, arrived) => {
-  accountStrip.show(standing);
-  if (arrived && !settings.name && !hud.arrival.writing) hud.arrival.setName(standing.user!.name);
-};
+hud.arrival.mountAccount(new AccountStrip({ enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave() }));
+account.onChange = (standing) => hud.arrival.setStanding(standing);
 void account.look();
 
 let layoutKnown = false;
@@ -1600,7 +1598,7 @@ const frame = (dt: number, time: number): void => {
   const propHere = idle ? atProp() : null, pastime = idle ? pastimes.prompt(seat) : null;
   const atStep = street && !walk && step === frame;
   hud.arrival.show(atStep);
-  if (atStep) hud.arrival.place(camera, { line: STREET.nameLine, knob: STREET.knob, guest: { x: PORCH.x, y: 0, z: PORCH.z, height: player.character.height } });
+  if (atStep) hud.arrival.place(camera, { line: STREET.nameLine, sign: { offered: STREET.signDoors, signed: STREET.signLine }, knob: STREET.knob, guest: { x: PORCH.x, y: 0, z: PORCH.z, height: player.character.height } });
   if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest or clothes', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);

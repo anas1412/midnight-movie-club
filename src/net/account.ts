@@ -1,3 +1,5 @@
+import { cleanName, NAME_LIMIT } from './protocol';
+
 export type Door = 'google' | 'discord';
 export interface User { id: string; name: string }
 export interface Standing { user: User | null; doors: Door[] }
@@ -13,9 +15,18 @@ export function readStanding(data: unknown): Standing {
   };
 }
 
+export const mayEnter = ({ user, doors }: Standing): boolean => user !== null || doors.length === 0;
+
+export function nameToShow({ name }: User): string {
+  const line = name.replace(/\s+/g, ' ').trim(), whole = cleanName(line);
+  if ([...line].length <= NAME_LIMIT || !whole.includes(' ') || [...line][[...whole].length] === ' ') return whole;
+  return whole.slice(0, whole.lastIndexOf(' '));
+}
+
 export class Account {
   standing = NOBODY;
-  onChange: (standing: Standing, arrived: boolean) => void = () => {};
+  known = false;
+  onChange: (standing: Standing) => void = () => {};
 
   constructor() {
     if (typeof BroadcastChannel !== 'undefined') new BroadcastChannel('mmc-sign-in').onmessage = () => { void this.look(); };
@@ -24,12 +35,12 @@ export class Account {
   async look(): Promise<void> {
     let next = NOBODY;
     try {
-      const answer = await fetch('/api/auth/me');
+      const answer = await fetch('/api/auth/me', { signal: AbortSignal.timeout(8000) });
       if (answer.ok) next = readStanding(await answer.json());
     } catch {}
-    const arrived = next.user !== null && next.user.id !== this.standing.user?.id;
     this.standing = next;
-    this.onChange(next, arrived);
+    this.known = true;
+    this.onChange(next);
   }
 
   enter(door: Door, room: string | null): void {

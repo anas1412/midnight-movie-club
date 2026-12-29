@@ -1,16 +1,20 @@
 import { Vector3, type Camera } from 'three';
 import type { Action } from '../core/bindings';
 import { cleanName, NAME_LIMIT } from '../net/protocol';
+import { mayEnter, nameToShow, type Standing } from '../net/account';
+import type { PlateSign } from '../world/exterior';
+import type { AccountStrip } from './account';
 
 export interface ArrivalActions {
   turn(by: -1 | 1): void;
   name(name: string): void;
-  write(name: string, caret: number): void;
+  write(name: string, caret: number, sign: PlateSign): void;
   done(): void;
 }
 
 export interface ArrivalPlaces {
   line: { x: number; y: number; z: number; w: number; h: number };
+  sign: Record<'offered' | 'signed', { x: number; y: number; z: number; w: number; h: number }>;
   knob: { x: number; y: number; z: number };
   guest: { x: number; y: number; z: number; height: number };
 }
@@ -28,6 +32,8 @@ export class Arrival {
   private door: HTMLElement;
   private asked = false;
   private written = '';
+  private sign: PlateSign = 'none';
+  private strip: AccountStrip | null = null;
 
   constructor(parent: HTMLElement, key: (action: Action, on: HTMLElement) => void, name: string, private act: ArrivalActions) {
     const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, on: HTMLElement): HTMLElementTagNameMap[K] => {
@@ -77,8 +83,8 @@ export class Arrival {
   }
 
   private say(): void {
-    const empty = !cleanName(this.field.value), missing = this.asked && empty;
-    this.noteText.textContent = missing ? 'Write your name first' : this.writing ? 'Done' : '';
+    const empty = !cleanName(this.field.value), locked = this.sign === 'offered', missing = this.asked && (locked || empty);
+    this.noteText.textContent = missing ? (locked ? 'Sign in first' : 'Write your name first') : this.writing ? 'Done' : '';
     this.enter.classList.toggle('off', !this.writing || empty);
     this.note.classList.toggle('lit', missing);
     this.note.classList.toggle('off', !missing && (!this.writing || empty));
@@ -110,8 +116,16 @@ export class Arrival {
     this.field.style.height = `${tall}px`; this.field.style.width = `${(line.w / line.h) * tall}px`;
     const text = this.field.value, on = this.writing && performance.now() % 1060 < 530;
     const caret = on ? [...text.slice(0, this.field.selectionStart ?? text.length)].length : -1;
-    if (this.written !== `${caret} ${text}`) { this.written = `${caret} ${text}`; this.act.write(text, caret); }
-    put(this.note, line.x, line.y - 0.17, line.z, 'translate(-50%, 0)');
+    const wanted = `${this.sign} ${caret} ${text}`;
+    if (this.written !== wanted) { this.written = wanted; this.act.write(text, caret, this.sign); }
+    if (this.strip && this.sign !== 'none') {
+      const sign = places.sign[this.sign];
+      const [, low] = put(this.strip.element, sign.x, sign.y - sign.h / 2, sign.z, 'translate(-50%, -100%)');
+      at.set(sign.x, sign.y + sign.h / 2, sign.z).project(camera);
+      const high = low - ((1 - at.y) / 2) * innerHeight;
+      Object.assign(this.strip.element.style, { height: `${high}px`, width: `${(sign.w / sign.h) * high}px`, fontSize: `${high * (this.sign === 'signed' ? 0.5 : 0.2)}px` });
+    }
+    put(this.note, line.x, line.y - 0.2575, line.z, 'translate(-50%, 0)');
     put(this.guest, guest.x, guest.y + guest.height + 0.03, guest.z, 'translate(-50%, -100%)');
     this.turners.forEach((b, i) => put(b, guest.x + (i ? 0.47 : -0.47), guest.y + guest.height * 0.42, guest.z, 'translate(-50%, -50%)'));
     put(this.door, knob.x, knob.y + 0.13, knob.z, 'translate(-50%, -100%)');
@@ -121,9 +135,21 @@ export class Arrival {
     this.guest.textContent = name;
   }
 
-  setName(name: string): void {
-    this.field.value = cleanName(name);
-    this.act.name(this.field.value);
+  mountAccount(strip: AccountStrip): void {
+    this.strip = strip;
+    this.root.appendChild(strip.element);
+  }
+
+  setStanding(standing: Standing): void {
+    this.strip?.show(standing);
+    this.sign = standing.user ? 'signed' : standing.doors.length ? 'offered' : 'none';
+    const name = standing.user ? nameToShow(standing.user) : '';
+    this.asked = false;
+    this.field.disabled = name !== '' || !mayEnter(standing);
+    if (name) {
+      this.field.value = name;
+      this.act.name(name);
+    }
     this.say();
   }
 

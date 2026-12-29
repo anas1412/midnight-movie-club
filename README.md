@@ -51,11 +51,11 @@ Without them, or for anyone who cannot get in, browsers link to each other direc
 
 ## Signing in
 
-Guests can play without an account. Whoever signs in with Google or Discord at the front door gets their name written on the plate, if it is still empty, and an id that stays the same on every device. `api/auth/[step].mjs` does it, and any other function in `api/` can ask `whoIs(req)` from `api/_user.mjs`: it answers `{ id, name }`, where the id looks like `google:123` or `discord:123`, or `null` for a guest. The id is for the server; never show it to other players.
+Nobody steps inside without signing in with Google or Discord, on the name plate at the front door; an invite link waits until they have. The plate then shows the name of their account, until they sign out, and they have an id that stays the same on every device. `api/auth/[step].mjs` does it, and any other function in `api/` can ask `whoIs(req)` from `api/_user.mjs`: it answers `{ id, name }`, where the id looks like `google:123` or `discord:123`, or `null` for a guest. The id is for the server; never show it to other players.
 
 There is no database. The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for, and nothing is kept on the server. The same person signing in through Google and through Discord is two users.
 
-A button shows only for a service that has its keys. On Vercel:
+A button shows only for a service that has its keys. Where neither has any, as in `npm run dev`, or when the server does not answer, the plate takes a typed name instead. The page keeps the door; the server that lets people into rooms does not check who has signed in. On Vercel:
 
 | Variable | Where it comes from |
 |---|---|

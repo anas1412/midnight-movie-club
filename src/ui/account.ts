@@ -7,24 +7,19 @@ const MARKS: Record<Door, string> = {
 const NAMES: Record<Door, string> = { google: 'Google', discord: 'Discord' };
 
 export class AccountStrip {
-  private root: HTMLElement;
+  readonly element = document.createElement('div');
 
-  constructor(parent: HTMLElement, private act: { enter(door: Door): void; leave(): void }) {
-    this.root = document.createElement('div');
-    this.root.className = 'account off';
-    parent.appendChild(this.root);
+  constructor(private act: { enter(door: Door): void; leave(): void }) {
+    this.element.className = 'account';
   }
 
   show({ user, doors }: Standing): void {
-    this.root.classList.toggle('off', !user && !doors.length);
+    this.element.classList.toggle('choosing', !user);
     if (user) {
-      const name = document.createElement('span');
-      name.className = 'account-name';
-      name.textContent = user.name || 'Signed in';
-      this.root.replaceChildren(name, this.button('press', 'Sign out', () => this.act.leave()));
+      this.element.replaceChildren(this.button('press account-out', 'Sign out', () => this.act.leave()));
       return;
     }
-    this.root.replaceChildren(...doors.map((door) => {
+    this.element.replaceChildren(...doors.map((door) => {
       const b = this.button(`press account-door ${door}`, `Sign in with ${NAMES[door]}`, () => this.act.enter(door));
       const mark = document.createElement('span');
       mark.className = 'icon';

@@ -226,11 +226,13 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hands { flex: 0 0 100%; order: -1; display: flex; justify-content: center; gap: 2em; }
 .hands:not(:has(.item:not(.off))), .hud[data-state='paused'] .hands { display: none; }
 
-.account { position: absolute; right: 1.4em; top: 1.2em; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6em 1em; max-width: calc(100vw - 2.8em); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
-.hud[data-state='title'] .account { opacity: 1; visibility: visible; }
-.account-name { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.press.account-door { display: flex; align-items: center; gap: .6em; padding: .55em .95em; border-radius: .4em; color: #fff; text-shadow: none; white-space: nowrap; }
-.press.account-door:hover:not(:disabled), .press.account-door:focus-visible { color: #fff; filter: brightness(1.15); outline: 2px solid var(--lamp); }
+.account { display: flex; justify-content: center; align-items: stretch; gap: 4%; font-weight: 700; line-height: 1; text-shadow: none; }
+.account.choosing { flex-direction: column; gap: 6%; }
+.press.account-door { flex: 1; display: flex; justify-content: center; align-items: center; gap: .4em; padding: 0; border-radius: .3em; color: #fff; white-space: nowrap; }
+.press.account-door:hover:not(:disabled), .press.account-door:focus-visible { color: #fff; filter: brightness(1.2); outline: 2px solid var(--lamp); }
 .account-door.google { background: #131314; box-shadow: inset 0 0 0 1px #8e918f; }
 .account-door.discord { background: #5865f2; }
+.account-door .icon { width: 1.15em; height: 1.15em; }
 .account-door .icon svg { filter: none; }
+.press.account-out { color: #e2bd62; font: italic 400 .85em/1 Georgia, serif; text-decoration: underline; text-underline-offset: .25em; }
+.arrival.writing .account { opacity: .35; }

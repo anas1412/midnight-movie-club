@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler from '../api/auth/[step].mjs';
 import { seal, USER_COOKIE, whoIs } from '../api/_user.mjs';
-import { Account, readStanding, type Standing } from '../src/net/account';
+import { Account, mayEnter, nameToShow, readStanding, type Standing } from '../src/net/account';
 
 const HOST = 'www.midnightmovie.club', SECRET = 'a long secret';
 interface Answer { code: number; data: Record<string, unknown>; to: string; page: string; cookies: string[]; heads: Record<string, unknown> }
@@ -174,7 +174,7 @@ describe('signing out', () => {
 
 describe('the page', () => {
   class Channel { static all: Channel[] = []; onmessage: (() => void) | null = null; constructor(public name: string) { Channel.all.push(this); } }
-  let standing: unknown, ok: boolean, heard: [Standing, boolean][], opened: string[], went: string[];
+  let standing: unknown, ok: boolean, heard: Standing[], opened: string[], went: string[];
   const settle = (): Promise<void> => new Promise((r) => setTimeout(r));
   const page = (popup: boolean): Account => {
     Channel.all = []; heard = []; opened = []; went = []; ok = true;
@@ -183,10 +183,10 @@ describe('the page', () => {
     vi.stubGlobal('location', { assign: (url: string) => { went.push(url); } });
     vi.stubGlobal('fetch', async (url: string) => { if (url === '/api/auth/leave') standing = { user: null, doors: ['google'] }; return { ok, json: async () => standing }; });
     const a = new Account();
-    a.onChange = (s, arrived) => { heard.push([s, arrived]); };
+    a.onChange = (s) => { heard.push(s); };
     return a;
   };
-  it('looks again when the pop-up is back, and says once that somebody arrived', async () => {
+  it('looks again when the pop-up is back, and knows who came', async () => {
     standing = { user: null, doors: ['google'] };
     const a = page(true);
     await a.look();
@@ -194,8 +194,7 @@ describe('the page', () => {
     expect(opened).toEqual(['/api/auth/start?with=google']); expect(went).toEqual([]);
     standing = { user: { id: 'google:42', name: 'Edna' }, doors: ['google'] };
     Channel.all[0].onmessage!(); await settle();
-    await a.look();
-    expect(heard.map(([s, arrived]) => [s.user?.name, arrived])).toEqual([[undefined, false], ['Edna', true], ['Edna', false]]);
+    expect(heard.map((s) => s.user?.name)).toEqual([undefined, 'Edna']);
     await a.leave();
     expect(a.standing.user).toBeNull();
   });
@@ -211,10 +210,25 @@ describe('the page', () => {
     await a.look();
     vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
     await a.look();
-    expect(heard).toEqual([[{ user: null, doors: [] }, false], [{ user: null, doors: [] }, false]]);
+    expect(heard).toEqual([{ user: null, doors: [] }, { user: null, doors: [] }]);
+  });
+  it('lets nobody through the door who has not signed in, unless there is no sign-in here at all', () => {
+    expect(mayEnter({ user: null, doors: ['discord'] })).toBe(false);
+    expect(mayEnter({ user: { id: 'google:42', name: 'Edna' }, doors: ['discord'] })).toBe(true);
+    expect(mayEnter({ user: null, doors: [] })).toBe(true);
+  });
+  it('does not decide who may come in before the server has answered', async () => {
+    standing = { user: null, doors: ['google'] };
+    const a = page(true);
+    expect(a.known).toBe(false);
+    await a.look();
+    expect(a.known).toBe(true);
   });
   it('takes only what it knows from the answer', () => {
     for (const odd of [null, 'x', {}, { user: { id: 1, name: 'E' }, doors: 'google' }, { user: { id: 'google:1' } }]) expect(readStanding(odd)).toEqual({ user: null, doors: [] });
     expect(readStanding({ doors: ['google', 'myspace', 'discord'] }).doors).toEqual(['google', 'discord']);
+  });
+  it.each([['Edna', 'Edna'], ['Edna  Mode', 'Edna Mode'], ['Anna Maria de la Cruz', 'Anna Maria de'], ['Maximilian Alexander', 'Maximilian'], ['Bartholomewsonson', 'Bartholomewson'], ['Edna Marigolds Mode', 'Edna Marigolds'], ['', '']])('a name too long for the plate, %s, is cut between words: %s', (name, shown) => {
+    expect(nameToShow({ id: 'google:42', name })).toBe(shown);
   });
 });

@@ -21,19 +21,23 @@ const END = 75;
 
 export const STREET = {
   plate: { x: -1.3, y: 1.42, z: FRONT },
-  nameLine: { x: -1.3, y: 1.28, z: FRONT + 0.02, w: 0.5, h: 0.11 },
+  nameLine: { x: -1.3, y: 1.3675, z: FRONT + 0.02, w: 0.5, h: 0.073 },
+  signLine: { x: -1.3, y: 1.244, z: FRONT + 0.02, w: 0.452, h: 0.071 },
+  signDoors: { x: -1.3, y: 1.294, z: FRONT + 0.02, w: 0.42, h: 0.168 },
   knob: { x: 0.4, y: 1.04, z: BACK },
   front: FRONT,
   ground: GROUND,
   gate: { x: 0, z: GATE_Z },
 };
 
+export type PlateSign = 'none' | 'offered' | 'signed';
+
 export interface Exterior {
   group: Group;
   near: Group;
   far: Group;
   show(shown: boolean): void;
-  writeName(name: string, caret: number): void;
+  writeName(name: string, caret: number, sign: PlateSign): void;
   attachLamps(): BakeLight[];
 }
 
@@ -55,7 +59,7 @@ export function wallPieces(wall: Rect, holes: Rect[]): Rect[] {
   return out;
 }
 
-function paintNamePlate(c: HTMLCanvasElement, name: string, caret: number): void {
+function paintNamePlate(c: HTMLCanvasElement, name: string, caret: number, sign: PlateSign): void {
   c.width = 768; c.height = 640;
   const g = c.getContext('2d')!;
   const enamel = g.createLinearGradient(0, 0, 0, 640);
@@ -71,22 +75,23 @@ function paintNamePlate(c: HTMLCanvasElement, name: string, caret: number): void
     g.fillStyle = '#05100b'; g.fillText(text, 384 + 2, y + 3);
     g.fillStyle = '#e2bd62'; g.fillText(text, 384, y);
   };
-  letters('MIDNIGHT', 178, '700 100px Georgia, serif', '8px');
-  letters('MOVIE CLUB', 286, '700 80px Georgia, serif', '6px');
+  letters('MIDNIGHT', 150, '700 94px Georgia, serif', '8px');
+  letters('MOVIE CLUB', 238, '700 74px Georgia, serif', '6px');
   g.strokeStyle = '#d9b25a'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(200, 330); g.lineTo(568, 330); g.stroke();
-  g.fillStyle = '#d9b25a'; g.beginPath(); g.moveTo(384, 322); g.lineTo(392, 330); g.lineTo(384, 338); g.lineTo(376, 330); g.fill();
-  letters('Type your name here', 392, 'italic 400 40px Georgia, serif', '1px');
-  const LINE = 546, BASE = 520, WIDE = 540;
+  g.beginPath(); g.moveTo(200, 272); g.lineTo(568, 272); g.stroke();
+  g.fillStyle = '#d9b25a'; g.beginPath(); g.moveTo(384, 264); g.lineTo(392, 272); g.lineTo(384, 280); g.lineTo(376, 272); g.fill();
+  letters({ none: 'Type your name here', offered: 'Sign in to step inside', signed: 'Good evening' }[sign], 326, 'italic 400 38px Georgia, serif', '1px');
+  if (sign === 'offered') return;
+  const LINE = 436, BASE = 414, WIDE = 540;
   g.lineWidth = 2.5; g.beginPath(); g.moveTo(384 - WIDE / 2, LINE); g.lineTo(384 + WIDE / 2, LINE); g.stroke();
   const font = (size: number): string => `700 ${size}px Georgia, serif`;
   (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '2px';
-  g.font = font(80);
-  const size = Math.min(80, (80 * (WIDE - 20)) / Math.max(1, g.measureText(name).width));
+  g.font = font(76);
+  const size = Math.min(76, (76 * (WIDE - 20)) / Math.max(1, g.measureText(name).width));
   letters(name, BASE, font(size), '2px');
   if (caret >= 0) {
     const all = g.measureText(name).width, before = g.measureText([...name].slice(0, caret).join('')).width;
-    g.fillStyle = '#e2bd62'; g.fillRect(384 - all / 2 + before, BASE - 58, 4, 68);
+    g.fillStyle = '#e2bd62'; g.fillRect(384 - all / 2 + before, BASE - 54, 4, 64);
   }
 }
 
@@ -257,7 +262,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   near.add(lantern);
 
   const plate = document.createElement('canvas');
-  paintNamePlate(plate, '', -1);
+  paintNamePlate(plate, '', -1, 'none');
   const plateFace = canvasTexture(plate);
   const plateMat = new MeshStandardMaterial({ map: plateFace, roughness: 0.32, metalness: 0.15, emissive: 0xffffff, emissiveIntensity: 0.16 });
   plateMat.emissiveMap = plateMat.map;
@@ -389,7 +394,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   return {
     group, near, far,
     show: (shown) => { group.visible = shown; },
-    writeName(name, caret) { paintNamePlate(plate, name, caret); plateFace.needsUpdate = true; },
+    writeName(name, caret, sign) { paintNamePlate(plate, name, caret, sign); plateFace.needsUpdate = true; },
     attachLamps() {
       const rooms = [[-3.25, 1.95], [3.25, 1.95], [3.25, 5.3]].map(([x, y]) => {
         const light = new SpotLight(0xffb365, 0, 0, 1.0, 0.6, 2);
