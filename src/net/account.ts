@@ -24,6 +24,13 @@ export function nameToShow({ name }: User): string {
   return whole.slice(0, whole.lastIndexOf(' '));
 }
 
+export const calledAs = (user: User, nick: string): string => cleanName(nick) || nameToShow(user);
+
+export function nickOf(user: User, written: string): string {
+  const nick = cleanName(written);
+  return nick === nameToShow(user) ? '' : nick;
+}
+
 export class Account {
   standing = NOBODY;
   known = false;

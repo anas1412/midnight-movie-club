@@ -23,7 +23,7 @@ const END = 75;
 export const STREET = {
   plate: { x: -1.3, y: 1.42, z: FRONT },
   nameLine: { x: -1.3, y: 1.3675, z: FRONT + 0.02, w: 0.5, h: 0.073 },
-  signLine: { x: -1.3, y: 1.246, z: FRONT + 0.02, w: 0.16, h: 0.06 },
+  signLine: { x: -1.3, y: 1.246, z: FRONT + 0.02, w: 0.413, h: 0.06 },
   signDoors: { x: -1.3, y: 1.305, z: FRONT + 0.02, w: 0.362, h: 0.148 },
   knob: { x: 0.4, y: 1.04, z: BACK },
   front: FRONT,

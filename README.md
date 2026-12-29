@@ -51,7 +51,7 @@ Without them, or for anyone who cannot get in, browsers link to each other direc
 
 ## Signing in
 
-Nobody steps inside without signing in with Google or Discord, on the name plate at the front door; an invite link waits until they have. The plate then shows the name of their account, until they sign out, and they have an id that stays the same on every device. `api/auth/[step].mjs` does it, and any other function in `api/` can ask `whoIs(req)` from `api/_user.mjs`: it answers `{ id, name }`, where the id looks like `google:123` or `discord:123`, or `null` for a guest. The id is for the server; never show it to other players.
+Nobody steps inside without signing in with Google or Discord, on the name plate at the front door; an invite link waits until they have. The plate then shows the name of their account, or the nickname they write over it, until they sign out, and they have an id that stays the same on every device. `api/auth/[step].mjs` does it, and any other function in `api/` can ask `whoIs(req)` from `api/_user.mjs`: it answers `{ id, name }`, where the id looks like `google:123` or `discord:123`, or `null` for a guest. The id is for the server; never show it to other players.
 
 The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for. The only thing kept on a server is the wardrobe, below. The same person signing in through Google and through Discord is two users.
 

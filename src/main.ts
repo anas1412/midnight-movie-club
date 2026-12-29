@@ -83,6 +83,8 @@ import { buildRoom, ROOM } from './world/room';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const settings = loadSettings();
+const account = new Account();
+const strangerAtDoor = (): boolean => !account.known || !mayEnter(account.standing);
 const params = new URLSearchParams(location.search);
 const started = performance.now();
 const curtain = document.getElementById('loading');
@@ -159,12 +161,18 @@ const shotOfGuest = (out: Shot): Shot => {
   out.at.set(0.05, 1.15, FRONT + 0.2);
   return out;
 };
+const shotOfPlate = (out: Shot): Shot => {
+  const back = backFor(0.95, 0.95), aside = Math.min(1, camera.aspect / 1.7), { x, y } = STREET.plate;
+  out.from.set(x + 0.42 * aside, y + 0.02, FRONT + back);
+  out.at.set(x + 0.2 * aside, y - 0.03, FRONT);
+  return out;
+};
 const ARRIVE: Shot = { from: new Vector3(0.8, 1.75, STREET.gate.z + 4.2), at: new Vector3(-0.1, 3.0, FRONT) };
 const shot: Shot = { from: new Vector3(), at: new Vector3() }, wanted: Shot = { from: new Vector3(), at: new Vector3() };
 let arrival = 0, shotReady = false;
 const lookAt = new Vector3();
 const streetCamera = (dt: number, time: number): void => {
-  shotOfGuest(wanted);
+  if (strangerAtDoor() || hud.arrival.renaming) shotOfPlate(wanted); else shotOfGuest(wanted);
   if (!shotReady) { shot.from.copy(wanted.from); shot.at.copy(wanted.at); shotReady = true; }
   const k = damp(2.2, dt);
   shot.from.lerp(wanted.from, k);
@@ -746,7 +754,7 @@ const tryDoor = (): void => {
   if (mayEnter(account.standing) && settings.name) stepInside(); else hud.arrival.ask();
 };
 const turnArrival = (by: -1 | 1): void => {
-  if (walk || state.current !== 'title' || step !== frame) return;
+  if (walk || state.current !== 'title' || step !== frame || strangerAtDoor()) return;
   const n = players.length;
   choseHere = true;
   wear((players.indexOf(player) + by + n) % n);
@@ -886,21 +894,22 @@ hud.mountArrival(settings.name, {
   turn: (by) => turnArrival(by),
   write: (text) => outside.writePlate(text),
   name: (name) => { if (settings.name !== name) { settings.name = name; saveSettings(settings); } },
+  nick: (nick) => void closet.callsMe(nick),
   done: () => canvas.focus(),
 });
 hud.arrival.setGuest(player.character.name);
 
-const account = new Account();
-hud.arrival.mountAccount(new AccountStrip({ enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave() }));
+hud.arrival.mountAccount(new AccountStrip({ enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave(), rename: () => hud.arrival.rename() }));
 let choseHere = false;
 const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
+  hud.arrival.setStanding(account.standing, settings.nick);
   const last = CAST_NAMES.indexOf(guest);
   if (players[last] && !choseHere && !walk && state.current === 'title') { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); }
   const i = players.indexOf(player);
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
 });
-account.onChange = (standing) => { hud.arrival.setStanding(standing); void closet.opens(standing.user); };
+account.onChange = (standing) => { hud.arrival.setStanding(standing, settings.nick); void closet.opens(standing.user); };
 void account.look();
 
 let layoutKnown = false;

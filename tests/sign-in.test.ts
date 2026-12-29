@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler from '../api/auth/[step].mjs';
 import { roomPass as wanted, forgetPass } from '../src/net/room-pass';
 import { seal, USER_COOKIE, whoIs } from '../api/_user.mjs';
-import { Account, mayEnter, nameToShow, readStanding, type Standing } from '../src/net/account';
+import { Account, calledAs, mayEnter, nameToShow, nickOf, readStanding, type Standing } from '../src/net/account';
 
 const HOST = 'www.midnightmovie.club', SECRET = 'a long secret';
 interface Answer { code: number; data: Record<string, unknown>; to: string; page: string; cookies: string[]; heads: Record<string, unknown> }
@@ -270,5 +270,16 @@ describe('the page', () => {
   });
   it.each([['Edna', 'Edna'], ['Edna  Mode', 'Edna Mode'], ['Anna Maria de la Cruz', 'Anna Maria de'], ['Maximilian Alexander', 'Maximilian'], ['Bartholomewsonson', 'Bartholomewson'], ['Edna Marigolds Mode', 'Edna Marigolds'], ['', '']])('a name too long for the plate, %s, is cut between words: %s', (name, shown) => {
     expect(nameToShow({ id: 'google:42', name })).toBe(shown);
+  });
+  it('goes by the nickname, cut to the plate, and by the name of the account when there is none', () => {
+    const user = { id: 'google:42', name: 'Edna Mode' };
+    expect(calledAs(user, 'Fox')).toBe('Fox');
+    expect(calledAs(user, '  The Great Gatsby of the Hall ')).toBe('The Great Gats');
+    for (const none of ['', '   ']) expect(calledAs(user, none)).toBe('Edna Mode');
+  });
+  it('keeps no nickname when what is written is the name of the account, or nothing', () => {
+    const user = { id: 'google:42', name: 'Maximilian Alexander' };
+    expect(nickOf(user, ' Max ')).toBe('Max');
+    for (const none of ['', '  ', 'Maximilian']) expect(nickOf(user, none)).toBe('');
   });
 });

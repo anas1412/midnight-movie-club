@@ -1,13 +1,14 @@
 import { Vector3, type Camera } from 'three';
 import type { Action } from '../core/bindings';
 import { cleanName, NAME_LIMIT } from '../net/protocol';
-import { mayEnter, nameToShow, type Standing } from '../net/account';
+import { calledAs, mayEnter, nameToShow, nickOf, type Standing, type User } from '../net/account';
 import type { PlateText } from '../world/nameplate';
 import type { AccountStrip } from './account';
 
 export interface ArrivalActions {
   turn(by: -1 | 1): void;
   name(name: string): void;
+  nick(nick: string): void;
   write(text: PlateText): void;
   done(): void;
 }
@@ -32,7 +33,9 @@ export class Arrival {
   private door: HTMLElement;
   private asked = false;
   private written = '';
+  private before = '';
   private sign: PlateText['sign'] = 'none';
+  private user: User | null = null;
   private strip: AccountStrip | null = null;
 
   constructor(parent: HTMLElement, key: (action: Action, on: HTMLElement) => void, name: string, private act: ArrivalActions) {
@@ -42,7 +45,7 @@ export class Arrival {
       on.appendChild(e);
       return e;
     };
-    this.root = make('div', 'arrival', parent);
+    this.root = make('div', 'arrival locked', parent);
     this.field = make('input', 'arrival-field', this.root);
     this.field.type = 'text'; this.field.maxLength = NAME_LIMIT; this.field.autocomplete = 'off'; this.field.spellcheck = false;
     this.field.ariaLabel = 'Your name';
@@ -66,10 +69,12 @@ export class Arrival {
     this.door.append('Step inside');
 
     this.say();
-    this.field.addEventListener('focus', () => { this.root.classList.add('writing'); this.say(); });
+    this.field.addEventListener('focus', () => { this.before = this.field.value; this.root.classList.add('writing'); this.say(); });
     this.field.addEventListener('input', () => { act.name(cleanName(this.field.value)); this.say(); });
     this.field.addEventListener('blur', () => {
-      this.field.value = cleanName(this.field.value);
+      const written = cleanName(this.field.value), { user } = this;
+      this.field.value = user ? calledAs(user, written) : written;
+      if (user && this.field.value !== this.before) act.nick(nickOf(user, written));
       this.root.classList.remove('writing');
       this.asked = false;
       this.say();
@@ -84,10 +89,15 @@ export class Arrival {
 
   private say(): void {
     const empty = !cleanName(this.field.value), missing = this.asked && empty;
-    this.noteText.textContent = missing ? 'Write your name first' : this.writing ? 'Done' : '';
-    this.enter.classList.toggle('off', !this.writing || empty);
-    this.note.classList.toggle('lit', missing);
-    this.note.classList.toggle('off', !missing && (!this.writing || empty));
+    const own = this.user && empty && this.writing ? nameToShow(this.user) : '';
+    this.noteText.textContent = own ? `Go by ${own}` : missing ? 'Write your name first' : this.writing ? 'Done' : '';
+    this.enter.classList.toggle('off', !this.writing || (empty && !own));
+    this.note.classList.toggle('lit', missing && !own);
+    this.note.classList.toggle('off', !own && !missing && (!this.writing || empty));
+  }
+
+  get renaming(): boolean {
+    return this.writing && this.user !== null;
   }
 
   get writing(): boolean {
@@ -116,7 +126,7 @@ export class Arrival {
     this.field.style.height = `${tall}px`; this.field.style.width = `${(line.w / line.h) * tall}px`;
     const text = this.field.value, on = this.writing && performance.now() % 1060 < 530;
     const caret = on ? [...text.slice(0, this.field.selectionStart ?? text.length)].length : -1;
-    const plate: PlateText = { name: text, caret, sign: this.sign, ...(this.strip?.glow(performance.now()) ?? { doors: [], lit: {}, pressed: null }) }, wanted = JSON.stringify(plate);
+    const plate: PlateText = { name: text, caret, sign: this.sign, writing: this.writing, ...(this.strip?.glow(performance.now()) ?? { doors: [], lit: {}, pressed: null }) }, wanted = JSON.stringify(plate);
     if (this.written !== wanted) { this.written = wanted; this.act.write(plate); }
     if (this.strip && this.sign !== 'none') {
       const sign = places.sign[this.sign];
@@ -140,17 +150,25 @@ export class Arrival {
     this.root.appendChild(strip.element);
   }
 
-  setStanding(standing: Standing): void {
+  setStanding(standing: Standing, nick: string): void {
+    const same = standing.user?.id === this.user?.id;
+    this.user = standing.user;
     this.strip?.show(standing);
     this.sign = standing.user ? 'signed' : standing.doors.length ? 'offered' : 'none';
-    const name = standing.user ? nameToShow(standing.user) : '';
+    const name = standing.user ? calledAs(standing.user, nick) : '';
     this.asked = false;
-    this.field.disabled = name !== '' || !mayEnter(standing);
-    if (name) {
+    this.root.classList.toggle('locked', !mayEnter(standing));
+    this.field.disabled = !mayEnter(standing);
+    if (name && !(same && this.writing)) {
       this.field.value = name;
       this.act.name(name);
     }
     this.say();
+  }
+
+  rename(): void {
+    this.field.focus();
+    this.field.setSelectionRange(this.field.value.length, this.field.value.length);
   }
 
   ask(): void {

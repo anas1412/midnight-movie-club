@@ -4,12 +4,13 @@ export interface PlateText {
   name: string;
   caret: number;
   sign: 'none' | 'offered' | 'signed';
+  writing: boolean;
   doors: Door[];
-  lit: Partial<Record<Door | 'leave' | 'hint', number>>;
-  pressed: Door | 'leave' | null;
+  lit: Partial<Record<Door | 'leave' | 'rename' | 'hint', number>>;
+  pressed: Door | 'leave' | 'rename' | null;
 }
 
-export const BLANK_PLATE: PlateText = { name: '', caret: -1, sign: 'none', doors: [], lit: {}, pressed: null };
+export const BLANK_PLATE: PlateText = { name: '', caret: -1, sign: 'none', writing: false, doors: [], lit: {}, pressed: null };
 
 const MARKS: Record<Door, { title: string; path: string; size: number }> = {
   google: { title: 'GOOGLE', size: 50, path: 'M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z' },
@@ -18,11 +19,11 @@ const MARKS: Record<Door, { title: string; path: string; size: number }> = {
 
 const WIDE = 768, TALL = 640, SHARP = 2, MIDDLE = WIDE / 2;
 const GOLD = [226, 189, 98], LAMP = [255, 240, 200], EDGE = '#d9b25a', DARK = '#05100b';
-const LINE = 540, DOORS_APART = 224, DOOR_Y = 436, RING = 60;
+const LINE = 540, DOORS_APART = 224, DOOR_Y = 436, RING = 60, WORDS_APART = 256;
 
 const inked = (lit: number): string => `rgb(${GOLD.map((c, i) => Math.round(c + (LAMP[i] - c) * lit)).join()})`;
 
-export function paintNamePlate(c: HTMLCanvasElement, { name, caret, sign, doors, lit, pressed }: PlateText): void {
+export function paintNamePlate(c: HTMLCanvasElement, { name, caret, sign, writing, doors, lit, pressed }: PlateText): void {
   if (c.width !== WIDE * SHARP) { c.width = WIDE * SHARP; c.height = TALL * SHARP; }
   const g = c.getContext('2d') as CanvasRenderingContext2D & { letterSpacing: string };
   g.setTransform(SHARP, 0, 0, SHARP, 0, 0);
@@ -60,7 +61,7 @@ export function paintNamePlate(c: HTMLCanvasElement, { name, caret, sign, doors,
   letters('MOVIE CLUB', MIDDLE, 238, '700 74px Georgia, serif', 6);
   rule(200, 568, 272, 2);
   g.fillStyle = EDGE; g.beginPath(); g.moveTo(384, 264); g.lineTo(392, 272); g.lineTo(384, 280); g.lineTo(376, 272); g.fill();
-  letters({ none: 'Type your name here', offered: 'Sign in to step inside', signed: 'Good evening' }[sign], MIDDLE, 326, 'italic 400 38px Georgia, serif', 1, lit.hint ?? 0);
+  letters({ none: 'Type your name here', offered: 'Sign in to step inside', signed: writing ? 'What shall we call you?' : 'Good evening' }[sign], MIDDLE, 326, 'italic 400 38px Georgia, serif', 1, lit.hint ?? 0);
 
   if (sign === 'offered') {
     doors.forEach((door, i) => {
@@ -87,10 +88,12 @@ export function paintNamePlate(c: HTMLCanvasElement, { name, caret, sign, doors,
     const all = g.measureText(name).width, before = g.measureText([...name].slice(0, caret).join('')).width;
     g.fillStyle = inked(0); g.fillRect(MIDDLE - all / 2 + before, BASE - 54, 4, 64);
   }
-  if (sign === 'signed') {
-    const light = lit.leave ?? 0, sunk = pressed === 'leave' ? 2 : 0;
-    letters('Sign out', MIDDLE, LINE, 'italic 400 38px Georgia, serif', 1, light, sunk);
-    const half = g.measureText('Sign out').width / 2;
-    gilded(() => g.fillRect(MIDDLE - half, LINE + 9, half * 2, 1.5), light, sunk);
+  if (sign === 'signed' && !writing) {
+    for (const [what, text, side] of [['rename', 'Change name', -1], ['leave', 'Sign out', 1]] as const) {
+      const x = MIDDLE + side * WORDS_APART / 2, light = lit[what] ?? 0, sunk = pressed === what ? 2 : 0;
+      letters(text, x, LINE, 'italic 400 36px Georgia, serif', 1, light, sunk);
+      const half = g.measureText(text).width / 2;
+      gilded(() => g.fillRect(x - half, LINE + 9, half * 2, 1.5), light, sunk);
+    }
   }
 }

@@ -8,7 +8,8 @@ Everyone in a room has to refresh the page after this update.
 
 ### Added
 - Your clothes belong to your account: sign in on another computer and you are dressed as you left the mirror, and come as the guest you last were.
-- Sign in with Google or Discord at the front door to come in: their marks are on the name plate, in its own gold, and light up under the hand. The plate then greets you by the name of your account, and an invite link still takes you to its room.
+- Sign in with Google or Discord at the front door to come in: you walk up to the name plate first, and the door and your guest wait until it knows you. Their marks are on the name plate, in its own gold, and light up under the hand. The plate then greets you by the name of your account, and an invite link still takes you to its room.
+- Change the name others see: once you have signed in, pick Change name on the plate, or the name itself, and write a nickname. It stays with your account; leave it empty to go by the name of the account again.
 - Send feedback from the Esc menu: say what went wrong or what you would like, add up to three pictures or paste them, and leave your email if you want an answer.
 - Close your room: the guest book and the Esc menu end it for everybody in it. Leaving the house still hands it to the next guest.
 - Public rooms. The guest book opens a private room, as before, or a public one, which goes on the board in the hall under its host's name. Turn its pages, or look for a host by name. The host can change it later, in the book or in the Esc menu.
