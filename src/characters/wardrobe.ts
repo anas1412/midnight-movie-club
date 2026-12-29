@@ -38,6 +38,10 @@ const notHis = (i: number, n: number): boolean => n > 1 && woman(n - 2) && !woma
 export const isLook = (v: unknown): v is Look => Array.isArray(v) && v.length === RAILS.length && v.every((n, k) => Number.isInteger(n) && n >= 0 && n <= LISTS[k].length);
 export const lookOf = (v: unknown, extra?: unknown): Look => { const l = Array.isArray(v) && v.length === 4 ? [...v, extra ?? 0] : v === undefined ? [0, 0, 0, 0, extra ?? 0] : v; return isLook(l) ? l : CAME_AS; };
 export const tellLook = ([hat, clothes, gloves, shoes, extra]: Look): { w?: number[]; a?: number } => ({ ...((hat || clothes || gloves || shoes) && { w: [hat, clothes, gloves, shoes] }), ...(extra && { a: extra }) });
+const KEYS = ['hat', 'clothes', 'gloves', 'shoes', 'accessory'] as const;
+export type Labels = Partial<Record<(typeof KEYS)[number], string>>;
+export const labelsOf = (look: Look): Labels => Object.fromEntries(look.flatMap((n, rail) => (n ? [[KEYS[rail], LISTS[rail][n - 1]]] : [])));
+export const fromLabels = (v: unknown): Look => KEYS.map((key, rail) => LISTS[rail].indexOf((v as Labels | null)?.[key] ?? '') + 1) as unknown as Look;
 export const sameLook = (a: Look, b: Look): boolean => a.every((n, k) => n === b[k]);
 
 export function nameOf(i: number, rail: number, n: number): string {

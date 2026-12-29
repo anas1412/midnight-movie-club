@@ -38,6 +38,7 @@ import { Stage } from './show/stage';
 import { CHANNELS } from './show/channels';
 import { loudnessAt, Tube } from './show/tube';
 import { Account, mayEnter } from './net/account';
+import { Closet } from './net/closet';
 import { warm } from './net/broker';
 import { loadPeer } from './net/peer-loader';
 import { AccountStrip } from './ui/account';
@@ -478,7 +479,7 @@ const stopDressing = (): void => {
   trying.clear();
   window.clearTimeout(tailorLeaves);
   if (!making.size) tailorLeaves = window.setTimeout(() => { tailor?.close(); tailor = null; }, 30000);
-  if (settings.guest !== player.character.name) { settings.guest = player.character.name; saveSettings(settings); }
+  if (settings.guest !== player.character.name) { settings.guest = player.character.name; saveSettings(settings); void closet.goesAs(settings.guest); }
 };
 const atDoor = (): boolean => level === hallLevel && Math.abs(player.x) < DOOR.w * 0.8 && player.z > INNER - 0.95;
 const atMirror = (): boolean => level === hallLevel && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
@@ -522,7 +523,7 @@ const nextGuest = (by: -1 | 1): void => {
 const confirmDressing = (): void => {
   if (!dressing || dressing.asked) return;
   const to = players.indexOf(player), look = trying.get(to);
-  if (look) { settings.looks = { ...settings.looks, [CAST_NAMES[to]]: [...look] }; saveSettings(settings); }
+  if (look) void closet.keep(CAST_NAMES[to], look);
   if (to === dressing.from || !session.online) { stopDressing(); return; }
   dressing.asked = true;
   showDressing('One moment');
@@ -752,6 +753,7 @@ const tryDoor = (): void => {
 const turnArrival = (by: -1 | 1): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
   const n = players.length;
+  choseHere = true;
   wear((players.indexOf(player) + by + n) % n);
   hud.arrival.setGuest(player.character.name);
   settings.guest = player.character.name;
@@ -760,6 +762,7 @@ const turnArrival = (by: -1 | 1): void => {
 const stepInside = (): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
   session.callMe(settings.name);
+  void closet.goesAs(player.character.name);
   input.lock();
   enterHouse();
   if (invitedOnce || !validCode(roomParam) || session.online) return;
@@ -894,7 +897,15 @@ hud.arrival.setGuest(player.character.name);
 
 const account = new Account();
 hud.arrival.mountAccount(new AccountStrip({ enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave() }));
-account.onChange = (standing) => hud.arrival.setStanding(standing);
+let choseHere = false;
+const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
+  const last = CAST_NAMES.indexOf(guest);
+  if (players[last] && !choseHere && !walk && state.current === 'title') { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); }
+  const i = players.indexOf(player);
+  void redress(i, trying.get(i) ?? mine(i));
+  if (dressing) showDressing();
+});
+account.onChange = (standing) => { hud.arrival.setStanding(standing); void closet.opens(standing.user); };
 void account.look();
 
 let layoutKnown = false;

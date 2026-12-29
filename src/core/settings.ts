@@ -14,12 +14,14 @@ export interface Settings {
   taught: boolean;
   guest: string;
   looks: Record<string, number[]>;
+  owner: string;
+  unsent: string[];
   name: string;
 }
 
 const KEY = 'midnight-movie-club.settings.v1';
 const OLD_KEY = 'midnight-club-show.settings.v1';
-const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, looks: {}, guest: '', name: '' };
+const DEFAULTS: Settings = { layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, looks: {}, owner: '', unsent: [], guest: '', name: '' };
 
 export function loadSettings(): Settings {
   try {

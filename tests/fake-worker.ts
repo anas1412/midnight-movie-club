@@ -20,6 +20,20 @@ export class FakeStorage {
   setAlarm = async (at: number): Promise<void> => { this.alarm = at; };
 }
 
+export class FakeD1 {
+  broken = false;
+  db = new DatabaseSync(':memory:');
+  constructor(tables: string) { this.db.exec(tables); }
+  prepare(query: string): { bind(...args: (string | number)[]): { run(): void; all(): Promise<{ results: unknown[] }> } } {
+    return { bind: (...args) => ({ run: () => { this.db.prepare(query).run(...args); }, all: async () => { if (this.broken) throw new Error('D1_ERROR'); return { results: this.db.prepare(query).all(...args) }; } }) };
+  }
+  async batch(work: { run(): void }[]): Promise<void> {
+    if (this.broken) throw new Error('D1_ERROR');
+    this.db.exec('BEGIN');
+    try { for (const w of work) w.run(); this.db.exec('COMMIT'); } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  }
+}
+
 export class FakeBucket {
   held = new Map<string, Uint8Array>();
   async put(name: string, body: ReadableStream): Promise<void> { this.held.set(name, new Uint8Array(await new Response(body).arrayBuffer())); }

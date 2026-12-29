@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- Your clothes belong to your account: sign in on another computer and you are dressed as you left the mirror, and come as the guest you last were.
 - Sign in with Google or Discord at the front door to come in: their marks are on the name plate, in its own gold, and light up under the hand. The plate then greets you by the name of your account, and an invite link still takes you to its room.
 - Send feedback from the Esc menu: say what went wrong or what you would like, add up to three pictures or paste them, and leave your email if you want an answer.
 - Close your room: the guest book and the Esc menu end it for everybody in it. Leaving the house still hands it to the next guest.

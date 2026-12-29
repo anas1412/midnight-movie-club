@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "midnight-movie-club-wardrobe",
+  "main": "wardrobe.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [{ "binding": "WARDROBE", "database_name": "midnight-movie-club-wardrobe", "database_id": "DATABASE_ID" }],
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } }
+}

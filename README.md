@@ -53,7 +53,7 @@ Without them, or for anyone who cannot get in, browsers link to each other direc
 
 Nobody steps inside without signing in with Google or Discord, on the name plate at the front door; an invite link waits until they have. The plate then shows the name of their account, until they sign out, and they have an id that stays the same on every device. `api/auth/[step].mjs` does it, and any other function in `api/` can ask `whoIs(req)` from `api/_user.mjs`: it answers `{ id, name }`, where the id looks like `google:123` or `discord:123`, or `null` for a guest. The id is for the server; never show it to other players.
 
-There is no database. The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for, and nothing is kept on the server. The same person signing in through Google and through Discord is two users.
+The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for. The only thing kept on a server is the wardrobe, below. The same person signing in through Google and through Discord is two users.
 
 A button shows only for a service that has its keys. Where neither has any, as in `npm run dev`, or when the server does not answer, the plate takes a typed name instead. 
 
@@ -71,6 +71,24 @@ To stop checking, take it away again with `npx wrangler secret delete ROOM_PASS_
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | [Discord developer portal](https://discord.com/developers/applications), under OAuth2 |
 
 Both services want the exact addresses they may send people back to: `https://www.midnightmovie.club/api/auth/google` and `https://midnight-movie-club.vercel.app/api/auth/google`, and the same two ending in `/discord` for Discord. Preview deployments offer no sign-in. With `npx vercel dev`, add `http://localhost:3000/api/auth/google` and `/discord`.
+
+## The wardrobe
+
+What a player wears, and the guest they last came as, follow their account to any browser. The page asks `api/wardrobe.mjs`, which knows them by their cookie, and that asks a Cloudflare Worker of its own, `server/wardrobe.js`, which keeps it in a D1 database. It is set up once, from `server/`:
+
+1. `npx wrangler d1 create midnight-movie-club-wardrobe`, and put the id it prints in `wardrobe.jsonc`.
+2. `npm run wardrobe:tables`, then `npm run wardrobe:deploy`.
+3. `npx wrangler secret put WARDROBE_SECRET -c wardrobe.jsonc`, a long random string.
+4. On Vercel, put the same string in `WARDROBE_SECRET` and the address from step 2 in `WARDROBE_SERVER`, and redeploy.
+
+Without them, or when the database does not answer, clothes stay in the browser as they did before, and go to the account the next time it can be reached.
+
+- The first time someone signs in, their account takes over the clothes in the browser. After that the account wins, except for clothes it has not been told of yet.
+- A browser knows whose clothes it keeps. When somebody else signs in, they start with their own.
+- Clothes are kept by name, such as `{"hat":"Bowler"}`, so the lists in `src/characters/wardrobe.ts` can grow and change order. A name must not change once it is in the game; `tests/closet.test.ts` holds them all.
+- A new guest has to be added to `api/wardrobe.mjs` as well.
+- To make the wardrobe forget someone: `npx wrangler d1 execute midnight-movie-club-wardrobe -c wardrobe.jsonc --remote --command "DELETE FROM people WHERE id = (SELECT person FROM doors WHERE door = 'google:123')"`.
+- To go back to an earlier moment of the last 7 days: `npx wrangler d1 time-travel restore midnight-movie-club-wardrobe -c wardrobe.jsonc --timestamp=...`.
 
 ## Feedback
 

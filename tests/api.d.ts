@@ -9,6 +9,9 @@ declare module '*/api/_user.mjs' {
   export function roomPass(): string | null;
   export function whoIs(req: { headers: Record<string, string | undefined> }): User | null;
 }
+declare module '*/api/wardrobe.mjs' {
+  export default function handler(req: unknown, res: unknown): Promise<void>;
+}
 declare module '*/api/auth/[step].mjs' {
   export default function handler(req: unknown, res: unknown): Promise<void>;
 }

@@ -12,6 +12,8 @@
     "films:check": "node check-films.mjs",
     "visits": "wrangler dev -c visits.jsonc --ip 127.0.0.1 --port 9002 --var ALLOWED_ORIGINS:http://127.0.0.1:5173 --var STATS_KEY:only-on-this-computer",
     "visits:deploy": "wrangler deploy -c visits.jsonc",
+    "wardrobe:deploy": "wrangler deploy -c wardrobe.jsonc",
+    "wardrobe:tables": "wrangler d1 execute midnight-movie-club-wardrobe -c wardrobe.jsonc --remote --file=wardrobe.sql",
     "visits:check": "node ../scripts/check-visits.mjs"
   },
   "engines": {
