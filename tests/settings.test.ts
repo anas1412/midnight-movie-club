@@ -15,3 +15,8 @@ describe('the loudness of the house', () => {
     expect(loadSettings().houseSounds).toBe(0.7);
   });
 });
+
+it('a first visit begins with nothing kept', () => {
+  vi.stubGlobal('localStorage', { getItem: () => null });
+  expect(loadSettings()).toEqual({ layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, looks: {}, owner: '', unsent: [], nick: '', nickUnsent: false, guest: '', name: '' });
+});

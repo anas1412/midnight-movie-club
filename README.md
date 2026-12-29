@@ -74,7 +74,7 @@ Both services want the exact addresses they may send people back to: `https://ww
 
 ## The wardrobe
 
-What a player wears, and the guest they last came as, follow their account to any browser. The page asks `api/wardrobe.mjs`, which knows them by their cookie, and that asks a Cloudflare Worker of its own, `server/wardrobe.js`, which keeps it in a D1 database. It is set up once, from `server/`:
+What a player wears, the guest they last came as and their nickname follow their account to any browser. The page asks `api/wardrobe.mjs`, which knows them by their cookie, and that asks a Cloudflare Worker of its own, `server/wardrobe.js`, which keeps it in a D1 database. It is set up once, from `server/`:
 
 1. `npx wrangler d1 create midnight-movie-club-wardrobe`, and put the id it prints in `wardrobe.jsonc`.
 2. `npm run wardrobe:tables`, then `npm run wardrobe:deploy`.

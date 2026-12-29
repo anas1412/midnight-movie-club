@@ -7,7 +7,8 @@ const notTooFast = paced(60);
 
 const isThings = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isWorn = (v) => isThings(v) && Object.entries(v).every(([rail, name]) => RAILS.has(rail) && typeof name === 'string' && /^[A-Za-z][A-Za-z -]{0,39}$/.test(name));
-const isKept = ({ guest, looks }) => (guest === '' || GUESTS.has(guest)) && isThings(looks) && Object.entries(looks).every(([name, worn]) => GUESTS.has(name) && isWorn(worn));
+const isName = (v) => v === undefined || (typeof v === 'string' && v.length <= 28 && !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u.test(v));
+const isKept = ({ guest, looks, name }) => isName(name) && (guest === '' || GUESTS.has(guest)) && isThings(looks) && Object.entries(looks).every(([name, worn]) => GUESTS.has(name) && isWorn(worn));
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -26,7 +27,7 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
     if (!isThings(body) || !isKept(body)) { res.status(400).json({ error: 'not a wardrobe' }); return; }
     if (body.who !== user.id) { res.status(409).json({ error: 'somebody else has signed in' }); return; }
-    work = '/keep'; told = { who: user.id, guest: body.guest, looks: body.looks };
+    work = '/keep'; told = { who: user.id, guest: body.guest, looks: body.looks, name: body.name };
   }
   try {
     const answer = await fetch(new URL(work, server), { method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, body: JSON.stringify(told), signal: AbortSignal.timeout(5000) });

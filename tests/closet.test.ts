@@ -15,9 +15,9 @@ const BOWLER: Look = [9, 0, 0, 0, 0], FEZ: Look = [5, 2, 0, 0, 3];
 let d1: FakeD1, env: Record<string, unknown>, cookie: string, calls: string[], hold: Promise<void> | null, from = 0;
 
 interface Asked { method?: string; body?: unknown; headers?: Record<string, string> }
-async function site({ method = 'GET', body, headers = {} }: Asked = {}): Promise<{ code: number; data: Record<string, unknown> }> {
-  const out = { code: 0, data: {} as Record<string, unknown> };
-  const res = { setHeader: () => {}, status: (n: number) => { out.code = n; return res; }, json: (d: Record<string, unknown>) => { out.data = d; } };
+async function site({ method = 'GET', body, headers = {} }: Asked = {}): Promise<{ code: number; data: Record<string, unknown>; heads: Record<string, string> }> {
+  const out = { code: 0, data: {} as Record<string, unknown>, heads: {} as Record<string, string> };
+  const res = { setHeader: (k: string, v: string) => { out.heads[k] = v; }, status: (n: number) => { out.code = n; return res; }, json: (d: Record<string, unknown>) => { out.data = d; } };
   await handler({ method, body, headers: { host: HOST, origin: `https://${HOST}`, cookie, 'x-forwarded-for': `9.9.${from >> 8}.${from++ & 255}`, ...headers } }, res);
   return out;
 }
@@ -42,7 +42,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 const browser = (more: Partial<Shelf> = {}): { shelf: Shelf; closet: Closet; came: string[]; saved: () => number } => {
-  const shelf: Shelf = { looks: {}, guest: '', owner: '', unsent: [], ...more }, came: string[] = [];
+  const shelf: Shelf = { looks: {}, guest: '', owner: '', unsent: [], nick: '', nickUnsent: false, ...more }, came: string[] = [];
   let saves = 0;
   return { shelf, came, saved: () => saves, closet: new Closet(shelf, () => { saves++; }, (guest) => { came.push(guest); }) };
 };
@@ -81,7 +81,7 @@ describe('the wardrobe of an account', () => {
   it('takes over the clothes in the browser the first time, and wins after that', async () => {
     const old = browser({ looks: { Fox: [9, 0, 0, 0], Owl: [...FEZ] } });
     await old.closet.opens(EDNA);
-    expect(await kept(EDNA.id)).toEqual({ guest: '', looks: { Fox: { hat: 'Bowler' }, Owl: labelsOf(FEZ) } });
+    expect(await kept(EDNA.id)).toEqual({ guest: '', name: '', looks: { Fox: { hat: 'Bowler' }, Owl: labelsOf(FEZ) } });
     expect(old.shelf.unsent).toEqual([]);
     const other = browser({ looks: { Fox: [2, 0, 0, 0, 0], Bear: [2, 0, 0, 0, 0] } });
     await other.closet.opens(EDNA);
@@ -95,14 +95,28 @@ describe('the wardrobe of an account', () => {
     const opening = it.closet.opens(BOB);
     expect(it.shelf).toMatchObject({ looks: {}, owner: BOB.id }); expect(it.came).toEqual(['']);
     await opening;
-    expect(await kept(BOB.id)).toEqual({ guest: '', looks: {} });
+    expect(await kept(BOB.id)).toEqual({ guest: '', name: '', looks: {} });
     signIn(EDNA); await it.closet.opens(EDNA);
     expect(it.shelf.looks).toEqual({ Fox: BOWLER });
+  });
+  it('is saved in the browser at every step, with what is still to be sent', async () => {
+    const it = browser();
+    await it.closet.opens(EDNA);
+    const before = it.saved(), sending = it.closet.keep('Fox', BOWLER);
+    expect(it.saved()).toBe(before + 1); expect(it.shelf.unsent).toEqual(['Fox']);
+    await sending;
+    expect(it.saved()).toBe(before + 2); expect(it.shelf.unsent).toEqual([]);
+  });
+  it('is not told again of the guest it knows from last time', async () => {
+    const one = browser(), two = browser();
+    await one.closet.opens(EDNA); await one.closet.goesAs('Owl');
+    await two.closet.opens(EDNA); calls = []; await two.closet.goesAs('Owl');
+    expect(calls).toEqual([]);
   });
   it('keeps going back to what they came in', async () => {
     const it = browser();
     await it.closet.opens(EDNA); await it.closet.keep('Fox', BOWLER); await it.closet.keep('Fox', CAME_AS);
-    expect(await kept(EDNA.id)).toEqual({ guest: '', looks: { Fox: {} } });
+    expect(await kept(EDNA.id)).toEqual({ guest: '', name: '', looks: { Fox: {} } });
   });
   it('is asked for once, however often the page looks who is there', async () => {
     const it = browser();
@@ -113,7 +127,43 @@ describe('the wardrobe of an account', () => {
     const it = browser();
     await it.closet.opens(EDNA); await it.closet.goesAs('Owl'); await it.closet.goesAs('Owl');
     expect(calls).toEqual(['GET', 'POST']);
-    expect(await kept(EDNA.id)).toEqual({ guest: 'Owl', looks: {} });
+    expect(await kept(EDNA.id)).toEqual({ guest: 'Owl', name: '', looks: {} });
+  });
+});
+
+describe('a nickname', () => {
+  it('follows the account, and going back to the name of the account does too', async () => {
+    const one = browser();
+    await one.closet.opens(EDNA); await one.closet.callsMe('Eddie');
+    expect(one.shelf).toMatchObject({ nick: 'Eddie', nickUnsent: false });
+    const two = browser();
+    await two.closet.opens(EDNA);
+    expect(two.shelf.nick).toBe('Eddie');
+    await two.closet.keep('Fox', BOWLER);
+    expect(await kept(EDNA.id)).toMatchObject({ name: 'Eddie' });
+    await two.closet.callsMe('');
+    expect(await kept(EDNA.id)).toMatchObject({ name: '', looks: { Fox: { hat: 'Bowler' } } });
+  });
+  it('is kept while the database is away, and sent when it is back', async () => {
+    d1.broken = true;
+    const it = browser();
+    await it.closet.opens(EDNA); await it.closet.callsMe('Eddie');
+    expect(it.shelf).toMatchObject({ nick: 'Eddie', nickUnsent: true }); expect(it.saved()).toBe(1);
+    d1.broken = false;
+    const back = browser(it.shelf);
+    await back.closet.opens(EDNA);
+    expect(back.shelf).toMatchObject({ nick: 'Eddie', nickUnsent: false }); expect(await kept(EDNA.id)).toMatchObject({ name: 'Eddie' });
+  });
+  it('is not passed on to somebody else at the same browser', async () => {
+    const it = browser({ owner: EDNA.id, nick: 'Eddie', nickUnsent: true });
+    signIn(BOB); await it.closet.opens(BOB);
+    expect(it.shelf).toMatchObject({ nick: '', nickUnsent: false }); expect(await kept(BOB.id)).toMatchObject({ name: '' });
+  });
+  it('is refused when it is too long or holds what cannot be seen, and cleaned when it is read', async () => {
+    for (const name of ['x'.repeat(29), 'a\u0000b', 'a\u202eb', 7, null]) expect((await site({ method: 'POST', body: { who: EDNA.id, guest: '', looks: {}, name } })).code).toBe(400);
+    expect((await site({ method: 'POST', body: { who: EDNA.id, guest: '', looks: {}, name: 'x'.repeat(28) } })).code).toBe(200);
+    const it = browser(); await it.closet.opens(EDNA);
+    expect(it.shelf.nick).toBe('x'.repeat(14));
   });
 });
 
@@ -159,7 +209,7 @@ describe('while an answer is on its way', () => {
     signIn(BOB); await it.closet.opens(EDNA);
     expect(it.shelf.looks).toEqual({}); expect(it.shelf.owner).toBe('');
     await it.closet.keep('Fox', FEZ);
-    expect(it.shelf.unsent).toEqual(['Fox']); expect(await kept(BOB.id)).toEqual({ guest: '', looks: {} });
+    expect(it.shelf.unsent).toEqual(['Fox']); expect(await kept(BOB.id)).toEqual({ guest: '', name: '', looks: {} });
   });
 });
 
@@ -178,7 +228,9 @@ describe('the door of the wardrobe', () => {
   it('refuses what is no wardrobe, and one meant for somebody else', async () => {
     for (const body of [null, 'x', [], {}, { ...good, guest: 'Ghost' }, { ...good, looks: [] }, { ...good, looks: null }, { ...good, looks: { Ghost: {} } }, { ...good, looks: { Fox: null } }, { ...good, looks: { Fox: { wings: 'Bowler' } } }, { ...good, looks: { Fox: { hat: 3 } } }, { ...good, looks: { Fox: { hat: 'x'.repeat(41) } } }, { ...good, looks: { Fox: { hat: '<b>' } } }]) expect((await site({ method: 'POST', body })).code, JSON.stringify(body)).toBe(400);
     expect((await site({ method: 'POST', body: { ...good, who: BOB.id } })).code).toBe(409);
-    expect((await site({ method: 'DELETE' })).code).toBe(405);
+    const no = await site({ method: 'DELETE' });
+    expect(no.code).toBe(405); expect(no.heads['Cache-Control']).toBe('no-store');
+    expect((await site({ method: 'POST', body: '{broken' })).code).toBe(400);
     expect(inside('people')).toEqual([]);
   });
   it('says so when it is not set up, does not answer, or is asked too often', async () => {
@@ -194,6 +246,7 @@ describe('the database', () => {
   it('opens to the site alone', async () => {
     for (const key of ['', 'wrong', `${KEY}x`]) expect((await worker('/open', { who: EDNA.id }, key)).status).toBe(401);
     expect((await worker('/open', { who: EDNA.id }, KEY, 'GET')).status).toBe(404); expect((await worker('/nothing')).status).toBe(404);
+    env.WARDROBE_SECRET = 'x'.repeat(16); expect((await worker('/open', { who: EDNA.id }, 'x'.repeat(16))).status).toBe(200);
     for (const key of [undefined, 'short']) { env.WARDROBE_SECRET = key; expect((await worker('/open', { who: EDNA.id }, key ?? '')).status).toBe(401); }
   });
   it('keeps one person for one sign-in, apart from the sign-in itself, and forgets all of them at once', async () => {
@@ -202,9 +255,9 @@ describe('the database', () => {
     await worker('/keep', { who: BOB.id, guest: '', looks: { Fox: {} } });
     expect(inside('people')).toHaveLength(2); expect(inside('doors')).toHaveLength(2); expect(inside('looks')).toHaveLength(3);
     expect(JSON.stringify(inside('people'))).not.toContain(EDNA.id);
-    expect(await kept(EDNA.id)).toEqual({ guest: 'Fox', looks: { Fox: { hat: 'Bowler' }, Cat: {} } });
+    expect(await kept(EDNA.id)).toEqual({ guest: 'Fox', name: '', looks: { Fox: { hat: 'Bowler' }, Cat: {} } });
     d1.db.exec(`DELETE FROM people WHERE id = (SELECT person FROM doors WHERE door = '${EDNA.id}')`);
     expect(inside('doors')).toHaveLength(1); expect(inside('looks')).toHaveLength(1);
-    expect(await kept(EDNA.id)).toEqual({ guest: '', looks: {} });
+    expect(await kept(EDNA.id)).toEqual({ guest: '', name: '', looks: {} });
   });
 });
