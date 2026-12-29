@@ -5,6 +5,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 ## 2026-12-29
 
 ### Added
+- Send feedback from the Esc menu: say what went wrong or what you would like, add up to three pictures or paste them, and leave your email if you want an answer.
 - The club has an address of its own: https://midnightmovie.club. The old one still works, and people on either can meet in the same room.
 
 ## 2026-12-28

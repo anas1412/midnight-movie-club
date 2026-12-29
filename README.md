@@ -49,6 +49,19 @@ The shared screen and the voices go through [Cloudflare Realtime](https://develo
 
 Without them, or for anyone who cannot get in, browsers link to each other directly, as chat and movement always do. `src/net/session.ts` decides that pair by pair, and `src/net/studio.ts` is the browser's side of the studio.
 
+## Feedback
+
+The Esc menu has "Send feedback": words, up to three pictures, and an email address if the player wants an answer. The page makes the pictures small enough to send, which also takes out where and when a photo was taken. [`api/feedback.mjs`](api/feedback.mjs) sends it all as one email through [Resend](https://resend.com), and keeps nothing itself. Answering that email answers the player, if they left an address.
+
+It needs two environment variables on Vercel:
+
+- `RESEND_API_KEY`, from a free Resend account (100 emails a day, 3,000 a month).
+- `FEEDBACK_TO`, the address that gets the feedback. Until a domain is verified with Resend, this has to be the address of the Resend account itself.
+
+`FEEDBACK_FROM` is optional, once a domain is verified: for example `Midnight Movie Club <feedback@midnightmovie.club>`. Without the first two, the menu does not offer feedback. It takes five an hour from one address and sixty in all, counted by each running copy of the function, so it slows a flood down rather than ruling it out.
+
+`npm run dev` does not run `api/`, so there the menu does not offer it.
+
 ## Visitors
 
 When someone enters or leaves a room, the page tells [`api/visit.mjs`](api/visit.mjs), which writes one line to Vercel's runtime log: an id, the room code, join or leave. The id is a keyed hash of IP address + User-Agent (the address itself is never logged), so it names a browser on a network, not a person; the same person on another network or browser is someone new. Needs a `VISITOR_SALT` environment variable on Vercel (any long random string; changing it resets everyone's ids).

@@ -39,6 +39,7 @@ export class Hud {
   private volume: HTMLInputElement;
   private house: HTMLInputElement;
   private roomRow: HTMLElement;
+  private feedback: HTMLElement;
   private code: HTMLElement;
   private lockRow: HTMLElement;
   private lockLabel: HTMLElement;
@@ -99,6 +100,10 @@ export class Hud {
     this.lockLabel = el('span', 'menu-value');
     this.lockRow.insertBefore(this.lockLabel, this.lockRow.lastChild);
     this.menuRow(keys, 'Jump', 'jump', false);
+    const feedback = this.feedback = el('button', 'row press off', keys);
+    feedback.type = 'button';
+    feedback.append(icon('letter'), 'Send feedback');
+    feedback.addEventListener('click', () => { feedback.blur(); actions.feedback(); });
     const leave = el('button', 'row press', keys);
     leave.type = 'button';
     leave.append(icon('leave'), 'Leave the room');
@@ -230,6 +235,10 @@ export class Hud {
 
   setTaught(taught: boolean): void {
     this.root.classList.toggle('taught', taught);
+  }
+
+  offerFeedback(): void {
+    this.feedback.classList.remove('off');
   }
 
   setSharing(on: boolean): void {

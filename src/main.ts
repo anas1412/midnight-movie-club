@@ -52,6 +52,8 @@ import { cleanName, newKey, validCode, type GuestState } from './net/protocol';
 import { Plates } from './ui/plates';
 import { Hud } from './ui/hud';
 import { DANCE_CHOICES, EMOTE_CHOICES } from './ui/wheel';
+import { takesFeedback } from './net/feedback';
+import { FeedbackBox } from './ui/feedback';
 import { ShareBox } from './ui/sharebox';
 import { Strip } from './ui/strip';
 import type { MenuActions, MenuStep } from './ui/menu';
@@ -122,7 +124,7 @@ const gpu = new GpuTimer(renderer);
 const post = new Post(renderer, scene, camera, quality);
 
 const menuActions: MenuActions = {
-  host: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, giveHost: () => {}, giveRemote: () => {},
+  host: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
 };
 
 let afford = Infinity;
@@ -804,6 +806,7 @@ Object.assign(menuActions, {
     session.pick(players.indexOf(player));
   },
   copyLink,
+  feedback: () => feedbackBox.show(),
   giveHost: (i: number) => session.giveHost(i),
   giveRemote: (i: number | null) => run({ do: 'give', to: i ?? session.me }),
   leave: () => {
@@ -1216,6 +1219,8 @@ const shareBox = new ShareBox(hud.element, STORE ? ACCEPT : '', {
     if (state.current === 'room' && !using && !(leanIn && cinema.reel)) { mouseFree = false; carryOn(); }
   },
 });
+const feedbackBox = new FeedbackBox(hud.element, () => settings.name, () => hud.say('Thank you, your feedback is on its way'));
+void takesFeedback().then((yes) => { if (yes) hud.offerFeedback(); });
 stage.onClick = () => { if (cinema.reel && cinema.mine) toggleFilm(); };
 wishes();
 addEventListener('resize', wishes);
@@ -1669,7 +1674,7 @@ Object.assign(window, {
   game: {
     loaded, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, sounds,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
-    setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, plates, door, outside, lights, hall,
+    setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },
     pastimes,
     use: (name: PropName) => startUsing(name),
