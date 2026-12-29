@@ -23,6 +23,11 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const join = async (id: string, token = `of ${id}`, key = 'peerjs'): Promise<FakeSocket> => { await broker.fetch(new Request(`https://b.test/peerjs?${new URLSearchParams({ id, token, key })}`)); return pairs.at(-1)!; };
+const joinFrom = async (address: string, id: string, token = `of ${id}`): Promise<FakeSocket> => { await broker.fetch(new Request(`https://b.test/peerjs?${new URLSearchParams({ id, token, key: 'peerjs' })}`, { headers: { 'CF-Connecting-IP': address } })); return pairs.at(-1)!; };
+const list = async (address = '1.1.1.1'): Promise<Response> => await broker.fetch(new Request('https://b.test/rooms', { headers: { 'CF-Connecting-IP': address } })) as Response;
+const listed = async (): Promise<unknown> => (await (await list()).json() as { rooms: unknown }).rooms;
+const notice = async (more: Record<string, unknown> = {}, address = '1.1.1.1'): Promise<number> => ((await broker.fetch(new Request('https://b.test/rooms', { method: 'POST', headers: { 'CF-Connecting-IP': address }, body: JSON.stringify({ code: 'ABC234', token: `of ${ROOM}`, open: true, host: 'Edna', guests: 2, v: 27, ...more }) }))) as Response).status;
+const TOLD_OFF = { type: 'ERROR', payload: { msg: 'Too many tries' } };
 const send = (ws: FakeSocket, m: unknown): Promise<void> => broker.webSocketMessage(ws, typeof m === 'string' ? m : JSON.stringify(m));
 const heard = (ws: FakeSocket): string[] => ws.sent.map((m) => m.type);
 const call = (method: string, path: string, headers: Record<string, string> = { Origin: HOME }): Promise<Response> => server.fetch(new Request(`https://b.test${path}`, { method, headers }), env);
@@ -127,5 +132,73 @@ describe('the broker\'s door', () => {
     await call('GET', '/peerjs?id=guest&token=secret', { ...ws, Origin: HOME });
     expect(said.map((s) => JSON.parse(s))).toMatchObject([{ event: 'host', room: 'ABC234', peer: null }, { event: 'connect', room: null, peer: 'guest' }]);
     expect(said.join()).not.toMatch(/secret|9\.9\.9/);
+  });
+});
+
+describe('the list of public rooms', () => {
+  it('has no room in it until its own host asks, and shows no more than the code, the name and the number', async () => {
+    await join(ROOM); expect(await listed()).toEqual([]);
+    expect(await notice({ token: 'a guess' })).toBe(403); expect(await notice({ code: 'ZZZ999' })).toBe(403); expect(await listed()).toEqual([]);
+    expect(await notice()).toBe(200); expect(await listed()).toEqual([{ code: 'ABC234', host: 'Edna', guests: 2, v: 27 }]);
+    expect(await notice({ guests: 3 })).toBe(200); expect(await listed()).toMatchObject([{ guests: 3 }]);
+  });
+  it('drops a room at once when it is made private or its host goes, and keeps it over a new line', async () => {
+    const host = await join(ROOM); await notice();
+    await send(host, { type: 'HEARTBEAT' }); expect(await listed()).toHaveLength(1);
+    const again = await join(ROOM); expect(await listed()).toHaveLength(1);
+    expect(await notice({ open: false })).toBe(200); expect(await listed()).toEqual([]);
+    await notice(); again.close(1000, 'left'); expect(await listed()).toEqual([]);
+  });
+  it('takes no notice that makes no sense', async () => {
+    await join(ROOM);
+    for (const bad of [{ host: '' }, { host: ' Edna' }, { host: 'x'.repeat(29) }, { host: 'a\u202eb' }, { host: 5 }, { guests: 0 }, { guests: 65 }, { guests: 1.5 }, { v: 'x' }, { open: 'yes' }, { code: 7 }]) expect(await notice(bad), JSON.stringify(bad)).toBe(400);
+    expect(await notice({ host: 'x'.repeat(28), guests: 64 })).toBe(200);
+  });
+  it('puts the fullest rooms first', async () => {
+    for (const [code, guests] of [['AAA222', 1], ['BBB222', 5], ['CCC222', 3]] as const) { await join(`midnight-movie-club-${code}`); await notice({ code, token: `of midnight-movie-club-${code}`, guests }); }
+    expect((await listed() as { guests: number }[]).map((r) => r.guests)).toEqual([5, 3, 1]);
+  });
+  it('holds five rooms of one network, and leaves space for the others', async () => {
+    const open = async (n: number, address: string): Promise<number> => { const code = `AAAAA${n}`; await joinFrom(address, `midnight-movie-club-${code}`); return notice({ code, token: `of midnight-movie-club-${code}` }, address); };
+    for (const n of [2, 3, 4, 5, 6]) expect(await open(n, '1.1.1.1')).toBe(200);
+    expect(await open(7, '1.1.1.1')).toBe(429); expect(await open(8, '2.2.2.2')).toBe(200);
+    expect(await notice({ code: 'AAAAA2', token: 'of midnight-movie-club-AAAAA2', guests: 4 })).toBe(200);
+    expect(await listed()).toHaveLength(6);
+  });
+  it('is read and written through the club\'s door alone, in small notices', async () => {
+    const asked: string[] = []; env.BROKER = only({ fetch: async (r: Request) => { asked.push(r.method); return Response.json({ rooms: [] }, { status: 200 }); } });
+    const post = (size: number, origin = HOME): Promise<Response> => server.fetch(new Request('https://b.test/rooms', { method: 'POST', headers: { Origin: origin, 'Content-Length': String(size) } }), env);
+    const said = await call('GET', '/rooms'); expect(await said.json()).toEqual({ rooms: [] }); expect(said.headers.get('Access-Control-Allow-Origin')).toBe(HOME); expect(said.headers.get('Cache-Control')).toBe('no-store');
+    expect((await post(2000)).status).toBe(200); expect(asked).toEqual(['GET', 'POST']);
+    expect((await post(2001)).status).toBe(413); expect((await post(10, 'https://evil.test')).status).toBe(403); expect((await call('GET', '/rooms', { Origin: 'https://evil.test' })).status).toBe(403);
+    expect(asked).toHaveLength(2);
+  });
+});
+
+describe('how much one network may ask of the broker in a minute', () => {
+  it('is sixty knocks at rooms, so that codes cannot be guessed, whichever line they come over', async () => {
+    const host = await joinFrom('9.9.9.9', ROOM), a = await joinFrom('1.1.1.1', 'a'), b = await joinFrom('1.1.1.1', 'b'), other = await joinFrom('2.2.2.2', 'c');
+    for (let i = 0; i < 60; i++) await send(i % 2 ? a : b, { type: 'OFFER', dst: `midnight-movie-club-GUESS${i}` });
+    expect([...a.sent, ...b.sent].filter((m) => m.type === 'EXPIRE')).toHaveLength(60);
+    await send(a, { type: 'OFFER', dst: ROOM }); expect(a.sent.at(-1)).toEqual(TOLD_OFF); expect(heard(host)).toEqual(['OPEN']);
+    await send(a, { type: 'OFFER', dst: 'b' }); expect(heard(b).at(-1)).toBe('OFFER');
+    await send(other, { type: 'OFFER', dst: ROOM }); expect(heard(host)).toEqual(['OPEN', 'OFFER']);
+    vi.setSystemTime(Date.now() + 60_000); await send(a, { type: 'OFFER', dst: ROOM }); expect(heard(host)).toHaveLength(3);
+  });
+  it('is thirty rooms opened, not counting a host who comes back to their own', async () => {
+    for (let i = 0; i < 30; i++) expect(heard(await joinFrom('1.1.1.1', `midnight-movie-club-R${i}`))).toEqual(['OPEN']);
+    const no = await joinFrom('1.1.1.1', ROOM); expect(no.sent).toEqual([TOLD_OFF]); expect(no.closed).not.toBeNull();
+    expect(heard(await joinFrom('1.1.1.1', 'midnight-movie-club-R3'))).toEqual(['OPEN']);
+    expect(heard(await joinFrom('1.1.1.1', 'a guest'))).toEqual(['OPEN']); expect(heard(await joinFrom('2.2.2.2', ROOM))).toEqual(['OPEN']);
+  });
+  it('is a hundred and twenty lines, looks at the list, and sixty notices', async () => {
+    for (let i = 0; i < 120; i++) { expect(heard(await joinFrom('1.1.1.1', `g${i}`))).toEqual(['OPEN']); expect((await list()).status).toBe(200); }
+    expect((await joinFrom('1.1.1.1', 'late')).sent).toEqual([TOLD_OFF]); expect((await list()).status).toBe(429); expect((await list('2.2.2.2')).status).toBe(200);
+    for (let i = 0; i < 60; i++) expect(await notice()).toBe(403);
+    expect(await notice()).toBe(429);
+  });
+  it('is kept without anybody\'s address', async () => {
+    const ws = await joinFrom('203.0.113.7', 'a');
+    expect(JSON.stringify(ws.deserializeAttachment())).not.toContain('203.0.113'); expect((ws.deserializeAttachment() as unknown as { who: string }).who).toMatch(/^[0-9a-f]{24}$/);
   });
 });

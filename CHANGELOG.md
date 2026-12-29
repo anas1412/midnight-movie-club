@@ -4,7 +4,11 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-29
 
+Everyone in a room has to refresh the page after this update.
+
 ### Added
+- Public rooms. The guest book opens a private room, as before, or a public one, which anybody can find at the telephone under its host's name. The host can change it later, in the book or in the Esc menu.
+- Limits on how fast rooms can be opened, codes can be tried and chat can be sent, so that nobody can guess their way into a private room or flood a public one.
 - The club has an address of its own: https://midnightmovie.club. The old one still works, and people on either can meet in the same room.
 
 ## 2026-12-28

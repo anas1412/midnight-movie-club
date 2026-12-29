@@ -26,6 +26,19 @@ describe.each([['relay passes', relay]] as [string, Handler][])('the door for %s
     expect((await serve(handler, { method: 'GET' })).code).toBe(405);
     expect(asked).toEqual([]);
   });
+  it('shuts for a minute to a network that asks again and again, and for nobody else', async () => {
+    const from = (address: string): Promise<Said> => serve(handler, { headers: { ...HOME, 'x-forwarded-for': address } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const codes: number[] = [];
+      for (let i = 0; i < 61; i++) codes.push((await from(`2001:db8:1:2::${i + 1}`)).code);
+      expect(codes[0]).toBeLessThan(300); expect(codes.at(-1)).toBe(429);
+      const shut = await from('2001:db8:1:2::1'), spent = asked.length;
+      expect(shut.headers['Retry-After']).toBe('60'); expect(asked).toHaveLength(spent);
+      expect((await from('2001:db8:1:3::1')).code).toBeLessThan(300);
+      vi.setSystemTime(Date.now() + 60_000); expect((await from('2001:db8:1:2::1')).code).toBeLessThan(300);
+    } finally { vi.useRealTimers(); }
+  });
   it('is never answered from a cache', async () => { expect((await serve(handler)).headers['Cache-Control']).toBe('no-store'); });
 });
 

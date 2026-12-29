@@ -49,6 +49,30 @@ The shared screen and the voices go through [Cloudflare Realtime](https://develo
 
 Without them, or for anyone who cannot get in, browsers link to each other directly, as chat and movement always do. `src/net/session.ts` decides that pair by pair, and `src/net/studio.ts` is the browser's side of the studio.
 
+## Public and private rooms
+
+A room is private unless its host opens it as a public one: only those with its code or the invite link can come in. A public room is also on the list at the telephone, with its host's name and how many are in it. The host can change it at any time, in the guest book or in the Esc menu. Making a room private takes it off the list; whoever already has the code can still use it.
+
+The list is kept by the broker, `server/worker.js`, and nowhere else: a room is on it only while its host is connected, and only that host can put it there. The page works without it, so after a change to the Worker, deploy it first (`npm run deploy` in `server/`) and the page second.
+
+## Limits
+
+Each is per network (an IPv4 address, or an IPv6 /64) and per minute, and is counted under a hash of the address.
+
+| Where | What | Most |
+|---|---|---|
+| `server/worker.js` | Connections to the broker | 120 |
+| | Rooms opened | 30 |
+| | Knocks at rooms by their code, right or wrong | 60 |
+| | Looks at the list of public rooms | 120 |
+| | Notices from hosts to the list | 60, and 5 rooms listed at once |
+| `api/turn.mjs` | Relay passes | 30 |
+| `api/studio.mjs` | Requests to the studio | 600 |
+
+In a room, a guest can send 10 chat messages in 10 seconds, and the host passes on at most 15 from anyone, and 600 messages of all kinds.
+
+The counts in `api/` are kept by each running copy of a function, so they slow a flood down and do not stop one spread over many copies. For that, add a rate limit on `/api/` in the Vercel dashboard, under Firewall; the free plan has room for one such rule.
+
 ## Visits
 
 How many people come, how long they stay and what they do is counted by a Cloudflare Worker of its own, `server/visits.js`, which keeps the numbers in its database. The page tells it when somebody opens the game, every five minutes after that, when they enter or leave a room, and when they go. It is set up once, from `server/`:

@@ -1,4 +1,8 @@
+import { paced } from './_paced.mjs';
+
 const TTL = 6 * 60 * 60;
+
+const within = paced(30);
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -7,6 +11,7 @@ export default async function handler(req, res) {
   let from = '';
   try { from = new URL(origin).host; } catch {}
   if (!from || from !== req.headers.host) { res.status(403).json({ error: 'not from this site' }); return; }
+  if (!within(req, res)) return;
 
   const id = process.env.TURN_KEY_ID, secret = process.env.TURN_KEY_API_TOKEN;
   if (!id || !secret) { res.status(503).json({ error: 'relay not configured' }); return; }

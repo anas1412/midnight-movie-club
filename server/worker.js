@@ -1,10 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
+import { household, Pace } from './pace.js';
 
 const KEY = 'peerjs';
 const ALIVE = 75000;
 const SWEEP = 30000;
 const HEARTBEAT = '{"type":"HEARTBEAT"}';
 const RELAYED = new Set(['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE']);
+const LINES = 120, OPENINGS = 30, KNOCKS = 60, LOOKS = 120, NOTICES = 60;
+const LISTED = 5, SHOWN = 100;
+const TOO_MANY = { type: 'ERROR', payload: { msg: 'Too many tries' } };
 const INFO = { name: 'PeerJS Server', description: 'Midnight Movie Club signalling.', website: 'https://peerjs.com/' };
 
 const origins = (env) => (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -12,6 +16,10 @@ const allows = (env, origin) => { const list = origins(env); return list.length 
 
 const ROOM = 'midnight-movie-club-';
 const roomOf = (name) => (typeof name === 'string' && name.startsWith(ROOM) ? name.slice(ROOM.length) : null);
+
+const nameless = async (address) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`lines ${address}`)))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+const isName = (v) => typeof v === 'string' && v.length > 0 && v.length <= 28 && v.trim() === v && !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u.test(v);
+const isCount = (v, most) => Number.isInteger(v) && v > 0 && v <= most;
 
 function logConnect(url, request) {
   const id = url.searchParams.get('id');
@@ -44,6 +52,12 @@ export default {
       logConnect(url, request);
       return env.BROKER.get(env.BROKER.idFromName('broker')).fetch(request);
     }
+    if (url.pathname === '/rooms' && (request.method === 'GET' || request.method === 'POST')) {
+      if (origin && !allows(env, origin)) return new Response('Origin not allowed', { status: 403, headers: head });
+      if (request.method === 'POST' && !(Number(request.headers.get('Content-Length')) <= 2000)) return new Response('Too much', { status: 413, headers: head });
+      const said = await env.BROKER.get(env.BROKER.idFromName('broker')).fetch(request);
+      return new Response(said.body, { status: said.status, headers: { ...head, 'Content-Type': 'application/json' } });
+    }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'Access-Control-Allow-Methods': 'GET' } });
     if (request.method !== 'GET') return new Response('GET only', { status: 405, headers: head });
     if (origin && !allows(env, origin)) return new Response('Origin not allowed', { status: 403, headers: head });
@@ -59,10 +73,14 @@ export class Broker extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT, HEARTBEAT));
+    this.lines = new Pace(LINES); this.openings = new Pace(OPENINGS); this.knocks = new Pace(KNOCKS);
+    this.looks = new Pace(LOOKS); this.notices = new Pace(NOTICES);
   }
 
   async fetch(request) {
-    const q = new URL(request.url).searchParams;
+    const url = new URL(request.url), q = url.searchParams;
+    const who = await nameless(household(request.headers.get('CF-Connecting-IP') ?? ''));
+    if (url.pathname === '/rooms') return request.method === 'POST' ? this.notice(await request.json().catch(() => null), who) : this.look(who);
     const id = q.get('id'), token = q.get('token'), key = q.get('key');
     const [client, server] = Object.values(new WebSocketPair());
     const refuse = (message) => {
@@ -75,13 +93,15 @@ export class Broker extends DurableObject {
     if (key !== KEY) return refuse({ type: 'ERROR', payload: { msg: 'Invalid key provided' } });
     if (id.length > 128 || token.length > 128) return refuse({ type: 'ERROR', payload: { msg: 'Invalid id or token' } });
 
-    const held = this.holder(id);
+    if (!this.lines.takes(who)) return refuse(TOO_MANY);
+    const held = this.holder(id), before = held?.deserializeAttachment();
+    if (roomOf(id) && before?.token !== token && !this.openings.takes(who)) return refuse(TOO_MANY);
     if (held) {
-      if (held.deserializeAttachment()?.token !== token) return refuse({ type: 'ID-TAKEN', payload: { msg: 'ID is taken' } });
+      if (before?.token !== token) return refuse({ type: 'ID-TAKEN', payload: { msg: 'ID is taken' } });
       try { held.close(1000, 'replaced'); } catch {}
     }
     this.ctx.acceptWebSocket(server, [id]);
-    server.serializeAttachment({ id, token, seen: Date.now() });
+    server.serializeAttachment({ id, token, who, seen: Date.now(), ...(before?.room && { room: before.room }) });
     server.send(JSON.stringify({ type: 'OPEN' }));
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP);
     return new Response(null, { status: 101, webSocket: client });
@@ -89,6 +109,28 @@ export class Broker extends DurableObject {
 
   holder(id) {
     return this.ctx.getWebSockets(id).find((ws) => ws.readyState === WebSocket.OPEN) ?? null;
+  }
+
+  listed() {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => ws.deserializeAttachment()).filter((a) => a?.room);
+  }
+
+  look(who) {
+    if (!this.looks.takes(who)) return Response.json({ why: 'too many' }, { status: 429 });
+    const rooms = this.listed().map(({ id, room }) => ({ code: roomOf(id), ...room }));
+    return Response.json({ rooms: rooms.sort((a, b) => b.guests - a.guests).slice(0, SHOWN) });
+  }
+
+  notice(said, who) {
+    const no = (status, why) => Response.json({ why }, { status });
+    if (!this.notices.takes(who)) return no(429, 'too many');
+    const { code, token, open, host, guests, v } = said ?? {};
+    if (typeof code !== 'string' || typeof open !== 'boolean' || (open && !(isName(host) && isCount(guests, 64) && isCount(v, 1e6)))) return no(400, 'no sense');
+    const ws = this.holder(ROOM + code), me = ws?.deserializeAttachment();
+    if (!me || me.token !== token) return no(403, 'not yours');
+    if (open && !me.room && this.listed().filter((a) => a.who === me.who).length >= LISTED) return no(429, 'too many rooms');
+    ws.serializeAttachment({ ...me, room: open ? { host, guests, v } : undefined });
+    return Response.json({ ok: true });
   }
 
   async webSocketMessage(ws, data) {
@@ -101,6 +143,7 @@ export class Broker extends DurableObject {
     const dst = typeof message.dst === 'string' ? message.dst : null;
     if (!dst) { if (message.type === 'LEAVE') ws.close(1000, 'left'); return; }
     if (message.type === 'OFFER' && roomOf(dst)) {
+      if (!this.knocks.takes(me.who)) { ws.send(JSON.stringify(TOO_MANY)); return; }
       console.log(JSON.stringify({ event: 'knock', room: roomOf(dst), peer: me.id, link: message.payload?.type ?? null }));
     }
     const out = { type: message.type, src: me.id, dst, payload: message.payload };

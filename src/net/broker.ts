@@ -25,7 +25,7 @@ export function parseServer(url: string | undefined): Broker | null {
   };
 }
 
-const OWN = parseServer(import.meta.env.VITE_PEER_SERVER as string | undefined);
+export const OWN = parseServer(import.meta.env.VITE_PEER_SERVER as string | undefined);
 
 const PROBE_LIMIT = 4000;
 const PROBE_KEEP = 20000;
