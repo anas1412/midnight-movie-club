@@ -28,9 +28,9 @@ const heard = (ws: FakeSocket): string[] => ws.sent.map((m) => m.type);
 const call = (method: string, path: string, headers: Record<string, string> = { Origin: HOME }): Promise<Response> => server.fetch(new Request(`https://b.test${path}`, { method, headers }), env);
 
 describe('the broker as it goes live', () => {
-  it('lets in the game from both of its addresses, and from no other', async () => {
+  it('lets in the game from each of its addresses, and from no other', async () => {
     env.ALLOWED_ORIGINS = JSON.parse(live).vars.ALLOWED_ORIGINS;
-    for (const origin of ['https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/health', { Origin: origin })).status, origin).toBe(200);
+    for (const origin of ['https://www.midnightmovie.club', 'https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/health', { Origin: origin })).status, origin).toBe(200);
     expect((await call('GET', '/health', { Origin: 'https://evil.test' })).status).toBe(403);
   });
 });

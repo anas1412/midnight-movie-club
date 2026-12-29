@@ -28,9 +28,9 @@ const free = async (): Promise<number> => ((await (await call('GET', '/room')).j
 const later = (ms: number): void => { vi.setSystemTime(Date.now() + ms); };
 
 describe('the store of films as it goes live', () => {
-  it('lets in the game from both of its addresses, and from no other', async () => {
+  it('lets in the game from each of its addresses, and from no other', async () => {
     env.ALLOWED_ORIGINS = JSON.parse(live).vars.ALLOWED_ORIGINS;
-    for (const origin of ['https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/room', { Origin: origin })).status, origin).toBe(200);
+    for (const origin of ['https://www.midnightmovie.club', 'https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/room', { Origin: origin })).status, origin).toBe(200);
     expect((await call('GET', '/room', { Origin: 'https://evil.test' })).status).toBe(403);
   });
 });

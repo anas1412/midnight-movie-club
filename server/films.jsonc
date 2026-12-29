@@ -9,6 +9,6 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Books"] }],
   "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } },
   "vars": {
-    "ALLOWED_ORIGINS": "https://midnightmovie.club, https://midnight-movie-club.vercel.app"
+    "ALLOWED_ORIGINS": "https://www.midnightmovie.club, https://midnightmovie.club, https://midnight-movie-club.vercel.app"
   }
 }
