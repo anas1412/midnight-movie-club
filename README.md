@@ -2,7 +2,7 @@
 
 A place to watch things together: an old house with a big screen, built with three.js.
 
-Play it at https://midnight-movie-club.vercel.app.
+Play it at https://midnightmovie.club, or at its first address, https://midnight-movie-club.vercel.app.
 
 ## Run
 
