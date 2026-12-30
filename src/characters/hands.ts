@@ -5,7 +5,8 @@ import type { Grasp } from './grasp';
 import type { Rig } from './rig';
 
 export type Feat = 'place' | 'tap' | 'wave' | 'rake';
-export interface Hands { at: [Vector3, Vector3]; grip: [number, number]; point: number }
+export interface Held { fingers: Vector3; palm: Vector3; elbow: Vector3 }
+export interface Hands { at: [Vector3, Vector3]; grip: [number, number]; point: number; ways?: readonly [Held, Held] }
 interface Doing { what: Feat; from: Vector3; to: Vector3; t: number }
 
 export const LONG: Record<Feat, number> = { place: 1.15, tap: 1, wave: 1.1, rake: 1.2 }, LETS_GO = 0.62;
@@ -49,6 +50,42 @@ export class TableHands implements Hands {
   }
 }
 
+export const LETS_FLY = 0.13;
+const THROW = 0.75, across = new Vector3(), ahead = new Vector3(), mix = (out: Vector3, eye: Vector3, a: number, b: number, c: number): Vector3 => out.copy(eye).addScaledVector(ahead, a).addScaledVector(across, b).setY(eye.y + c);
+export class ThrowingHands implements Hands {
+  at: [Vector3, Vector3] = [new Vector3(), new Vector3()];
+  grip: [number, number] = [0.6, 0.7];
+  point = 0;
+  readonly ways: readonly [Held, Held] = [0, 1].map(() => ({ fingers: new Vector3(), palm: new Vector3(), elbow: new Vector3() })) as [Held, Held];
+  private t = -1;
+  private drawn = 0;
+  private up = 0;
+  private met = false;
+
+  get throwing(): boolean { return this.t >= 0; }
+  throw(): void { this.t = 0; }
+
+  update(dt: number, eye: Vector3, yaw: number, brow: number, drawing: boolean, ready: boolean, pulling: Vector3 | null): void {
+    const k = 1 - Math.exp(-10 * dt), [l, r] = this.at, [lw, rw] = this.ways;
+    ahead.set(sin(yaw), 0, Math.cos(yaw)); across.set(-Math.cos(yaw), 0, sin(yaw));
+    if (this.t >= 0 && (this.t += dt) > THROW) this.t = -1;
+    const flying = this.t >= 0, out = flying ? smoothstep(0, LETS_FLY, this.t) : 0, after = flying ? smoothstep(LETS_FLY, 0.32, this.t) : 0, home = flying ? smoothstep(0.45, THROW, this.t) : 0;
+    this.drawn = flying ? 0 : this.drawn + ((drawing ? 1 : 0) - this.drawn) * k;
+    this.up += ((ready || flying ? 1 : 0) - this.up) * k * 0.7;
+    mix(l, eye, brow + 0.2, -0.17, -0.36);
+    mix(spot, eye, brow + 0.12, 0.17, -0.42);
+    mix(to, eye, brow + lerp(0.3 - 0.09 * this.drawn, 0.4, out) + 0.06 * after, 0.105 - 0.04 * this.drawn - 0.05 * out, lerp(-0.05 + 0.02 * this.drawn, 0.005, out) - 0.12 * after);
+    if (flying) to.lerp(on.copy(spot), home);
+    spot.lerp(to, flying ? 1 : this.up);
+    if (pulling) spot.copy(pulling);
+    if (!this.met) { r.copy(spot); this.met = true; } else r.lerp(spot, flying ? 1 : k);
+    lw.fingers.copy(ahead).multiplyScalar(0.55).addScaledVector(across, 0.5).setY(0.35); lw.palm.copy(across).multiplyScalar(0.7).setY(0.6); lw.elbow.copy(across).multiplyScalar(-0.5).setY(-1);
+    rw.fingers.copy(ahead).multiplyScalar(pulling ? 1 : lerp(0.35, 1, out)).addScaledVector(across, -0.3 * (1 - out)).setY(pulling ? 0.1 : lerp(1, 0.25, out) - 0.9 * after * (1 - home));
+    rw.palm.copy(across).multiplyScalar(-1).addScaledVector(ahead, 0.25).setY(pulling ? 0 : -0.5 * out); rw.elbow.copy(across).multiplyScalar(0.35).addScaledVector(ahead, 0.15).setY(-1);
+    this.grip[1] = pulling ? 0.6 : lerp(0.62, 0.05, out * (1 - home));
+  }
+}
+
 const down = new Vector3(), on = new Vector3(), pole = new Vector3(), to = new Vector3(), turn = new Quaternion(), root = new Quaternion();
 export class HandsOn {
   weight = 0;
@@ -70,8 +107,16 @@ export class HandsOn {
     for (const [i, side] of [[0, 1], [1, -1]] as const) {
       const a = g.arms[i], c = this.curl[i];
       g.uses[i] = free[i];
-      to.copy(h.at[i]); to.y += r.thick + FLAT + h.grip[i] * 0.02;
+      const way = h.ways?.[i];
+      to.copy(h.at[i]); if (!way) to.y += r.thick + FLAT + h.grip[i] * 0.02;
       chest.worldToLocal(to);
+      if (way) {
+        a.fingers.copy(way.fingers).applyQuaternion(turn).normalize();
+        a.palm.copy(way.palm).applyQuaternion(turn); a.palm.addScaledVector(a.fingers, -a.palm.dot(a.fingers)).normalize();
+        c.fingers = 0.05 + h.grip[i] * 0.8; c.tips = 0.25 + h.grip[i] * 0.75; a.grasp = c;
+        put(a, r, side, to, pole.copy(way.elbow).applyQuaternion(turn));
+        continue;
+      }
       down.set(0, -1, 0).applyQuaternion(turn);
       on.copy(to).sub(pole.copy(r.shoulder).setX(r.shoulder.x * side)); on.x = on.x * 0.55 - side * 0.05;
       far = max(far, to.distanceTo(pole) / (r.upper + r.fore + r.palm * 0.8));

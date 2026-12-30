@@ -43,7 +43,7 @@ export class Player {
   facing: number | null = null;
   active = false;
   private speed = 0;
-  private going: { seat: Seat | null; yaw: number; way: Spot[]; left: number } | null = null;
+  private going: { seat: Seat | null; yaw: number; way: Spot[]; left: number; sidling?: boolean } | null = null;
   private rising = 0;
   private riseTo = { x: 0, z: 0 };
   private leap: number | null = null;
@@ -233,7 +233,7 @@ export class Player {
     }
     const dx = next.x - this.x, dz = next.z - this.z, d = Math.hypot(dx, dz);
     if (d < 0.07) { g.way.shift(); return; }
-    this.yaw += angleDelta(this.yaw, Math.atan2(dx, dz)) * damp(11, dt);
+    this.yaw += angleDelta(this.yaw, g.sidling ? g.yaw : Math.atan2(dx, dz)) * damp(11, dt);
     this.speed = lerp(this.speed, WALK * 1.25, damp(8, dt));
     const step = Math.min(d, this.speed * dt), p = { x: this.x + (dx / d) * step, z: this.z + (dz / d) * step };
     pushApart(p, this.character.radius, this.around());
@@ -265,10 +265,10 @@ export class Player {
     return wayRound(this, to, r, this.boxes, (p) => Math.abs(p.x - (b.x ?? 0)) <= w && Math.abs(p.z - (b.z ?? 0)) <= d, 9);
   }
 
-  stepTo(to: { x: number; z: number; yaw: number }): void {
+  stepTo(to: { x: number; z: number; yaw: number }, sidling = false): void {
     if (this.seat) return;
     this.rising = 0;
-    this.going = { seat: null, yaw: to.yaw, way: this.wayTo(to) ?? [], left: 4 };
+    this.going = { seat: null, yaw: to.yaw, way: this.wayTo(to) ?? [], left: 4, sidling };
   }
   get underWay(): boolean { return this.going !== null; }
 

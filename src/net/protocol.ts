@@ -1,5 +1,6 @@
 import { isTable, MOVES, type Table } from '../play/cards';
 import { ASKS, isWheel, SPOTS, type Wheel } from '../play/wheel';
+import { isDart, isMatch, ORDERS, type Match } from '../play/legs';
 import { isDish, isId, isSpread, type Dish, type Spread } from '../play/spread';
 export interface GuestState {
   i: number;
@@ -17,7 +18,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 32;
+export const PROTOCOL = 33;
 
 export const NAME_LIMIT = 14;
 
@@ -83,6 +84,8 @@ export type Message =
   | { t: 'table'; table: Table }
   | { t: 'bet'; what: number; spot: number }
   | { t: 'wheel'; wheel: Wheel }
+  | { t: 'dart'; what: number; x: number; y: number }
+  | { t: 'darts'; match: Match }
   | { t: 'lay'; dish: Dish }
   | { t: 'lift'; id: number }
   | { t: 'spread'; spread: Spread }
@@ -161,6 +164,8 @@ export function isMessage(v: unknown): v is Message {
     case 'table': return isTable(m.table);
     case 'bet': return index(m.what) && m.what >= 0 && m.what < ASKS.length && some(m.spot, SPOTS.length - 1) && Number.isInteger(m.spot);
     case 'wheel': return isWheel(m.wheel);
+    case 'dart': return index(m.what) && m.what >= 0 && m.what < ORDERS.length && isDart(m);
+    case 'darts': return isMatch(m.match);
     case 'lay': return isDish(m.dish);
     case 'lift': return isId(m.id);
     case 'spread': return isSpread(m.spread);

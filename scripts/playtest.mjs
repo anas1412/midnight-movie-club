@@ -90,6 +90,10 @@ if (doors && await arrive()) {
   await step('E puts a chip on seventeen and R turns the wheel', async () => { await press('KeyE'); await press('KeyR'); }, 'g.pastimes.roulette.wheel.spin === 1');
   await step('the ball falls and the board on the wall keeps the number', () => {}, 'g.pastimes.roulette.wheel.last.length === 1 && !g.pastimes.roulette.wheel.rolling', 60);
   await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
+  await stand(3.5, -7, Math.PI);
+  await step('E steps up to the dartboard', () => press('KeyE'), 'g.pastimes.darts.view.aim !== null && !g.player.underWay', 20);
+  await step('E held and let go throws a dart into the board', () => press('KeyE'), 'g.pastimes.darts.match.darts.length === 1 && !g.pastimes.darts.view.busy', 20);
+  await step('Space leaves the line', () => press('Space'), '!g.pastimes.busy');
   await stand(2.55, -3.1, Math.PI);
   await step('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
   await ask("(g.player.hold = { what: 'glass', which: 0, left: 0.8, sip: null, toast: null }, true)"); await stand(0, -0.05, Math.PI);

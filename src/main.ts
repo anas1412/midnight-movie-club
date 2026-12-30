@@ -1057,6 +1057,8 @@ const session = new Session(players.length, {
   table: (t) => pastimes.hearTable(t),
   bet: (by, what, spot) => pastimes.askedBet(by, what, spot),
   wheel: (w) => pastimes.hearWheel(w),
+  dart: (by, what, x, y) => pastimes.askedDart(by, what, x, y),
+  darts: (m) => pastimes.hearDarts(m),
   lay: (by, dish) => pastimes.askedLay(by, dish),
   lift: (by, id) => pastimes.askedLift(by, id),
   spread: (s) => pastimes.hearSpread(s),
@@ -1577,7 +1579,7 @@ const frame = (dt: number, time: number): void => {
     if (dressing && !outfitter.over) dressing.spin += look.dx * 0.009;
     if (dressing && look.wheel) outfitter.turn(look.wheel > 0 ? 1 : -1);
     player.facing = dressing ? Math.PI / 2 - 0.35 + dressing.spin : pastimes.facing;
-    if (!dressing && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, pastimes.step(look.wheel) ? 0 : look.wheel);
+    if (!dressing && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused' && !pastimes.look(look.dx, look.dy)) view.look(look.dx, look.dy, pastimes.step(look.wheel) ? 0 : look.wheel);
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);
       learnt.walk += Math.hypot(player.x - learnt.x, player.z - learnt.z);
@@ -1616,6 +1618,9 @@ const frame = (dt: number, time: number): void => {
     camera.position.lerpVectors(fromPos, propShot.from, k);
     camera.quaternion.slerpQuaternions(fromQ, toQ, k);
   }
+
+  const close = walk || street ? 1 : lerp(1, pastimes.zoom, ease(usingView));
+  if (camera.zoom !== close) { camera.zoom = close; camera.updateProjectionMatrix(); }
 
   const bare = lean > 0.93 && showLevel > 0.5 && !street;
   if (bare !== wasBare) {

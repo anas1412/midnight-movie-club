@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Animator } from '../src/characters/animator';
 import { CAST } from '../src/characters/cast';
 import type { Face } from '../src/characters/face';
-import { LETS_GO, LONG, TableHands, type Hands } from '../src/characters/hands';
+import { LETS_FLY, LETS_GO, LONG, TableHands, ThrowingHands, type Hands } from '../src/characters/hands';
 import { Holder, type Hold } from '../src/characters/holding';
 import { Rig } from '../src/characters/rig';
 import { Gestures } from '../src/play/gestures';
@@ -57,5 +57,24 @@ describe.each(CAST.map((make) => [make().name, make] as const))('the %s at the t
     const near = sit(x, z, 0, 0.56, { at: [edge(1), edge(-1)], grip: [0.2, 0.2], point: 0 }).palm('R'), out = sit(x, z, 0, 0.56, { at: [edge(1), far], grip: [0.2, 0.8], point: 0 }).palm('R');
     expect(out.z).toBeGreaterThan(near.z + 0.08); expect(out.y).toBeGreaterThan(WHEEL.top - 0.01);
     const glass: Hold = { what: 'glass', which: 0, left: 1, sip: null, toast: null }, held = sit(x, z, 0, 0.56, { at: [edge(1), edge(-1)], grip: [0.2, 0.2], point: 0 }, glass); expect(held.palm('L').distanceTo(sit(x, z, 0, 0.56, null, glass).palm('L'))).toBeLessThan(0.06); expect(held.palm('R').distanceTo(near)).toBeLessThan(0.05);
+  });
+});
+
+describe('the throwing arm', () => {
+  const eye = new Vector3(3.5, 1.5, -7), go = (h: ThrowingHands, s: number, drawing = false, ready = true, pull: Vector3 | null = null): void => { for (let t = 0; t < s - 1e-6; t += 0.01) h.update(0.01, eye, 0, 0.1, drawing, ready, pull); };
+  it('holds the dart before the right eye, draws it back, throws it out and opens', () => {
+    const h = new ThrowingHands(); go(h, 1.5); const aim = h.at[1].clone(); expect(aim.x).toBeLessThan(eye.x - 0.05); expect(aim.z).toBeGreaterThan(eye.z + 0.3); expect(h.grip[1]).toBeGreaterThan(0.5);
+    go(h, 1, true); expect(h.at[1].z).toBeLessThan(aim.z - 0.05); h.throw(); expect(h.throwing).toBe(true); go(h, LETS_FLY); expect(h.at[1].z).toBeGreaterThan(aim.z + 0.05); expect(h.grip[1]).toBeLessThan(0.2); go(h, 0.2); expect(h.at[1].y).toBeLessThan(eye.y - 0.05); go(h, 1.5); expect(h.throwing).toBe(false); expect(h.at[1].distanceTo(aim)).toBeLessThan(0.02);
+  });
+  it('comes down when it is not their turn, goes to the dart it pulls out, and turns with them', () => {
+    const h = new ThrowingHands(); go(h, 1.5); const up = h.at[1].y; go(h, 1.5, false, false); expect(h.at[1].y).toBeLessThan(up - 0.25); const dart = new Vector3(3.5, 1.8, -6.6); go(h, 1, false, false, dart); expect(h.at[1].distanceTo(dart)).toBeLessThan(0.01);
+    const o = new ThrowingHands(); for (let t = 0; t < 1.5; t += 0.01) o.update(0.01, eye, Math.PI, 0.1, false, true, null); expect(o.at[1].x).toBeGreaterThan(eye.x + 0.05); expect(o.at[1].z).toBeLessThan(eye.z - 0.3);
+  });
+  it('is really where the hand is, for every guest, with no table to lean on', () => {
+    for (const make of CAST) {
+      const spec = make(), rig = new Rig(spec.bones), group = new Group(), holder = new Holder(spec, rig, group, null as never); (holder as unknown as { carry(): void }).carry = () => {}; group.add(rig.root); const a = new Animator(rig, spec, new Proxy({}, { get: () => () => 0 }) as Face, null, 0, holder), h = new ThrowingHands(), low = new Vector3(0, rig.rest('head').y, 0);
+      const palm = (ready: boolean): Vector3 => { for (let t = 0; t < 1.5; t += 0.03) { h.update(0.03, low, 0, 0.1, false, ready, null); a.update(0.03, { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0, hands: h } as never); group.updateMatrixWorld(true); } return rig.bone('handR').getWorldPosition(new Vector3()); };
+      const up = palm(true), down = palm(false); expect(up.y, spec.name).toBeGreaterThan(down.y + 0.08); expect(up.z, spec.name).toBeGreaterThan(0.12);
+    }
   });
 });
