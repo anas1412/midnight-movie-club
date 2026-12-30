@@ -81,7 +81,7 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   drawnCurtains(mats, front, 1.36, 2.62); drawnCurtains(mats, street, 1.36, 2.62);
   group.add(front, street);
 
-  carpet(group, carpets, LAID.bar.which, LAID.bar.width, LAID.bar);
+  for (const at of [LAID.bar, LAID.hearth, LAID.nook]) carpet(group, carpets, at.which, at.width, at);
 
   const LOW = 1.72, lamp = new Group();
   lamp.position.set(LAMP.x, 0, LAMP.z);
