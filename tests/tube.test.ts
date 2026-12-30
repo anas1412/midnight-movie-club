@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-describe('the television, when something comes on the big screen', () => {
+describe('the gramophone, when something comes on the big screen', () => {
   it('is taken out of the page when it was still loading, since it would not hear that it must stop', () => {
     tube.setOn(true); expect(inPage()).toHaveLength(1);
     tube.setOn(false); expect(inPage()).toHaveLength(0);
@@ -42,7 +42,7 @@ describe('the television, when something comes on the big screen', () => {
   });
 });
 
-describe('the television, turned to another channel', () => {
+describe('the gramophone, turned to another channel', () => {
   const logged = (what: string): unknown[] => tube.log.filter((l) => l.what === what).map((l) => l.value);
   const listening = (): number => frame().told.filter((m) => m.event === 'listening').length;
 

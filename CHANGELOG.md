@@ -40,7 +40,8 @@ Everyone in a room has to refresh the page after this update.
 - The Great Wave hangs by the front door, The Birth of Venus beside The Kiss in the cinema, and The Scream above the stairwell.
 - A round mirror hangs over the piano and there is mirror glass behind the bar. They show the room, but not the guests in it.
 - The hall wall has room to breathe: the clock now stands under the stairs, a lamp hangs on each side of the board of open rooms, and the telephone and the guest book stand well clear of it.
-- The television is off while a video or a shared screen is on the big screen: E no longer turns its channels in the dark, and it comes back by itself when the big screen is free.
+- The gramophone in the cinema plays the ten channels the television had, as sound alone. Walk up to it and press E: left and right change the channel and wind its crank, and N turns it off or on, there or from anywhere in the house. It is on, at a random channel, every time you come. It is quiet while something is on the big screen, and comes back by itself.
+- The television is gone, and a tall palm stands in its corner.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 
 ### Fixed

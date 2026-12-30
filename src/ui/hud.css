@@ -1,9 +1,9 @@
 :root { --paper: #f1e6cf; --lamp: #ffc56b; --ink: #24150e; --dark: #0b0605e6; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 canvas#game { display: block; width: 100vw; height: 100vh; outline: none; position: relative; z-index: 1; }
-.tube { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
+.tube { position: fixed; left: 0; top: 0; z-index: 0; visibility: hidden; pointer-events: none; display: none; }
 .tube.on { display: block; }
-.tube iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+.tube iframe { border: 0; pointer-events: none; }
 .theatre { position: fixed; inset: 0; z-index: 2; background: #000; display: none; pointer-events: none; }
 .theatre.on { display: block; }
 .theatre > * { width: 100%; height: 100%; object-fit: contain; display: block; }

@@ -22,7 +22,6 @@ import { futon } from './props/futon';
 import { gramophone, type GramophoneProp } from './props/gramophone';
 import { AMBER, lamp, type LampProp } from './props/lamp';
 import { coffeeBar, popcornCart, type CoffeeBar } from './props/refreshments';
-import { tv, type TvProp } from './props/tv';
 
 export const ROOM: Bounds = { halfWidth: 4.5, halfDepth: 4, height: 3.1, floor: UP };
 
@@ -32,7 +31,6 @@ export interface Room {
   seats: Seat[];
   lamps: LampProp[];
   gramophone: GramophoneProp;
-  tv: TvProp;
   projector: ProjectorProp;
   coffee: CoffeeBar;
   fill: AmbientLight;
@@ -117,14 +115,15 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   group.add(fill);
 
   const lamps = lights.lamps.map((pool) => lamp(mats, pool));
-  const gram = gramophone(mats), set = tv(mats), proj = projector(mats), coffee = coffeeBar(mats), cart = popcornCart(mats);
-  const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, tv: set, projector: proj, coffee, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
+  const gram = gramophone(mats), proj = projector(mats), coffee = coffeeBar(mats), cart = popcornCart(mats);
+  const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, projector: proj, coffee, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
 
   const make: Record<string, () => Prop> = {
     futon: () => futon(mats), cocktail: () => cocktailTable(mats),
     bookshelf: () => bookshelf(mats),
     popcorn: () => sideTable(mats, 'popcorn'), champagne: () => sideTable(mats, 'champagne'), palm: () => palm(mats, { seed: 2, tall: 1.1, spread: { x0: PANELLING - W - LAYOUT.find((p) => p.prop === 'palm')!.x } }),
-    lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set, minibar: () => bar(mats, MINI_BAR),
+    cornerPalm: () => { const at = LAYOUT.find((p) => p.prop === 'cornerPalm')!; return palm(mats, { seed: 5, tall: 1.3, spread: { x1: W - PANELLING - at.x, z0: PANELLING - D - at.z } }); },
+    lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, minibar: () => bar(mats, MINI_BAR),
   };
   for (const item of LAYOUT) place(make[item.prop](), item.x, item.z, item.yaw, room);
   place(coffee, COFFEE_BAR.x, COFFEE_BAR.z, Math.PI, room);

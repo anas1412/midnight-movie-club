@@ -28,11 +28,11 @@ Then open http://127.0.0.1:5173.
 
 GitHub runs the same checks on every push to `main` and on every pull request. Vercel builds each push to `main` at once but puts it live only when three of the four jobs in `.github/workflows/check.yml` pass. The fourth, "Tests notice when the new code is broken", only reports. Vercel knows the three by name, so one that is renamed or removed there has to be changed in the Vercel project too, under Build and Deployment, Deployment Checks. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
-## Television channels
+## Gramophone channels
 
-The set in the corner plays YouTube live streams. The list is in [`src/show/channels.json`](src/show/channels.json): one entry per channel, a `name` and a `link` (any YouTube link to the video, or its id). Change it, push, and the next build has the new list.
+The gramophone in the cinema plays the sound of YouTube live streams, without their picture. The list is in [`src/show/channels.json`](src/show/channels.json): one entry per channel, a `name` and a `link` (any YouTube link to the video, or its id). Change it, push, and the next build has the new list.
 
-In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped. While a video or a shared screen is on the big screen, the set is off and cannot be turned; it comes back by itself afterwards.
+In the game, walk up to it and press the interact key; left and right change the channel. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped. While a video or a shared screen is on the big screen, the gramophone is off and its channel cannot be changed; it comes back by itself afterwards.
 
 ## The piano
 

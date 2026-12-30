@@ -868,6 +868,8 @@ const stepInside = (): void => {
   void closet.goesAs(player.character.name);
   input.lock();
   enterHouse();
+  music = true;
+  if (!session.online) tuneTo(Math.floor(Math.random() * CHANNELS.length), true);
   if (invitedOnce || !validCode(roomParam) || session.online) return;
   invitedOnce = true;
   hud.say(`Joining room ${roomParam}`);
@@ -1183,15 +1185,15 @@ setInterval(() => { if (session.online && session.me >= 0) session.sendState(sna
 const roomParam = (params.get('room') ?? '').toUpperCase();
 const talkers = new Talkers(hud.element, sight);
 const chat = new Chat(hud.corner, (text) => { if (session.say(text)) chat.add(nameOf(players.indexOf(player)), text); else hud.say('Not so fast: that was not sent. Wait a few seconds'); }, () => canvas.focus());
-const tvAt = LAYOUT.find((p) => p.prop === 'tv')!;
+const gramophoneAt = LAYOUT.find((p) => p.prop === 'gramophone')!;
 let channel = Math.floor(Math.random() * CHANNELS.length);
 session.setChannel(channel);
 const tube = new Tube(document.body, canvas, CHANNELS[channel]?.id ?? '');
-const tvCorners = room.tv.corners();
 
 let offAir = 0;
-const TV_FRONT = 0.85;
-const TV_NEAR = { x: tvAt.x + Math.sin(tvAt.yaw) * TV_FRONT, z: tvAt.z + Math.cos(tvAt.yaw) * TV_FRONT, reach: 1.1 };
+let music = true;
+const HORN_FRONT = 0.85;
+const HORN_NEAR = { x: gramophoneAt.x + Math.sin(gramophoneAt.yaw) * HORN_FRONT, z: gramophoneAt.z + Math.cos(gramophoneAt.yaw) * HORN_FRONT, reach: 0.9 };
 const tuneTo = (i: number, tell: boolean): void => {
   if (!CHANNELS.length) return;
   channel = ((i % CHANNELS.length) + CHANNELS.length) % CHANNELS.length;
@@ -1200,26 +1202,32 @@ const tuneTo = (i: number, tell: boolean): void => {
   if (tuning) showTuning();
 };
 tube.onDead = () => {
-  if (++offAir >= CHANNELS.length) { hud.say('None of the television\'s channels is on the air'); return; }
+  if (++offAir >= CHANNELS.length) { hud.say('None of the gramophone\'s channels is on the air'); return; }
   hud.say(`${CHANNELS[channel].name} is off the air`);
   tuneTo(channel + 1, !session.online || session.isHost);
 };
 let tuning = false;
 const screenTaken = (): boolean => share.active || cinema.reel !== null;
-const atTv = (): boolean => {
-  if (!CHANNELS.length || screenTaken() || level !== roomLevel || player.seat || Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) >= TV_NEAR.reach) return false;
+const atGramophone = (): boolean => {
+  if (!CHANNELS.length || screenTaken() || level !== roomLevel || player.seat || Math.hypot(player.x - HORN_NEAR.x, player.z - HORN_NEAR.z) >= HORN_NEAR.reach) return false;
   const seat = player.seatInReach();
-  return !seat || looksAt(player, view.yaw, tvAt, seat);
+  return !seat || looksAt(player, view.yaw, gramophoneAt, seat);
 };
-const showTuning = (): void => hud.setChooser({ label: `Channel ${channel + 1} of ${CHANNELS.length}`, name: CHANNELS[channel].name, confirm: 'Done', wide: true });
+const showTuning = (): void => hud.setChooser({ label: music ? `Channel ${channel + 1} of ${CHANNELS.length}` : 'Off', name: CHANNELS[channel].name, confirm: 'Done', wide: true, more: [{ action: 'music', text: music ? 'Turn it off' : 'Turn it on' }] });
+const playMusic = (on: boolean): void => {
+  music = on;
+  if (tuning) showTuning();
+  else hud.say(!on ? 'The gramophone is off' : screenTaken() ? 'The gramophone comes on when the big screen is free' : 'The gramophone is on');
+};
 const startTuning = (): void => {
   tuning = true;
-  showTuning();
+  playMusic(true);
 };
 const stopTuning = (): void => { tuning = false; hud.setChooser(null); };
 const turnChannel = (by: -1 | 1): void => {
   offAir = 0;
-  room.tv.turnKnob(by > 0 ? 0 : 1);
+  music = true;
+  room.gramophone.wind(by);
   tuneTo(channel + by, true);
 };
 const stage = new Stage(document.body, canvas);
@@ -1390,7 +1398,7 @@ void takesFeedback().then((yes) => { if (yes) hud.offerFeedback(); });
 stage.onClick = () => { if (cinema.reel && cinema.mine) toggleFilm(); };
 wishes();
 addEventListener('resize', wishes);
-let tvPower = 0;
+let gramophonePower = 0;
 const applySound = (): void => {
   const loud = settings.muted ? 0 : settings.volume;
   share.setSound(settings.volume, settings.muted); hud.setSound(settings.volume, settings.muted);
@@ -1509,6 +1517,7 @@ const act = (action: Action): void => {
   if (tuning) {
     if (action === 'left') turnChannel(-1);
     else if (action === 'right') turnChannel(1);
+    else if (action === 'music') playMusic(!music);
     else if (action === 'interact' || action === 'back') stopTuning();
     return;
   }
@@ -1526,7 +1535,7 @@ const act = (action: Action): void => {
     else if (atMirror()) startDressing();
     else if (atShop()) enterShop();
     else if (atDoor()) menuActions.leave();
-    else if (atTv()) startTuning();
+    else if (atGramophone()) startTuning();
     else player.interact();
   }
   else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
@@ -1542,7 +1551,7 @@ const act = (action: Action): void => {
     else void voice.toggleMic().then((mic) => { hud.setMic(voice.micOn); hud.say(MIC_SAYS[mic]); });
   }
   else if (action === 'chat') { if (session.online) chat.open(); else hud.say(ALONE.chat); }
-  else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); hud.say(!settings.music ? 'The television is off' : screenTaken() ? 'The television comes on when the big screen is free' : 'The television is on'); }
+  else if (action === 'music') playMusic(!music);
   else if (action === 'view') {
     leanIn = !leanIn;
     if (leanIn && cinema.reel && !share.active) freeMouse();
@@ -1625,16 +1634,15 @@ const frame = (dt: number, time: number): void => {
   hall.tick(time);
   room.tick(time);
   const inRoom = state.current === 'room' || state.current === 'paused';
-  const live = settings.music && inRoom && showLevel < 0.5;
+  const live = music && inRoom && showLevel < 0.5;
   const reel = share.active ? null : cinema.reel;
-  tube.setOn(settings.music && inRoom && !screenTaken());
+  tube.setOn(music && inRoom && !screenTaken());
   if (tuning && screenTaken()) stopTuning();
   cinema.setOn(inRoom && !share.active);
   screen.setOpen(reel !== null);
-  tvPower = lerp(tvPower, live ? 1 : 0, damp(live ? 3.2 : 6, dt));
-  room.tv.setPower(tvPower, time);
-  tube.setVolume(live && !settings.muted ? (1 - showLevel * 2) * settings.volume * loudnessAt(Math.hypot(player.x - tvAt.x, player.z - tvAt.z)) : 0);
-  room.gramophone.record.rotation.y -= dt * 3.4 * house;
+  gramophonePower = lerp(gramophonePower, live ? 1 : 0, damp(live ? 3.2 : 1.6, dt));
+  tube.setVolume(live && !settings.muted ? (1 - showLevel * 2) * settings.volume * loudnessAt(Math.hypot(player.x - gramophoneAt.x, player.z - gramophoneAt.z)) : 0);
+  room.gramophone.turn(dt * gramophonePower);
   room.projector.run(showLevel, dt);
   screen.update(time, showLevel);
 
@@ -1757,7 +1765,7 @@ const frame = (dt: number, time: number): void => {
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest or clothes', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
   else if (idle && atShop()) hud.setPrompt('Push the panel', seatAt.set(SHOP.balls.x, SHOP.balls.y + 0.1, SHOP.balls.z), camera);
-  else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.24 + Math.sin(tvAt.yaw) * 0.3, UP + 0.12, tvAt.z - Math.sin(tvAt.yaw) * 0.24 + Math.cos(tvAt.yaw) * 0.3), camera);
+  else if (idle && atGramophone()) hud.setPrompt(music ? 'Change channel' : 'Turn on the gramophone', seatAt.set(gramophoneAt.x + Math.sin(gramophoneAt.yaw) * 0.25, UP + 0.98, gramophoneAt.z + Math.cos(gramophoneAt.yaw) * 0.25), camera);
   else if (pastime) hud.setPrompt(pastime.text, pastime.at, camera);
   else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
@@ -1771,7 +1779,6 @@ const frame = (dt: number, time: number): void => {
     ? { i: players.indexOf(p), name: `${nameOf(players.indexOf(p))} (you)`, level: voice.myLevel(), character: null, visible: false }
     : { i: players.indexOf(p), name: nameOf(players.indexOf(p)), level: voice.level(players.indexOf(p)), character: p.character, visible: p.character.group.visible })) : [], camera, performance.now());
 
-  if (tvPower > 0.01 && !wasBare) { camera.updateMatrixWorld(); tube.place(tvCorners, camera, innerWidth, innerHeight); }
   if (reel && !wasBare) stage.place(bigScreen, camera, innerWidth, innerHeight);
   gpu.active = readout;
   gpu.collect();
@@ -1880,7 +1887,8 @@ Object.assign(window, {
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },
     get tuning() { return tuning; },
-    toTv: () => { player.standAt(TV_NEAR.x, TV_NEAR.z, tvAt.yaw + Math.PI); view.yaw = tvAt.yaw; },
+    get music() { return music; },
+    toGramophone: () => { player.standAt(HORN_NEAR.x, HORN_NEAR.z, gramophoneAt.yaw + Math.PI); view.yaw = gramophoneAt.yaw; },
     pastimes, counter, purse, stock,
     use: (name: PropName) => startUsing(name),
     setLean: (on: boolean) => (leanIn = on),

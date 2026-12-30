@@ -18,5 +18,10 @@ describe('the loudness of the house', () => {
 
 it('a first visit begins with nothing kept', () => {
   vi.stubGlobal('localStorage', { getItem: () => null });
-  expect(loadSettings()).toEqual({ layout: 'auto', music: true, volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, looks: {}, owned: [], owner: '', unsent: [], nick: '', nickUnsent: false, guest: '', name: '' });
+  expect(loadSettings()).toEqual({ layout: 'auto', volume: 0.7, muted: false, houseSounds: 0.3, voices: {}, stepped: false, subtitles: '', subtitleSize: 0, height: 0, taught: false, looks: {}, owned: [], owner: '', unsent: [], nick: '', nickUnsent: false, guest: '', name: '' });
+});
+
+it('the gramophone is on for everyone who comes, whoever turned it off the last time', () => {
+  kept({ volume: 0.5, music: false });
+  expect(loadSettings()).not.toHaveProperty('music');
 });

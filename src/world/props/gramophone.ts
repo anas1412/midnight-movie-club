@@ -1,10 +1,11 @@
-import { CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, MeshStandardMaterial, RingGeometry, TorusGeometry, TubeGeometry, Vector3, type BufferGeometry, type Mesh } from 'three';
+import { CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, MeshStandardMaterial, RingGeometry, TorusGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
 import { add, drawn, frame, mould, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE, type Prop } from '../prop';
 
 export interface GramophoneProp extends Prop {
-  record: Mesh;
+  turn(amount: number): void;
+  wind(way: -1 | 1): void;
 }
 
 const FLARE: [number, number][] = [[0, 0.017], [0.25, 0.026], [0.45, 0.042], [0.6, 0.064], [0.72, 0.096], [0.82, 0.142], [0.9, 0.2], [0.96, 0.262], [1, 0.325]];
@@ -75,8 +76,20 @@ export function gramophone(mats: Materials): GramophoneProp {
   add(g, horn(), metal);
 
   add(g, new CylinderGeometry(0.014, 0.014, 0.006, 16), brass, { x: S / 2 + 0.003, y: Y + 0.09, z: 0.04, rz: Math.PI / 2, cast: false });
-  add(g, pipe([[S / 2, Y + 0.09, 0.04], [S / 2 + 0.07, Y + 0.09, 0.04], [S / 2 + 0.082, Y + 0.084, 0.045], [S / 2 + 0.084, Y + 0.05, 0.075], [S / 2 + 0.09, Y + 0.03, 0.092]], 0.0052, 16), nickel);
-  add(g, turned([[0, 0], [0.009, 0.002], [0.013, 0.02], [0.01, 0.044], [0.012, 0.052], [0, 0.056]], 12), box, { x: S / 2 + 0.086, y: Y + 0.03, z: 0.092, rz: -Math.PI / 2 });
+  const crank = new Group();
+  crank.position.set(S / 2, Y + 0.09, 0.04);
+  crank.userData.dynamic = true;
+  g.add(crank);
+  add(crank, pipe([[0, 0, 0], [0.07, 0, 0], [0.082, -0.006, 0.005], [0.084, -0.04, 0.035], [0.09, -0.06, 0.052]], 0.0052, 16), nickel);
+  add(crank, turned([[0, 0], [0.009, 0.002], [0.013, 0.02], [0.01, 0.044], [0.012, 0.052], [0, 0.056]], 12), box, { x: 0.086, y: -0.06, z: 0.052, rz: -Math.PI / 2 });
 
-  return { object: g, boxes: [{ x: 0, z: 0, w: 0.76, d: 0.76, h: 1.75 }], seats: [], record };
+  let toWind = 0;
+  return { object: g, boxes: [{ x: 0, z: 0, w: 0.76, d: 0.76, h: 1.75 }], seats: [],
+    turn(amount: number) {
+      record.rotation.y -= amount * 3.4;
+      const left = toWind * Math.min(1, amount * 6);
+      crank.rotation.x += left; toWind -= left;
+    },
+    wind(way: -1 | 1) { toWind += way * Math.PI * 2; },
+  };
 }

@@ -3,7 +3,7 @@ import { StateMachine } from '../src/core/state';
 import { nearestFreeSeat, standPoint, type Seat } from '../src/player/seats';
 import { boxAt, castArm, PANELLING, overlaps, pushApart, pushOut, type Bounds } from '../src/world/colliders';
 import { contain } from '../src/show/share';
-import { loudnessAt, quadTransform } from '../src/show/tube';
+import { loudnessAt } from '../src/show/tube';
 import { tidy } from '../src/ui/chat';
 import { usable } from '../src/net/relay';
 import { CHANNELS, readChannels, videoId } from '../src/show/channels';
@@ -77,27 +77,15 @@ describe('chat and music', () => {
     expect(isMessage({ t: 'swap', from: 1 })).toBe(false);
     expect(isMessage({ t: 'swap', from: -1, to: 4 })).toBe(false);
   });
-  it('makes the television louder beside it than across the room', () => {
+  it('makes the gramophone louder beside it than across the room', () => {
     expect(loudnessAt(0)).toBe(1);
     expect(loudnessAt(1)).toBe(1);
     expect(loudnessAt(6)).toBeLessThan(0.4);
     expect(loudnessAt(6)).toBeGreaterThan(0.2);
   });
-  it('lays the television picture over four points on screen', () => {
-    const flat = quadTransform(640, 480, [100, 50, 420, 50, 420, 290, 100, 290]);
-    expect(flat[0]).toBeCloseTo(0.5); expect(flat[5]).toBeCloseTo(0.5);
-    expect(flat[12]).toBeCloseTo(100); expect(flat[13]).toBeCloseTo(50);
-    const pts = [120, 80, 400, 40, 430, 300, 100, 260];
-    const m = quadTransform(640, 480, pts);
-    const at = (x: number, y: number): number[] => { const w = m[3] * x + m[7] * y + m[15]; return [(m[0] * x + m[4] * y + m[12]) / w, (m[1] * x + m[5] * y + m[13]) / w]; };
-    [[0, 0], [640, 0], [640, 480], [0, 480]].forEach(([x, y], k) => {
-      const [px, py] = at(x, y);
-      expect(px).toBeCloseTo(pts[k * 2], 3); expect(py).toBeCloseTo(pts[k * 2 + 1], 3);
-    });
-  });
 });
 
-describe('television channels', () => {
+describe('gramophone channels', () => {
   it('reads the video id from every kind of YouTube link', () => {
     for (const link of ['https://www.youtube.com/watch?v=nR-Zen2s2Qw', 'https://youtu.be/nR-Zen2s2Qw', 'https://www.youtube.com/live/nR-Zen2s2Qw?si=x',
       'https://www.youtube-nocookie.com/embed/nR-Zen2s2Qw', 'https://m.youtube.com/watch?v=nR-Zen2s2Qw&t=3', 'nR-Zen2s2Qw']) expect(videoId(link)).toBe('nR-Zen2s2Qw');

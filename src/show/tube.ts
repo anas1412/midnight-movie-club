@@ -1,42 +1,10 @@
-import { Vector3, Vector4, type Camera } from 'three';
-
 const STALL = 8000;
 
 export function loudnessAt(distance: number): number {
   return Math.min(1, 2.2 / (1 + Math.max(0, distance)));
 }
 
-export function quadTransform(w: number, h: number, p: number[]): number[] {
-  const basis = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number): number[] => {
-    const m = [x1, x2, x3, y1, y2, y3, 1, 1, 1];
-    const v = mulVec(adjugate(m), [x4, y4, 1]);
-    return mul(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]);
-  };
-  const t = mul(basis(p[0], p[1], p[2], p[3], p[6], p[7], p[4], p[5]), adjugate(basis(0, 0, w, 0, 0, h, w, h)));
-  for (let i = 0; i < 9; i++) t[i] /= t[8];
-  return [t[0], t[3], 0, t[6], t[1], t[4], 0, t[7], 0, 0, 1, 0, t[2], t[5], 0, t[8]];
-}
-
-const adjugate = (m: number[]): number[] => [
-  m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
-  m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5],
-  m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3],
-];
-const mul = (a: number[], b: number[]): number[] => {
-  const c = new Array<number>(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    let s = 0;
-    for (let k = 0; k < 3; k++) s += a[3 * i + k] * b[3 * k + j];
-    c[3 * i + j] = s;
-  }
-  return c;
-};
-const mulVec = (m: number[], v: number[]): number[] => [
-  m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-];
-
-const W = 640, H = 480, WIDE = Math.round(H * 16 / 9), SIDE = (WIDE - W) / 2;
-const clip = new Vector4();
+const W = 320, H = 180;
 
 export class Tube {
   private layer: HTMLElement;
@@ -146,10 +114,10 @@ export class Tube {
     this.wanted = on;
     if (on && !this.frame) {
       const f = this.frame = document.createElement('iframe');
-      f.width = String(WIDE); f.height = String(H);
+      f.width = String(W); f.height = String(H);
       f.allow = 'autoplay; encrypted-media';
       f.referrerPolicy = 'strict-origin-when-cross-origin';
-      f.title = 'Television';
+      f.title = 'Gramophone';
       f.tabIndex = -1;
       f.src = this.source();
       f.addEventListener('load', () => this.listen());
@@ -166,18 +134,6 @@ export class Tube {
     if (v === this.volume) return;
     this.volume = v;
     this.send('setVolume', [v]);
-  }
-
-  place(corners: readonly Vector3[], camera: Camera, width: number, height: number): void {
-    if (!this.frame) return;
-    const p: number[] = [];
-    for (const c of corners) {
-      clip.set(c.x, c.y, c.z, 1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
-      if (clip.w < 0.05) { this.frame.style.visibility = 'hidden'; return; }
-      p.push((clip.x / clip.w * 0.5 + 0.5) * width, (0.5 - clip.y / clip.w * 0.5) * height);
-    }
-    this.frame.style.visibility = 'visible';
-    this.frame.style.transform = `matrix3d(${quadTransform(W, H, p).map((n) => n.toFixed(6)).join(',')}) translateX(${-SIDE}px)`;
   }
 
   private listen(): void {
