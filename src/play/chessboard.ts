@@ -149,6 +149,7 @@ export class Chessboard implements Game {
   }
   private own(s: number): boolean { const p = now(this.line), piece = p.board[s]; return s >= 0 && piece !== 0 && (piece > 0) === (p.turn === 0); }
   private ways(from: number): number[] { return from < 0 || !this.myTurn ? [] : [...new Set(this.line.can.filter((n) => (n & 63) === from).map((n) => (n >> 6) & 63))]; }
+  private get free(): number[] { return !this.myTurn || this.picked >= 0 || (this.warm && !this.match.on && !this.view.folded) ? [] : [...new Set(this.line.can.map((n) => n & 63))]; }
   private choose(s: number): void {
     if (s < 0 || !this.myTurn) return;
     this.cursor = s;
@@ -241,7 +242,7 @@ export class Chessboard implements Game {
   private get tip(): number { return !this.match.on && this.warm && this.myTurn && !this.view.folded && this.advice.for === this.line.moves.join() ? this.advice.move : -1; }
   private show(): void {
     if (!this.there) return;
-    this.view.mark({ cursor: this.myTurn ? this.cursor : -1, picked: this.picked, can: this.ways(this.picked), advice: this.tip, into: this.into && { from: this.into.from, to: this.into.to, kind: INTO[this.into.k] as Kind } });
+    this.view.mark({ cursor: this.myTurn ? this.cursor : -1, picked: this.picked, can: this.ways(this.picked), free: this.free, advice: this.tip, into: this.into && { from: this.into.from, to: this.into.to, kind: INTO[this.into.k] as Kind } });
     this.say();
   }
   private say(): void {

@@ -5,6 +5,7 @@ import { askew, changeFor, Chips, nudged } from '../world/props/chips';
 import { ANGLES, JACK, onTable, SHOE, SPENT, TRAY } from '../world/props/jack-table';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
 import { CHAIRS, isTwentyOne, moment, patience, rankOf, suitOf, total, type Table } from './cards';
+import { Tally, type Count } from './tally';
 
 const W = 0.068, D = 0.096, THICK = 0.0008;
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
@@ -56,6 +57,19 @@ export const betChips = (worth: number, twice = false): number[] => (twice ? [..
 const BESIDE = 0.047;
 export const PURSE_AT = { r: 0.79, off: 0.17, apart: 0.0465, wide: 3 };
 
+export function countFor(cards: readonly number[], won: number | null, mine: boolean): Count | null {
+  if (!cards.length) return null;
+  const { points } = total(cards), under = mine ? 'YOU' : '';
+  if (points > 21) return { points: String(points), under: 'OVER 21', tone: 'lose' };
+  if (won === null) return { points: String(points), under, tone: 'plain' };
+  return { points: String(points), under: won > 0 ? 'WINS' : won < 0 ? 'LOSES' : 'DRAW', tone: won > 0 ? 'win' : won < 0 ? 'lose' : 'plain' };
+}
+export function houseCount(cards: readonly number[], hiding: boolean): Count | null {
+  if (!cards.length) return null;
+  const { points } = total(cards);
+  return { points: hiding ? `${points} + ?` : String(points), under: points > 21 ? 'OVER 21' : 'HOUSE', tone: points > 21 ? 'lose' : 'plain' };
+}
+
 export class CardTable {
   readonly group = new Group();
   mine = -1;
@@ -77,6 +91,7 @@ export class CardTable {
   private placard: Placard;
   private plates: Plate[];
   private glass: Sandglass;
+  private tallies: Tally[];
   private at = '';
   private clock = 0;
 
@@ -95,7 +110,7 @@ export class CardTable {
     this.placard = new Placard(mats, 0.232, 0.157);
     this.placard.group.position.set(-0.226, 0.001, 0.052); this.placard.group.rotation.y = 0.25;
     this.plates = [-1, 0, 1].map((k) => {
-      const p = new Plate(0.128, 0.042), a = k * 0.146, r = JACK.r - 0.03;
+      const p = new Plate(0.142, 0.046), a = k * 0.153, r = JACK.r - 0.03;
       p.group.position.set(Math.sin(a) * r, 0.0025, Math.cos(a) * r - 0.74); p.group.rotation.y = a;
       this.kit.add(p.group);
       return p;
@@ -103,6 +118,11 @@ export class CardTable {
     this.kit.add(this.placard.group); this.kit.visible = false;
     this.glass = new Sandglass(mats);
     this.glass.group.position.set(0.47, 0, -0.1);
+    this.tallies = Array.from({ length: CHAIRS + 1 }, (_, i) => {
+      const c = new Tally(mats), { x, z } = i < CHAIRS ? onTable(ANGLES[i], 0.588) : { x: 0.3, z: -0.16 };
+      c.group.position.set(x, 0, z); if (i === CHAIRS) c.group.scale.setScalar(1.25); this.group.add(c.group);
+      return c;
+    });
     this.group.add(this.chips.mesh, this.spent, this.kit, this.glass.group);
   }
 
@@ -110,6 +130,22 @@ export class CardTable {
   get settling(): boolean { return this.quiet > 0; }
   get shut(): boolean { return this.placard.shut; }
   fold(): void { this.placard.shut = !this.placard.shut; }
+
+  plateAt(x: number, z: number): number {
+    if (!this.kit.visible) return -1;
+    this.group.updateMatrixWorld();
+    const at = new Vector3();
+    return this.plates.findIndex((p) => { if (!p.group.visible) return false; p.group.worldToLocal(at.set(x, JACK.top, z)); return Math.abs(at.x) < 0.071 && Math.abs(at.z) < 0.023; });
+  }
+
+  private count(): void {
+    const t = this.table, shown = (key: string): number[] => [...this.laid].filter(([k, c]) => k.startsWith(key) && c.mesh.visible && c.up && c.flip > 0.5).map(([, c]) => c.card);
+    this.tallies.forEach((c, i) => {
+      c.group.rotation.y = (this.mine >= 0 ? ANGLES[this.mine] : i < CHAIRS ? ANGLES[i] : Math.PI / 2) + Math.PI / 2;
+      if (i === CHAIRS) c.show(houseCount(shown('h:'), !!t?.hidden || shown('h:').length < 2));
+      else c.show(countFor(shown(`${i}:`), this.settling ? null : t?.sides[i]?.won ?? null, i === this.mine));
+    });
+  }
 
   say(saying: Saying | null, plates: readonly (Engraving | null)[]): void {
     this.kit.visible = this.mine >= 0 && saying !== null;
@@ -228,6 +264,8 @@ export class CardTable {
     });
     this.glass.update(dt);
     this.placard.update(dt);
+    for (const p of this.plates) p.update(dt);
+    this.count();
   }
 
   private stack(dt: number): void {

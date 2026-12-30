@@ -60,6 +60,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run meet
+      - run: npm run shaders
 
   halves:
     name: The game is played ${{ matrix.part }}

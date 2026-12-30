@@ -9,6 +9,7 @@ Everyone in a room has to refresh the page after this update.
 ### Added
 - A games room, through a new door between the piano and the bar: green wallpaper, lamps low over the tables, a sofa, a tank of goldfish and Cézanne's Card Players on the wall. It follows the feng shui of the rest of the house, so every chair and stool has the door in sight.
 - Blackjack has its own half-moon table with four seats. A paper card before you says what is best for your hand and works out the odds from every card you can see, and W turns it face down. Three brass plates on the rail show which keys you can use and light up when you can. Your ring glows when it is your turn. A red book on the table explains the rules.
+- Every chip has its number on it. They come as 5, 10, 20, 50, 100, 500 and 1,000, each in its own colour, with inlaid stripes, a gold ring and a moon and stars pressed into the rim, and they lie so that you can read them from your seat. At the wheel your tens are in a colour of your own. Doubling at blackjack puts a second bet beside the first instead of changing it for a bigger chip.
 - You choose your bet, 10, 20 or 50 chips. In company a sandglass keeps the game moving: fifteen seconds to bet once somebody has, and thirty for each card. Alone you have all the time you like.
 - Roulette, with one zero and room for six: three on the stools and three standing behind them. Move a gold ring over the cloth with WASD or the mouse, and the numbers it covers light up. There are 157 bets, from a single number at 35 to 1 to red or black. A card behind the cloth says what each one pays and how many numbers win it.
 - You watch the ball run round the rim, bounce and fall into its pocket. A brass marker stands on the number, the house sweeps up the losing chips and pays the winners, and the board on the wall keeps the last ten numbers. R puts the same bets down again. In company the sand runs for 25 seconds. A book on the table explains every bet.
@@ -35,6 +36,8 @@ Everyone in a room has to refresh the page after this update.
 - A shop hidden under the hall stairs, behind carved panelling with a pawnbroker's sign above it and a line of light at the floor. Push the panel with three brass balls: it clicks, swings open and lets the light out. The spider behind the counter hands you her ledger, a catalogue with a picture and a price for everything she sells: four whole outfits, and hats, clothes, gloves, shoes and accessories one by one. Leaf through it by kind, by colour, by what you can afford or by what is already yours. Anybody may try things on. What you buy is yours on every guest, and waits for you at the mirror.
 
 ### Changed
+- Every game now tells you what to do, and there is nothing to work out. At blackjack a tile shows what each hand is worth, the card says "Take a card", "Stop here" or "Double your bet", the key to press glows green, and you can click it. Green means you won, red means you lost.
+- At darts you aim at a blue spot and the slate does the counting. At chess the pieces you can move glow, and the card says in a few words how each one goes. Roulette starts on red and says what your bet would win.
 - Every game in the games room is played for chips or for coins. The house gives everybody 1,000 chips a day, signed in or not, new at midnight Greenwich time, and one stack does for all the games. C plays for coins instead.
 - Darts between two is played for a stake. Both put in the same, 10, 20 or 50, of the same kind, and the winner of the leg takes it all. Whoever walks away in the middle loses it, and if both drop out at once each gets their own back. No more than 100 coins a day can be won from the same person.
 - The cashier shows today’s chips beside your coins, and the notice at the window has the new rules.
@@ -55,6 +58,7 @@ Everyone in a room has to refresh the page after this update.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 
 ### Fixed
+- The goldfish have their bodies back. On most graphics cards only their fins were drawn.
 - A piano piece keeps its time when the picture stutters, and a note no longer hangs when the window loses the keyboard or many are played at once.
 - The officer's cape hangs behind the arms and swings out of their way. Arms and hands used to go straight through it in every dance, and in a wave, a clap or a run. A tail comes out with it.
 - Gloves, wrists and shirt cuffs stay inside the sleeves of every suit, and a hand on the hip rests on the clothes and not so deep in them.

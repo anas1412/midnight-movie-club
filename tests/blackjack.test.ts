@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { adviceFor, platesFor, tellHand } from '../src/play/blackjack';
 import { Dealer, emptyTable, moment, newSide, patience, THINKING, total, WAITING, type Table } from '../src/play/cards';
 import { advise, houseEnds } from '../src/play/odds';
-import { betChips, CardTable } from '../src/play/table';
+import { betChips, CardTable, countFor, houseCount } from '../src/play/table';
 import type { Materials } from '../src/render/materials/library';
 import { changeFor, KINDS } from '../src/world/props/chips';
 import { ANGLES, JACK, onTable } from '../src/world/props/jack-table';
@@ -45,19 +45,32 @@ describe('the card before the player', () => {
   const t: Table = { ...emptyTable('house'), hand: 3, sides: [null, { ...newSide(), cards: [c(9), c(7)], done: false, bet: 10, chips: 90 }, { ...newSide(), cards: [c(10), c(12)], bet: 10 }, null], house: [c(8), c(2)], hidden: true, turn: 1 };
   it('says what is best and why, only to the one whose turn it is', () => {
     const said = tellHand(t, 1, adviceFor(t, 1), key as never, () => 'Fox')!;
-    expect(said.head).toBe('16 against 8'); expect(said.lines[0]).toBe('Take a card'); expect(said.lines[1]).toMatch(/breaks you \d+ times in 100/); expect(said.lines[2]).toMatch(/Staying loses \d+ in 100/); expect(said.foot).toContain('W');
-    expect(adviceFor(t, 2)).toBeNull(); expect(tellHand(t, 2, null, key as never, () => 'Fox')!.head).toBe('Fox is playing'); expect(tellHand(t, 0, null, key as never, () => '')).toBeNull();
+    expect(said).toEqual({ head: 'Take a card', lines: ['Press E', '16 is too low to win.'], foot: 'W hides this help' });
+    expect(adviceFor(t, 2)).toBeNull(); expect(tellHand(t, 2, null, key as never, () => 'Fox')!.lines).toEqual(['Fox is playing']); expect(tellHand(t, 0, null, key as never, () => '')).toBeNull();
+  });
+  it('asks for no sums: every order is one key and one reason, with no odds', () => {
+    const order = (mine: number[], up: number): string => { const h = structuredClone(t); h.sides[1]!.cards = mine; h.house[0] = up; const s = tellHand(h, 1, adviceFor(h, 1), key as never, () => '')!; return [s.head, ...s.lines].join(' | '); };
+    expect(order([c(10), c(12)], c(6))).toBe('Stop here | Press R | 20 is a great hand.'); expect(order([c(10), c(3)], c(5))).toBe('Stop here | Press R | Another card is too risky.'); expect(order([c(5), c(6)], c(6, 1))).toBe('Double your bet | Press X | Good cards! You get one more.'); expect(order([c(2), c(3)], c(10))).toBe('Take a card | Press E | It cannot take you over 21.');
+  });
+  it('makes one plate glow, the best one, and none for whoever hides the help', () => {
+    const glow = (best: 'hit' | 'stand' | null): (boolean | undefined)[] => platesFor(t, 1, false, key as never, best).map((p) => p!.best); expect(glow('hit')).toEqual([true, false, false]); expect(glow('stand')).toEqual([false, true, false]); expect(glow(null)).toEqual([undefined, undefined, undefined]);
+    const idle = platesFor({ ...t, turn: -1 }, 1, false, key as never); expect(idle.map((p) => [p!.says, p!.best])).toEqual([['Play', true], ['Bet 10', false], ['Get up', false]]);
+  });
+  it('counts each hand on a tile, and never more of the house than lies open', () => {
+    expect(countFor([], null, true)).toBeNull(); expect(countFor([c(9), c(7)], null, true)).toEqual({ points: '16', under: 'YOU', tone: 'plain' }); expect(countFor([c(9), c(7)], null, false)!.under).toBe('');
+    expect(countFor([c(10), c(9), c(5)], null, true)).toEqual({ points: '24', under: 'OVER 21', tone: 'lose' }); expect([10, -10, 0].map((won) => countFor([c(10), c(8)], won, true))).toEqual([{ points: '18', under: 'WINS', tone: 'win' }, { points: '18', under: 'LOSES', tone: 'lose' }, { points: '18', under: 'DRAW', tone: 'plain' }]);
+    expect(houseCount([], true)).toBeNull(); expect(houseCount([c(8)], true)).toEqual({ points: '8 + ?', under: 'HOUSE', tone: 'plain' }); expect(houseCount([c(8), c(10)], false)!.points).toBe('18'); expect(houseCount([c(8), c(6), c(10)], false)).toEqual({ points: '24', under: 'OVER 21', tone: 'lose' });
   });
   it('never gives away the hidden card', () => {
     const other = structuredClone(t); other.house[1] = c(13, 3);
     expect(tellHand(other, 1, adviceFor(other, 1), key as never, () => '')).toEqual(tellHand(t, 1, adviceFor(t, 1), key as never, () => ''));
   });
   it('says how it ended', () => {
-    const end = (won: number, mine: number[], house: number[]): string[] => { const s = tellHand({ ...t, turn: -1, hidden: false, house, sides: [null, { ...newSide(), cards: mine, bet: 10, won }, null, null] }, 1, null, key as never, () => '')!; return [s.head, s.lines[1]]; };
-    expect(end(10, [c(10), c(9)], [c(10), c(8)])).toEqual(['You win 10', 'Your 19, the house\u2019s 18.']); expect(end(-10, [c(10), c(9), c(5)], [c(10), c(8)])).toEqual(['The house wins', '24 is over 21.']); expect(end(0, [c(10), c(8)], [c(9), c(9)])[0]).toBe('A draw'); expect(end(15, [c(1), c(13)], [c(10), c(8)])[0]).toBe('You win 15');
+    const end = (won: number, mine: number[], house: number[]): (string | undefined)[] => { const s = tellHand({ ...t, turn: -1, hidden: false, house, sides: [null, { ...newSide(), cards: mine, bet: 10, won }, null, null] }, 1, null, key as never, () => '')!; return [s.head, s.lines[0], s.tone]; };
+    expect(end(10, [c(10), c(9)], [c(10), c(8)])).toEqual(['You win 10', 'Your 19 beats 18.', 'win']); expect(end(-10, [c(10), c(9), c(5)], [c(10), c(8)])).toEqual(['You lose 10', 'You went over 21.', 'lose']); expect(end(0, [c(10), c(8)], [c(9), c(9)])).toEqual(['A draw', 'You both have 18.', undefined]); expect(end(15, [c(1), c(13)], [c(10), c(8)])[0]).toBe('You win 15');
   });
   it('has plates that are lit only for what may be done', () => {
-    expect(platesFor(t, 1, false, key as never).map((p) => p!.lit)).toEqual([true, true, true]); expect(platesFor(t, 2, false, key as never).map((p) => p!.lit)).toEqual([false, false, false]); expect(platesFor(t, 1, true, key as never).map((p) => p!.lit)).toEqual([false, false, false]);
+    expect(platesFor(t, 1, false, key as never).map((p) => p!.lit)).toEqual([true, true, true]); expect(platesFor(t, 2, false, key as never).map((p) => p && p.lit)).toEqual([false, false, null]); expect(platesFor(t, 1, true, key as never).map((p) => p && p.lit)).toEqual([false, false, null]);
   });
 });
 

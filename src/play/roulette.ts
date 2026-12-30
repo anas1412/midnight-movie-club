@@ -15,7 +15,7 @@ import { PURSE_Z, WheelView } from './wheelview';
 
 export const STANDS = [-0.635, 0, 0.62].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 1.42 }));
 export const BESIDE_WHEEL = 2;
-const FIRST = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17), HOLD = 0.38, AGAIN = 0.1, KNOCK = 1.5, READS = 9;
+const FIRST = SPOTS.findIndex((s) => s.says === 'Red'), HOLD = 0.38, AGAIN = 0.1, KNOCK = 1.5, READS = 9;
 const WAYS = { left: [1, 0], right: [-1, 0], forward: [0, 1], back: [0, -1] } as const;
 const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
 const onCloth = (x: number, z: number): Vector3 => new Vector3(WHEEL.x + x, WHEEL.top, WHEEL.z + z);
@@ -25,20 +25,20 @@ export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, 
   const s = w.sides[sideOf(w, who)], foot = `${key('view')} turns this card over`;
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
   const on = staked(s.bets), purse = `You have ${s.chips} ${kind === 'coins' ? 'coins to bet' : kind === 'chips' ? 'chips to bet' : 'in chips'}. ${more || foot}`;
-  if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: ['The ball is down'] } : { head: 'No more bets', foot, lines: on ? [`${on} on the table`, 'The ball decides.'] : ['You sit this one out'] };
-  if (reading && w.number !== null && s.won !== null) return { head: colourOf(w.number), foot: purse, lines: [s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You are even' : 'The house wins', s.won < 0 ? `It keeps your ${-s.won}.` : 'It is on its way to you.'] };
-  if (s.ready) return { head: 'You are in', foot: purse, lines: [`${on} on the table`, 'Waiting for the others.', 'The sand will not wait long.'] };
-  const spot = SPOTS[cursor], n = spot.covers.length, pays = paysOn(spot), here = staked(s.bets.filter(([b]) => b === cursor));
-  return { head: spot.says, foot: purse, lines: [`Pays ${pays} to 1`, `${n} of the 37 numbers ${n === 1 ? 'wins' : 'win'}.${n >= 12 ? ' Zero loses.' : ''}`, here ? `Your ${here} here would win ${here * pays}.` : on >= MOST ? `${MOST} is the most for one spin.` : `${CHIP} here would win ${CHIP * pays}.`] };
+  if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: [s.bets.length ? 'Is it yours?' : 'The ball is down'] } : { head: 'Watch the ball', foot, lines: on ? ['You win on the numbers that glow'] : ['You have no bet this time'] };
+  if (reading && w.number !== null && s.won !== null) return { head: s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You get your bet back' : `You lose ${-s.won}`, foot: purse, lines: [`The ball fell on ${colourOf(w.number)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
+  if (s.ready) return { head: 'You are in', foot: purse, lines: ['Waiting for the others'] };
+  const spot = SPOTS[cursor], pays = paysOn(spot), here = staked(s.bets.filter(([b]) => b === cursor));
+  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * pays}` : on >= MOST ? `${MOST} is the most for one spin` : `Bet ${CHIP} to win ${CHIP * pays}`, on ? `Press ${key('use')} when you are done.` : 'Win if it lands on a glowing number.'] };
 }
 export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string): Engraving[] {
-  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0;
+  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0;
   return [
-    { keys: [key('forward'), key('left'), key('back'), key('right')], says: 'Move', lit: !w.rolling && !!s && !s.ready },
-    { keys: [key('interact')], says: `Bet ${CHIP}`, lit: may('put') },
-    { keys: [key('drop')], says: 'Take back', lit: may('take') },
-    { keys: [key('use')], says: again ? 'Same again' : others ? 'Ready' : 'Spin', lit: may(again ? 'again' : 'ready') },
-    { keys: [key('jump')], says: 'Leave', lit: true },
+    { keys: [key('forward'), key('left'), key('back'), key('right')], says: 'Move', lit: !w.rolling && !!s && !s.ready, best: false },
+    { keys: [key('interact')], says: `Bet ${CHIP}`, lit: may('put'), best: !bets && !again && may('put') },
+    { keys: [key('drop')], says: 'Take back', lit: may('take'), best: false },
+    { keys: [key('use')], says: again ? 'Same again' : others ? 'Ready' : 'Spin', lit: may(again ? 'again' : 'ready'), best: (bets || again) && may(again ? 'again' : 'ready') },
+    { keys: [key('jump')], says: 'Leave', lit: true, best: false },
   ];
 }
 

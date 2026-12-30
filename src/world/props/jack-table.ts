@@ -41,7 +41,7 @@ export function jackTable(mats: Materials): Prop {
         a += wide[i] / 2 / (r * S);
       });
     };
-    arched('BLACKJACK PAYS 3 TO 2', 0.42, 56); arched('THE HOUSE STANDS ON 17', 0.52, 36);
+    arched('CLOSEST TO 21 WINS  \u2022  OVER 21 LOSES', 0.47, 46);
     c.lineWidth = 5;
     for (const a of ANGLES) { const [x, y] = at(Math.cos(a) * JACK.ring, Math.sin(a) * JACK.ring); c.beginPath(); c.arc(x, y, 0.062 * S, 0, 7); c.stroke(); }
   });
