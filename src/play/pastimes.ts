@@ -622,6 +622,7 @@ export class Pastimes {
   hearChess(m: ChessMatch): void { this.chess.hear(m); }
   hearDarts(m: Match): void { this.darts.hear(m); }
 
+  hush(dt: number): void { this.chess.hush(dt); }
   update(dt: number): void {
     const { me, hud, sounds } = this.h, p = me();
     if (p !== this.who) { p.hold = this.who.hold; this.who.hold = null; this.who = p; }

@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { rulesOf } from './games/index.js';
 import { CHIPS, HELD, LOSABLE, MOST_FROM_ONE, today } from './holds.js';
 
-const GONE = 60_000, RETRY = 30_000, LEAST = 10;
+const GONE = 60_000, QUIET = 30_000, RETRY = 30_000, LEAST = 10;
 
 const FUNDS = {
   coins: `SELECT ${HELD} AS coins, ${LOSABLE('?2')} AS losable, (SELECT COUNT(*) FROM grown WHERE door = ?1) AS grown`,
@@ -121,13 +121,14 @@ export class Tables extends DurableObject {
     let gone = (now - at.clock) / 1000;
     at.clock = now;
     for (let same = null; !same; gone = 0) { same = await this.turn((h) => h.tick(gone)); if (same) this.house = same; }
-    for (let i = 0; i < rules.seats; i++) if (at.doors[i] && now - at.seen[i] >= GONE) await this.lets(i);
+    const both = !!rules.versus && now - Math.max(...at.seen) >= QUIET;
+    for (let i = 0; i < rules.seats; i++) if (at.doors[i] && now - at.seen[i] >= GONE) await this.lets(i, both);
   }
 
-  async lets(i) {
+  async lets(i, both = false) {
     const { at, rules } = this;
     at.seen[i] = 0;
-    if (this.inPlay(i)) await this.turn((h) => rules.giveUp(h, i));
+    if (this.inPlay(i)) await this.turn((h) => (both ? rules.callOff(h) : rules.giveUp(h, i)));
     if (this.inPlay(i)) return;
     while (rules.state(this.house).sides[i]) await this.turn((h) => { rules.drop(h, i, at.doors); return true; });
     at.doors[i] = null; at.seen[i] = null;

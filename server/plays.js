@@ -1,6 +1,7 @@
 export const PLAYS = {
   blackjack: { asks: ['deal', 'hit', 'stand', 'double', 'more', 'less'], spots: 0 },
   roulette: { asks: ['put', 'take', 'ready', 'again'], spots: 156 },
+  chess: { asks: ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw'], spots: 32767 },
 };
 const ALWAYS = ['look', 'join', 'grown', 'leave'], KINDS = ['chips', 'coins'];
 const upTo = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;

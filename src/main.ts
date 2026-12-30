@@ -1912,6 +1912,7 @@ countVisit(() => {
   };
   return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
 });
+setInterval(() => { if (document.hidden) pastimes.hush(1); }, 1000);
 setInterval(() => void purse.glance(session.online && session.me >= 0 && session.isPublic ? session.code : ''), 5000);
 const fillShop = async (): Promise<void> => {
   const sewing = new Builder(1);

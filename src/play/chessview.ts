@@ -1,16 +1,18 @@
-import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RingGeometry, Vector3, type Ray } from 'three';
+import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RingGeometry, Vector3, type Ray } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { add } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
+import { CHIPS } from '../world/props/jack-table';
 import { CHESS } from '../world/props/chess-table';
 import { BASE, CARVED, TALL } from '../world/props/chessmen';
 import { drawn, INK, Placard, Plate, SERIF, type Engraving, type Saying } from '../world/props/signs';
 import { kingOf, inCheck, KINDS, men, now, rankOf, fileOf, start, unpack, written, type Kind, type Line, type Man } from './chess';
+import { chipsOf, gilded } from './table';
 import { LONG, LETS_GO } from '../characters/hands';
 
 const S = CHESS.square, HALF = S * 4, LIFTS = LONG.place * 0.28, LANDS = LONG.place * LETS_GO, DROPPED = LANDS + 0.05, CLEARED = 0.5, ARC = 0.075, SAME = 10;
 const WOODS = [0xd9b06c, 0x2a1712], UP = new Vector3(0, 1, 0), { PI, sin, cos, abs } = Math;
-export const PLATES = [0.128, 0.128, 0.128, 0.084] as const;
+export const PLATES = [0.122, 0.124, 0.116, 0.116] as const;
 export interface Shown { cursor: number; picked: number; can: readonly number[]; advice: number; into: { from: number; to: number; kind: Kind } | null }
 export const NOTHING: Shown = { cursor: -1, picked: -1, can: [], advice: -1, into: null };
 export interface Hour { left: readonly [number, number]; turn: number; on: boolean; fell: number }
@@ -20,12 +22,15 @@ export function squareAt(x: number, z: number, white: number): number {
   const k = white ? -1 : 1, f = Math.floor(4 - (k * x) / S), r = Math.floor((k * z) / S + 4);
   return f < 0 || f > 7 || r < 0 || r > 7 ? -1 : r * 8 + f;
 }
-export const trayAt = (n: number, chair: number): { x: number; z: number } => { const k = chair ? 1 : -1; return { x: k * (0.277 + (n % 8) * 0.0355), z: k * (0.306 - Math.floor(n / 8) * 0.04) }; };
+export const trayAt = (n: number, chair: number): { x: number; z: number } => ({ x: 0.269 + Math.floor(n / 5) * 0.037, z: (chair ? 1 : -1) * (0.206 - (n % 5) * 0.034) });
 
+interface Stack { chair: number; worth: number; x: number; z: number; to: { x: number; z: number }; ends: boolean; lies: number }
+const CHIP = 0.0042, MINTED = [0xffd76a, 0xe0a63c, 0xc07a3a];
 interface Piece { man: Man; at: Vector3; from: Vector3; to: Vector3; t: number; long: number; arc: number; fall: number; falls: boolean; turn: number; knocks: boolean }
 
 export class ChessView {
   readonly group = new Group();
+  onChips: (() => void) | null = null;
   onPiece: ((at: Vector3, taken: boolean) => void) | null = null;
   private pieces: Piece[] = [];
   private sets: InstancedMesh[][];
@@ -51,6 +56,12 @@ export class ChessView {
   private size = new Vector3(1, 1, 1);
   private colour = new Color();
   private ghost: Piece | null = null;
+  private piles: Stack[] = [];
+  private bets = '';
+  private chips: InstancedMesh;
+  private plain: Material;
+  private gold: Material | null = null;
+  private minted = false;
 
   constructor(mats: Materials) {
     this.group.userData.dynamic = true;
@@ -68,12 +79,15 @@ export class ChessView {
       for (let i = 0; i < 8; i++) for (const s of [-1, 1]) for (const [text, x, y] of [['abcdefgh'[i], at((i - 3.5) * S), at(s * (HALF + 0.0175))], [String(i + 1), at(s * (HALF + 0.0175)), at((3.5 - i) * S)]] as const) { c.save(); c.translate(x, y); if (s < 0) c.rotate(PI); c.fillText(text, 0, 2); c.restore(); }
     });
     this.labels = new Mesh(new PlaneGeometry(B * 2, B * 2).rotateX(-PI / 2), new MeshStandardMaterial({ map, transparent: true, roughness: 0.5, depthWrite: false })); this.labels.position.y = 0.0006; this.labels.receiveShadow = true;
-    this.placard = new Placard(mats, 0.225, 0.152); this.placard.group.position.set(-0.425, 0, 0.17); this.placard.group.rotation.y = 0.3;
+    this.placard = new Placard(mats, 0.225, 0.152); this.placard.group.position.set(-0.4, 0, 0.185); this.placard.group.rotation.y = 0.34;
     let x = -PLATES.reduce((a, b) => a + b + 0.006, -0.006) / 2;
     this.plates = PLATES.map((w) => { const p = new Plate(w, 0.036); p.group.position.set(x + w / 2, 0.0012, 0.283); x += w + 0.006; this.kit.add(p.group); return p; });
     this.kit.add(this.placard.group); this.kit.visible = false;
     this.group.add(this.labels, this.kit);
     this.dials(mats);
+    this.chips = new InstancedMesh(new CylinderGeometry(0.0145, 0.0145, CHIP - 0.0003, 24), (this.plain = mats.felt(0xffffff)), 32); this.chips.count = 0; this.chips.frustumCulled = false; this.chips.castShadow = this.chips.receiveShadow = true;
+    for (let i = 0; i < 32; i++) this.chips.setColorAt(i, this.colour.setScalar(1));
+    this.group.add(this.chips);
     const paper = drawn(560, 780, () => {}), sheet = new Mesh(new PlaneGeometry(0.105, 0.146).rotateX(-PI / 2), new MeshStandardMaterial({ map: paper, roughness: 0.9 }));
     sheet.position.set(CHESS.pad, 0.0052, 0); sheet.receiveShadow = true; this.pad = { mesh: sheet, map: paper };
     const back = new Group(); back.position.set(CHESS.pad, 0, 0); add(back, new PlaneGeometry(0.109, 0.15).rotateX(-PI / 2), mats.paper, { y: 0.0045, cast: false }); add(back, new CylinderGeometry(0.0028, 0.0028, 0.12, 10).rotateX(PI / 2), mats.brass, { x: 0.063, y: 0.003, cast: false });
@@ -130,6 +144,19 @@ export class ChessView {
     });
     this.write(line, []);
   }
+  mint(on: boolean): void { this.minted = on; this.chips.material = on ? (this.gold ??= gilded()) : this.plain; }
+  bet(ins: readonly number[], won: number | null): void {
+    const all = `${ins.join()}:${won}`;
+    if (all === this.bets) return;
+    this.bets = all;
+    ins.forEach((worth, i) => {
+      const s = this.piles.find((p) => p.chair === i && !p.ends), home = { x: 0.31, z: (i ? 1 : -1) * 0.3 };
+      if (worth && !s) { this.piles.push({ chair: i, worth, x: home.x, z: home.z, to: { x: 0.29 + i * 0.036, z: 0 }, ends: false, lies: 0 }); this.onChips?.(); }
+      else if (worth && s) s.worth = worth;
+      else if (s) { s.to = { x: s.to.x, z: (won === null || won < 0 ? i : won) ? 0.3 : -0.3 }; s.ends = true; this.onChips?.(); }
+    });
+  }
+  pot(chair: number): Vector3 { return this.world(0.308, 0, chair ? 0.02 : 0.021); }
   topple(chair: number): void { const c = chair === this.white ? 0 : 1, k = this.pieces.find((p) => p.man.colour === c && p.man.kind === 'k'); if (k) k.falls = true; }
   mark(shown: Shown): void { this.shown = shown; }
   time(h: Hour): void { this.hour = h; }
@@ -177,7 +204,7 @@ export class ChessView {
 
   update(dt: number): void {
     this.clock += dt;
-    this.move(dt); this.light(dt); this.tell(dt); this.placard.update(dt);
+    this.move(dt); this.stack(dt); this.light(dt); this.tell(dt); this.placard.update(dt);
   }
 
   private move(dt: number): void {
@@ -206,6 +233,22 @@ export class ChessView {
     }
     if (into && this.ghost) { const { x, z } = placeOf(into.to, this.white); put(this.ghost, into.kind, new Vector3(x, 0.012 + 0.004 * sin(this.clock * 4), z)); } else this.ghost = null;
     this.sets.forEach((set, c) => set.forEach((m, k) => { m.count = counts[c][k]; m.instanceMatrix.needsUpdate = true; }));
+  }
+
+  private stack(dt: number): void {
+    let n = 0;
+    this.piles = this.piles.filter((p) => {
+      const k = damp(7, dt), near = Math.hypot(p.to.x - p.x, p.to.z - p.z) < 0.004;
+      p.x += (p.to.x - p.x) * k; p.z += (p.to.z - p.z) * k;
+      if (near && p.ends) p.lies += dt;
+      return p.lies < 0.9;
+    });
+    for (const p of this.piles) chipsOf(p.worth, true).forEach((kind, i) => {
+      if (n >= 32) return;
+      this.one.makeRotationY(i * 1.7 + p.chair).setPosition(p.x + sin(i * 7.3) * 0.0009, 0.0024 + i * CHIP, p.z + cos(i * 5.1) * 0.0009);
+      this.chips.setMatrixAt(n, this.one); this.chips.setColorAt(n++, this.colour.set(this.minted ? MINTED[kind % 3] : CHIPS[kind].color));
+    });
+    this.chips.count = n; this.chips.instanceMatrix.needsUpdate = true; this.chips.instanceColor!.needsUpdate = true;
   }
 
   private light(dt: number): void {
