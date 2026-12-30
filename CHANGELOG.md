@@ -2,6 +2,11 @@
 
 What changed in Midnight Movie Club, newest first. Every change goes live at https://midnightmovie.club, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
 
+## 2026-12-30
+
+### Fixed
+- The television goes quiet when you join a room where something is already on the big screen. It used to keep playing over the film, because it was told to stop before it had finished loading, or was turned to the host's channel after it had stopped. It now stops for a shared screen too.
+
 ## 2026-12-29
 
 Everyone in a room has to refresh the page after this update.

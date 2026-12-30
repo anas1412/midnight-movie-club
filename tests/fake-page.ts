@@ -6,7 +6,9 @@ export class FakeElement extends EventTarget {
   attributes = new Map<string, string>();
   className = ''; textContent = ''; removed = false;
   constructor(public tag: string) { super(); }
+  classList = { toggle: (): void => {} };
   append(...more: unknown[]): void { this.children.push(...more); }
+  appendChild(one: unknown): void { this.children.push(one); }
   replaceChildren(...only: unknown[]): void { this.children = only; }
   getAttribute(name: string): string | null { return this.attributes.get(name) ?? null; }
   removeAttribute(name: string): void { this.attributes.delete(name); }

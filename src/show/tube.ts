@@ -74,6 +74,7 @@ export class Tube {
           if (typeof info.playerState === 'number' && info.playerState !== this.playerState) {
             this.playerState = info.playerState;
             this.note('state', info.playerState);
+            if (info.playerState === 1 && !this.wanted) this.send('pauseVideo');
             if (info.playerState === 0) this.dead();
           }
           if (typeof info.currentTime === 'number') { if (info.currentTime !== this.time) this.reloads = 0; this.time = info.currentTime; }
@@ -119,10 +120,21 @@ export class Tube {
     this.channel = id;
     this.note('tune', id);
     if (!this.frame) return;
-    this.playerState = -1; this.time = -1; this.lastTime = -1;
-    this.heard = false; this.nudged = false; this.reloads = 0;
+    if (!this.wanted) { this.unplug(); return; }
+    this.forget();
     this.movedAt = performance.now();
     this.frame.src = this.source();
+  }
+
+  private forget(): void {
+    this.playerState = -1; this.time = -1; this.lastTime = -1;
+    this.heard = false; this.nudged = false; this.reloads = 0;
+  }
+
+  private unplug(): void {
+    this.frame?.remove();
+    this.frame = null;
+    this.forget();
   }
 
   get playing(): boolean {
@@ -142,7 +154,9 @@ export class Tube {
       f.src = this.source();
       f.addEventListener('load', () => this.listen());
       this.layer.appendChild(f);
-    } else this.send(on ? 'playVideo' : 'pauseVideo');
+    } else if (on) this.send('playVideo');
+    else if (this.playing) this.send('pauseVideo');
+    else this.unplug();
     this.layer.classList.toggle('on', on);
     if (on) { this.movedAt = performance.now(); this.nudged = false; }
   }

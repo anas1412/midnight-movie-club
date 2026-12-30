@@ -1498,7 +1498,7 @@ const frame = (dt: number, time: number): void => {
   const inRoom = state.current === 'room' || state.current === 'paused';
   const live = settings.music && inRoom && showLevel < 0.5;
   const reel = share.active ? null : cinema.reel;
-  tube.setOn(settings.music && inRoom && !reel);
+  tube.setOn(settings.music && inRoom && !reel && !share.active);
   cinema.setOn(inRoom && !share.active);
   screen.setOpen(reel !== null);
   tvPower = lerp(tvPower, live ? 1 : 0, damp(live ? 3.2 : 6, dt));
