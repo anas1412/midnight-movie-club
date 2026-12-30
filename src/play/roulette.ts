@@ -8,6 +8,7 @@ import { STOOLS } from '../world/games';
 import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
+import type { Pays } from './pays';
 import { CoinTable, counting, switches, tellTrouble } from './cointable';
 import { ASKS, CHIP, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, sideOf, SPOTS, staked, stepSpot, type Asked, type Stake, type Wheel } from './wheel';
 import { WheelView } from './wheelview';
@@ -20,10 +21,10 @@ const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
 const onCloth = (x: number, z: number): Vector3 => new Vector3(WHEEL.x + x, WHEEL.top, WHEEL.z + z);
 export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRed(n) ? 'red' : 'black'}`);
 
-export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, coins = false, more = ''): Saying {
+export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, kind: Pays = 'house', more = ''): Saying {
   const s = w.sides[sideOf(w, who)], foot = `${key('view')} turns this card over`;
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
-  const on = staked(s.bets), purse = `You have ${s.chips} ${coins ? 'coins to bet' : 'in chips'}. ${more || foot}`;
+  const on = staked(s.bets), purse = `You have ${s.chips} ${kind === 'coins' ? 'coins to bet' : kind === 'chips' ? 'chips to bet' : 'in chips'}. ${more || foot}`;
   if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: ['The ball is down'] } : { head: 'No more bets', foot, lines: on ? [`${on} on the table`, 'The ball decides.'] : ['You sit this one out'] };
   if (reading && w.number !== null && s.won !== null) return { head: colourOf(w.number), foot: purse, lines: [s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You are even' : 'The house wins', s.won < 0 ? `It keeps your ${-s.won}.` : 'It is on its way to you.'] };
   if (s.ready) return { head: 'You are in', foot: purse, lines: [`${on} on the table`, 'Waiting for the others.', 'The sand will not wait long.'] };
@@ -48,6 +49,7 @@ export class Roulette implements Game {
   private base: Wheel = emptyWheel();
   private wheel: Wheel = emptyWheel();
   private coins: CoinTable<Wheel>;
+  private paid: Pays = 'chips';
   private stools: Seat[];
   private gestures = new Gestures((p) => [1, -1].map((s) => (this.onStool(p) ? onCloth(p.x - WHEEL.x + s * 0.2, -0.53) : new Vector3(p.x + s * 0.2, 1, p.z + 0.32))) as [Vector3, Vector3], (p) => this.onStool(p));
   private standing = false;
@@ -61,7 +63,7 @@ export class Roulette implements Game {
     this.stools = h.seats.filter((s) => STOOLS.some(({ x, z }) => Math.hypot(s.x - x, s.z - z) < 0.1));
     this.view = new WheelView(h.mats, h.room.rotor, h.room.spins);
     this.view.cursor = FIRST;
-    this.coins = new CoinTable('roulette', h.bank, isWheel, () => this.refresh(), () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.ask('stir'); });
+    this.coins = new CoinTable({ game: 'roulette', bank: h.bank, is: isWheel, runs: (w, i) => w.rolling && !!w.sides[i]?.bets.length, show: () => this.refresh(), turn: (what) => { if (what !== 'stir' || (h.session.online && h.players.some((p) => p !== h.me() && p.present))) this.ask(what); } });
     const at = { x: WHEEL.x, y: WHEEL.top, z: WHEEL.z }, bowl = { ...at, x: WHEEL.x + WHEEL.bowl.x };
     this.view.edge = (who) => (h.players[who]?.x ?? WHEEL.x) - WHEEL.x;
     this.view.onChips = () => h.sounds.noise('chips', at, 0.35);
@@ -107,7 +109,7 @@ export class Roulette implements Game {
     this.want(want);
     return true;
   }
-  private get mayTurn(): boolean { const on = this.coins.on, s = this.wheel.sides[sideOf(this.wheel, this.who)]; return !this.coins.waits && mayAsk(this.base, this.who, 'coins', 0) && (!on || this.coins.mine < 0 || (!this.wheel.rolling && !s?.bets.length)); }
+  private get mayTurn(): boolean { const s = this.wheel.sides[sideOf(this.wheel, this.who)]; return this.coins.on && !this.coins.waits && mayAsk(this.base, this.who, 'coins', 0) && (this.coins.mine < 0 || (!this.wheel.rolling && !s?.bets.length)); }
   private want(what: Asked): void { if ((!this.coins.on || this.coins.mine >= 0) && mayAsk(this.wheel, this.who, what, this.view.cursor)) { this.read = 0; this.ask(what, this.view.cursor); } }
   private move(way: keyof typeof WAYS): void { this.aim(stepSpot(this.view.cursor, WAYS[way][0], WAYS[way][1])); }
   private aim(spot: number): void {
@@ -144,13 +146,12 @@ export class Roulette implements Game {
 
   private tell(): void { this.hear(structuredClone(this.croupier.wheel)); this.h.session.showWheel(this.base); }
   hear(w: Wheel): void {
-    const was = this.coins.on;
     this.base = w;
-    this.coins.hint(w.coins);
-    if (was !== this.coins.on) { this.read = 0; this.view.mint(this.coins.on); this.wheel = emptyWheel(); }
+    this.coins.hint(w.pays, w.look);
     this.refresh();
   }
   private refresh(): void {
+    if (this.paid !== this.coins.pays) { this.paid = this.coins.pays; this.read = 0; this.view.mint(this.paid === 'coins'); this.wheel = emptyWheel(); }
     const w = this.coins.on ? this.coins.state ?? emptyWheel() : this.base;
     for (const s of w.sides) {
       const o = s && !w.rolling && !this.wheel.rolling ? this.wheel.sides[sideOf(this.wheel, s.who)] : null;
@@ -167,10 +168,10 @@ export class Roulette implements Game {
   private get alone(): boolean { return this.base.sides.filter((s) => s).length < 2; }
   private say(): void {
     if (!this.there) return;
-    const { key } = this.h, { who, wheel: w } = this, on = this.coins.on, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short' || trouble === 'enough', away = { keys: [key('jump')], says: 'Leave', lit: true };
+    const { key } = this.h, { who, wheel: w } = this, { on, pays } = this.coins, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short' || trouble === 'enough' || trouble === 'out', away = { keys: [key('jump')], says: 'Leave', lit: true };
     if (trouble && (!broke || (!w.rolling && this.read <= 0 && s && !s.bets.length))) return this.view.say(tellTrouble(trouble, this.alone, key), [null, trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, away]);
-    if (on && this.coins.mine < 0) return this.view.say(counting, [null, null, null, null, away]);
-    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, on, this.mayTurn ? switches(on, key) : ''), wheelPlates(this.wheel, this.who, this.view.cursor, key));
+    if (on && this.coins.mine < 0) return this.view.say(counting(pays), [null, null, null, null, away]);
+    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, pays, !on || this.mayTurn ? switches(pays, key) : ''), wheelPlates(this.wheel, this.who, this.view.cursor, key));
   }
 
   update(dt: number, keeper: boolean): void {
@@ -186,7 +187,7 @@ export class Roulette implements Game {
       if (this.read > 0 && (this.read -= dt) <= 0) this.say();
     }
     const { x, z, floor } = this.h.me();
-    this.coins.update(dt, floor < 1 && Math.hypot(x - WHEEL.x, z - WHEEL.z) < 7, this.there && sideOf(this.base, this.who) >= 0 ? this.who : -1, false);
+    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - WHEEL.x, z - WHEEL.z) < 7, this.there && sideOf(this.base, this.who) >= 0 ? this.who : -1, false);
     this.gestures.update(dt, this.wheel.sides.flatMap((s) => (s && this.near(s.who) ? [this.h.players[s.who]] : [])));
     this.lean += ((this.wheel.rolling ? 1 : 0) - this.lean) * damp(3, dt);
     this.lean = clamp(this.lean, 0, 1);

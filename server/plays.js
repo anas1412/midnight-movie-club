@@ -1,0 +1,9 @@
+export const PLAYS = {
+  blackjack: { asks: ['deal', 'hit', 'stand', 'double', 'more', 'less'], spots: 0 },
+  roulette: { asks: ['put', 'take', 'ready', 'again'], spots: 156 },
+};
+const ALWAYS = ['look', 'join', 'grown', 'leave'], KINDS = ['chips', 'coins'];
+const upTo = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+
+export const isPlay = ({ game, pays, what, at, spot }) => typeof game === 'string' && Object.hasOwn(PLAYS, game) && KINDS.includes(pays)
+  && (ALWAYS.includes(what) || PLAYS[game].asks.includes(what)) && upTo(at, 63) && upTo(spot, PLAYS[game].spots);

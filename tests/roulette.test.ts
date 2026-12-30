@@ -9,7 +9,7 @@ import { CLOTH, isRed, ORDER, WHEEL } from '../src/world/props/wheel-table';
 
 const on = (...covers: number[]): number => SPOTS.findIndex((s) => s.covers.length === covers.length && s.covers.every((n) => covers.includes(n)));
 const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W', jump: 'Space', view: 'V' })[a] ?? '?';
-const table = (number: number | (() => number), ...who: number[]): Croupier => { const c = new Croupier(typeof number === 'number' ? () => number : number); for (const w of who) c.ask(w, 'join'); return c; };
+const table = (number: number | (() => number), ...who: number[]): Croupier => { const c = new Croupier(typeof number === 'number' ? () => number : number); c.wheel = emptyWheel('house'); for (const w of who) c.ask(w, 'join'); return c; };
 
 describe('the cloth', () => {
   it('has every bet a single zero wheel offers, once', () => {
@@ -80,7 +80,7 @@ describe('the croupier', () => {
     const c = table(8, 0); c.ask(0, 'put', on(8)); const good = c.wheel, bad = (more: object): boolean => isWheel({ ...good, ...more });
     expect(isWheel(good)).toBe(true); expect(isWheel(null)).toBe(false); for (const more of [{ number: 37 }, { rolling: true }, { last: [40] }, { sides: [] }, { spin: -1 }, { sides: good.sides.map((s) => s && { ...s, bets: [[157, 10]] }) }, { sides: good.sides.map((s) => s && { ...s, chips: '9' }) }]) expect(bad(more), JSON.stringify(more)).toBe(false);
     expect(isMessage({ t: 'wheel', wheel: good })).toBe(true); expect(isMessage({ t: 'wheel', wheel: { ...good, spin: 1.5 } })).toBe(false);
-    expect(isMessage({ t: 'bet', what: 1, spot: 156 })).toBe(true); for (const [what, spot] of [[8, 0], [-1, 0], [1, 157], [1, 0.5]]) expect(isMessage({ t: 'bet', what, spot })).toBe(false);
+    expect(isMessage({ t: 'bet', what: 1, spot: 156 })).toBe(true); for (const [what, spot] of [[10, 0], [-1, 0], [1, 157], [1, 0.5]]) expect(isMessage({ t: 'bet', what, spot })).toBe(false);
   });
 });
 
