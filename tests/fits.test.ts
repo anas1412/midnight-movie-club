@@ -8,7 +8,7 @@ import type { Materials } from '../src/render/materials/library';
 import { quality } from '../src/render/quality';
 import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders';
 import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/world/hall';
-import { ARCH, CLOCK, COFFEE_BAR, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
+import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { buildRoom, ROOM } from '../src/world/room';
@@ -74,6 +74,7 @@ describe.each(guests)('the %s', (_name, r) => {
     const walked = ground(above, r);
     expect(near(walked, COFFEE_BAR.x, COFFEE_BAR.z - 0.4)).toBeLessThan(0.9);
     expect(near(walked, POPCORN.x, POPCORN.z - 0.5)).toBeLessThan(0.9);
+    for (const k of [-1, 0, 1]) expect(near(walked, COUNTERS.above.x + 0.4, COUNTERS.above.z + k * COUNTERS.above.half), 'the mini bar').toBeLessThan(COUNTERS.above.reach - 0.3);
     for (const s of above.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
   });
 });

@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A small bar upstairs, standing only, against the wall by the window. It mixes the same eight drinks as the bar below. It has its back to the wall and the whole room before it, and Venus hangs above it.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 

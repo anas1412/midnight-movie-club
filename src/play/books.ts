@@ -24,7 +24,7 @@ export const BOOKS: readonly Book[] = [
       'The Midnight Movie Club opens when the first guest signs the book in the hall, and closes when the last one goes home. Upstairs is the picture house. Downstairs is for before the film, after it, and during the dull parts.',
       'Nobody here is in charge of the evening. Everything in this book is yours to use.',
       '# The bar',
-      'Through the arch. Stand at the counter, choose a drink and it is mixed for you. Carry it anywhere in the house. [KeyR] takes a sip and [KeyX] puts the glass down.',
+      'Through the arch. Stand at the counter, choose a drink and it is mixed for you. Carry it anywhere in the house. [KeyR] takes a sip and [KeyX] puts the glass down. The small bar upstairs, by the window, pours the same.',
       'Two guests with a glass each should not stand about in silence. [Digit5] raises yours.',
       '# The piano',
       'Sit on the green stool and the keyboard in front of you becomes the piano. Everyone in the house hears what you play, so choose your moment.',

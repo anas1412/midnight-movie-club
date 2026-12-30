@@ -6,11 +6,11 @@ import { mergeStatic } from '../render/merge';
 import { shower } from '../render/shown';
 import type { Quality } from '../render/quality';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
-import { CINEMA_WINDOW, COFFEE_BAR, FIXTURES, LAYOUT, POPCORN, UP, WALL, WELL } from './layout';
+import { CINEMA_WINDOW, COFFEE_BAR, COUNTERS, FIXTURES, LAYOUT, POPCORN, UP, WALL, WELL } from './layout';
 import { wallPieces } from './exterior';
 import { PALETTE, type Prop } from './prop';
 import { bookshelf } from './props/bookshelf';
-import { ottoman } from './props/bar';
+import { bar, MINI_BAR, ottoman } from './props/bar';
 import type { HouseLights } from './lights';
 import { framed, nightWindow, painting, projector, type Painting, type PaintingImages, type ProjectorProp } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
@@ -123,7 +123,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     futon: () => futon(mats), ottoman: () => ottoman(mats),
     bookshelf: () => bookshelf(mats),
     popcorn: () => sideTable(mats, 'popcorn'), champagne: () => sideTable(mats, 'champagne'), palm: () => palm(mats, { seed: 2, tall: 1.1, spread: { x0: PANELLING - W - LAYOUT.find((p) => p.prop === 'palm')!.x } }),
-    lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set,
+    lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set, minibar: () => bar(mats, MINI_BAR),
   };
   for (const item of LAYOUT) place(make[item.prop](), item.x, item.z, item.yaw, room);
   place(coffee, COFFEE_BAR.x, COFFEE_BAR.z, Math.PI, room);
@@ -142,7 +142,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     group.add(c);
   }
 
-  const hang: [Painting, number, number, number, number][] = [['pearl', -W, 1.7, 1.42, Math.PI / 2], ['venus', -W, 1.9, 2.25, Math.PI / 2], ['kiss', -W, 1.65, 3.12, Math.PI / 2], ['starrynight', W, 1.75, 0.55, -Math.PI / 2], ['nightwatch', W, 1.9, 3.0, -Math.PI / 2], ['scream', 1.72, 1.85, D, Math.PI]];
+  const hang: [Painting, number, number, number, number][] = [['pearl', -W, 1.75, 2.66, Math.PI / 2], ['venus', -W, 2.1, COUNTERS.above.z, Math.PI / 2], ['kiss', -W, 1.75, 3.4, Math.PI / 2], ['starrynight', W, 1.75, 0.55, -Math.PI / 2], ['nightwatch', W, 1.9, 3.0, -Math.PI / 2], ['scream', 1.72, 1.85, D, Math.PI]];
   hang.forEach(([which, x, y, z, yaw], i) => {
     const p = painting(mats, paintings, which, i % 2 === 1);
     p.position.set(x, y, z); p.rotation.y = yaw;
@@ -159,7 +159,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     room.fittings.bulbs.push({ light, intensity });
     return light;
   };
-  const extra = [over([COFFEE_BAR.x, 2.75, COFFEE_BAR.z - 0.95], [COFFEE_BAR.x, 0.95, COFFEE_BAR.z - 0.2], 0.75, 5), over([POPCORN.x - 0.08, 1.5, POPCORN.z - 0.75], [POPCORN.x, 0.7, POPCORN.z - 0.4], 1.15, 0.6)];
+  const extra = [over([COFFEE_BAR.x, 2.75, COFFEE_BAR.z - 0.95], [COFFEE_BAR.x, 0.95, COFFEE_BAR.z - 0.2], 0.75, 5), over([POPCORN.x - 0.08, 1.5, POPCORN.z - 0.75], [POPCORN.x, 0.7, POPCORN.z - 0.4], 1.15, 0.6), over([COUNTERS.above.x + 1, 2.8, COUNTERS.above.z], [COUNTERS.above.x + 0.2, 1.05, COUNTERS.above.z], 0.7, 9)];
   const { attachBulbs } = room.fittings;
   room.fittings.attachBulbs = () => { attachBulbs(); for (const l of extra) group.add(l, l.target); };
   mergeStatic(group);

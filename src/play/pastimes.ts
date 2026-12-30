@@ -10,8 +10,9 @@ import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { PianoKeys } from '../ui/keys';
-import { ARCH, COFFEE_BAR, GROUND_FLOOR, POPCORN } from '../world/layout';
+import { ARCH, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, type Counter } from '../world/layout';
 import { BOOKTABLE, CARDS, SHELVES, STOOL, WING } from '../world/parlour';
+import { BAR } from '../world/props/bar';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
 import type { HouseSounds, Spot } from '../world/sounds';
 import { BOOKS } from './books';
@@ -135,32 +136,43 @@ export class Pastimes {
       return true;
     }
     if (this.mode === 'order' || this.making) {
-      const tall = me.character.height, up = me.floor + (me.seat ? 0.25 : 0), across = clamp(me.z - GROUND_FLOOR.z0 - 0.35, 0.2, 1), along = Math.sqrt(1.2 - across * across);
-      from.set(me.x - along, up + tall * 0.72 + 0.12, me.z - across);
-      at.set(me.x - 0.04, up + tall * 0.64, me.z - 0.12);
+      const c = this.counter, sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), out = (me.x - c.x) * sin + (me.z - c.z) * cos;
+      const tall = me.character.height, up = me.floor + (me.seat ? 0.25 : 0), across = clamp(out - 0.35, 0.2, 1), along = Math.sqrt(1.2 - across * across);
+      const by = (to: Vector3, side: number, y: number, on: number): void => { to.set(me.x - side * cos - on * sin, y, me.z + side * sin - on * cos); };
+      by(from, along, up + tall * 0.72 + 0.12, across);
+      by(at, 0.04, up + tall * 0.64, 0.12);
       return true;
     }
     return false;
   }
-  get facing(): number | null { return this.mode === 'coffee' || (this.making && DRINKS[this.making.which].hot) || this.mode === 'cart' ? 0 : this.mode === 'order' || this.making ? Math.PI : null; }
+  get facing(): number | null { return this.mode === 'coffee' || (this.making && DRINKS[this.making.which].hot) || this.mode === 'cart' ? 0 : this.mode === 'order' || this.making ? Math.PI + this.counter.yaw : null; }
+  private get counter(): Counter { return this.h.me().floor > 1 ? COUNTERS.above : COUNTERS.below; }
+  private along(c: Counter, out: number): { x: number; z: number } {
+    const p = this.h.me(), sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), k = clamp((p.x - c.x) * cos - (p.z - c.z) * sin, -c.half, c.half);
+    return { x: c.x + k * cos + out * sin, z: c.z - k * sin + out * cos };
+  }
 
   prompt(seat: Seat | null): { text: string; at: Vector3 } | null {
     const p = this.place(seat);
     if (!p) return null;
-    return p === 'bar' ? { text: 'Order a drink', at: this.spot.set(clamp(this.h.me().x, ARCH.x - 1, ARCH.x + 1), 1.24, GROUND_FLOOR.z0 + 0.42) }
+    return p === 'bar' ? { text: 'Order a drink', at: this.beside(0.42) }
       : p === 'coffee' ? { text: 'Coffee and cakes', at: this.spot.set(COFFEE_BAR.x, this.h.me().floor + 1.3, COFFEE_BAR.z - 0.4) }
       : p === 'cart' ? { text: 'Popcorn and sweets', at: this.spot.set(POPCORN.x, this.h.me().floor + 1.24, POPCORN.z - 0.56) }
       : p === 'shelves' ? { text: 'Take a book', at: this.spot.set(SHELVES.x + 0.2, 1.35, SHELVES.z) } : { text: 'Take a book', at: this.spot.set(BOOKTABLE.x, 0.85, BOOKTABLE.z) };
   }
 
+  private beside(out: number): Vector3 { const { x, z } = this.along(this.counter, out); return this.spot.set(x, this.h.me().floor + 1.24, z); }
+
   private place(seat: Seat | null): 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | null {
-    const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs();
+    const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs(), bar = up ? COUNTERS.above : COUNTERS.below;
     if (this.busy || p.seat || !(up || downstairs())) return null;
+    const counter = { is: 'bar' as const, ...this.along(bar, 0.4), reach: bar.reach };
     const spots = (up ? [
+      counter,
       { is: 'coffee' as const, x: clamp(p.x, COFFEE_BAR.x - 0.5, COFFEE_BAR.x + 0.5), z: COFFEE_BAR.z - 0.4, reach: 0.95 },
       { is: 'cart' as const, x: clamp(p.x, POPCORN.x - 0.25, POPCORN.x + 0.25), z: POPCORN.z - 0.5, reach: 0.95 },
     ] : [
-      { is: 'bar' as const, x: clamp(p.x, ARCH.x - 1.05, ARCH.x + 1.05), z: GROUND_FLOOR.z0 + 0.4, reach: 1.15 },
+      counter,
       { is: 'shelves' as const, x: SHELVES.x, z: clamp(p.z, SHELVES.z - 0.7, SHELVES.z + 0.7), reach: 1.25 },
       { is: 'pile' as const, x: BOOKTABLE.x, z: BOOKTABLE.z, reach: 0.85 },
     ]).filter((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.reach);
@@ -241,6 +253,7 @@ export class Pastimes {
   private begin(mode: 'order' | 'coffee' | 'cart' | 'shelf'): void {
     this.mode = mode;
     const p = this.h.me(), h = p.hold;
+    if (mode === 'order' && p.floor > 1) { const { yaw } = this.counter; p.stepTo({ ...this.along(this.counter, BAR.d + 0.22 + p.character.radius), yaw: yaw + Math.PI }); }
     if (mode === 'coffee') p.stepTo({ x: COFFEE_BAR.x - COFFEE.stand, z: COFFEE_BAR.z - standOff(p.character.radius), yaw: 0 }); else if (mode === 'cart') p.stepTo({ x: POPCORN.x, z: POPCORN.z - CART.stand, yaw: 0 });
     const again = isMenu(mode) && h ? MENUS[mode].findIndex((d) => 'which' in h && d.which === h.which && d.what === (h.what === 'glass' ? 'drink' : h.what === 'snack' ? 'treat' : '')) : -1;
     if (isMenu(mode) && again >= 0) this.pick[mode] = again;
