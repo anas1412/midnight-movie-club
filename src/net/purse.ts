@@ -1,4 +1,4 @@
-import type { PieceId } from '../characters/pieces';
+import type { WareId } from '../characters/pieces';
 import type { User } from './account';
 
 export const EVERY = 2 * 60_000;
@@ -31,12 +31,12 @@ export class Purse {
     return this.ask({ room: publicRoom });
   }
 
-  async buys(piece: PieceId): Promise<'sold' | 'short' | 'no answer'> {
+  async buys(piece: WareId): Promise<'sold' | 'short' | 'no answer'> {
     const held = await this.ask({ piece });
     return !held ? 'no answer' : held.owned?.includes(piece) ? 'sold' : 'short';
   }
 
-  private ask(about?: { room: string } | { piece: PieceId }): Promise<Held | null> {
+  private ask(about?: { room: string } | { piece: WareId }): Promise<Held | null> {
     const { who } = this, turn = this.line.then(async () => {
       try {
         const answer = await fetch('/api/coins', { ...(about && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who, ...about }) }), signal: AbortSignal.timeout(8000) });

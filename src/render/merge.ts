@@ -11,7 +11,7 @@ export function mergeStatic(root: Object3D): void {
   const done: Mesh[] = [];
 
   const visit = (o: Object3D): void => {
-    if (o.userData.dynamic || o.userData.noSolid) return;
+    if (o.userData.dynamic || o.userData.noSolid || o.userData.swings) return;
     const m = o as Mesh;
     if (m.isMesh && !Array.isArray(m.material) && !('isSkinnedMesh' in m)) {
       const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();

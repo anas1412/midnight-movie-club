@@ -3,10 +3,12 @@ import { CAST } from './characters/cast';
 import { Character } from './characters/character';
 import { labelFor } from './core/keyboard-layout';
 import { Counter } from './play/counter';
-import { PriceTag } from './play/ticket';
+import { Ledger } from './play/ledger';
+import { paidFor } from './play/ledger-pages';
+import { WHOLE } from './characters/pieces';
 import { Outfitter } from './play/outfitter';
 import { offersFor, wornFrom } from './characters/catalogue';
-import { allowed, dressed, lookOf, outfitOf, RAILS, sameLook, tellLook, type Look } from './characters/wardrobe';
+import { allowed, dressed, lookOf, lookIn, RAILS, sameLook, tellLook, type Look } from './characters/wardrobe';
 import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
@@ -82,7 +84,7 @@ import { loadPhotos } from './render/photos';
 import { boxAt, PANELLING, type Box } from './world/colliders';
 import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
-import { SHOP, SHOP_LAMP } from './world/shop';
+import { KEEPER, SHOP, SHOP_LAMP } from './world/shop';
 import { ShopStock } from './world/shop-stock';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
@@ -212,7 +214,7 @@ const lightTheNight = (dt: number, house: number): void => {
   door.setOpen(ease(doorOpen));
   indoors = camera.position.y > UP && camera.position.z < INNER ? 1 : smoothstep(FRONT + 0.4, INNER - 0.3, camera.position.z);
   upstairs = smoothstep(UP + 0.3, UP + 1.4, camera.position.y);
-  setAmbience({ house: Math.max(0, 0.3 + 0.7 * house), door: ease(doorOpen), shop: smoothstep(0, 0.12, shopOpen) });
+  setAmbience({ house: Math.max(0, 0.3 + 0.7 * house), door: ease(doorOpen), shop: smoothstep(0.1, 0.5, shopOpen) });
   outside.show(indoors < 0.999 || doorOpen > 0.001);
 };
 
@@ -520,7 +522,7 @@ const outfitter = new Outfitter({
   },
 });
 scene.add(outfitter.group);
-canvas.addEventListener('pointermove', (e) => { if (dressing && !input.locked) canvas.style.cursor = outfitter.point(e.clientX, e.clientY, camera) ? 'pointer' : outfitter.over ? 'default' : 'grab'; });
+canvas.addEventListener('pointermove', (e) => { if (counter.open && !input.locked) canvas.style.cursor = ledger.point(e.clientX, e.clientY, camera) ? 'pointer' : ledger.over || !counter.on ? 'default' : 'grab'; else if (dressing && !input.locked) canvas.style.cursor = outfitter.point(e.clientX, e.clientY, camera) ? 'pointer' : outfitter.over ? 'default' : 'grab'; });
 const showDressing = (note = ''): void => {
   const i = players.indexOf(player), look = trying.get(i) ?? mine(i);
   outfitter.show({
@@ -540,21 +542,31 @@ const stopDressing = (): void => {
   if (!making.size) tailorLeaves = window.setTimeout(() => { tailor?.close(); tailor = null; }, 30000);
   if (settings.guest !== player.character.name) { settings.guest = player.character.name; saveSettings(settings); void closet.goesAs(settings.guest); }
 };
-const stock = new ShopStock(mats, quality), priceTag = new PriceTag((action) => labelFor(input.bindings.primary(action), hud.currentLayout));
-scene.add(stock.group, priceTag.mesh);
+const stock = new ShopStock(mats, quality), ledger = new Ledger({
+  picks: (id) => counter.pick(id),
+  presses: (id) => counter.press(id),
+  tries: () => counter.act('interact'),
+  pays: () => counter.act('use'),
+  leaves: () => counter.leave(),
+  rustle: () => sounds.noise('page', player.character.group.position, 0.5),
+  key: (what) => labelFor(input.bindings.primary(what === 'try' ? 'interact' : what === 'pay' ? 'use' : 'drop'), hud.currentLayout),
+});
+scene.add(stock.group, ledger.group);
 let shopSpin = 0;
 const counter = new Counter({
   signedIn: () => purse.signedIn,
-  owns: (piece) => settings.owned.includes(piece),
-  buys: (piece) => purse.buys(piece),
+  owns: (ware) => paidFor(ware, settings.owned),
+  fits: (ware) => { const i = players.indexOf(player); return lookIn(i, ware, mine(i)) !== null; },
+  buys: (id) => purse.buys(id),
   tries: (piece) => {
     const i = players.indexOf(player);
     shopSpin = 0;
-    if (piece) trying.set(i, outfitOf(i, piece)); else trying.delete(i);
+    if (piece) trying.set(i, lookIn(i, piece, mine(i))!); else trying.delete(i);
     void redress(i, trying.get(i) ?? mine(i));
   },
   keeps: (piece) => {
-    const i = players.indexOf(player), look = outfitOf(i, piece);
+    const i = players.indexOf(player), look = lookIn(i, piece, mine(i))!;
+    shopSpin = 0;
     trying.delete(i);
     void closet.keep(CAST_NAMES[i], look);
     void redress(i, look);
@@ -571,30 +583,54 @@ const shopLight = (on: boolean): void => {
   porch.intensity = on ? SHOP_LAMP.power : PORCH_LAMP;
 };
 const atShop = (): boolean => level === hallLevel && Math.abs(player.x - SHOP.x) < SHOP.half + 0.1 && player.z > SHOP.near;
+let shopLocked = false;
+const shelve = (): void => {
+  const { ware, on, busy, line } = counter, i = players.indexOf(player);
+  if (ware.of) stock.show(ware.of);
+  ledger.show({ picked: ware.id, on, busy, line, fits: lookIn(i, ware, mine(i)) !== null, coins: purse.coins, owned: settings.owned }, '');
+};
 const enterShop = (): void => {
   player.standAt(SHOP.stand.x, SHOP.stand.z, 0);
   view.yaw = Math.PI;
-  stock.show(counter.piece.id);
+  shopLocked = input.locked;
+  freeMouse();
   counter.enter();
-  sounds.noise('bell', SHOP.balls, 0.35);
+  shelve();
+  ledger.open();
+  sounds.noise('latch', SHOP.balls, 0.5);
 };
 const shopFrom = new Vector3(), shopAt = new Vector3(), shopEyes = new Vector3();
+const shopBefore = new Vector3(SHOP.x - 0.1, 1.45, 0.35), shopDoor = new Vector3(SHOP.x, 1.3, STAIRS.second.z0);
 const shopShot = (dt: number): boolean => {
   if (!counter.open) return false;
-  const beside = camera.aspect >= 1, near = beside ? 1 : 1.5;
-  if (counter.on) { shopFrom.set(player.x - (beside ? 0.75 : 0.3), 1.25, Math.max(HALL.z0 + 0.25, player.z - 2.35 * near)); shopAt.set(player.x - (beside ? 0.42 : 0), beside ? 0.72 : 0.35, player.z); }
-  else { shopFrom.set(SHOP.x - 0.1, 1.3, 1.87 - (near - 1) * 0.6); shopAt.set(SHOP.x - (beside ? 0.36 : 0.1), beside ? 1.0 : 0.7, 3.4); }
+  const { left, top } = Outfitter.frame(camera), half = Math.tan((camera.fov * Math.PI) / 360), tall = player.character.height;
+  if (counter.on) {
+    const [y, far] = ({ [WHOLE]: [tall * 0.55, 2.75], 0: [tall - 0.2, 1.75], 1: [tall * 0.52, 2.6], 2: [tall * 0.45, 2.1], 3: [0.32, 1.7], 4: [tall - 0.34, 1.6] } as Record<number, [number, number]>)[counter.ware.rail], back = Math.min(top < 1 ? far * 1.5 : far, player.z - HALL.z0 - 0.25);
+    shopAt.set(player.x - (1 - left) * half * camera.aspect * back, player.floor + y - (1 - top) * half * back, player.z);
+    shopFrom.set(player.x, player.floor + Math.max(0.55, y + 0.12), player.z - back);
+  } else {
+    const back = top < 1 ? 2.6 : 1.9;
+    shopFrom.set(SHOP.x - 0.05, 1.32, KEEPER.z - back);
+    shopAt.set(SHOP.x - 0.05 - (1 - left) * half * camera.aspect * back * 0.8, 1.1 - (1 - top) * half * back, KEEPER.z);
+    const near = smoothstep(0.45, 0.85, shopOpen);
+    shopFrom.lerp(shopBefore, 1 - near); shopAt.lerp(shopDoor, 1 - near);
+  }
   const k = usingView < 0.02 ? 1 : damp(5, dt);
   propShot.from.lerp(shopFrom, k); propShot.at.lerp(shopAt, k);
   return true;
 };
+let inShop = false;
 const shopTime = (dt: number): void => {
   const was = shopOpen;
-  shopOpen = clamp(shopOpen + (counter.open ? dt / 0.9 : -dt / 0.8), 0, 1);
-  if (shopOpen !== was) { hall.openShop(ease(shopOpen)); if (!was || !shopOpen) shopLight(shopOpen > 0); }
+  shopOpen = clamp(shopOpen + (counter.open ? dt / 2.3 : -dt / 1.5), 0, 1);
+  if (was < 0.2 && shopOpen >= 0.2) { sounds.noise('creak', SHOP.balls, 0.16); sounds.noise('bell', SHOP.balls, 0.2); }
+  if (was > 0 && !shopOpen) sounds.noise('latch', SHOP.balls, 0.4);
+  if (shopOpen !== was) { hall.openShop(shopOpen); if (!was || !shopOpen) shopLight(shopOpen > 0); }
   stock.update(dt, shopOpen, player.eyes(shopEyes));
   if (!dressing) hud.setWardrobe(counter.open);
-  priceTag.hold(camera, dt, counter.open ? counter.ticket : null);
+  if (counter.open) { shelve(); inShop = true; }
+  else if (inShop) { inShop = false; canvas.style.cursor = ''; if (shopLocked && state.current === 'room') { mouseFree = false; input.lock(); } }
+  ledger.hold(camera, dt, counter.open && shopOpen > 0.6);
 };
 const atDoor = (): boolean => level === hallLevel && Math.abs(player.x) < DOOR.w * 0.8 && player.z > INNER - 0.95;
 const atMirror = (): boolean => level === hallLevel && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
@@ -1438,6 +1474,7 @@ const carryOn = (): void => {
 };
 hud.onCarryOn = () => { carryOn(); share.resume(); voice.resume(); };
 canvas.addEventListener('click', (e) => {
+  if (counter.open) { if (ledger.point(e.clientX, e.clientY, camera)) ledger.press(); return; }
   if (dressing) { if (outfitter.point(e.clientX, e.clientY, camera)) outfitter.press(); return; }
   if (!layoutKnown && settings.layout === 'auto') void detectLayout().then((l) => { if (l && !layoutKnown) useLayout(l); });
   if (state.current === 'paused') carryOn();
@@ -1484,8 +1521,9 @@ const act = (action: Action): void => {
   if (dressing && action === 'pause') { cancelDressing(); return; }
   if (action === 'mouse') { if (!dressing) toggleMouse(); return; }
   if (counter.open && !['mic', 'chat', 'lock', 'music'].includes(action)) {
-    counter.act(action);
-    stock.show(counter.piece.id);
+    if (action === 'left' || action === 'right' || action === 'forward' || action === 'back') ledger.move(action);
+    else if (action === 'interact' || action === 'chat') ledger.press();
+    else counter.act(action);
     return;
   }
   if (state.current === 'room' && !walk && !dressing && !tuning && !leanIn && pastimes.act(action, player.seatInReach())) return;
@@ -1655,7 +1693,8 @@ const frame = (dt: number, time: number): void => {
     pastimes.update(dt);
     for (const name of comings.tick(dt)) hud.say(`${name} left`);
     player.still = leanIn || shareBox.open || dressing !== null || counter.open || tuning || using !== null || pastimes.still;
-    if (counter.on) shopSpin += look.dx * 0.009;
+    if (counter.on && !ledger.over) shopSpin += look.dx * 0.009;
+    if (counter.open && look.wheel) ledger.turn(look.wheel > 0 ? 1 : -1);
     if (dressing && !outfitter.over) dressing.spin += look.dx * 0.009;
     if (dressing && look.wheel) outfitter.turn(look.wheel > 0 ? 1 : -1);
     player.facing = dressing ? Math.PI / 2 - 0.35 + dressing.spin : counter.open ? (counter.on ? Math.PI + 0.3 + shopSpin : 0) : pastimes.facing;

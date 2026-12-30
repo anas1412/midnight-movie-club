@@ -1,9 +1,9 @@
-import { ExtrudeGeometry, Group, Shape } from 'three';
-import { add, rbox } from '../../render/geometry';
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Shape } from 'three';
+import { add, rbox, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
 
-type Point = [x: number, y: number];
+export type Point = [x: number, y: number];
 
 function board(outline: Point[], thick: number): ExtrudeGeometry {
   const s = new Shape();
@@ -13,17 +13,36 @@ function board(outline: Point[], thick: number): ExtrudeGeometry {
   return new ExtrudeGeometry(s, { depth: thick - ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 1 });
 }
 
-export function panel(mats: Materials, g: Group, x0: number, x1: number, y: number, top: (x: number) => number): void {
-  const wood = mats.wood(PALETTE.walnut);
-  for (const [inset, z, thick] of [[0, 0, 0.018], [0.055, 0.012, 0.018]] as const) {
-    const a = x0 + inset, b = x1 - inset, foot = y + inset;
-    const drop = inset * Math.hypot(1, (top(x1) - top(x0)) / (x1 - x0));
-    const ya = top(a) - drop, yb = top(b) - drop;
-    if (Math.max(ya, yb) < foot + 0.04) continue;
-    const cut = (from: number, to: number, yFrom: number, yTo: number): number => from + ((to - from) * (foot - yFrom)) / (yTo - yFrom);
-    const outline: Point[] = ya < foot ? [[cut(a, b, ya, yb), foot], [b, foot], [b, yb]] : yb < foot ? [[a, foot], [cut(a, b, ya, yb), foot], [a, ya]] : [[a, foot], [b, foot], [b, yb], [a, ya]];
-    add(g, board(outline, thick), wood, { z, cast: false });
+export function inset(outline: Point[], by: number): Point[] {
+  const n = outline.length, sides = outline.map(([x, y], i) => {
+    const [u, v] = outline[(i + 1) % n], l = Math.hypot(u - x, v - y), nx = -(v - y) / l, ny = (u - x) / l;
+    return { nx, ny, d: nx * x + ny * y + by };
+  });
+  return sides.map((b, i) => {
+    const a = sides[(i + n - 1) % n], det = a.nx * b.ny - a.ny * b.nx;
+    return [(a.d * b.ny - b.d * a.ny) / det, (a.nx * b.d - b.nx * a.d) / det];
+  });
+}
+
+export function relief(outline: Point[], steps: readonly (readonly [inset: number, z: number])[]): BufferGeometry {
+  const pos: number[] = [], rings = steps.map(([by, z]) => inset(outline, by).map(([x, y]): [number, number, number] => [x, y, z])), n = outline.length, last = rings[rings.length - 1];
+  for (let r = 1; r < rings.length; r++) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, a = rings[r - 1][i], b = rings[r - 1][j], c = rings[r][j], d = rings[r][i];
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
   }
+  for (let i = 1; i < n - 1; i++) pos.push(...last[0], ...last[i], ...last[i + 1]);
+  const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return worldUV(g);
+}
+
+const CARVED = [[0, 0], [0.001, 0.016], [0.007, 0.024], [0.015, 0.024], [0.022, 0.015], [0.026, 0.004], [0.04, 0.004], [0.072, 0.019], [0.077, 0.019]] as const;
+
+export function panel(mats: Materials, g: Group, x0: number, x1: number, foot: number, top: (x: number) => number): void {
+  const ya = top(x0), yb = top(x1), cut = x0 + ((x1 - x0) * (foot - ya)) / (yb - ya);
+  if (Math.max(ya, yb) < foot + 0.2) return;
+  const outline: Point[] = ya < foot + 0.01 ? [[cut, foot], [x1, foot], [x1, yb]] : yb < foot + 0.01 ? [[x0, foot], [cut, foot], [x0, ya]] : [[x0, foot], [x1, foot], [x1, yb], [x0, ya]];
+  add(g, relief(outline, CARVED), mats.wood(PALETTE.walnut), { cast: false });
 }
 
 export function flightSide(mats: Materials, g: Group, length: number, y0: number, y1: number, ceiling = Infinity): void {
@@ -40,7 +59,7 @@ export function flightSide(mats: Materials, g: Group, length: number, y0: number
   if (tall) add(g, rbox(length, 0.06, 0.055, 0.014), trim, { x: length / 2, y: 0.985, z: 0.0275, cast: false });
   for (let i = 0; i < n; i++) {
     const x0 = gap + i * wide, x1 = x0 + wide - gap;
-    if (tall) panel(mats, g, x0, x1, 0.28, () => 0.84);
-    panel(mats, g, x0, x1, tall ? 1.1 : 0.16 + gap, line);
+    if (tall) panel(mats, g, x0, x1, 0.23, () => 0.89);
+    panel(mats, g, x0, x1, tall ? 1.08 : 0.16 + gap, line);
   }
 }

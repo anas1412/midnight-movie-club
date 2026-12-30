@@ -31,7 +31,7 @@ export function flight(mats: Materials, g: Group, steps: number, rise: number, g
   const tread = mats.wood(PALETTE.oak, 0.8), side = mats.wood(PALETTE.walnut), way: [number, number][] = [[0, 0.004]];
   const rod = new CylinderGeometry(0.0065, 0.0065, HALF * 2 + 0.09, 8).rotateZ(Math.PI / 2), end = turned([[0, 0], [0.011, 0.002], [0.012, 0.01], [0.006, 0.017], [0, 0.02]], 10);
   for (let i = 0; i < steps; i++) {
-    const top = (i + 1) * rise, z = i * going, low = thin ? top - 0.36 : foot;
+    const top = (i + 1) * rise, z = i * going, low = thin ? top - rise - 0.006 : foot;
     add(g, worldUV(new BoxGeometry(wide, top - low, going).translate(0, (top + low) / 2, z + going / 2)), side);
     add(g, rbox(wide + 0.02, 0.032, going + 0.026, 0.012), tread, { y: top - 0.013, z: z + going / 2 - 0.013 });
     add(g, rbox(wide, 0.014, 0.012, 0.004), side, { y: top - 0.034, z: z - 0.005, cast: false });
