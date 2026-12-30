@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
+import { CAPE } from './cast/build';
 import { Emoter, type Doing } from './emotes';
 import { JOINTS } from './grasp';
 import type { Hold, Holder } from './holding';
@@ -10,6 +11,7 @@ import { DOWN, leapAt, STILL, type Leap } from './jump';
 import { HANG } from './pose';
 import type { Rig } from './rig';
 import type { CharacterSpec } from './spec';
+import { capeStand } from './tailoring/garments';
 import { soleOf } from './worn';
 import { Spring } from './springs';
 import { bendTail, giveWay, layTail, tailPath, type Bend, type SeatShape, type TailShape, type Touch } from './tail';
@@ -30,11 +32,11 @@ export interface Motion {
   beat?: number;
 }
 
-const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
+const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion(), qCape = new Quaternion();
 const qUpper = new Quaternion(), qLower = new Quaternion(), qFoot = new Quaternion();
 const hip = new Vector3(), target = new Vector3(), pole = new Vector3(), v = new Vector3(), knee = new Vector3();
 const rot = (x: number, y: number, z: number, out: Quaternion): Quaternion => out.setFromEuler(e.set(x, y, z, 'XYZ'));
-const TAU = Math.PI * 2, UP = new Vector3(0, 1, 0);
+const TAU = Math.PI * 2, UP = new Vector3(0, 1, 0), ACROSS = new Vector3(1, 0, 0);
 const RECLINE = -0.14;
 const SETTLED = 0.2;
 const capeHem = (l: CharacterSpec['legs']): number => l.ankle + l.shin * 0.55;
@@ -70,6 +72,7 @@ export class Animator {
     this.foot = soleOf(spec);
     this.emoter = new Emoter(spec, rig);
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
+    if (spec.wear.cape) { const r = spec.body.find((p) => p.name === 'armL')!.radii![0]; this.cape = { behind: capeStand(r), r: r + 0.03 }; }
     if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin, thigh: spec.body.find((p) => p.name === 'thighL')!.radii![0] };
   }
 
@@ -108,6 +111,22 @@ export class Animator {
       most = Math.max(most, Math.atan2(r - v.z, -v.y) - Math.atan2(s.behind, -v.y));
     }
     return most;
+  }
+
+  private cape: { behind: number; r: number } | null = null;
+  private flung = [0, 0, 0];
+
+  private pushed(c: { behind: number; r: number }, s: 'L' | 'R'): number {
+    const { rig } = this, shoulder = rig.rest(`arm${s}`), at = knee.set(0, 0, 0), turn = q1.identity();
+    let most = 0;
+    for (const [bone, next] of [['arm', 'fore'], ['fore', 'hand'], ['hand', null]] as const) {
+      turn.multiply(rig.bone(`${bone}${s}`).quaternion);
+      const from = rig.rest(`${bone}${s}`);
+      if (next) v.copy(rig.rest(`${next}${s}`)).sub(from); else v.copy(from).sub(shoulder).setLength(0.1);
+      at.add(v.applyQuaternion(turn));
+      most = Math.max(most, (Math.atan2(-at.z, -at.y) + Math.asin(clamp((c.r - c.behind) / Math.hypot(at.y, at.z), -1, 1))) * smoothstep(0.05, -0.02, at.y));
+    }
+    return Math.min(most, 1.1);
   }
 
   private draw(k: number): void {
@@ -258,10 +277,18 @@ export class Animator {
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
     }
 
-    if (rig.has('cape')) {
-      const cape = rig.bone('cape'), above = spec.seatRise + rig.rest('cape').y - rig.rest('thighL').y;
-      cape.quaternion.copy(q1.copy(qHips).invert()).slerp(q2.identity(), 1 - sit).multiply(rot(swept * (1 - sit), 0, 0, q2));
-      cape.scale.y = lerp(1, above / (rig.rest('cape').y - capeHem(legs)), sit);
+    if (this.cape) {
+      const tall = lerp(1, (spec.seatRise + rig.rest('cape').y - rig.rest('thighL').y) / (rig.rest('cape').y - capeHem(legs)), sit), all = this.flung;
+      all[1] = Math.max(this.pushed(this.cape, 'L') * (1 - sit), all[1] * (1 - damp(5, dt)));
+      all[2] = Math.max(this.pushed(this.cape, 'R') * (1 - sit), all[2] * (1 - damp(5, dt)));
+      all[0] = Math.max(all[1], all[2]) * 0.6;
+      const hangs = qCape.copy(qHips).invert().slerp(q2.identity(), 1 - sit).premultiply(q1.copy(rig.bone('spine').quaternion).multiply(rig.bone('chest').quaternion).invert());
+      CAPE.forEach((s, i) => {
+        const back = Math.max(all[i], all[0] * 0.8), low = rig.bone(`cape${s}`);
+        rot(back, 0, 0, rig.bone(`flap${s}`).quaternion);
+        low.quaternion.setFromAxisAngle(ACROSS, -back).multiply(hangs).multiply(rot(Math.max(swept, back * 0.4) * (1 - sit), 0, 0, q2));
+        low.scale.y = tall;
+      });
     }
     if (this.skirt) {
       const mid = rig.bone('between'), flat = (1 - SETTLED) * sit;
@@ -283,7 +310,7 @@ export class Animator {
     this.way.joint = lerp(this.way.joint, this.wayTo.joint, damp(12, dt));
     for (let i = 0; i < spec.tailBones; i++) {
       const wave = (0.06 + walk * 0.07 + wag * 0.06) * Math.sin(this.sway - i * 0.75);
-      const lift = i === 0 ? (m.tailLift ?? 0) + whip : (whip * 0.5) / spec.tailBones;
+      const lift = i === 0 ? (m.tailLift ?? 0) + whip + this.flung[0] : (whip * 0.5) / spec.tailBones;
       if (shape?.stiff) rot(lift - this.way.root, wave + lag * 0.6, 0, q2);
       else rot(lift, wave + lag * 0.6 + (i ? this.way.joint : this.way.root), 0, q2);
       if (this.tail && this.laidFor && sit > 0) {

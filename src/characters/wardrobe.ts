@@ -1,5 +1,5 @@
 import { CAST } from './cast';
-import { capeBone, skirtBones } from './cast/build';
+import { capeBones, skirtBones } from './cast/build';
 import { CAME_IN, HATS } from './cast/millinery';
 import { onFace, type FaceWear } from './cast/extras';
 import type { CharacterSpec } from './spec';
@@ -77,6 +77,7 @@ export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
   if (lasts) wear.shoes = lasts;
   if (extra) { delete wear.beads; delete wear.chain; if (wear.jacket?.flower) { wear.jacket = { ...wear.jacket }; delete wear.jacket.flower; } }
   Object.assign(wear, more?.wear);
+  if (wear.scarf && wear.neck?.kind === 'bow') delete wear.neck;
   if (wear.pinned && wear.jacket && !wear.jacket.frogs) { wear.jacket = { ...wear.jacket, flower: wear.pinned }; delete wear.pinned; }
   const spec: CharacterSpec = { ...own, wear }, on = hat ? (hat > 1 ? HATS[hat - 2].make(own) : null) : undefined;
   if (hat) {
@@ -88,6 +89,6 @@ export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
     const { ankle, shin, thigh, hipWidth } = own.legs;
     spec.bones = [...own.bones, ...skirtBones(hipWidth, ankle + shin + thigh, ankle + shin)];
   }
-  if (wear.cape && !own.bones.some((b) => b.name === 'cape')) spec.bones = [...spec.bones, capeBone(own.legs.ankle + own.legs.shin + own.legs.thigh)];
+  if (wear.cape && !own.bones.some((b) => b.name === 'cape')) spec.bones = [...spec.bones, ...capeBones(own.legs.ankle + own.legs.shin + own.legs.thigh, own.bones.find((b) => b.name === 'armL')!.pos)];
   return spec;
 }

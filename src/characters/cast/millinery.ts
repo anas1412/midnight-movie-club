@@ -1,4 +1,4 @@
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry } from 'three';
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { add, turned } from '../../render/geometry';
 import type { Rig } from '../rig';
 import { fieldAt, type Field, type V3 } from '../sdf';
@@ -16,7 +16,7 @@ const ROOM: Record<string, Room> = {
   Cat: { crown: 0.068, z: 0.068, tip: 0.42 },
   Rat: { crown: 0.078, z: 0.045, tip: 0.3 },
   Crow: { crown: 0.092, z: 0.02, tip: 0.06 },
-  Owl: { crown: 0.088, z: 0.05, tip: 0.24 },
+  Owl: { crown: 0.076, z: 0.05, tip: 0.24 },
   Penguin: { crown: 0.094, z: 0.015, tip: 0.05 },
   Dragon: { crown: 0.104, z: 0.014, tip: 0.02, cut: { deep: 0.125, from: 1.4, fall: 0.05 } },
 };
@@ -64,6 +64,16 @@ const fez = (spec: CharacterSpec): Hat => {
   };
 };
 
+function besideEars(spec: CharacterSpec, hat: Group, head: Vector3, wide: number, least: number, cut: (wide: number) => BufferGeometry): BufferGeometry {
+  const ears: Field = { prims: spec.body.filter((p) => !p.paint && /^ear/.test(p.bone)) }, v = new Vector3();
+  hat.updateMatrix();
+  for (let w = wide; ; w -= 0.003) {
+    const g = cut(Math.max(w, least)), at = g.getAttribute('position');
+    if (!ears.prims.length || w <= least || !Array.from({ length: at.count }, (_, i) => i).some((i) => { v.fromBufferAttribute(at, i).applyMatrix4(hat.matrix).add(head); return fieldAt(ears, v.x, v.y, v.z) < 0.002; })) return g;
+    g.dispose();
+  }
+}
+
 const round = (color: number) => (spec: CharacterSpec): Hat => {
   const room = ROOM[spec.name], band = room.crown * 0.9, k = band / 0.062, fit = perch(spec.body, 0, room.z, band, room.tip * 0.85);
   return {
@@ -71,7 +81,7 @@ const round = (color: number) => (spec: CharacterSpec): Hat => {
     put: (rig, mats) => {
       const { head, h } = at(rig), hat = seat(head, h, fit, 0.001), felt = mats.felt(color).clone() as MeshPhysicalMaterial, high = 0.054 * k ** 0.5;
       felt.sheen = 0.15;
-      add(hat, beret(fit.rx, 0.094 * k, high, 0.9), felt);
+      add(hat, besideEars(spec, hat, h, 0.094 * k, fit.rx * 1.08, (wide) => beret(fit.rx, wide, high, 0.9)), felt);
       add(hat, new CylinderGeometry(0.0022, 0.0032, 0.014, 10), felt, { y: high + 0.005, rz: 0.25 });
       return hat;
     },

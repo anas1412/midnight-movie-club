@@ -9,6 +9,7 @@ Everyone in a room has to refresh the page after this update.
 ### Added
 - The piano plays 22 pieces by itself, from Für Elise and Clair de Lune to The Entertainer. The book on its stand lists them: Tab opens it, the arrows choose and Enter plays. While a piece plays, its notes are on the page and the keys go down.
 - The letters that play the piano are on its own keys, and the book on the stand explains the rest. The left and right arrows move the letters an octave, Space is the pedal, and the keys and the book can be clicked.
+- A cocktail table before the big screen, in place of the ottoman: low, dark and polished, after the French tables of the 1920s, with a sunburst of veneer, a fine ivory line and brass shoes. Put your drink or your snack on it with E and it stays there, as full as you left it, until somebody takes it. Everyone in the room sees the same things on it, and so does whoever comes later.
 - A small bar upstairs, standing only, against the wall by the window. It mixes the same eight drinks as the bar below. It has its back to the wall and the whole room before it, and Venus hangs above it.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
@@ -28,6 +29,9 @@ Everyone in a room has to refresh the page after this update.
 
 ### Fixed
 - A piano piece keeps its time when the picture stutters, and a note no longer hangs when the window loses the keyboard or many are played at once.
+- The officer's cape hangs behind the arms and swings out of their way. Arms and hands used to go straight through it in every dance, and in a wave, a clap or a run. A tail comes out with it.
+- Gloves, wrists and shirt cuffs stay inside the sleeves of every suit, and a hand on the hip rests on the clothes and not so deep in them.
+- Pearls lie over a jacket and not half inside it, a scarf no longer has a bow tie poking through it, the silver chain hangs clear of a bow, and berets sit between the ears.
 - The small print on the telephone card and in the guest book is dark enough to read. It was thin and pale on the cream paper, and the blanks for the room code were faint too.
 - The television goes quiet when you join a room where something is already on the big screen. It used to keep playing over the film, because it was told to stop before it had finished loading, or was turned to the host's channel after it had stopped. It now stops for a shared screen too.
 

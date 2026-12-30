@@ -26,7 +26,10 @@ export function skirtBones(x: number, hip: number, knee: number): BoneSpec[] {
   ])];
 }
 
-export const capeBone = (hip: number): BoneSpec => ({ name: 'cape', parent: 'hips', pos: [0, hip, 0] });
+export const CAPE = ['', 'L', 'R'] as const;
+export function capeBones(hip: number, [x, y, z]: V3): BoneSpec[] {
+  return CAPE.flatMap((s): BoneSpec[] => { const at = s ? (s === 'L' ? x : -x) : 0; return [{ name: `flap${s}`, parent: 'chest', pos: [at, y, z] }, { name: `cape${s}`, parent: `flap${s}`, pos: [at, hip, z] }]; });
+}
 
 export function bipedBones(b: Build): BoneSpec[] {
   const list: BoneSpec[] = [
@@ -50,7 +53,7 @@ export function bipedBones(b: Build): BoneSpec[] {
     );
   }
   if (b.skirt) list.push(...skirtBones(b.hipX, b.hipY, b.kneeY));
-  if (b.cape) list.push(capeBone(b.hipY));
+  if (b.cape) list.push(...capeBones(b.hipY, b.shoulder));
   for (let i = 0; i < b.tail.length - 1; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: b.tail[i] });
   return list;
 }

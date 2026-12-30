@@ -50,9 +50,10 @@ export function reachOf(spec: CharacterSpec, rig: Rig): Reach {
   const chest = rig.rest('chest'), shoulder = rig.rest('armL').clone().sub(chest), elbow = rig.rest('foreL'), wrist = rig.rest('handL');
   const palm = spec.paws.glove.find((p) => p.name === 'palmL')!, half = (palm.max[2] - palm.min[2]) / 2 / 0.92;
   const torso = spec.body.filter((p) => !p.paint && !p.carve && ['hips', 'spine', 'chest'].includes(p.bone));
-  const skin = (y: number, x: number, z: number): number => {
+  const thighs = spec.body.filter((p) => !p.paint && /^thigh/.test(p.bone));
+  const skin = (y: number, x: number, z: number, solid = torso): number => {
     let d = 0.5;
-    while (d > 0 && !torso.some((p) => p.dist(x * d, y + chest.y, z * d) <= 0)) d -= 0.005;
+    while (d > 0 && !solid.some((p) => p.dist(x * d, y + chest.y, z * d) <= 0)) d -= 0.005;
     return d + CLOTH + spec.furLength * 0.5;
   };
   const kept = (out: (y: number) => number): ((y: number) => number) => {
@@ -61,7 +62,7 @@ export function reachOf(spec: CharacterSpec, rig: Rig): Reach {
   };
   return {
     shoulder, upper: rig.rest('armL').distanceTo(elbow), fore: elbow.distanceTo(wrist), palm: half * 1.12, thick: half * 0.64, half,
-    front: kept((y) => skin(y, 0, 1) - chest.z), side: kept((y) => skin(y, 1, 0)), back: kept((y) => skin(y, 0, -1) + chest.z),
+    front: kept((y) => skin(y, 0, 1) - chest.z), side: kept((y) => skin(y, 1, 0, [...torso, ...thighs]) + 0.012), back: kept((y) => skin(y, 0, -1) + chest.z),
     belly: (rig.rest('spine').y * 0.75 + chest.y * 0.25) - chest.y, hips: rig.rest('hips').y - chest.y, leg: spec.legs.thigh + spec.legs.shin, hip: spec.legs.hipWidth,
   };
 }

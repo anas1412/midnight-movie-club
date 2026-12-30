@@ -344,49 +344,54 @@ function belted(t: Cutter, hide: Cloth, metal: Cloth, e: number): void {
   for (const x of [-0.034, 0.034]) for (const h of [-0.008, 0.008]) { const b = t.front(x, y + h, on + 0.0075); t.ring(metal, b.p, up, side, b.w, 0.0022, 0.0022, 0.0014, 10); }
 }
 
-export function chained(t: Cutter, c: Cloth, e: number, over: number): void {
-  const { form, neck, neckR } = t.fig, y = form.level(neck).y - 0.022, x = neckR * 0.6, pin = (s: number): Pt => t.front(s * x, y, e + over);
+export function chained(t: Cutter, c: Cloth, e: number, over: number, bow: boolean): void {
+  const { form, neck, neckR } = t.fig, y = form.level(neck).y - (bow ? 0.044 : 0.022), x = neckR * (bow ? 1.05 : 0.6), pin = (s: number): Pt => t.front(s * x, y, e + over);
   for (const drop of [0.05, 0.066]) t.thread(c, line(44).map((k) => { const v = 2 * k - 1; return t.front(v * x, y - drop * (1 - v * v), e + 0.004 + over * v ** 4); }), 0.0078, 0.0039, true, 7);
   for (const s of [1, -1]) star(c, pin(s), 0.0125, 5, 0.004);
 }
 
+export const capeStand = (arm: number): number => arm + 0.045;
 export function cape(t: Cutter, w: NonNullable<Wear['cape']>, bolt: Bolt, e: number): void {
   const { form, neck, neckR, under, hip, leg, arm, rig } = t.fig, yN = form.level(neck).y + 0.006, S = arm.shoulder, yS = S.y - 0.005, hem = leg.ankle + (leg.knee - leg.ankle) * 0.55;
-  const r0 = neckR + 0.022, tail = rig.has('tail0') ? rig.rest('tail0').y + 0.05 : 0, breast = form.level(under), ends = [arm.shoulder, arm.elbow, arm.wrist];
+  const r0 = neckR + 0.022, tail = rig.has('tail0') ? rig.rest('tail0').y + 0.05 : 0, breast = form.level(under);
   const wide = S.x + arm.r[0] + e + 0.022, back = breast.b + e + 0.02, front = breast.f + e + 0.016;
-  const clear = (p: V3): number => {
-    let d = 9;
-    for (let i = 0; i < 2; i++) { const a = ends[i], b = ends[i + 1], v = b.clone().sub(a), q = new Vector3(abs(p[0]), p[1], p[2]).sub(a), h = max(0, min(1, q.dot(v) / v.lengthSq())); d = min(d, q.addScaledVector(v, -h).length() - mix(arm.r[i], arm.r[i + 1], h) - 0.03); }
-    return min(d, p[1] < yN - 0.02 ? form.depth(p) - e - 0.012 : 9);
-  };
-  const N = t.steps(yN - hem, 28, t.cell * 2), M = t.steps(0.7, 36, t.cell * 1.7), TOP = 0.26;
-  const from = (k: number): number => mix(0.3, 1.55, ramp(0.02, 0.62, k)) + 0.14 * ramp(0.6, 1, k);
-  const radius = line(N).map((k) => line(M).map((u) => {
-    const a = mix(from(k), PI, u), s = sin(a), c = cos(a), z = c > 0 ? front : back, r1 = (abs(s / wide) ** 2.5 + abs(c / z) ** 2.5) ** (-1 / 2.5);
-    const q = min(1, k / TOP) * Q, down = max(0, (k - TOP) / (1 - TOP)), y = k < TOP ? yS + (yN - yS) * cos(q) ** 0.75 : mix(yS, hem, down);
-    let r = mix(r0, r1, sin(q)) + down * (0.075 + 0.05 * abs(s) + 0.05 * max(0, -c));
-    for (let i = 0; i < 40 && clear([s * r, y, c * r]) < 0; i++) r += 0.004;
-    return { r, y, a, down };
-  }));
+  const N = t.steps(yN - hem, 28, t.cell * 2), M = t.steps(0.7, 36, t.cell * 1.7), TOP = 0.26, tube = arm.r[0] + 0.03;
+  const radius = line(N).map((k) => {
+    const down = max(0, (k - TOP) / (1 - TOP)), broad = mix(S.x - arm.r[0] * 0.15, wide, ramp(0, 0.4, down)), from = mix(1.2, Q, ramp(0.02, TOP * 0.8, k)) + (Math.atan2(capeStand(arm.r[0]), broad) + 0.05) * ramp(TOP * 0.7, TOP * 1.15, k);
+    return line(M).map((u) => {
+      const a = mix(from, PI, u), s = sin(a), c = cos(a), z = c > 0 ? front : back, r1 = (abs(s / broad) ** 2.5 + abs(c / z) ** 2.5) ** (-1 / 2.5);
+      const q = min(1, k / TOP) * Q, y = k < TOP ? yS + (yN - yS) * cos(q) ** 0.75 : mix(yS, hem, down);
+      let r = mix(r0, r1, sin(q)) + down * (0.075 + 0.05 * abs(s) + 0.05 * max(0, -c));
+      for (let i = 0; i < 40 && y < yN - 0.02 && form.depth([s * r, y, c * r]) < e + 0.012; i++) r += 0.004;
+      return { r, y, a, down };
+    });
+  });
   for (let pass = 0; pass < 3; pass++) for (let i = 1; i < N; i++) for (let j = 0; j <= M; j++) { const l = radius[i], v = (l[max(0, j - 1)].r + l[min(M, j + 1)].r + radius[i - 1][j].r + radius[i + 1][j].r) / 4; l[j].r = max(l[j].r, v); }
+  const over = (p: V3, lift: number): V3 => {
+    const x = abs(p[0]), y = p[1] - S.y, z = p[2] - S.z, d = hypot(y, z), short = (tube + lift - d) * ramp(S.x - arm.r[0], S.x - arm.r[0] * 0.3, x);
+    if (short <= 0) return p;
+    const g = Math.atan2(max(y, 0.2 * tube), min(z, 0));
+    return [p[0], p[1] + sin(g) * short, p[2] + cos(g) * short];
+  };
+  const yH = form.level(hip).y;
   const pull = (p: V3): Pt['w'] => {
-    const x = abs(p[0]), sd = p[0] > 0 ? 'L' : 'R', up = ramp(arm.elbow.y - 0.02, S.y + 0.02, p[1]), out = 0.62 * ramp(S.x * 0.72, wide, x) * ramp(arm.elbow.y - 0.1, S.y, p[1]) * ramp(yN, S.y, p[1] - 0.02);
-    const yH = form.level(hip).y, low = ramp(yH + 0.09, yH - 0.05, p[1]), chest = (1 - out) * (1 - low), spine = (1 - up) * 0.6;
-    return [['chest', chest * (1 - spine)], ['spine', chest * spine], [`arm${sd}`, out], ['cape', (1 - out) * low]];
+    const x = abs(p[0]), sd = p[0] > 0 ? 'L' : 'R', out = 0.5 * ramp(S.x * 0.72, wide, x) * ramp(S.y, S.y + arm.r[0], p[1]), hung = ramp(S.y + arm.r[0], S.y - 0.02, p[1]);
+    const low = ramp(yH + 0.09, yH - 0.05, p[1]), side = ramp(0.02, S.x * 0.85, x) * hung, mid = hung - side;
+    return [['chest', (1 - hung) * (1 - out)], [`arm${sd}`, (1 - hung) * out], ['flap', mid * (1 - low)], ['cape', mid * low], [`flap${sd}`, side * (1 - low)], [`cape${sd}`, side * low]];
   };
   const sheetOf = (lift: number): Pt[][] => radius.map((row, i) => {
     let along = 0, was: V3 | null = null;
     return row.map(({ r, y, a, down }, j) => {
       const fold = 0.017 * down ** 0.9 * (sin(a * 10.5 + 0.7) + 0.35 * sin(a * 17 + 2 + y * 3)), slit = tail > hem && y < tail ? 0.05 * ramp(tail, tail - 0.1, y) : 0;
-      const a1 = a > PI - 0.5 ? min(a, a - (slit / r) * ramp(PI - 0.5, PI, a)) : a, R = r + fold + lift + 0.012 * down * exp(-((j / 3) ** 2)), p: V3 = [sin(a1) * R, y, cos(a1) * R];
+      const a1 = a > PI - 0.5 ? min(a, a - (slit / r) * ramp(PI - 0.5, PI, a)) : a, R = r + fold + 0.012 * down * exp(-((j / 3) ** 2)), at = (l: number): V3 => over([sin(a1) * (R + l), y, cos(a1) * (R + l)], l), p = at(lift);
       if (was) along += hypot(p[0] - was[0], p[2] - was[2]);
       was = p;
       const top = 1 - min(1, (i / N) / TOP);
-      return { p, n: [sin(a1), top * 1.6 + 0.05, cos(a1)] as V3, uv: [along, y] as [number, number], w: pull(p) };
+      return { p, n: [sin(a1), top * 1.6 + 0.05, cos(a1)] as V3, uv: [along, y] as [number, number], w: pull(at(0)) };
     });
   });
   t.pair(bolt(w.cloth), sheetOf(0), { borders: ['none', 'free', 'free', tail > hem ? 'free' : 'none'], thick: 0.0026 });
-  const inside = sheetOf(-0.0045).map((row) => [...row].reverse().map((q) => ({ ...q, n: q.n.map((v) => -v) as V3 })));
+  const inside = sheetOf(-0.007).slice(Math.ceil(N * TOP) + 1).map((row) => [...row].reverse().map((q) => ({ ...q, n: q.n.map((v) => -v) as V3 })));
   t.pair(bolt(w.lining), inside, { borders: ['none', 'none', 'none', 'none'], thick: 0.0004 });
   const leaf = line(t.steps(0.3, 20, t.cell * 1.4)).map((v) => line(7).map((u) => {
     const a = mix(0.26, PI, v), point = exp(-((v / 0.16) ** 2)), h = 0.026, turn = 0.3, k = u < turn ? u / turn : (u - turn) / (1 - turn), long = 0.04 + 0.02 * point;
@@ -641,8 +646,8 @@ export function skirt(t: Cutter, w: NonNullable<Wear['skirt']>, cloth: Cloth): {
   return { hem: hem + 0.09, cover: top };
 }
 
-export function necklace(t: Cutter, c: Cloth): void {
-  const { form, neck, waist, under } = t.fig, yN = form.level(neck).y - 0.006, e = LAYER.waistcoat + 0.0045, xN = form.level(neck).a;
+export function necklace(t: Cutter, c: Cloth, e: number): void {
+  const { form, neck, waist, under } = t.fig, yN = form.level(neck).y - 0.006, xN = form.level(neck).a;
   for (const [y, wide, size] of [[form.level(mix(waist, under, 0.25)).y, 0.8, 0.0052], [form.level(mix(under, neck, 0.2)).y, 0.94, 0.0046]]) {
     const half = line(40).map((k) => { const a = (k * PI) / 2; return t.front(xN * wide * max(0, cos(a)) ** 0.8, mix(yN, y, sin(a) ** 1.25), e); });
     t.thread(c, [...half, ...mirrored([half])[0].reverse().slice(1)], size * 2.06, size, false);

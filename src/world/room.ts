@@ -10,7 +10,8 @@ import { CINEMA_WINDOW, COFFEE_BAR, COUNTERS, FIXTURES, LAYOUT, POPCORN, UP, WAL
 import { wallPieces } from './exterior';
 import { PALETTE, type Prop } from './prop';
 import { bookshelf } from './props/bookshelf';
-import { bar, MINI_BAR, ottoman } from './props/bar';
+import { bar, MINI_BAR } from './props/bar';
+import { cocktailTable } from './props/cocktail-table';
 import type { HouseLights } from './lights';
 import { framed, nightWindow, painting, projector, type Painting, type PaintingImages, type ProjectorProp } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
@@ -120,7 +121,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, tv: set, projector: proj, coffee, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
 
   const make: Record<string, () => Prop> = {
-    futon: () => futon(mats), ottoman: () => ottoman(mats),
+    futon: () => futon(mats), cocktail: () => cocktailTable(mats),
     bookshelf: () => bookshelf(mats),
     popcorn: () => sideTable(mats, 'popcorn'), champagne: () => sideTable(mats, 'champagne'), palm: () => palm(mats, { seed: 2, tall: 1.1, spread: { x0: PANELLING - W - LAYOUT.find((p) => p.prop === 'palm')!.x } }),
     lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, tv: () => set, minibar: () => bar(mats, MINI_BAR),

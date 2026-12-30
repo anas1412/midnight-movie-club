@@ -44,7 +44,6 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
   }
   const under = buttons.length, knot = wear.neck?.kind === 'tie' ? fig.form.at(fig.form.level(mix(fig.waist, fig.neck, 0.12)).y) : Infinity;
   let open: ((y: number) => number) | null = null;
-  if (wear.beads !== undefined) necklace(t, bolt(4)({ weave: 'pearl', color: wear.beads }));
   if (wear.waistcoat) {
     const on = bolt(2), w = wear.waistcoat;
     const cut = waistcoat(t, w, on(w.cloth), on(w.back), w.lapels ? on(w.lapels) : null, buttons, wear.jacket?.tails ?? false, bolt(4));
@@ -73,7 +72,8 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
 
   const outer = (wear.jacket ? LAYER.jacket + 0.004 : wear.jersey || wear.waistcoat ? LAYER.waistcoat : LAYER.shirt) + 0.005;
   if (wear.cape) cape(t, wear.cape, bolt(4), LAYER.jacket);
-  if (wear.chain) chained(t, bolt(4)(wear.chain), outer + 0.002, wear.cape ? 0.028 : 0);
+  if (wear.beads !== undefined) necklace(t, bolt(4)({ weave: 'pearl', color: wear.beads }), wear.jacket ? outer + 0.0045 : LAYER.waistcoat + 0.0045);
+  if (wear.chain) chained(t, bolt(4)(wear.chain), outer + 0.002, wear.cape ? 0.028 : 0, wear.neck?.kind === 'bow');
 
   const byFabric = new Map<string, { fabric: Fabric; parts: BufferGeometry[] }>();
   for (const p of pieces) {

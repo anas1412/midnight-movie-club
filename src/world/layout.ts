@@ -4,12 +4,14 @@ const toward = (x: number, z: number, tx: number, tz: number): number => Math.at
 
 const MINI = { x: -4.5, z: 1.5, yaw: Math.PI / 2 };
 
+export const COCKTAIL = { x: 0, z: -0.83, w: 1.24, d: 0.74, h: 0.42 };
+
 export const LAYOUT: Placement[] = [
   { prop: 'futon', x: -2.3, z: 0.5, yaw: 2.15 },
   { prop: 'futon', x: 2.3, z: 0.5, yaw: -2.15 },
   { prop: 'futon', x: -3.22, z: -1.7, yaw: 1.7 },
   { prop: 'futon', x: 3.22, z: -1.7, yaw: -1.7 },
-  { prop: 'ottoman', x: 0, z: -0.83, yaw: 0 },
+  { prop: 'cocktail', x: COCKTAIL.x, z: COCKTAIL.z, yaw: 0 },
   { prop: 'popcorn', x: -3.5, z: -0.02, yaw: 0.4 },
   { prop: 'champagne', x: 3.5, z: -0.02, yaw: -0.4 },
   { prop: 'bookshelf', x: 4.3, z: -1.95, yaw: -Math.PI / 2 },

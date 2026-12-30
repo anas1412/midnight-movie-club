@@ -1,5 +1,6 @@
 import { Pace } from '../../server/pace.js';
 import type { Table } from '../play/cards';
+import type { Dish, Spread } from '../play/spread';
 import type { DataConnection, MediaConnection, Peer } from 'peerjs';
 import { brokers, type Broker } from './broker';
 import { tellDirectory } from './directory';
@@ -50,6 +51,9 @@ export interface SessionEvents {
   notes(by: number, n: [number, number, number][]): void;
   play(by: number, move: number): void;
   table(table: Table): void;
+  lay(by: number, dish: Dish): void;
+  lift(by: number, id: number): void;
+  spread(spread: Spread): void;
   unshare(by: 'host' | 'somebody else'): void;
   changed(): void;
   opened(on: boolean): void;
@@ -425,6 +429,14 @@ export class Session {
     if (to === undefined) this.send({ t: 'table', table }); else void this.links.get(to)?.send({ t: 'table', table } satisfies Message);
   }
 
+  askLay({ what, which, left }: Dish): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'lay', dish: { what, which, left } }); }
+  askLift(id: number): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'lift', id }); }
+
+  showSpread(spread: Spread, to?: number): void {
+    if (!this.isHost) return;
+    if (to === undefined) this.send({ t: 'spread', spread }); else void this.links.get(to)?.send({ t: 'spread', spread } satisfies Message);
+  }
+
   startShare(stream: MediaStream): void {
     if (this.returning) { this.carried = stream; return; }
     if (!this.peer || !this.mayShare) return;
@@ -706,6 +718,8 @@ export class Session {
     else if (data.t === 'chat' && data.by === i) { if (!this.chats.takes(who)) return; this.on.chat(i, data.text); this.relay(data, i); }
     else if (data.t === 'notes' && data.by === i) { this.on.notes(i, data.n); this.relay(data, i); }
     else if (data.t === 'play') this.on.play(i, data.move);
+    else if (data.t === 'lay') this.on.lay(i, data.dish);
+    else if (data.t === 'lift') this.on.lift(i, data.id);
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
     else if (data.t === 'media' && data.by === i) { this.media.set(i, data.id); this.relay(data, i); this.tune(); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); this.relay(data, i); }
@@ -785,6 +799,7 @@ export class Session {
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'notes') { if (data.by !== this.me) this.on.notes(data.by, data.n); }
     else if (data.t === 'table') { if (this.me >= 0) this.on.table(data.table); }
+    else if (data.t === 'spread') { if (this.me >= 0) this.on.spread(data.spread); }
     else if (data.t === 'join' || data.t === 'leave') {
       this.expected.delete(data.i);
       if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); }

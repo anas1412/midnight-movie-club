@@ -1,4 +1,5 @@
 import { isTable, type Table } from '../play/cards';
+import { isDish, isId, isSpread, type Dish, type Spread } from '../play/spread';
 export interface GuestState {
   i: number;
   x: number; z: number; yaw: number;
@@ -15,7 +16,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 29;
+export const PROTOCOL = 30;
 
 export const NAME_LIMIT = 14;
 
@@ -79,6 +80,9 @@ export type Message =
   | { t: 'notes'; by: number; n: [number, number, number][] }
   | { t: 'play'; move: number }
   | { t: 'table'; table: Table }
+  | { t: 'lay'; dish: Dish }
+  | { t: 'lift'; id: number }
+  | { t: 'spread'; spread: Spread }
   | { t: 'channel'; i: number }
   | { t: 'lock'; on: boolean }
   | { t: 'open'; on: boolean }
@@ -152,6 +156,9 @@ export function isMessage(v: unknown): v is Message {
       && m.n.every((p) => Array.isArray(p) && p.length === 3 && num(p[0]) && Number.isInteger(p[0]) && p[0] >= 21 && p[0] <= 108 && some(p[1], 1) && some(p[2], 1000));
     case 'play': return index(m.move) && m.move >= 0 && m.move < 4;
     case 'table': return isTable(m.table);
+    case 'lay': return isDish(m.dish);
+    case 'lift': return isId(m.id);
+    case 'spread': return isSpread(m.spread);
     case 'cue': return some(m.mark, AGES) && typeof m.ok === 'boolean';
     case 'ping': return num(m.c);
     case 'pong': return num(m.c) && num(m.h);
