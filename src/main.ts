@@ -21,6 +21,7 @@ import { along, pathLength, wayIn, type Point } from './player/doorway';
 import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
+import { LAYER } from './render/layers';
 import { Sightlines } from './render/sightlines';
 import { quality } from './render/quality';
 import { affordable, middle, sharpness } from './render/sharpness';
@@ -106,6 +107,7 @@ const renderer = createRenderer(canvas, params.get('gl') === '1');
 await renderer.init();
 const scene = new Scene();
 const camera = new PerspectiveCamera(52, innerWidth / innerHeight, 0.08, 120);
+camera.layers.enable(LAYER.OWN);
 applyEnvironment(renderer, scene);
 
 const builder = new Builder();
@@ -1518,6 +1520,7 @@ addEventListener('keydown', (e) => {
 const leanFromQ = new Quaternion(), leanToQ = new Quaternion();
 const focus = new Vector3();
 const seatAt = new Vector3(), leanFrom = new Vector3(), leanAt = new Vector3(0, UP + SCREEN.y, -ROOM.halfDepth);
+const NEAR_EYES = 0.55;
 const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const frame = (dt: number, time: number): void => {
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
@@ -1572,7 +1575,7 @@ const frame = (dt: number, time: number): void => {
     if (dressing && !outfitter.over) dressing.spin += look.dx * 0.009;
     if (dressing && look.wheel) outfitter.turn(look.wheel > 0 ? 1 : -1);
     player.facing = dressing ? Math.PI / 2 - 0.35 + dressing.spin : pastimes.facing;
-    if (!dressing && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
+    if (!dressing && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, pastimes.step(look.wheel) ? 0 : look.wheel);
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);
       learnt.walk += Math.hypot(player.x - learnt.x, player.z - learnt.z);
@@ -1644,7 +1647,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && !walk && !street && !dressing && (view.inside || pastimes.eyes));
+    p.character.setOwnEyes(p === player && !walk && !street && !dressing && (pastimes.eyes || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.reading);
   }
 
   if (testCamera) {

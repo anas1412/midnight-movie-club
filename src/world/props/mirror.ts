@@ -108,6 +108,7 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
     const view = base.getVirtualCamera(camera);
     view.layers.mask = camera.layers.mask;
     view.layers.enable(LAYER.REFLECTED);
+    view.layers.disable(LAYER.OWN);
     return view;
   };
   return {

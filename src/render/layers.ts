@@ -1,6 +1,6 @@
 import type { Layers, Object3D } from 'three';
 
-export const LAYER = { SOLID: 0, STAND_IN: 2, SIGHT: 3, REFLECTED: 4 } as const;
+export const LAYER = { SOLID: 0, STAND_IN: 2, SIGHT: 3, REFLECTED: 4, OWN: 5 } as const;
 
 export function seeShapes(layers: Layers): void {
   layers.enable(LAYER.STAND_IN);

@@ -24,6 +24,7 @@ export interface Motion {
   gazeYaw: number;
   gazePitch: number;
   talking: number;
+  back?: boolean;
   tailLift?: number;
   touch?: Touch | null;
   jump?: number | null;
@@ -179,7 +180,7 @@ export class Animator {
     const run = this.run * walk;
     const step = spec.legs.step ?? 1, stride = step * lerp(0.12 + 0.07 * m.speed, 0.15 + 0.2 * (spec.legs.thigh + spec.legs.shin), run), duty = lerp(0.5, 0.38, run);
     const pace = (TAU * duty * m.speed) / (2 * stride);
-    this.phase = (this.phase + dt * pace) % TAU;
+    this.phase = (((this.phase + dt * pace * (m.back ? -1 : 1)) % TAU) + TAU) % TAU;
     if (jump !== null && jump < DOWN) {
       if (!j.air) this.lead = Math.cos(this.phase - Math.PI * (0.5 - duty)) >= 0 ? 1 : -1;
       else if (j.drift < 0) this.phase = (((Math.PI * (0.5 - duty) - (this.lead === 1 ? 0 : Math.PI) - (DOWN - jump) * pace) % TAU) + TAU) % TAU;

@@ -38,8 +38,8 @@ const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastim
 
 class Body {
   x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
-  character: { name: string; radius: number; height: number; group: { position: Vector3 } };
-  constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() } }; }
+  character: { name: string; radius: number; height: number; group: { position: Vector3 }; brow: number; anchor(v: Vector3): Vector3 };
+  constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() }, brow: 0.1, anchor: (v) => v.set(0, 1.1, 0) }; }
   interact(): void { this.got++; this.seat = null; }
   stepTo(to: unknown): void { this.steps.push(to); }
   eyes(v: Vector3): void { v.set(this.x, 1.5, this.z); }
@@ -227,6 +227,13 @@ describe('the piano', () => {
     click({ note: 64 }); expect([...h.keys.lit]).toEqual([64]); mouse('pointermove', { note: 65 }); expect([...h.keys.lit]).toEqual([65]); mouse('pointerup', null); expect(h.keys.lit.size).toBe(0);
     mouse('pointermove', { note: 65 }); expect(h.keys.lit.size).toBe(0); click({ key: 'Tab' }); expect(h.keys.book[0]).toBe(true); click({ song: 3 }); expect(h.keys.songs.at(-1)).toBe(3); grand.under = null;
   });
+  it('shows their own hands on the keys, or all of them from beside it, and a song starts with the second', async () => {
+    const from = new Vector3(), at = new Vector3(), close = (): boolean => { h.p.shot(from, at); expect(h.p.eyes).toBe(from.z < STOOL.z); return h.p.eyes; };
+    expect(close()).toBe(true); taps('ArrowDown'); expect(close()).toBe(false); expect(from.distanceTo(new Vector3(STOOL.x, 1, STOOL.z))).toBeGreaterThan(1.2); taps(key); expect(close()).toBe(false); taps('ArrowUp'); expect(close()).toBe(true);
+    await arrives(1); expect(close()).toBe(false); expect(h.p.step(-1)).toBe(true); expect(close()).toBe(true); expect(h.p.step(0)).toBe(true); expect(close()).toBe(true); h.p.step(1); expect(close()).toBe(false);
+    taps('Tab'); expect(close()).toBe(true); taps('Tab', 'Enter'); expect(close()).toBe(true); h.me.seat = null; h.go(0.05); expect(h.p.step(1)).toBe(false);
+  });
+  it('is seen from above the collar of a tall guest', () => { const from = new Vector3(), at = new Vector3(); h.p.shot(from, at); const { y, z } = from; h.me.character.anchor = (v) => v.set(0, 1.5, 0); h.me.character.brow = 0.24; h.p.shot(from, at); expect(from.y).toBeGreaterThan(y); expect(from.z).toBeLessThan(z); });
   it('is got ready as they come near', () => { const x = house(); x.me.x = STOOL.x + 9; x.go(0.05); expect(x.opened).toBe(0); x.me.x = STOOL.x + 1; x.me.z = STOOL.z; x.go(0.05); expect(x.opened).toBe(1); });
   it('is heard from the others too, a little late and in order', () => { h.p.hearNotes(1, [[60, 1, 0], [64, 1, 200], [60, 0, 300]]); expect(h.struck).toEqual([]); vi.advanceTimersByTime(100); expect(h.struck).toEqual([60]); vi.advanceTimersByTime(400); expect(h.struck).toEqual([60, 64]); expect(h.off).toBe(1); h.p.hearNotes(9, [[60, 1, 0]]); });
 });

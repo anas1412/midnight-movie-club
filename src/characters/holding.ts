@@ -65,12 +65,16 @@ export class Holder {
   private pinch: Grasp;
   private stoop: number;
   private out = 0;
+  private up = 0;
+  private seen: Vector3;
+  raised = false;
   private low: Arm = arm();
   onItem: (() => void) | null = null;
 
-  constructor(private spec: CharacterSpec, private rig: Rig, private root: Group, private mats: Materials) {
+  constructor(private spec: CharacterSpec, private rig: Rig, private root: Group, private mats: Materials, brow = 0.1) {
     this.reach = reachOf(spec, rig);
     this.mouth = mouthOf(spec, rig);
+    this.seen = rig.rest('head').clone().sub(rig.rest('chest')).setX(0.13).setZ(brow + 0.3 - rig.rest('chest').z);
     const hand = spec.paws.grip, k = this.size = min(1.5, max(1, hand.half / 0.042));
     this.stem = { tumbler: graspOf(hand, HELD.tumbler * k), coupe: graspOf(hand, HELD.coupe * k), cup: graspOf(hand, HELD.cup * k), demi: graspOf(hand, HELD.demi * k) };
     this.lever = graspOf(hand, 0.0135);
@@ -80,6 +84,7 @@ export class Holder {
 
   update(dt: number, want: Hold | null, seated: boolean): { k: number; g: Gesture; free: boolean } | null {
     this.t += dt;
+    this.up += ((this.raised ? 1 : 0) - this.up) * min(1, dt * 6);
     if (want && (!this.now || same(this.now, want) || this.weight === 0)) { this.now = want; this.weight = Math.min(1, this.weight + dt / EASE); }
     else { this.weight = max(0, this.weight - dt / EASE); if (this.weight === 0) this.now = null; }
     this.carry();
@@ -161,6 +166,8 @@ export class Holder {
       for (const [i, side] of [[0, 1], [1, -1]] as const) {
         const a = g.arms[i];
         a.palm.set(0, -1, 0.12).normalize(); a.fingers.set(-side * 0.08, -0.12, 1).normalize();
+        const curl = this.curl[i];
+        curl.fingers = 0.12 + 0.3 * h.down[i]; curl.tips = 0.5 + 0.25 * h.down[i]; a.grasp = curl;
         const far = KEYS.ahead - lean * (chest.y - hips.y), y = KEYS.y + 0.03 + r.thick + 0.035 * (1 - h.down[i]) - up;
         at.set(h.at[i], y * Math.cos(lean) + far * sin(lean), far * Math.cos(lean) - y * sin(lean));
         put(a, r, side, at, pole.set(side * 0.9, -0.6, -0.4));
@@ -171,10 +178,12 @@ export class Holder {
     return g;
   }
   private book = new Vector3();
+  private curl = [0, 1].map((): Grasp => ({ fingers: 0, tips: 0, thumb: new Vector3(0.7, -0.35, 0.6).normalize(), x: 0, y: 0 }));
 
   private rest(to: Vector3): Vector3 {
     const r = this.reach, y = r.belly + (r.shoulder.y - r.belly) * 0.34;
-    return to.set(r.shoulder.x * 0.8, y, r.front(y) + 0.13);
+    to.set(r.shoulder.x * 0.8, y, r.front(y) + 0.13);
+    return to.lerp(this.seen, this.up);
   }
   private offer(at: Vector3): void {
     const r = this.reach;

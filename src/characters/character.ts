@@ -1,4 +1,4 @@
-import { reflectedOnly } from '../render/layers';
+import { LAYER, reflectedOnly } from '../render/layers';
 import { Box3, Group, Mesh, MeshPhysicalMaterial, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
@@ -15,10 +15,12 @@ import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
 import { SILVER } from './tailoring/wear';
 import { Holder } from './holding';
+import { browOf, headless } from './own';
 import { putOn } from './worn';
 
 const UP = new Vector3(0, 1, 0);
 const FAR = 3;
+export const EYES = 0.17;
 
 export class Character {
   readonly group = new Group();
@@ -31,6 +33,7 @@ export class Character {
   readonly tailReach: number;
   readonly noseReach: number;
   readonly crown: number;
+  readonly brow: number;
   get height(): number { return this.rig.rest('head').y + this.crown; }
   stepped = false;
   private animator: Animator;
@@ -92,7 +95,8 @@ export class Character {
     const reach = reachOf(whole.geometry);
     for (const o of this.group.children) if (o instanceof SkinnedMesh) o.boundingSphere = reach;
     face.setBlink(0);
-    this.holder = new Holder(spec, this.rig, this.group, mats);
+    this.brow = browOf(this.rig, [built.skin, ...built.garments]);
+    this.holder = new Holder(spec, this.rig, this.group, mats, this.brow);
     this.holder.onItem = () => { if (this.unseen) reflectedOnly(this.group, true); };
     this.animator = new Animator(this.rig, spec, face, measureTail(spec, [built.skin, ...built.garments]), this.tailReach, this.holder);
     const tris = (g: { index: { count: number } | null }): number => (g.index ? g.index.count / 3 : 0);
@@ -123,6 +127,7 @@ export class Character {
   dispose(): void {
     this.group.removeFromParent();
     for (const { full, light } of this.detail) { full.dispose(); light.dispose(); }
+    for (const o of this.own?.bodies ?? []) o.geometry.dispose();
     this.group.traverse((o) => { if (o instanceof Mesh && o.geometry !== BUTTON) (o.geometry as BufferGeometry).dispose(); });
     this.rig.skeleton.dispose();
   }
@@ -136,10 +141,15 @@ export class Character {
   }
 
   private unseen = false;
-  setOwnEyes(on: boolean): void {
-    if (on === this.unseen) return;
-    this.unseen = on;
-    reflectedOnly(this.group, on);
+  private own: ReturnType<typeof headless> | null = null;
+  setOwnEyes(on: boolean, body = true): void {
+    const shown = on && body;
+    this.holder.raised = shown;
+    const hidden = on && !body;
+    if (hidden !== this.unseen) { this.unseen = hidden; reflectedOnly(this.group, hidden); }
+    if (shown) this.own ??= headless(this.group, this.rig);
+    for (const o of this.own?.bodies ?? []) if (shown !== (o.parent !== null)) { if (shown) this.group.add(o); else o.removeFromParent(); }
+    if (this.own && !hidden) for (const o of this.own.whole) if (o.layers.isEnabled(LAYER.REFLECTED) !== shown) { o.layers.toggle(LAYER.SOLID); o.layers.toggle(LAYER.REFLECTED); }
   }
 
   place(x: number, z: number, yaw: number, y = 0): void {
@@ -155,6 +165,6 @@ export class Character {
   }
 
   anchor(out: Vector3): Vector3 {
-    return out.set(this.group.position.x, this.group.position.y + this.rig.rest('head').y + 0.17 + this.lift, this.group.position.z);
+    return out.set(this.group.position.x, this.group.position.y + this.rig.rest('head').y + EYES + this.lift, this.group.position.z);
   }
 }
