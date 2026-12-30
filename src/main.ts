@@ -1,10 +1,12 @@
-import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
+import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, PointLight, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
 import { labelFor } from './core/keyboard-layout';
+import { Counter } from './play/counter';
+import { PriceTag } from './play/ticket';
 import { Outfitter } from './play/outfitter';
 import { offersFor, wornFrom } from './characters/catalogue';
-import { dressed, lookOf, RAILS, sameLook, tellLook, type Look } from './characters/wardrobe';
+import { allowed, dressed, lookOf, outfitOf, RAILS, sameLook, tellLook, type Look } from './characters/wardrobe';
 import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
@@ -80,6 +82,8 @@ import { loadPhotos } from './render/photos';
 import { boxAt, PANELLING, type Box } from './world/colliders';
 import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
+import { SHOP, SHOP_LAMP } from './world/shop';
+import { ShopStock } from './world/shop-stock';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings } from './world/props/fixtures';
 import { loadCarpets } from './world/props/carpets';
@@ -119,7 +123,7 @@ const baking = params.get('bakeLight') === '1';
 const streetPhoto = baking ? Promise.resolve({ street: new Texture(), parlour: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp', parlour: 'lightmaps/parlour.webp' });
 const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
 const CAST_NAMES = CAST.map((make) => make().name);
-const looksAtFirst = CAST_NAMES.map((name): Look => lookOf(settings.looks[name]));
+const looksAtFirst = CAST_NAMES.map((name): Look => allowed(lookOf(settings.looks[name]), settings.owned));
 const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, looksAtFirst[i], quality.bodyCell));
 
 const papers: { wall?: Texture } = {};
@@ -202,12 +206,13 @@ const LANTERN = 7, PORCH_LAMP = 3.2, MOON = 0.3;
 lights.hall.intensity = LANTERN;
 lights.porch.intensity = PORCH_LAMP;
 lights.moon.intensity = MOON;
+let shopOpen = 0;
 const lightTheNight = (dt: number, house: number): void => {
   doorOpen = clamp(doorOpen + (doorWanted ? dt / 1.1 : -dt / 1.3), 0, 1);
   door.setOpen(ease(doorOpen));
   indoors = camera.position.y > UP && camera.position.z < INNER ? 1 : smoothstep(FRONT + 0.4, INNER - 0.3, camera.position.z);
   upstairs = smoothstep(UP + 0.3, UP + 1.4, camera.position.y);
-  setAmbience({ house: Math.max(0, 0.3 + 0.7 * house), door: ease(doorOpen) });
+  setAmbience({ house: Math.max(0, 0.3 + 0.7 * house), door: ease(doorOpen), shop: smoothstep(0, 0.12, shopOpen) });
   outside.show(indoors < 0.999 || doorOpen > 0.001);
 };
 
@@ -300,10 +305,13 @@ if (baking) {
   room.fittings.attachBulbs();
   const gas = outside.attachLamps();
   scene.updateMatrixWorld();
+  const shopLamp = new PointLight(SHOP_LAMP.color, 0, SHOP_LAMP.reach, 2);
+  shopLamp.position.set(SHOP_LAMP.x, SHOP_LAMP.y, SHOP_LAMP.z);
+  hall.group.add(shopLamp);
   const bulbs = (f: Fittings): BakeLight[] => f.bulbs.map((b) => ({ ...b, shadow: false }));
-  const all = [lights.fill, ...lights.lamps, lights.porch, lights.moon, lights.hall, screen.spill, ...[...hall.fittings.bulbs, ...room.fittings.bulbs, ...gas].map((b) => b.light)];
+  const all = [lights.fill, ...lights.lamps, lights.porch, lights.moon, lights.hall, shopLamp, screen.spill, ...[...hall.fittings.bulbs, ...room.fittings.bulbs, ...gas].map((b) => b.light)];
   const sets: Record<RoomName, BakeLights> = {
-    hall: { all, fixed: [{ light: lights.hall, intensity: LANTERN }, ...bulbs(hall.fittings)], dimmable: [] },
+    hall: { all, fixed: [{ light: lights.hall, intensity: LANTERN }, { light: shopLamp, intensity: SHOP_LAMP.power }, ...bulbs(hall.fittings)], dimmable: [] },
     street: { all, fixed: [{ light: lights.moon, intensity: MOON }, { light: lights.porch, intensity: PORCH_LAMP }, ...gas], dimmable: [] },
     beyond: { all, fixed: gas, dimmable: [] },
     cinema: { all, fixed: [], dimmable: [...lights.lamps.map((light) => ({ light, intensity: LAMP_INTENSITY })), ...bulbs(room.fittings)] },
@@ -454,7 +462,7 @@ const free = (from: number, by: number): number => {
 
 let dressing: { from: number; asked: boolean; row: number; spin: number; locked: boolean } | null = null;
 const trying = new Map<number, Look>();
-const mine = (i: number): Look => lookOf(settings.looks[CAST_NAMES[i]]);
+const mine = (i: number): Look => allowed(lookOf(settings.looks[CAST_NAMES[i]]), settings.owned);
 const wears: Look[] = players.map((_, i) => mine(i));
 let tailor: Builder | null = null, tailorLeaves = 0;
 const making = new Set<number>();
@@ -518,7 +526,7 @@ const showDressing = (note = ''): void => {
   outfitter.show({
     guest: i, busy: dressing?.asked === true,
     guests: players.map((p, k) => ({ i: k, name: p.character.name, who: k !== dressing?.from && taken.has(k) ? `${nameOf(k)} is here` : '' })),
-    rails: RAILS.map((_, k) => { const offers = offersFor(i, k); return { offers, worn: wornFrom(offers, look, k) }; }),
+    rails: RAILS.map((_, k) => { const offers = offersFor(i, k, settings.owned); return { offers, worn: wornFrom(offers, look, k) }; }),
   }, note || (making.has(i) ? 'Changing' : 'Drag the guest to turn round'));
 };
 const stopDressing = (): void => {
@@ -531,6 +539,62 @@ const stopDressing = (): void => {
   window.clearTimeout(tailorLeaves);
   if (!making.size) tailorLeaves = window.setTimeout(() => { tailor?.close(); tailor = null; }, 30000);
   if (settings.guest !== player.character.name) { settings.guest = player.character.name; saveSettings(settings); void closet.goesAs(settings.guest); }
+};
+const stock = new ShopStock(mats, quality), priceTag = new PriceTag((action) => labelFor(input.bindings.primary(action), hud.currentLayout));
+scene.add(stock.group, priceTag.mesh);
+let shopSpin = 0;
+const counter = new Counter({
+  signedIn: () => purse.signedIn,
+  owns: (piece) => settings.owned.includes(piece),
+  buys: (piece) => purse.buys(piece),
+  tries: (piece) => {
+    const i = players.indexOf(player);
+    shopSpin = 0;
+    if (piece) trying.set(i, outfitOf(i, piece)); else trying.delete(i);
+    void redress(i, trying.get(i) ?? mine(i));
+  },
+  keeps: (piece) => {
+    const i = players.indexOf(player), look = outfitOf(i, piece);
+    trying.delete(i);
+    void closet.keep(CAST_NAMES[i], look);
+    void redress(i, look);
+  },
+  says: (line) => stock.says(line),
+  sold: () => { stock.pays(); sounds.noise('chips', player.character.group.position, 0.6); },
+});
+const porchLamp = { at: lights.porch.position.clone(), color: lights.porch.color.clone(), reach: lights.porch.distance };
+const shopLight = (on: boolean): void => {
+  const { porch } = lights;
+  if (on) porch.position.set(SHOP_LAMP.x, SHOP_LAMP.y, SHOP_LAMP.z); else porch.position.copy(porchLamp.at);
+  if (on) porch.color.set(SHOP_LAMP.color); else porch.color.copy(porchLamp.color);
+  porch.distance = on ? SHOP_LAMP.reach : porchLamp.reach;
+  porch.intensity = on ? SHOP_LAMP.power : PORCH_LAMP;
+};
+const atShop = (): boolean => level === hallLevel && Math.abs(player.x - SHOP.x) < SHOP.half + 0.1 && player.z > SHOP.near;
+const enterShop = (): void => {
+  player.standAt(SHOP.stand.x, SHOP.stand.z, 0);
+  view.yaw = Math.PI;
+  stock.show(counter.piece.id);
+  counter.enter();
+  sounds.noise('bell', SHOP.balls, 0.35);
+};
+const shopFrom = new Vector3(), shopAt = new Vector3(), shopEyes = new Vector3();
+const shopShot = (dt: number): boolean => {
+  if (!counter.open) return false;
+  const beside = camera.aspect >= 1, near = beside ? 1 : 1.5;
+  if (counter.on) { shopFrom.set(player.x - (beside ? 0.75 : 0.3), 1.25, Math.max(HALL.z0 + 0.25, player.z - 2.35 * near)); shopAt.set(player.x - (beside ? 0.42 : 0), beside ? 0.72 : 0.35, player.z); }
+  else { shopFrom.set(SHOP.x - 0.1, 1.3, 1.87 - (near - 1) * 0.6); shopAt.set(SHOP.x - (beside ? 0.36 : 0.1), beside ? 1.0 : 0.7, 3.4); }
+  const k = usingView < 0.02 ? 1 : damp(5, dt);
+  propShot.from.lerp(shopFrom, k); propShot.at.lerp(shopAt, k);
+  return true;
+};
+const shopTime = (dt: number): void => {
+  const was = shopOpen;
+  shopOpen = clamp(shopOpen + (counter.open ? dt / 0.9 : -dt / 0.8), 0, 1);
+  if (shopOpen !== was) { hall.openShop(ease(shopOpen)); if (!was || !shopOpen) shopLight(shopOpen > 0); }
+  stock.update(dt, shopOpen, player.eyes(shopEyes));
+  if (!dressing) hud.setWardrobe(counter.open);
+  priceTag.hold(camera, dt, counter.open ? counter.ticket : null);
 };
 const atDoor = (): boolean => level === hallLevel && Math.abs(player.x) < DOOR.w * 0.8 && player.z > INNER - 0.95;
 const atMirror = (): boolean => level === hallLevel && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
@@ -880,6 +944,7 @@ Object.assign(menuActions, {
   leave: () => {
     stopUsing();
     cancelDressing();
+    counter.leave();
     stopTuning();
     shareBox.close();
     if (share.active) share.stop();
@@ -945,7 +1010,14 @@ const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
 });
-const purse = new Purse((coins, gained) => hud.setCoins(coins, gained));
+const purse = new Purse((coins, gained) => hud.setCoins(coins, gained), undefined, (owned) => {
+  if (owned.length === settings.owned.length && owned.every((o) => settings.owned.includes(o))) return;
+  settings.owned = [...owned];
+  saveSettings(settings);
+  const i = players.indexOf(player);
+  void redress(i, trying.get(i) ?? mine(i));
+  if (dressing) showDressing();
+});
 account.onChange = (standing) => { hud.arrival.setStanding(standing, settings.nick); void closet.opens(standing.user); void purse.opens(standing.user); };
 void account.look();
 
@@ -1390,7 +1462,7 @@ document.addEventListener('pointerlockchange', () => {
   if (state.current !== 'room' || using || mouseFree || pastimes.mouse) return;
   window.setTimeout(() => {
     if (input.locked || state.current !== 'room' || using || pastimes.mouse || !document.hasFocus() || document.hidden) return;
-    cancelDressing(); stopTuning(); state.go('paused');
+    cancelDressing(); counter.leave(); stopTuning(); state.go('paused');
   }, 120);
 });
 const isEmote = (action: Action): action is Emote => (EMOTES as readonly string[]).includes(action);
@@ -1409,9 +1481,15 @@ const act = (action: Action): void => {
   if (shareBox.open && !['mic', 'chat', 'lock'].includes(action)) return;
   if (dressing && action === 'pause') { cancelDressing(); return; }
   if (action === 'mouse') { if (!dressing) toggleMouse(); return; }
+  if (counter.open && !['mic', 'chat', 'lock', 'music'].includes(action)) {
+    counter.act(action);
+    stock.show(counter.piece.id);
+    return;
+  }
   if (state.current === 'room' && !walk && !dressing && !tuning && !leanIn && pastimes.act(action, player.seatInReach())) return;
   if (action === 'pause') {
     cancelDressing();
+    counter.leave();
     stopTuning();
     if (state.current === 'room') { state.go('paused'); input.unlock(); }
     else if (state.current === 'paused') carryOn();
@@ -1442,6 +1520,7 @@ const act = (action: Action): void => {
     const prop = atProp();
     if (prop) startUsing(prop);
     else if (atMirror()) startDressing();
+    else if (atShop()) enterShop();
     else if (atDoor()) menuActions.leave();
     else if (atTv()) startTuning();
     else player.interact();
@@ -1573,11 +1652,12 @@ const frame = (dt: number, time: number): void => {
     const look = input.consumeLook();
     pastimes.update(dt);
     for (const name of comings.tick(dt)) hud.say(`${name} left`);
-    player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null || pastimes.still;
+    player.still = leanIn || shareBox.open || dressing !== null || counter.open || tuning || using !== null || pastimes.still;
+    if (counter.on) shopSpin += look.dx * 0.009;
     if (dressing && !outfitter.over) dressing.spin += look.dx * 0.009;
     if (dressing && look.wheel) outfitter.turn(look.wheel > 0 ? 1 : -1);
-    player.facing = dressing ? Math.PI / 2 - 0.35 + dressing.spin : pastimes.facing;
-    if (!dressing && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, pastimes.step(look.wheel) ? 0 : look.wheel);
+    player.facing = dressing ? Math.PI / 2 - 0.35 + dressing.spin : counter.open ? (counter.on ? Math.PI + 0.3 + shopSpin : 0) : pastimes.facing;
+    if (!dressing && !counter.open && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, pastimes.step(look.wheel) ? 0 : look.wheel);
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);
       learnt.walk += Math.hypot(player.x - learnt.x, player.z - learnt.z);
@@ -1607,7 +1687,7 @@ const frame = (dt: number, time: number): void => {
   }
   houses.watch(using === 'board' && plates.board.listing ? 'reading' : level === hallLevel && !walk && !street && Math.hypot(player.x - PROPS.board.x, player.z - PROPS.board.z) < 3.2 ? 'near' : 'away');
   for (const name of Object.keys(plates) as PropName[]) plates[name].update(dt, time);
-  const nearer = !using && !leanIn && (dressingShot(dt) || pastimes.shot(propShot.from, propShot.at));
+  const nearer = !using && !leanIn && (dressingShot(dt) || shopShot(dt) || pastimes.shot(propShot.from, propShot.at));
   usingView = lerp(usingView, using || nearer ? 1 : 0, damp(4, dt));
   if (usingView > 0.002 && !walk && !street) {
     const k = ease(usingView);
@@ -1649,7 +1729,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && !walk && !street && !dressing && (pastimes.eyes || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
+    p.character.setOwnEyes(p === player && !walk && !street && !dressing && !counter.on && (pastimes.eyes || counter.open || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
   }
 
   if (testCamera) {
@@ -1657,7 +1737,7 @@ const frame = (dt: number, time: number): void => {
     camera.lookAt(...testCamera.at);
   }
 
-  const idle = state.current === 'room' && !leanIn && !shareBox.open && !dressing && !tuning && !using && !pastimes.busy;
+  const idle = state.current === 'room' && !leanIn && !shareBox.open && !dressing && !counter.open && !tuning && !using && !pastimes.busy;
   const seat = idle ? player.seatInReach() : null;
   hud.setSeated(player.seat !== null);
   hud.setShow(showOn, share.own && share.active, reel !== null);
@@ -1669,12 +1749,14 @@ const frame = (dt: number, time: number): void => {
   if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest or clothes', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
+  else if (idle && atShop()) hud.setPrompt('Push the panel', seatAt.set(SHOP.balls.x, SHOP.balls.y + 0.1, SHOP.balls.z), camera);
   else if (idle && atTv()) hud.setPrompt('Change channel', seatAt.set(tvAt.x + Math.cos(tvAt.yaw) * 0.24 + Math.sin(tvAt.yaw) * 0.3, UP + 0.12, tvAt.z - Math.sin(tvAt.yaw) * 0.24 + Math.cos(tvAt.yaw) * 0.3), camera);
   else if (pastime) hud.setPrompt(pastime.text, pastime.at, camera);
   else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
   pastimes.place3d(camera, dt);
   outfitter.hold(camera, dt, dressing !== null);
+  shopTime(dt);
   camera.updateMatrixWorld();
   listen(time);
   hall.show((indoors > 0.001 || doorOpen > 0.001) && groundInView());
@@ -1759,6 +1841,7 @@ step = (dt, time) => {
     curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) curtain.remove(); });
     loaded.shown = Math.round(performance.now() - started);
     console.info('Loaded (ms):', loaded);
+    window.setTimeout(() => void fillShop(), 2000);
   };
   step = tryOut(() => { loaded.triedOut = Math.round(performance.now() - t0); step = settle; });
   frame(dt, time);
@@ -1775,6 +1858,10 @@ countVisit(() => {
   return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
 });
 setInterval(() => void purse.glance(session.online && session.me >= 0 && session.isPublic ? session.code : ''), 5000);
+const fillShop = async (): Promise<void> => {
+  const sewing = new Builder(1);
+  try { await stock.fill((what, cell) => sewing.stock(what, cell)); } catch (e) { console.warn('The shop is not stocked', e); } finally { sewing.close(); }
+};
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
 const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
@@ -1787,7 +1874,7 @@ Object.assign(window, {
     get using() { return using; },
     get tuning() { return tuning; },
     toTv: () => { player.standAt(TV_NEAR.x, TV_NEAR.z, tvAt.yaw + Math.PI); view.yaw = tvAt.yaw; },
-    pastimes,
+    pastimes, counter, purse, stock,
     use: (name: PropName) => startUsing(name),
     setLean: (on: boolean) => (leanIn = on),
     enter: () => stepInside(),

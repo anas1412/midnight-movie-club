@@ -1,4 +1,4 @@
-import { cameWith, nameOf, offered, RAILS, type Look } from './wardrobe';
+import { cameWith, nameOf, offered, RAILS, type Look, type Owned } from './wardrobe';
 
 export const HUES = { black: 'Black', grey: 'Grey', pale: 'White and cream', brown: 'Brown', red: 'Red and plum', green: 'Green', blue: 'Blue', metal: 'Gold and silver' } as const;
 export type Hue = keyof typeof HUES;
@@ -7,14 +7,15 @@ type Card = readonly [kind: string, hue: Hue | ''];
 const CARDS: readonly Record<string, Card>[] = [
   {
     'Bare head': ['', ''], 'Blue ribbon': ['Ribbons', 'blue'],
-    'Brown fedora': ['Fedoras', 'brown'], 'Black fedora': ['Fedoras', 'black'], 'Cream fedora': ['Fedoras', 'pale'],
-    'Bowler': ['Formal', 'black'], 'Top hat': ['Formal', 'black'], 'Flat cap': ['Caps', 'brown'], 'Officer cap': ['Caps', 'blue'],
+    'Brown fedora': ['Fedoras', 'brown'], 'Black fedora': ['Fedoras', 'black'], 'Cream fedora': ['Fedoras', 'pale'], 'Gold fedora': ['Fedoras', 'metal'],
+    'Bowler': ['Formal', 'black'], 'Top hat': ['Formal', 'black'], 'Crimson top hat': ['Formal', 'red'], 'Flat cap': ['Caps', 'brown'], 'Officer cap': ['Caps', 'blue'],
     'Fez': ['Berets and fez', 'red'], 'Black beret': ['Berets and fez', 'black'], 'Red beret': ['Berets and fez', 'red'],
   },
   {
     'Trench coat': ['Coats', 'brown'], 'Officer coat and cape': ['Coats', 'blue'],
     'Tweed suit': ['Suits', 'brown'], 'Waistcoat and tie': ['Suits', 'red'], 'Mourning coat': ['Suits', 'black'],
     'White dinner jacket': ['Evening', 'pale'], 'Smoking jacket': ['Evening', 'green'], 'Velvet and gold': ['Evening', 'blue'],
+    'Ringmaster': ['Evening', 'red'], 'Phantom': ['Evening', 'black'], 'Opening Night': ['Evening', 'green'], 'Opening Night in trousers': ['Evening', 'green'], 'Golden Reel': ['Evening', 'metal'],
     'Pullover and skirt': ['Knitwear', 'blue'], 'Pullover and trousers': ['Knitwear', 'blue'], 'Roll-neck and long skirt': ['Knitwear', 'pale'], 'Roll-neck and trousers': ['Knitwear', 'pale'],
   },
   {
@@ -25,7 +26,7 @@ const CARDS: readonly Record<string, Card>[] = [
     'Bare feet': ['', ''], 'Brown lace-ups': ['Lace-ups', 'brown'], 'Black lace-ups': ['Lace-ups', 'black'], 'Tan lace-ups': ['Lace-ups', 'brown'],
     'Work boots': ['Boots', 'brown'], 'Black boots': ['Boots', 'black'],
     'Black patent': ['Evening', 'black'], 'Midnight patent': ['Evening', 'blue'], 'Velvet slippers': ['Evening', 'red'],
-    'Brown strap shoes': ['Straps and heels', 'brown'], 'Plum heels': ['Straps and heels', 'red'],
+    'Brown strap shoes': ['Straps and heels', 'brown'], 'Plum heels': ['Straps and heels', 'red'], 'Gold heels': ['Straps and heels', 'metal'],
   },
   {
     'Nothing': ['', ''], 'Spectacles': ['Glasses', 'metal'], 'Horn-rimmed glasses': ['Glasses', 'brown'], 'Smoked glasses': ['Glasses', 'black'], 'Pince-nez': ['Glasses', 'metal'], 'Monocle': ['Glasses', 'metal'],
@@ -40,8 +41,8 @@ export const KINDS: readonly (readonly string[])[] = CARDS.map((rail) => [...new
 export const pictureOf = (rail: number, name: string): string => `${RAILS[rail]}-${name}`.toLowerCase().replaceAll(' ', '-');
 export const PICTURED: readonly { rail: number; name: string; picture: string }[] = CARDS.flatMap((cards, rail) => Object.entries(cards).flatMap(([name, [kind]]) => (kind ? [{ rail, name, picture: pictureOf(rail, name) }] : [])));
 
-export function offersFor(i: number, rail: number): Offer[] {
-  return offered(i, rail).map((n) => {
+export function offersFor(i: number, rail: number, owned: Owned = []): Offer[] {
+  return offered(i, rail, owned).map((n) => {
     const name = n ? nameOf(i, rail, n) : cameWith(i, rail), [kind, hue] = CARDS[rail][name];
     return { n, name, came: !n, kind, hue, picture: kind && pictureOf(rail, name) };
   });

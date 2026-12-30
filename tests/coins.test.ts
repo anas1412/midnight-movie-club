@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler from '../api/coins.mjs';
 import { seal, USER_COOKIE } from '../api/_user.mjs';
 import { EVERY, Purse } from '../src/net/purse';
+import { PRICES } from '../server/pieces.js';
 import { FakeD1, only } from './fake-worker';
 // @ts-expect-error
 import server from '../server/coins.js';
@@ -61,7 +62,46 @@ describe('staying in a public room', () => {
   });
   it('keeps the coins of two people apart', async () => {
     await stay(); await stay(0, BOB.id); await stay(2 * MINUTE); expect(await stay(MINUTE, BOB.id)).toBe(3);
-    expect(await (await worker('/look', { who: EDNA.id })).json()).toEqual({ coins: 2 });
+    expect(await (await worker('/look', { who: EDNA.id })).json()).toEqual({ coins: 2, owned: [] });
+  });
+});
+
+describe('the shop under the stairs', () => {
+  interface Bag { coins: number; owned: string[] }
+  const buy = async (piece: unknown, who = EDNA.id): Promise<Bag> => (await worker('/buy', { who, piece })).json() as Promise<Bag>;
+  const saved = (coins: number, who = EDNA.id): void => { d1.db.exec(`INSERT INTO purses (door, coins, seen, day, today) VALUES ('${who}', ${coins}, 0, 0, 0)`); };
+  it('takes the price it asks, once, and remembers whose it is', async () => {
+    saved(2800);
+    expect(await buy('ringmaster')).toEqual({ coins: 1600, owned: ['ringmaster'] }); expect(await buy('ringmaster')).toEqual({ coins: 1600, owned: ['ringmaster'] });
+    const now = await buy('phantom'); expect(now.coins).toBe(100); expect(now.owned.sort()).toEqual(['phantom', 'ringmaster']);
+    expect(await (await worker('/look', { who: BOB.id })).json()).toEqual({ coins: 0, owned: [] });
+  });
+  it('sells nothing to whoever is a coin short, or has never earned one', async () => {
+    saved(PRICES.phantom - 1); expect(await buy('phantom')).toEqual({ coins: PRICES.phantom - 1, owned: [] }); expect(await buy('golden-reel', BOB.id)).toEqual({ coins: 0, owned: [] });
+  });
+  it('sells for the last coin', async () => { saved(PRICES.phantom); expect(await buy('phantom')).toEqual({ coins: 0, owned: ['phantom'] }); });
+  it('never takes a purse below nothing, however fast somebody pays', async () => {
+    saved(2000); await Promise.all(['ringmaster', 'opening-night', 'golden-reel', 'phantom', 'ringmaster'].map((p) => buy(p)));
+    const { coins, owned } = await buy('ringmaster'); expect(owned).toHaveLength(1); expect(coins).toBe(2000 - PRICES[owned[0] as keyof typeof PRICES]);
+  });
+  it('has nothing that is not on its list', async () => { saved(9000); for (const piece of ['crown', 'toString', '', null, 7]) expect(await buy(piece)).toEqual({ coins: 9000, owned: [] }); });
+  it('leaves what is earned afterwards on top of what was left', async () => { saved(1200); await stay(); await buy('ringmaster'); expect(await stay(2 * MINUTE)).toBe(2); });
+  it('is paid from the site only by whoever is signed in, and only for what it sells', async () => {
+    saved(1200); const ask = (body: unknown, headers = {}): ReturnType<typeof site> => site({ method: 'POST', body, headers }), good = { who: EDNA.id, piece: 'ringmaster' };
+    for (const piece of ['crown', 'toString', 7, null]) expect((await ask({ ...good, piece })).code, String(piece)).toBe(400);
+    expect((await ask(good, { origin: 'https://evil.test' })).code).toBe(403); expect((await ask({ ...good, who: BOB.id })).code).toBe(409);
+    signIn(null); expect((await ask(good)).code).toBe(401); signIn(EDNA);
+    expect(await ask(good)).toEqual({ code: 200, data: { who: EDNA.id, coins: 0, owned: ['ringmaster'] } });
+  });
+  it('tells the purse whether it was sold, was too dear, or nobody answered', async () => {
+    const owned: string[][] = [], purse = new Purse(() => {}, () => 0, (o) => { owned.push([...o]); });
+    saved(1200); await purse.opens(EDNA); expect(owned).toEqual([[]]);
+    d1.broken = true; expect(await purse.buys('ringmaster')).toBe('no answer'); d1.broken = false;
+    expect(await purse.buys('ringmaster')).toBe('sold'); expect(purse.coins).toBe(0); expect(owned.at(-1)).toEqual(['ringmaster']); expect(await purse.buys('phantom')).toBe('short');
+  });
+  it('is not forgotten when an older answer comes in late', async () => {
+    const owned: string[][] = [], purse = new Purse(() => {}, () => 0, (o) => { owned.push([...o]); });
+    saved(1200); await purse.opens(EDNA); await Promise.all([purse.glance(ROOM), purse.buys('ringmaster')]); expect(owned.at(-1)).toEqual(['ringmaster']);
   });
 });
 

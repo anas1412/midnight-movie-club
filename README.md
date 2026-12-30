@@ -97,7 +97,9 @@ Without them, or when the database does not answer, clothes stay in the browser 
 
 ## Coins
 
-Whoever is signed in earns a coin for each minute in a public room, up to 180 a day (days begin at midnight UTC), alone or not, and sees them in the top right corner. Private rooms earn nothing. There is nothing to spend them on yet, and they cannot be bought.
+Whoever is signed in earns a coin for each minute in a public room, up to 180 a day (days begin at midnight UTC), alone or not, and sees them in the top right corner. Private rooms earn nothing. They cannot be bought.
+
+They are spent in the shop under the hall stairs, behind the panel with three brass balls. It sells four outfits, which anybody may try on. The prices are in `server/pieces.js`, which the page and the Worker share, and only the Worker's count: it takes the coins and writes down the owner in one step, in the table `bought`. What somebody has left is what they earned (`purses.coins`) minus what they paid (`bought.paid`). A new piece needs a price there, its clothes in `src/characters/pieces.ts`, a line for the shopkeeper in `src/play/counter.ts` and its pictures; deploy the Worker as well.
 
 The page tells `api/coins.mjs` every two minutes which public room it is in. That asks a Cloudflare Worker of its own, `server/coins.js`, which asks the broker whether the room is really on the list, counts the time by its own clock, and keeps the coins in a D1 database. One person earns once, however many pages they have open. The server knows that the room is public, not that the player is truly in it. It is set up once, from `server/`:
 
@@ -107,7 +109,7 @@ The page tells `api/coins.mjs` every two minutes which public room it is in. Tha
 4. `npx wrangler secret put COINS_SECRET -c coins.jsonc`, a long random string.
 5. On Vercel, put the same string in `COINS_SECRET` and the address from step 3 in `COINS_SERVER`, and redeploy.
 
-Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'"`.
+Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'; DELETE FROM bought WHERE door = 'google:123'"`.
 
 ## Feedback
 

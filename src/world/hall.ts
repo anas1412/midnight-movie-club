@@ -21,8 +21,9 @@ import { DESK, hallLantern, lectern, phoneCard } from './props/entry';
 import { houseBoard } from './props/houseboard';
 import { phoneTable } from './props/phone';
 import { flight, turning } from './props/staircase';
-import { cupboard, flightSide } from './props/spandrel';
+import { flightSide } from './props/spandrel';
 import { banister, place, wall } from './room';
+import { endWall, shopFront, shopInside } from './shop';
 
 export const HALL_BOUNDS: Bounds = {
   halfWidth: (HALL.x1 - HALL.x0) / 2, halfDepth: (HALL.z1 - HALL.z0) / 2, height: HALL.height,
@@ -63,6 +64,7 @@ export interface Hall {
   faces: Record<PropName, Object3D>;
   fittings: Fittings;
   games: GamesRoom;
+  openShop(open: number): void;
   show(shown: boolean): void;
 }
 
@@ -85,7 +87,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   carpet(group, carpets, LAID.hall.which, LAID.hall.width, LAID.hall);
 
   const boxes: Box[] = [], seats: Seat[] = [];
-  stairs(mats, group, boxes);
+  const openShop = stairs(mats, group, boxes);
 
   const mirror = pierGlass(mats, quality.mirror);
   mirror.object.position.set(MIRROR.x, 0, MIRROR.z);
@@ -113,7 +115,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   const tall = clock(mats);
   place(tall, CLOCK.x, CLOCK.z, CLOCK.yaw, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
-  place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: 0.27, z1: 0.27 } }), 3.15, 2.65, 0, { group, boxes, seats });
+  place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: 0.27, z1: 0.27 } }), 3.2, 1.75, 0, { group, boxes, seats });
   const parlour = buildParlour(mats, group, boxes, seats, carpets, seenInside), games = buildGames(mats, group, boxes, seats, carpets);
 
   const hang = new Group();
@@ -151,7 +153,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   mergeStatic(group);
   for (const face of [houses, ...Object.values(faces)]) group.add(face);
   return {
-    group, boxes, seats, mirror, faces, fittings: lit, games, show: shower(group),
+    group, boxes, seats, mirror, faces, fittings: lit, games, openShop, show: shower(group),
     tick(seconds) { parlour.burn(seconds); tall.tick(new Date(), seconds); games.tick(seconds); },
   };
 }
@@ -165,7 +167,7 @@ function face(x: number, y: number, z: number, scale: number, tilt = 0): Group {
   return f;
 }
 
-function stairs(mats: Materials, g: Group, boxes: Box[]): void {
+function stairs(mats: Materials, g: Group, boxes: Box[]): (open: number) => void {
   const { first, landing, second, steps } = STAIRS;
   const rise = UP / 2 / steps;
   const tread = mats.wood(PALETTE.oak, 0.8), side = mats.wood(PALETTE.walnut), wide = first.x1 - first.x0;
@@ -174,7 +176,7 @@ function stairs(mats: Materials, g: Group, boxes: Box[]): void {
   up.position.set(xa, 0, first.z0);
   on.position.set(second.x0, landing.y, zb); on.rotation.y = -Math.PI / 2;
   flight(mats, up, steps, rise, goingA, wide);
-  flight(mats, on, steps, rise, goingB, second.z1 - second.z0, -landing.y);
+  flight(mats, on, steps, rise, goingB, second.z1 - second.z0, -landing.y, true);
   g.add(up, on);
   add(g, new BoxGeometry(landing.x1 - landing.x0, landing.y, landing.z1 - landing.z0).translate((landing.x0 + landing.x1) / 2, landing.y / 2, (landing.z0 + landing.z1) / 2), side);
   add(g, rbox(landing.x1 - landing.x0 + 0.02, 0.03, landing.z1 - landing.z0 + 0.02, 0.008), tread, { x: (landing.x0 + landing.x1) / 2, y: landing.y - 0.012, z: (landing.z0 + landing.z1) / 2 });
@@ -184,11 +186,13 @@ function stairs(mats: Materials, g: Group, boxes: Box[]): void {
   side2.position.set(second.x0, 0, second.z0); side2.rotation.y = Math.PI;
   end.position.set(second.x1, 0, second.z0); end.rotation.y = -Math.PI / 2;
   flightSide(mats, side1, first.z1 - first.z0, 0, landing.y);
-  flightSide(mats, side2, second.x0 - second.x1, landing.y, UP, HALL.height);
-  cupboard(mats, end, second.z1 - second.z0, HALL.height);
+  const openShop = shopFront(mats, side2);
+  shopInside(mats, g);
+  endWall(mats, end, second.z1 - second.z0, HALL.height);
   g.add(side1, side2, end);
   banister(mats, g, first.x0 + 0.04, first.z0 + 0.1, first.x0 + 0.04, first.z1, rise, landing.y);
   banister(mats, g, second.x0, second.z0 + 0.04, second.x1 + 0.1, second.z0 + 0.04, landing.y, UP);
   boxes.push(boxAt((first.x0 + first.x1) / 2, (first.z0 + landing.z1) / 2, first.x1 - first.x0, landing.z1 - first.z0, UP));
   boxes.push(boxAt((second.x1 + second.x0) / 2, (second.z0 + second.z1) / 2, second.x0 - second.x1, second.z1 - second.z0, UP));
+  return openShop;
 }

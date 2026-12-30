@@ -7,7 +7,8 @@ import { lighterReady } from '../src/characters/lighter';
 import { Rig } from '../src/characters/rig';
 import { CAME_AS, dressed, isLook, nameOf, RAILS, offered, type Look } from '../src/characters/wardrobe';
 import { fitFor } from '../src/characters/cast/extras';
-import { cameWith, EXTRAS, lookOf, tellLook } from '../src/characters/wardrobe';
+import { PIECES } from '../src/characters/pieces';
+import { allowed, cameWith, EXTRAS, lookOf, outfitOf, tellLook } from '../src/characters/wardrobe';
 import { isMessage } from '../src/net/protocol';
 
 const names = CAST.map((make) => make().name);
@@ -25,7 +26,7 @@ describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror'
 
   it('keeps their own figure, and has a bone for all that hangs', () => {
     const own = dressed(i);
-    for (let c = 1; c <= CAST.length; c++) {
+    for (let c = 1; c <= CAST.length + PIECES.length; c++) {
       const s = dressed(i, [0, c, 0, 0, 0]), rig = new Rig(s.bones);
       expect(s.wear.bust).toBe(own.wear.bust);
       expect(s.wear.shoes).toEqual(own.wear.shoes); expect(s.wear.gloves).toEqual(own.wear.gloves);
@@ -67,6 +68,25 @@ it('builds the same guest with what is on the bench as from nothing, and nothing
     });
   }
 }, 40000);
+
+describe.each(PIECES.map((p) => [p.name, p] as const))('the shop\u2019s %s', (_name, piece) => {
+  it('fits every guest, with the hat, gloves and shoes that go with it', () => {
+    names.forEach((name, i) => {
+      const look = outfitOf(i, piece), she = name === 'Rabbit' || name === 'Cat', { wear } = dressed(i, look), says = (rail: number): string => (look[rail] ? nameOf(i, rail, look[rail]) : cameWith(i, rail));
+      expect(isLook(look), name).toBe(true); expect(says(1)).toContain(piece.name); expect(!!wear.cape, name).toBe(piece.id === 'phantom'); expect(!!wear.skirt, name).toBe(she && piece.id === 'opening-night');
+      if (piece.hat) expect(says(0), name).toBe(piece.hat); expect(says(2), name).toBe(piece.gloves);
+      if (she || piece.id !== 'opening-night') expect(says(3), name).toBe(piece.shoes); else expect(wear.shoes).toEqual(dressed(i).wear.shoes);
+    });
+  });
+  it('is worn by nobody who has not paid, and leaves the rest of what they had on', () => {
+    names.forEach((_, i) => {
+      const look = outfitOf(i, piece); expect(allowed(look, [piece.id])).toEqual(look);
+      const bare = allowed(look, PIECES.filter((p) => p !== piece).map((p) => p.id)); expect(bare[1]).toBe(0); expect(bare[2]).toBe(look[2]);
+    });
+  });
+});
+
+it('takes from nobody what the house gives', () => { for (const look of [[10, 10, 9, 11, 11], [1, 1, 1, 1, 1], CAME_AS] as Look[]) expect(allowed(look, [])).toEqual(look); });
 
 describe.each(names.map((name, i) => [name, i] as const))('women\u2019s clothes on the %s', (name, i) => {
   const she = name === 'Rabbit' || name === 'Cat';

@@ -120,18 +120,19 @@ const bowler = (spec: CharacterSpec): Hat => {
   };
 };
 
-const topper = (spec: CharacterSpec): Hat => {
+const topperIn = (color: number, band: number) => (spec: CharacterSpec): Hat => {
   const { cut, fit } = rest(spec, (_, c) => c * 1.42), w = Math.max(1.12, narrowest(cut)), high = 0.08 + fit.rx * 0.75;
   return {
     mask: pressed(fit, fit.rx * (w - 1), 0),
     put: (rig, mats) => {
-      const { head, h } = at(rig), hat = seat(head, h, fit), silk = new MeshPhysicalMaterial({ color: 0x101014, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+      const { head, h } = at(rig), hat = seat(head, h, fit), silk = new MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.3 });
       oval(hat, fit, [...rim(w), [0.985, high * 0.3], [0.97, high * 0.55], [1, high * 0.85], [1.04, high - 0.003], [1.025, high], [0.6, high + 0.001], [0, high + 0.001]], silk);
-      oval(hat, fit, [[1.024, 0.011], [1.01, 0.024], [1.003, 0.038]], mats.felt(0x0c0c0e));
+      oval(hat, fit, [[1.024, 0.011], [1.01, 0.024], [1.003, 0.038]], mats.felt(band));
       return hat;
     },
   };
 };
+const topper = topperIn(0x101014, 0x0c0c0e);
 
 function starred(R: number, tips: number, inner: number): BufferGeometry {
   const n = tips * 2, g = new BufferGeometry(), at = (i: number): [number, number, number] => { const a = (i / n) * Math.PI * 2, r = i % 2 ? R * inner : R; return [Math.sin(a) * r, Math.cos(a) * r, 0]; };
@@ -172,5 +173,6 @@ export const HATS: readonly { name: string; make: (spec: CharacterSpec) => Hat }
   { name: 'Fez', make: fez }, { name: 'Black beret', make: round(0x17151a) }, { name: 'Red beret', make: round(0x8e1f2a) },
   { name: 'Flat cap', make: cap(0x8a7550) }, { name: 'Bowler', make: bowler }, { name: 'Top hat', make: topper },
   { name: 'Officer cap', make: officer(0x1a2136, 0x0f1220) },
+  { name: 'Crimson top hat', make: topperIn(0x42070f, 0x121014) }, { name: 'Gold fedora', make: soft(0xb98a2e, 0x17161a) },
 ];
 export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora', Penguin: 'Officer cap' };

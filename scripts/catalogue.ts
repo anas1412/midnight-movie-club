@@ -1,5 +1,6 @@
 import { Box3, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshPhysicalMaterial, PerspectiveCamera, PMREMGenerator, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { buildCharacter } from '../src/characters/body';
+import { PIECES } from '../src/characters/pieces';
 import { CAST } from '../src/characters/cast';
 import { onFace } from '../src/characters/cast/extras';
 import { HATS } from '../src/characters/cast/millinery';
@@ -19,6 +20,7 @@ import { createRenderer } from '../src/render/renderer';
 import { loadWallpaper } from '../src/world/props/wallpaper';
 
 const SIZE = 640, SMALL = 288, CELL = 0.012;
+const EVERY_PIECE = PIECES.map((p) => p.id);
 const canvas = document.querySelector('canvas')!, renderer = createRenderer(canvas, true);
 await renderer.init();
 await lighterReady;
@@ -56,9 +58,9 @@ function sewn(spec: CharacterSpec, wear: Wear): Object3D {
 }
 
 function thing(rail: number, name: string): Object3D {
-  const host = names.findIndex((_, i) => offered(i, rail).some((n) => n && nameOf(i, rail, n) === name)), own = names.findIndex((_, i) => cameWith(i, rail) === name);
-  const i = rail === 1 ? who(/skirt/.test(name) ? 'Cat' : 'Fox') : rail === 3 && own >= 0 ? own : rail === 4 && name !== 'String of pearls' ? who('Fox') : host >= 0 ? host : own;
-  const n = offered(i, rail).find((k) => (k ? nameOf(i, rail, k) : cameWith(i, rail)) === name)!, look = CAME_AS.map((_, r) => (r === rail ? n : 0)) as unknown as Look, spec = dressed(i, look), rig = new Rig(spec.bones);
+  const host = names.findIndex((_, i) => offered(i, rail, EVERY_PIECE).some((n) => n && nameOf(i, rail, n) === name)), own = names.findIndex((_, i) => cameWith(i, rail) === name);
+  const i = rail === 1 ? who(/skirt|Night$/.test(name) ? 'Cat' : 'Fox') : rail === 3 && own >= 0 ? own : rail === 4 && name !== 'String of pearls' ? who('Fox') : host >= 0 ? host : own;
+  const n = offered(i, rail, EVERY_PIECE).find((k) => (k ? nameOf(i, rail, k) : cameWith(i, rail)) === name)!, look = CAME_AS.map((_, r) => (r === rail ? n : 0)) as unknown as Look, spec = dressed(i, look), rig = new Rig(spec.bones);
   if (rail === 0) {
     const hat = HATS.find((h) => h.name === name);
     if (hat) return hat.make(dressed(who('Raccoon'))).put(rig, mats);

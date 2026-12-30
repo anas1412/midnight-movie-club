@@ -36,6 +36,7 @@ export const BOOKS: readonly Book[] = [
       '# Your coins',
       'The house pays its guests for their company: a coin for every minute you stay while the door is open to everyone. Behind a private door it pays nothing.',
       'After three hours, which is 180 coins, the purse is shut until the next day. The house is generous. It is not a fool.',
+      'What they buy is not in this book. Ask whoever keeps the panel under the stairs. Look for three brass balls.',
       '# The mirror',
       'In the hall, by the front door. It changes who you are, and what you have on. Hats, coats, gloves and shoes are cut to fit whoever puts them on.',
       '# One rule',

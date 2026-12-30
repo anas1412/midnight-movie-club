@@ -1,5 +1,6 @@
 import { Bench, buildCharacter } from '../characters/body';
 import { dressed } from '../characters/wardrobe';
+import { stockSpec } from '../characters/stock';
 import { lighterReady } from '../characters/lighter';
 import { Rig } from '../characters/rig';
 import { packCharacter } from '../characters/transfer';
@@ -34,6 +35,9 @@ async function run(job: BuildJob | 'close'): Promise<void> {
   if (job.kind === 'texture') {
     const baked = await made(`texture:${job.name}`, () => TEXTURES[job.name]());
     post({ id: job.id, kind: 'texture', baked }, buffersIn(baked));
+  } else if (job.kind === 'stock') {
+    const built = await made(`stock:${job.what}:${job.cell}`, () => { const spec = stockSpec(job.what); return packCharacter(buildCharacter(spec, new Rig(spec.bones), job.cell)).packed; });
+    post({ id: job.id, kind: 'stock', built }, buffersIn(built));
   } else {
     const built = await made(`guest:${job.index}:${job.look.join('.')}:${job.cell}`, () => {
       const spec = dressed(job.index, job.look);

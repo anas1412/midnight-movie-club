@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CAST } from '../src/characters/cast';
 import { HUES, KINDS, offersFor, PICTURED, wornFrom } from '../src/characters/catalogue';
+import { PIECES } from '../src/characters/pieces';
 import { CAME_AS, dressed, RAILS, type Look } from '../src/characters/wardrobe';
 import { nearest } from '../src/play/nearest';
 import { EVERYTHING, GUESTS, HIGH, layOut, PER_PAGE, placeAfter, TABS, WIDE, type Place, type Spot, type Stock } from '../src/play/outfitter-pages';
 
 const printed = Object.keys(import.meta.glob('../public/catalogue/*')).map((path) => path.split('/').pop()!.replace('.webp', ''));
 const names = CAST.map((make) => make().name);
-const stockOf = (i: number, look: Look = CAME_AS, more: Partial<Stock> = {}): Stock => ({
+const EVERY_PIECE = PIECES.map((p) => p.id);
+const stockOf = (i: number, look: Look = CAME_AS, more: Partial<Stock> = {}, owned: readonly string[] = []): Stock => ({
   guest: i, busy: false, guests: names.map((name, k) => ({ i: k, name, who: '' })),
-  rails: RAILS.map((_, rail) => { const offers = offersFor(i, rail); return { offers, worn: wornFrom(offers, look, rail) }; }), ...more,
+  rails: RAILS.map((_, rail) => { const offers = offersFor(i, rail, owned); return { offers, worn: wornFrom(offers, look, rail) }; }), ...more,
 });
 const START: Place = { tab: EVERYTHING, kind: '', hue: '', spread: 0 };
 const wide = (text: string): number => text.length * 16;
@@ -19,7 +21,7 @@ const page = (stock: Stock, place: Partial<Place>) => layOut(stock, { ...START, 
 describe.each(names.map((name, i) => [name, i] as const))('the catalogue for the %s', (_name, i) => {
   it('has a type, a colour and a picture for all there is to wear', () => {
     RAILS.forEach((_, rail) => {
-      for (const o of offersFor(i, rail)) {
+      for (const o of offersFor(i, rail, EVERY_PIECE)) {
         if (!o.kind) { expect(['Bare head', 'Bare hands', 'Bare feet', 'Nothing']).toContain(o.name); continue; }
         expect(KINDS[rail], o.name).toContain(o.kind);
         expect(HUES[o.hue as keyof typeof HUES], o.name).toBeTruthy();
@@ -35,15 +37,17 @@ describe.each(names.map((name, i) => [name, i] as const))('the catalogue for the
   });
 
   it('leaves nothing out from cover to cover, and prints nothing twice', () => {
-    const stock = stockOf(i), seen: string[] = [], { of } = page(stock, {});
-    for (let spread = 0; spread < of; spread++) seen.push(...goods(page(stock, { spread }).spots).map((s) => s.id));
-    expect(new Set(seen).size).toBe(seen.length);
-    expect(seen.length).toBe(stock.rails.reduce((n, r) => n + r.offers.length, 0));
+    for (const owned of [[], EVERY_PIECE]) {
+      const stock = stockOf(i, CAME_AS, {}, owned), seen: string[] = [], { of } = page(stock, {});
+      for (let spread = 0; spread < of; spread++) seen.push(...goods(page(stock, { spread }).spots).map((s) => s.id));
+      expect(new Set(seen).size).toBe(seen.length);
+      expect(seen.length).toBe(stock.rails.reduce((n, r) => n + r.offers.length, 0));
+    }
   });
 
   it('keeps every spot on its page and clear of the others', () => {
     TABS.forEach((_, tab) => {
-      const { spots } = page(stockOf(i), { tab });
+      const { spots } = page(stockOf(i, CAME_AS, {}, EVERY_PIECE), { tab });
       for (const s of spots.filter((o) => o.page < 2)) { expect(s.left).toBeGreaterThanOrEqual(s.page * WIDE); expect(s.right, s.text).toBeLessThanOrEqual((s.page + 1) * WIDE); expect(s.bottom).toBeLessThanOrEqual(HIGH); }
       const cards = goods(spots);
       for (const a of cards) for (const b of cards) if (a !== b) expect(Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).toBe(false);
@@ -54,6 +58,12 @@ describe.each(names.map((name, i) => [name, i] as const))('the catalogue for the
 it('has a picture of every guest, and no picture nobody asks for', () => {
   const wanted = [...PICTURED.map((p) => p.picture), ...names.map((n) => `guest-${n.toLowerCase()}`)].sort();
   expect(printed.sort()).toEqual(wanted);
+});
+
+it('prints what the shop sells only for whoever has bought it', () => {
+  const names = (owned: readonly string[]): string[] => RAILS.flatMap((_, rail) => offersFor(0, rail, owned).map((o) => o.name));
+  for (const { id, name } of PIECES) { expect(names([])).not.toContain(name); expect(names([id]).filter((n) => !names([]).includes(n)), name).toContain(name === 'Opening Night' ? 'Opening Night in trousers' : name); }
+  expect(names(['ringmaster'])).toContain('Crimson top hat'); expect(names(['ringmaster'])).not.toContain('Gold fedora');
 });
 
 it('sifts by type and by colour together, and offers no filter that finds nothing', () => {

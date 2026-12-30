@@ -22,9 +22,11 @@ Everyone in a room has to refresh the page after this update.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 
-- Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. There is nothing to spend them on yet.
+- Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. The shop under the stairs is where to spend them.
+- A shop hidden under the hall stairs. Find the panel with three brass balls and push it. The spider behind the counter sells four outfits for coins: the Ringmaster, the Phantom, Opening Night and the Golden Reel. Anybody may try them on. What you buy is yours on every guest, and waits for you at the mirror.
 
 ### Changed
+- The cupboard door beside the front door is gone, and the hall clock stands where the panelling ends.
 - The card table by the front window has moved out for an armchair, a lamp and some books. Cards now come out of a shoe one by one, chips slide across the felt, and the house turns its hidden card slowly. Nothing about the game is written over the picture any more.
 - The piano sounds like a real one: a recorded concert grand, with every string tuned again, in place of a synthetic tone. It is brighter the harder it is struck.
 - At the piano every other shortcut is off. Alt used to take the mouse away, and Enter opened the chat.

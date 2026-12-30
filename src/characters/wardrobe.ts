@@ -2,6 +2,7 @@ import { CAST } from './cast';
 import { capeBones, skirtBones } from './cast/build';
 import { CAME_IN, HATS } from './cast/millinery';
 import { onFace, type FaceWear } from './cast/extras';
+import { PIECES, type Piece, type PieceId } from './pieces';
 import type { CharacterSpec } from './spec';
 import { SILVER, type Wear } from './tailoring/wear';
 
@@ -9,8 +10,8 @@ export type Look = readonly [hat: number, clothes: number, gloves: number, shoes
 export const CAME_AS: Look = [0, 0, 0, 0, 0];
 export const RAILS = ['Hat', 'Clothes', 'Gloves', 'Shoes', 'Accessory'] as const;
 
-const SUITS = ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape'];
-const SHOES = ['Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots'];
+const SUITS = ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape', ...PIECES.map((p) => p.name)];
+const SHOES = ['Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots', 'Gold heels'];
 const GLOVES: readonly { name: string; wear: NonNullable<Wear['gloves']> }[] = [
   { name: 'White', wear: { color: 0xcfcabf } }, { name: 'Black leather', wear: { color: 0x17151a, shine: true } }, { name: 'Brown leather', wear: { color: 0x462c1a, shine: true } }, { name: 'Tan', wear: { color: 0x927448 } },
   { name: 'Navy', wear: { color: 0x263d5c } }, { name: 'Grey', wear: { color: 0x6d6e76 } }, { name: 'Plum leather', wear: { color: 0x3a1626, shine: true } }, { name: 'Crimson', wear: { color: 0x7a1420 } },
@@ -28,12 +29,19 @@ const notHisEither = (i: number, n: number): boolean => !!EXTRAS[n - 2]?.hers &&
 const made: CharacterSpec[] = [];
 const guest = (i: number): CharacterSpec => (made[i] ??= CAST[i]());
 const woman = (i: number): boolean => guest(i).wear.bust !== undefined;
+const suitOf = (n: number): Wear => (n < CAST.length ? guest(n).wear : PIECES[n - CAST.length].wear);
+const last = (n: number): { shoes: Wear['shoes']; hers: boolean } => (n < CAST.length ? { shoes: guest(n).wear.shoes, hers: woman(n) } : { shoes: PIECES.find((p) => p.shoes === SHOES[n])!.wear.shoes, hers: true });
 
-const FOR_MEN: Record<string, string> = { 'Pullover and skirt': 'Pullover and trousers', 'Roll-neck and long skirt': 'Roll-neck and trousers' };
+const SOLD: readonly Record<string, PieceId>[] = [{ 'Crimson top hat': 'ringmaster', 'Gold fedora': 'golden-reel' }, Object.fromEntries(PIECES.map((p) => [p.name, p.id])), {}, { 'Gold heels': 'opening-night' }, {}];
+export type Owned = readonly string[];
+const mayWear = (rail: number, n: number, owned: Owned): boolean => { const of = n && SOLD[rail][LISTS[rail][n - 1]]; return !of || owned.includes(of); };
+export const allowed = (look: Look, owned: Owned): Look => (look.every((n, rail) => mayWear(rail, n, owned)) ? look : look.map((n, rail) => (mayWear(rail, n, owned) ? n : 0)) as unknown as Look);
+
+const FOR_MEN: Record<string, string> = { 'Pullover and skirt': 'Pullover and trousers', 'Roll-neck and long skirt': 'Roll-neck and trousers', 'Opening Night': 'Opening Night in trousers' };
 function mens({ skirt, beads: _, ...rest }: Wear): Wear {
   return skirt ? { ...rest, trousers: { cloth: skirt.cloth, full: 0.012, turnUps: true } } : rest;
 }
-const notHis = (i: number, n: number): boolean => n > 1 && woman(n - 2) && !woman(i);
+const notHis = (i: number, n: number): boolean => n > 1 && last(n - 2).hers && !woman(i);
 
 export const isLook = (v: unknown): v is Look => Array.isArray(v) && v.length === RAILS.length && v.every((n, k) => Number.isInteger(n) && n >= 0 && n <= LISTS[k].length);
 export const lookOf = (v: unknown, extra?: unknown): Look => { const l = Array.isArray(v) && v.length === 4 ? [...v, extra ?? 0] : v === undefined ? [0, 0, 0, 0, extra ?? 0] : v; return isLook(l) ? l : CAME_AS; };
@@ -59,7 +67,11 @@ function passed(i: number, rail: number, n: number): boolean {
   if (rail === 4) return n === 1 ? !HAVE[own.name] : HAVE[own.name] === name || notHisEither(i, n);
   return n - 2 === i || notHis(i, n);
 }
-export const offered = (i: number, rail: number): number[] => [0, ...LISTS[rail].map((_, k) => k + 1).filter((n) => !passed(i, rail, n))];
+export const offered = (i: number, rail: number, owned: Owned = []): number[] => [0, ...LISTS[rail].map((_, k) => k + 1).filter((n) => !passed(i, rail, n) && mayWear(rail, n, owned))];
+export function outfitOf(i: number, piece: Piece): Look {
+  const at = (rail: number, name: string): number => { const n = LISTS[rail].indexOf(name) + 1; return n && !passed(i, rail, n) ? n : 0; };
+  return [at(0, piece.hat), at(1, piece.name), at(2, piece.gloves), at(3, piece.shoes), 0];
+}
 
 const OWN: Record<string, readonly (string | undefined)[]> = { Rabbit: ['Blue ribbon'], Owl: [undefined, undefined, 'Umber leather'], Dragon: [undefined, undefined, 'Sand'], Rat: [undefined, undefined, 'Dark brown leather'] };
 export function cameWith(i: number, rail: number): string {
@@ -70,10 +82,10 @@ export function cameWith(i: number, rail: number): string {
 export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
   const own = guest(i), [hat, clothes, gloves, shoes, extra] = look, more = notHisEither(i, extra) ? undefined : EXTRAS[extra - 2];
   if (sameLook(look, CAME_AS)) return own;
-  const { bust: _, ...suit } = !clothes ? own.wear : woman(i) ? guest(clothes - 1).wear : mens(guest(clothes - 1).wear);
+  const { bust: _, ...suit } = !clothes ? own.wear : woman(i) ? suitOf(clothes - 1) : mens(suitOf(clothes - 1));
   const wear: Wear = { ...suit };
   if (own.wear.bust) wear.bust = own.wear.bust;
-  const mitts = gloves ? GLOVES[gloves - 2]?.wear : own.wear.gloves, lasts = shoes && !notHis(i, shoes) ? (shoes > 1 ? guest(shoes - 2).wear.shoes : undefined) : own.wear.shoes;
+  const mitts = gloves ? GLOVES[gloves - 2]?.wear : own.wear.gloves, lasts = shoes && !notHis(i, shoes) ? (shoes > 1 ? last(shoes - 2).shoes : undefined) : own.wear.shoes;
   delete wear.gloves; delete wear.shoes;
   if (mitts) wear.gloves = mitts;
   if (lasts) wear.shoes = lasts;

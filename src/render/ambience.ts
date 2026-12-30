@@ -15,7 +15,8 @@ const upstairs = mix(smoothstep(HALL_CEILING, UP, y), smoothstep(UP - 1.3, UP + 
 
 const house = uniform(1);
 const door = uniform(0);
-export const setAmbience = (now: { house: number; door: number }): void => { house.value = now.house; door.value = now.door; };
+const shop = uniform(0);
+export const setAmbience = (now: { house: number; door: number; shop: number }): void => { house.value = now.house; door.value = now.door; shop.value = now.shop; };
 
 const strength = (light: Light): Node<'vec3'> => {
   const own = uniform(new Color());
@@ -38,7 +39,7 @@ export function placeLights(at: { hall: Light; porch: Light; moon: Light; lamps:
   const step = door.mul(smoothstep(FRONT_WALL, FRONT_WALL + 2.5, z).oneMinus());
   const doorway = smoothstep(FRONT_WALL - 0.8, FRONT_WALL + 0.3, z);
   shine(at.hall, mix(upstairs.oneMinus(), step, outside));
-  shine(at.porch, max(outside, door.mul(doorway)));
+  shine(at.porch, mix(max(outside, door.mul(doorway)), inside.mul(upstairs.oneMinus()), shop));
   shine(at.moon, max(outside, door.mul(doorway).mul(0.5)));
   for (const lamp of at.lamps) shine(lamp, inside);
   shine(at.spill, inside.mul(upstairs));

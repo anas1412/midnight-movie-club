@@ -8,7 +8,8 @@ import type { Materials } from '../src/render/materials/library';
 import { quality } from '../src/render/quality';
 import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders';
 import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/world/hall';
-import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, GAMES, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
+import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, DOOR, GAMES, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
+import { COUNTER, FORM, KEEPER, SHOP } from '../src/world/shop';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
 import { BOOKLET, CASHIER, STOOLS, TANK } from '../src/world/games';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
@@ -59,7 +60,7 @@ describe.each(guests)('the %s', (_name, r) => {
     const { book, phone, board } = PROPS;
     for (const [what, x, z, reach] of [
       ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the board of public rooms', board.stand.x, board.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
-      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
+      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the panel under the stairs', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
       ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', CASHIER.x + 1, CASHIER.z, 0.1], ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
@@ -99,6 +100,12 @@ it('has no furniture standing inside other furniture downstairs', () => {
   expect(overlaps(below.boxes.filter((b) => !b.wall)).map(([a, b]) => [below.boxes[a], below.boxes[b]])).toEqual([]);
   expect(STAIRS.second.z0 - CLOCK.z).toBeGreaterThan(0); expect(STAIRS.second.z0 - CLOCK.z).toBeLessThan(0.06);
   expect(CLOCK.x).toBeGreaterThan(STAIRS.second.x1 + 0.3); expect(CLOCK.x).toBeLessThan(STAIRS.second.x0 - 0.3);
+});
+
+it('has the shop under the stairs, out of reach of the front door, and lets nobody walk into it', () => {
+  expect(SHOP.x - SHOP.half - 0.1).toBeGreaterThan(DOOR.w * 0.8 + 0.3);
+  expect(SHOP.x + SHOP.half).toBeLessThan(STAIRS.second.x0); expect(SHOP.x - SHOP.half).toBeGreaterThan(CLOCK.x + 0.3);
+  for (const p of [KEEPER, FORM, { x: COUNTER.x0, z: COUNTER.z1 }]) { expect(p.z).toBeGreaterThan(STAIRS.second.z0); expect(p.z).toBeLessThan(STAIRS.second.z1); expect(below.boxes.some((b) => p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ)).toBe(true); }
 });
 
 it('leaves half a metre free on both sides of the board, before the telephone and the guest book', () => {

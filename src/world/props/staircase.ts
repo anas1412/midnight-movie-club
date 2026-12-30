@@ -27,12 +27,12 @@ function lay(mats: Materials, g: Group, points: [number, number][], half = HALF)
   for (const s of [-1, 1]) add(g, strip(points, s * (half - LINE) - 0.008, s * (half - LINE) + 0.008, 0.0015), mats.felt(PALETTE.mustard), { cast: false });
 }
 
-export function flight(mats: Materials, g: Group, steps: number, rise: number, going: number, wide: number, foot = 0): void {
+export function flight(mats: Materials, g: Group, steps: number, rise: number, going: number, wide: number, foot = 0, thin = false): void {
   const tread = mats.wood(PALETTE.oak, 0.8), side = mats.wood(PALETTE.walnut), way: [number, number][] = [[0, 0.004]];
   const rod = new CylinderGeometry(0.0065, 0.0065, HALF * 2 + 0.09, 8).rotateZ(Math.PI / 2), end = turned([[0, 0], [0.011, 0.002], [0.012, 0.01], [0.006, 0.017], [0, 0.02]], 10);
   for (let i = 0; i < steps; i++) {
-    const top = (i + 1) * rise, z = i * going;
-    add(g, worldUV(new BoxGeometry(wide, top - foot, going).translate(0, (top + foot) / 2, z + going / 2)), side);
+    const top = (i + 1) * rise, z = i * going, low = thin ? top - 0.36 : foot;
+    add(g, worldUV(new BoxGeometry(wide, top - low, going).translate(0, (top + low) / 2, z + going / 2)), side);
     add(g, rbox(wide + 0.02, 0.032, going + 0.026, 0.012), tread, { y: top - 0.013, z: z + going / 2 - 0.013 });
     add(g, rbox(wide, 0.014, 0.012, 0.004), side, { y: top - 0.034, z: z - 0.005, cast: false });
     way.push([z - 0.007, top - rise + 0.012], [z - 0.007, top - 0.034], [z - 0.032, top - 0.03], [z - 0.037, top - 0.013], [z - 0.03, top + 0.004], [z - 0.018, top + 0.009], [z + going - 0.008, top + 0.009]);

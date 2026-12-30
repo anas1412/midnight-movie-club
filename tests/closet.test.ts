@@ -50,10 +50,10 @@ const browser = (more: Partial<Shelf> = {}): { shelf: Shelf; closet: Closet; cam
 
 describe('the names clothes are kept by', () => {
   const NAMES = {
-    hat: ['Bare head', 'Brown fedora', 'Black fedora', 'Cream fedora', 'Fez', 'Black beret', 'Red beret', 'Flat cap', 'Bowler', 'Top hat', 'Officer cap'],
-    clothes: ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape'],
+    hat: ['Bare head', 'Brown fedora', 'Black fedora', 'Cream fedora', 'Fez', 'Black beret', 'Red beret', 'Flat cap', 'Bowler', 'Top hat', 'Officer cap', 'Crimson top hat', 'Gold fedora'],
+    clothes: ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape', 'Ringmaster', 'Phantom', 'Opening Night', 'Golden Reel'],
     gloves: ['Bare hands', 'White', 'Black leather', 'Brown leather', 'Tan', 'Navy', 'Grey', 'Plum leather', 'Crimson'],
-    shoes: ['Bare feet', 'Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots'],
+    shoes: ['Bare feet', 'Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots', 'Gold heels'],
     accessory: ['Nothing', 'Spectacles', 'Horn-rimmed glasses', 'Smoked glasses', 'Pince-nez', 'Monocle', 'Red carnation', 'White silk scarf', 'Crimson scarf', 'String of pearls', 'Silver chain'],
   };
   it.each(Object.entries(NAMES))('never change for the %s, because people have them in their wardrobe', async (rail, names) => {
