@@ -55,13 +55,13 @@ const TYPE = '400 %px "Courier New", Courier, "Nimbus Mono PS", monospace';
 const GROUNDS: Record<Look, { top: string; bottom: string; ink: string; light: string; font: string; caps: boolean; spacing: number }> = {
   inkTitle: { top: '', bottom: '', ink: '#3a2414', light: '', font: HAND.replace('400', '700'), caps: false, spacing: 0 },
   ink: { top: '', bottom: '', ink: '#1c2238', light: '', font: HAND, caps: false, spacing: 0 },
-  inkSmall: { top: '', bottom: '', ink: '#4a3a2c', light: '', font: HAND, caps: false, spacing: 0 },
-  inkNote: { top: '', bottom: '', ink: '#5a4632', light: '', font: 'italic 400 %px Georgia, serif', caps: false, spacing: 0 },
+  inkSmall: { top: '', bottom: '', ink: '#2a1e14', light: '', font: HAND, caps: false, spacing: 0 },
+  inkNote: { top: '', bottom: '', ink: '#2c1f12', light: '', font: 'italic 400 %px Georgia, serif', caps: false, spacing: 0 },
   inkValue: { top: '', bottom: '', ink: '#6a1c14', light: '', font: '700 %px Georgia, serif', caps: true, spacing: 0.2 },
   typeTitle: { top: '', bottom: '', ink: '#1a1a1a', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0.12 },
   type: { top: '', bottom: '', ink: '#202020', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0.06 },
-  typeSmall: { top: '', bottom: '', ink: '#444', light: '', font: TYPE, caps: true, spacing: 0.06 },
-  typeNote: { top: '', bottom: '', ink: '#5a4632', light: '', font: TYPE, caps: false, spacing: 0 },
+  typeSmall: { top: '', bottom: '', ink: '#2c241c', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0.06 },
+  typeNote: { top: '', bottom: '', ink: '#2c1f12', light: '', font: TYPE.replace('400', '700'), caps: false, spacing: 0 },
   typeValue: { top: '', bottom: '', ink: '#8a1c14', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0.2 },
   typeTile: { top: '', bottom: '', ink: '#202020', light: '', font: TYPE.replace('400', '700'), caps: true, spacing: 0 },
   slip: { top: '#f1e8d2', bottom: '#e0d2b0', ink: '#2c1a0e', light: '', font: '700 %px Georgia, serif', caps: false, spacing: 0.01 },
@@ -159,9 +159,8 @@ function paintBare(p: Plate): void {
   const ink = p.marked ? '#9a2412' : look.ink;
   g.strokeStyle = ink; g.fillStyle = ink;
   if (spec.look === 'typeTile') {
-    g.globalAlpha = 0.7; g.lineWidth = Math.max(2, W * 0.04);
+    g.lineWidth = Math.max(2, W * 0.05);
     g.beginPath(); g.moveTo(W * 0.12, H * 0.86); g.lineTo(W * 0.88, H * 0.86); g.stroke();
-    g.globalAlpha = 1;
   }
   const text = look.caps ? spec.text.toUpperCase() : spec.text;
   const lines = text.split('\n');
@@ -178,7 +177,7 @@ function paintBare(p: Plate): void {
   lines.forEach((line, i) => g.fillText(line, x, first + i * step));
   if (spec.run) {
     const width = Math.max(...lines.map((l) => g.measureText(l).width));
-    g.globalAlpha = p.marked ? 0.95 : 0.55; g.lineWidth = Math.max(2, H * (p.marked ? 0.055 : 0.03));
+    g.globalAlpha = p.marked ? 0.95 : 0.8; g.lineWidth = Math.max(2, H * (p.marked ? 0.055 : 0.03));
     const y = H * 0.84;
     g.beginPath();
     if (left) { g.moveTo(x, y); g.lineTo(W * 0.96, y); } else { g.moveTo(W / 2 - width / 2, y); g.lineTo(W / 2 + width / 2, y); }
