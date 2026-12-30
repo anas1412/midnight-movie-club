@@ -1810,7 +1810,7 @@ const frame = (dt: number, time: number): void => {
   else if (idle && atShop()) hud.setPrompt('Push the panel', seatAt.set(SHOP.balls.x, SHOP.balls.y + 0.1, SHOP.balls.z), camera);
   else if (idle && atGramophone()) hud.setPrompt(music ? 'Change channel' : 'Turn on the gramophone', seatAt.set(gramophoneAt.x + Math.sin(gramophoneAt.yaw) * 0.25, UP + 0.98, gramophoneAt.z + Math.cos(gramophoneAt.yaw) * 0.25), camera);
   else if (pastime) hud.setPrompt(pastime.text, pastime.at, camera);
-  else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
+  else if (seat) hud.setPrompt(pastimes.sitting(seat), seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
   pastimes.place3d(camera, dt);
   outfitter.hold(camera, dt, dressing !== null);
