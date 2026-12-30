@@ -67,6 +67,10 @@ describe('a leg of darts', () => {
     k.match.sides[1]!.chips = 10; k.order(4, 'ready'); expect(k.order(7, 'ready')).toBe(false); k.order(7, 'less'); k.order(4, 'ready'); k.order(7, 'ready'); expect(k.match).toMatchObject({ from: 301, stake: 10, bet: { leg: 1, staked: 10, winner: null } }); for (const what of ['more', 'swap', 'chips', 'ready'] as const) expect(k.order(4, what)).toBe(false);
     k.match.sides[0]!.left = k.match.start = 2; throws(k, 4, 'D1'); expect(k.match.bet!.winner).toBe(0); expect(k.match.sides.map((s) => s!.chips)).toEqual([110, 100]); expect(k.order(7, 'ready')).toBe(false); k.order(4, 'fetch'); expect(k.order(7, 'throw', 0, 0)).toBe(false); k.order(7, 'ready'); k.order(4, 'ready'); expect(k.match.bet).toEqual({ leg: 2, staked: 10, winner: null }); throws(k, 7, '20');
   });
+  it('is called off for both when both drop out, and only while it runs', () => {
+    const k = two(); expect(k.callOff()).toBe(true); expect(k.match.bet!.winner).toBe(-1); expect(isMatch(structuredClone(k.match))).toBe(true); expect(k.callOff()).toBe(false);
+    expect(alone().callOff()).toBe(false); expect(isMatch({ ...k.match, bet: { ...k.match.bet!, winner: -2 } })).toBe(false);
+  });
   it('is lost by whoever leaves in the middle, and by nobody between legs', () => {
     const k = two(); k.order(4, 'leave'); expect(k.match).toMatchObject({ bet: { winner: 1 }, sides: [null, { chips: 110 }] }); k.order(9, 'join'); expect(k.match.bet).toBeNull(); k.order(9, 'leave'); expect(k.match).toMatchObject({ bet: null, sides: [null, { chips: 110 }] });
   });
