@@ -1,4 +1,4 @@
-import type { PieceId } from '../characters/pieces';
+import type { WareId } from '../characters/pieces';
 import type { Play, Seen } from '../play/cointable';
 import type { User } from './account';
 
@@ -32,7 +32,7 @@ export class Purse {
     return this.ask({ room: publicRoom });
   }
 
-  async buys(piece: PieceId): Promise<'sold' | 'short' | 'no answer'> {
+  async buys(piece: WareId): Promise<'sold' | 'short' | 'no answer'> {
     const held = await this.ask({ piece });
     return !held ? 'no answer' : held.owned?.includes(piece) ? 'sold' : 'short';
   }
@@ -45,7 +45,7 @@ export class Purse {
 
   counts(coins: number): void { if (this.who && coins !== this.coins) this.holds(coins); }
 
-  private ask(about?: { room: string } | { piece: PieceId } | (Play & { room: string })): Promise<Held | null> {
+  private ask(about?: { room: string } | { piece: WareId } | (Play & { room: string })): Promise<Held | null> {
     const { who } = this, playing = !!about && 'game' in about, turn = this.line.then(async () => {
       try {
         const answer = await fetch('/api/coins', { ...(about && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who, ...about }) }), signal: AbortSignal.timeout(8000) });

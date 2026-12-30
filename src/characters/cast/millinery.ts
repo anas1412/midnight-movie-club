@@ -174,5 +174,6 @@ export const HATS: readonly { name: string; make: (spec: CharacterSpec) => Hat }
   { name: 'Flat cap', make: cap(0x8a7550) }, { name: 'Bowler', make: bowler }, { name: 'Top hat', make: topper },
   { name: 'Officer cap', make: officer(0x1a2136, 0x0f1220) },
   { name: 'Crimson top hat', make: topperIn(0x42070f, 0x121014) }, { name: 'Gold fedora', make: soft(0xb98a2e, 0x17161a) },
+  { name: 'Ivory top hat', make: topperIn(0xd9cfb8, 0x2a1a16) }, { name: 'Emerald fedora', make: soft(0x0f4a3a, 0xb98a2e) },
 ];
 export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora', Penguin: 'Officer cap' };

@@ -1,14 +1,15 @@
 import { HUES, KINDS, type Hue, type Offer } from '../characters/catalogue';
+import type { WareId } from '../characters/pieces';
 import type { Edges } from './nearest';
 
 export const WIDE = 900, HIGH = 1312, TABBED = 210;
 export const TABS = ['Everything', 'Hats', 'Clothes', 'Gloves', 'Shoes', 'Accessories', 'Guests'] as const;
 export const EVERYTHING = 0, GUESTS = TABS.length - 1;
-const COLUMNS = 3, ROWS = 3, SIDE = 66, TOP = 214, CELL = (WIDE - SIDE * 2) / COLUMNS, STEP = 330;
+export const COLUMNS = 3, ROWS = 3, SIDE = 66, TOP = 214, CELL = (WIDE - SIDE * 2) / COLUMNS, STEP = 330;
 export const PER_PAGE = COLUMNS * ROWS, PRINT = 222;
 
-export type Deed = { do: 'tab'; tab: number } | { do: 'kind'; kind: string } | { do: 'hue'; hue: Hue } | { do: 'wear'; rail: number; n: number } | { do: 'guest'; i: number } | { do: 'turn'; by: -1 | 1 } | { do: 'done' } | { do: 'back' };
-export interface Spot extends Edges { id: string; page: 0 | 1 | 2; deed: Deed; text: string; under: string; picture: string; on: boolean; off: boolean }
+export type Deed = { do: 'tab'; tab: number } | { do: 'kind'; kind: string } | { do: 'hue'; hue: Hue } | { do: 'wear'; rail: number; n: number } | { do: 'guest'; i: number } | { do: 'turn'; by: -1 | 1 } | { do: 'done' } | { do: 'back' } | { do: 'ware'; id: WareId } | { do: 'try' } | { do: 'pay' };
+export interface Spot extends Edges { id: string; page: 0 | 1 | 2; deed: Deed; text: string; under: string; picture: string; on: boolean; off: boolean; price?: number; paid?: boolean }
 export interface Stock {
   guests: readonly { i: number; name: string; who: string }[];
   guest: number;

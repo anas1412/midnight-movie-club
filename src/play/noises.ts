@@ -1,11 +1,11 @@
 import { seeded } from '../core/math';
 
-export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop' | 'chips' | 'roll' | 'bell' | 'thud' | 'whoosh' | 'chalk';
-export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop', 'chips', 'roll', 'bell', 'thud', 'whoosh', 'chalk'];
+export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop' | 'chips' | 'roll' | 'bell' | 'thud' | 'whoosh' | 'chalk' | 'latch' | 'creak';
+export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop', 'chips', 'roll', 'bell', 'thud', 'whoosh', 'chalk', 'latch', 'creak'];
 
 const { sin, exp, PI, max, abs } = Math;
 export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
-  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09, steam: 1.6, crunch: 0.4, pop: 1.3, chips: 0.5, roll: 8.3, bell: 1.8, thud: 0.3, whoosh: 0.3, chalk: 0.55 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
+  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09, steam: 1.6, crunch: 0.4, pop: 1.3, chips: 0.5, roll: 8.3, bell: 1.8, thud: 0.3, whoosh: 0.3, chalk: 0.55, latch: 0.3, creak: 1.6 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
   const ring = (from: number, f: number, loud: number, dies: number): void => {
     for (let i = Math.floor(from * rate); i < n; i++) { const t = i / rate - from, a = loud * exp(-dies * t); if (a < 0.0004) break; out[i] += a * sin(2 * PI * f * t); }
   };
@@ -30,7 +30,11 @@ export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
   else if (kind === 'thud') { ring(0, 118, 1, 38); ring(0, 231, 0.6, 55); ring(0, 640, 0.25, 110); rush(300, 2600, (t) => 0.9 * exp(-t * 130)); }
   else if (kind === 'whoosh') rush(500, 2400, (t) => sin(PI * Math.min(1, t / 0.28)) ** 2);
   else if (kind === 'chalk') rush(1600, 6000, (t) => abs(sin(PI * t * 7.3)) ** 0.7 * (0.6 + 0.4 * sin(t * 210)) * max(0, 1 - t / 0.52));
-  else if (kind === 'roll') {
+  else if (kind === 'latch') for (const [t, l] of [[0, 0.5], [0.075, 1]]) { ring(t, 1310, l * 0.5, 95); ring(t, 2870, l * 0.4, 130); ring(t, 4650, l * 0.25, 170); ring(t, 172, l, 60); }
+  else if (kind === 'creak') {
+    for (let t = 0.02, k = 0; t < 1.45; k++) { const u = t / 1.5, l = sin(PI * u) ** 0.8 * (0.6 + 0.4 * r()); ring(t, 410 + 160 * u, l * 0.6, 150); ring(t, 930 + 240 * u, l * 0.5, 190); ring(t, 1720, l * 0.2, 260); t += 0.011 + 0.017 * (1 - sin(PI * u)) + r() * 0.004; }
+    rush(180, 900, (t) => 0.12 * sin(PI * Math.min(1, t / 1.58)));
+  } else if (kind === 'roll') {
     rush(260, 1500, (t) => 0.42 * Math.min(1, t * 5) * max(0, 1 - t / 6.6) ** 0.6 * (0.75 + 0.25 * sin(2 * PI * 2.4 * t * (1 - t / 18))));
     for (let t = 5.75, gap = 0.3, l = 0.5; t < 8.1 && gap > 0.03; t += gap, gap *= 0.86, l *= 0.9) { ring(t, 1500 + r() * 900, l, 60); ring(t, 3900 + r() * 700, l * 0.5, 90); }
   }

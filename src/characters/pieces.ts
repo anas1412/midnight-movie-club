@@ -1,7 +1,9 @@
-import { PRICES } from '../../server/pieces.js';
+import { OUTFITS, PRICES, SINGLES } from '../../server/pieces.js';
 import type { Fabric, Wear } from './tailoring/wear';
 
-export type PieceId = keyof typeof PRICES;
+export type PieceId = keyof typeof OUTFITS;
+export type SingleId = keyof typeof SINGLES;
+export type WareId = PieceId | SingleId;
 export interface Piece { id: PieceId; name: string; price: number; hat: string; gloves: string; shoes: string; wear: Wear }
 
 const GOLD: Fabric = { weave: 'gold', color: 0xd0a040 }, SATIN: Fabric = { weave: 'satin', color: 0x101014 }, WHITE: Fabric = { weave: 'poplin', color: 0xece8de }, BRAID: Fabric = { weave: 'satin', color: 0xc9a045 }, CREAM: Fabric = { weave: 'satin', color: 0xe6d8b8 };
@@ -44,4 +46,19 @@ const MADE: Record<PieceId, Omit<Piece, 'id' | 'price'>> = {
 };
 
 export const PIECES: readonly Piece[] = (Object.keys(MADE) as PieceId[]).map((id) => ({ id, price: PRICES[id], ...MADE[id] }));
-export const isPiece = (v: unknown): v is PieceId => typeof v === 'string' && Object.hasOwn(PRICES, v);
+export const isPiece = (v: unknown): v is PieceId => typeof v === 'string' && Object.hasOwn(OUTFITS, v);
+
+export interface Ware { id: WareId; name: string; price: number; rail: number; label: string; of: PieceId | null }
+const HAT = 0, CLOTHES = 1, GLOVES = 2, SHOES = 3, EXTRA = 4;
+export const WHOLE = -1;
+const ONE: Record<SingleId, readonly [name: string, rail: number, label: string, of?: PieceId]> = {
+  'crimson-top-hat': ['Crimson top hat', HAT, 'Crimson top hat', 'ringmaster'], 'gold-fedora': ['Gold fedora', HAT, 'Gold fedora', 'golden-reel'], 'ivory-top-hat': ['Ivory top hat', HAT, 'Ivory top hat'], 'emerald-fedora': ['Emerald fedora', HAT, 'Emerald fedora'],
+  'ringmaster-tailcoat': ['Ringmaster tailcoat', CLOTHES, 'Ringmaster', 'ringmaster'], 'opening-night-gown': ['Opening Night gown', CLOTHES, 'Opening Night', 'opening-night'], 'golden-reel-jacket': ['Golden Reel jacket', CLOTHES, 'Golden Reel', 'golden-reel'],
+  'gold-gloves': ['Gold gloves', GLOVES, 'Gold'], 'emerald-gloves': ['Emerald gloves', GLOVES, 'Emerald'],
+  'gold-heels': ['Gold heels', SHOES, 'Gold heels', 'opening-night'], 'crimson-patent': ['Crimson patent shoes', SHOES, 'Crimson patent'], 'ivory-patent': ['Ivory patent shoes', SHOES, 'Ivory patent'],
+  'gold-chain': ['Gold chain', EXTRA, 'Gold chain'], 'black-pearls': ['Black pearls', EXTRA, 'Black pearls'], 'emerald-scarf': ['Emerald silk scarf', EXTRA, 'Emerald silk scarf'], 'black-rose': ['Black rose', EXTRA, 'Black rose'],
+};
+export const WARES: readonly Ware[] = [
+  ...PIECES.map(({ id, name, price }): Ware => ({ id, name, price, rail: WHOLE, label: name, of: id })),
+  ...(Object.keys(ONE) as SingleId[]).map((id): Ware => { const [name, rail, label, of = null] = ONE[id]; return { id, name, price: PRICES[id], rail, label, of }; }),
+];

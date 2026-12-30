@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CAST } from '../src/characters/cast';
 import { HUES, KINDS, offersFor, PICTURED, wornFrom } from '../src/characters/catalogue';
-import { PIECES } from '../src/characters/pieces';
+import { PIECES, WARES } from '../src/characters/pieces';
 import { CAME_AS, dressed, RAILS, type Look } from '../src/characters/wardrobe';
 import { nearest } from '../src/play/nearest';
 import { EVERYTHING, GUESTS, HIGH, layOut, PER_PAGE, placeAfter, TABS, WIDE, type Place, type Spot, type Stock } from '../src/play/outfitter-pages';
 
 const printed = Object.keys(import.meta.glob('../public/catalogue/*')).map((path) => path.split('/').pop()!.replace('.webp', ''));
 const names = CAST.map((make) => make().name);
-const EVERY_PIECE = PIECES.map((p) => p.id);
+const EVERY_PIECE = WARES.map((w) => w.id);
 const stockOf = (i: number, look: Look = CAME_AS, more: Partial<Stock> = {}, owned: readonly string[] = []): Stock => ({
   guest: i, busy: false, guests: names.map((name, k) => ({ i: k, name, who: '' })),
   rails: RAILS.map((_, rail) => { const offers = offersFor(i, rail, owned); return { offers, worn: wornFrom(offers, look, rail) }; }), ...more,
@@ -56,7 +56,7 @@ describe.each(names.map((name, i) => [name, i] as const))('the catalogue for the
 });
 
 it('has a picture of every guest, and no picture nobody asks for', () => {
-  const wanted = [...PICTURED.map((p) => p.picture), ...names.map((n) => `guest-${n.toLowerCase()}`)].sort();
+  const wanted = [...PICTURED.map((p) => p.picture), ...names.map((n) => `guest-${n.toLowerCase()}`), ...PIECES.map((p) => `outfit-${p.id}`)].sort();
   expect(printed.sort()).toEqual(wanted);
 });
 

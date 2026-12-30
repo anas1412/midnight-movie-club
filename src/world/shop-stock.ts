@@ -8,7 +8,7 @@ import { Rig } from '../characters/rig';
 import { stockSpec, type StockName } from '../characters/stock';
 import { dressed } from '../characters/wardrobe';
 import { clamp } from '../core/math';
-import { add } from '../render/geometry';
+import { add, rbox } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
 import { COUNTER, FORM, KEEPER, SHELF } from './shop';
@@ -77,6 +77,10 @@ export class ShopStock {
     says.position.set(2.66, COUNTER.y + 0.05, 3.13);
     says.rotation.set(0, Math.PI, 0); says.rotateX(-0.25);
     group.add(says, this.coins);
+    const ledger = new Group(); ledger.position.set(2.43, COUNTER.y, 3.17); ledger.rotation.y = Math.PI + 0.1; group.add(ledger);
+    add(ledger, rbox(0.25, 0.006, 0.17, 0.002), mats.leather(0x123230), { y: 0.003 });
+    for (const side of [-1, 1]) add(ledger, rbox(0.116, 0.012, 0.158, 0.004), mats.paper, { x: side * 0.0595, y: 0.011, rz: side * -0.035 });
+    add(ledger, rbox(0.012, 0.0015, 0.2, 0.0005), mats.velvet(0x7a1a1a), { x: 0.004, y: 0.0185, z: 0.02, cast: false });
     [12, 9, 11, 7, 12, 5].forEach((n, i) => { for (let k = 0; k < n; k++) add(this.coins, new CylinderGeometry(0.016, 0.016, 0.0034, 28), brass, { x: 2.168 + (i % 3) * 0.036 + Math.sin(k * 2.1) * 0.0012, y: COUNTER.y + 0.0048 + k * 0.0036, z: 3.155 + Math.floor(i / 3) * 0.036 + Math.cos(k * 1.7) * 0.0012 }); });
     this.coins.visible = false;
   }

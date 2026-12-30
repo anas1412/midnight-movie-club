@@ -1,6 +1,6 @@
 import { Box3, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshPhysicalMaterial, PerspectiveCamera, PMREMGenerator, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { buildCharacter } from '../src/characters/body';
-import { PIECES } from '../src/characters/pieces';
+import { PIECES, WARES } from '../src/characters/pieces';
 import { CAST } from '../src/characters/cast';
 import { onFace } from '../src/characters/cast/extras';
 import { HATS } from '../src/characters/cast/millinery';
@@ -11,7 +11,7 @@ import { lighterReady } from '../src/characters/lighter';
 import { Rig } from '../src/characters/rig';
 import type { CharacterSpec } from '../src/characters/spec';
 import { SILVER, type Wear } from '../src/characters/tailoring/wear';
-import { cameWith, CAME_AS, dressed, EXTRAS, nameOf, offered, type Look } from '../src/characters/wardrobe';
+import { cameWith, CAME_AS, dressed, EXTRAS, nameOf, offered, outfitOf, type Look } from '../src/characters/wardrobe';
 import { putOn } from '../src/characters/worn';
 import { createMaterials } from '../src/render/materials/library';
 import { quality } from '../src/render/quality';
@@ -20,7 +20,7 @@ import { createRenderer } from '../src/render/renderer';
 import { loadWallpaper } from '../src/world/props/wallpaper';
 
 const SIZE = 640, SMALL = 288, CELL = 0.012;
-const EVERY_PIECE = PIECES.map((p) => p.id);
+const EVERY_PIECE = WARES.map((w) => w.id);
 const canvas = document.querySelector('canvas')!, renderer = createRenderer(canvas, true);
 await renderer.init();
 await lighterReady;
@@ -59,7 +59,7 @@ function sewn(spec: CharacterSpec, wear: Wear): Object3D {
 
 function thing(rail: number, name: string): Object3D {
   const host = names.findIndex((_, i) => offered(i, rail, EVERY_PIECE).some((n) => n && nameOf(i, rail, n) === name)), own = names.findIndex((_, i) => cameWith(i, rail) === name);
-  const i = rail === 1 ? who(/skirt|Night$/.test(name) ? 'Cat' : 'Fox') : rail === 3 && own >= 0 ? own : rail === 4 && name !== 'String of pearls' ? who('Fox') : host >= 0 ? host : own;
+  const i = rail === 1 ? who(/skirt|Night$/.test(name) ? 'Cat' : 'Fox') : rail === 3 && own >= 0 ? own : rail === 4 && !name.toLowerCase().includes('pearls') ? who('Fox') : host >= 0 ? host : own;
   const n = offered(i, rail, EVERY_PIECE).find((k) => (k ? nameOf(i, rail, k) : cameWith(i, rail)) === name)!, look = CAME_AS.map((_, r) => (r === rail ? n : 0)) as unknown as Look, spec = dressed(i, look), rig = new Rig(spec.bones);
   if (rail === 0) {
     const hat = HATS.find((h) => h.name === name);
@@ -108,9 +108,16 @@ const portrait = (name: string): Promise<string> => {
   return photograph(c.group, 0.35, 0.05, new Box3(new Vector3(-0.2, head - 0.24, -0.1), new Vector3(0.2, c.height + 0.02, 0.1)));
 };
 
+const worn = (id: string): Promise<string> => {
+  const piece = PIECES.find((p) => p.id === id)!, i = who(piece.wear.skirt ? 'Cat' : 'Fox'), c = new Character(dressed(i, outfitOf(i, piece)), mats, { ...quality, bodyCell: 0.014, furShells: 12 });
+  for (let k = 0; k < 40; k++) c.update(1 / 30, { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 } as Parameters<Character['update']>[1]);
+  return photograph(c.group, 0.4, 0.05, new Box3(new Vector3(-0.3, 0, -0.12), new Vector3(0.3, c.height + 0.1, 0.12)), 1.04);
+};
+
 Object.assign(window, {
-  jobs: [...PICTURED.map((p) => p.picture), ...names.map((n) => `guest-${n.toLowerCase()}`)],
+  jobs: [...PIECES.map((p) => `outfit-${p.id}`), ...PICTURED.map((p) => p.picture), ...names.map((n) => `guest-${n.toLowerCase()}`)],
   shoot: (picture: string): Promise<string> => {
+    if (picture.startsWith('outfit-')) { scene.background = PAPER; return worn(picture.slice(7)); }
     const p = PICTURED.find((q) => q.picture === picture);
     scene.background = p?.rail === 4 ? DARK : PAPER;
     return p ? photograph(thing(p.rail, p.name), ...VIEWS[p.rail]) : portrait(names.find((n) => `guest-${n.toLowerCase()}` === picture)!);
