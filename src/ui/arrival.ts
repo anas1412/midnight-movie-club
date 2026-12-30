@@ -21,6 +21,7 @@ export interface ArrivalPlaces {
 }
 
 const at = new Vector3();
+export const PAPERS = [['./privacy', 'Privacy'], ['./terms', 'Terms']] as const;
 
 export class Arrival {
   private root: HTMLElement;
@@ -67,6 +68,11 @@ export class Arrival {
     this.door = make('div', 'item arrival-door', this.root);
     key('interact', this.door);
     this.door.append('Step inside');
+    const papers = make('nav', 'arrival-papers', this.root);
+    for (const [page, text] of PAPERS) {
+      const a = make('a', 'press', papers);
+      a.href = page; a.target = '_blank'; a.textContent = text;
+    }
 
     this.say();
     this.field.addEventListener('focus', () => { this.before = this.field.value; this.root.classList.add('writing'); this.say(); });

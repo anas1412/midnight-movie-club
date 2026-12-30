@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A [privacy policy](https://www.midnightmovie.club/privacy) and [terms of service](https://www.midnightmovie.club/terms), in plain words, linked from the corner of the front door.
 - Your clothes belong to your account: sign in on another computer and you are dressed as you left the mirror, and come as the guest you last were.
 - Sign in with Google or Discord at the front door to come in: you walk up to the name plate first, and the door and your guest wait until it knows you. Their marks are on the name plate, in its own gold, and light up under the hand. The plate then greets you by the name of your account, and an invite link still takes you to its room.
 - Change the name others see: once you have signed in, pick Change name on the plate, or the name itself, and write a nickname. It stays with your account; leave it empty to go by the name of the account again.
