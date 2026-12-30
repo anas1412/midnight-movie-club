@@ -84,6 +84,11 @@ if (doors && await arrive()) {
   await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
   await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
   await step('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
+  await ask("(g.player.hold = { what: 'glass', which: 0, left: 0.8, sip: null, toast: null }, true)"); await stand(0, -0.05, Math.PI);
+  await step('E puts a drink on the table before the screen', () => press('KeyE'), 'g.player.hold === null');
+  await step('E there again shows what lies on it', () => press('KeyE'), 'g.pastimes.still');
+  await step('and E takes the same drink back', () => press('KeyE'), "g.player.hold?.what === 'glass' && g.player.hold.left === 0.8");
+  await ask('(g.player.hold = null, true)');
   await step('E sits down in the chair before them', async () => { await ask('(() => { const s = g.player.seats[0], yaw = s.yaw; g.player.standAt(s.x + Math.sin(yaw) * 0.95, s.z + Math.cos(yaw) * 0.95, yaw + Math.PI); g.view.yaw = yaw; return true; })()'); await press('KeyE'); }, 'g.player.seat === g.player.seats[0] && !g.player.underWay');
   await step('E gets up', () => press('KeyE'), 'g.player.seat === null && !g.player.underWay');
   await step('E at the television turns its channels', async () => { await ask('(g.toTv(), true)'); await press('KeyE'); }, 'g.tuning');

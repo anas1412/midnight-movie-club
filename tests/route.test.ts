@@ -6,14 +6,15 @@ import type { Materials } from '../src/render/materials/library';
 import { boxAt, overlaps, PANELLING, pushOut, type Box } from '../src/world/colliders';
 import { FIXTURES, LAYOUT, SPAWN, STAIR_PATH, STANDING } from '../src/world/layout';
 import type { Prop } from '../src/world/prop';
-import { bar, MINI_BAR, ottoman } from '../src/world/props/bar';
+import { bar, MINI_BAR } from '../src/world/props/bar';
+import { cocktailTable } from '../src/world/props/cocktail-table';
 import { bookshelf } from '../src/world/props/bookshelf';
 import { palm, sideTable } from '../src/world/props/comforts';
 import { futon } from '../src/world/props/futon';
 
 const plain = new MeshBasicMaterial();
 const mats = new Proxy({}, { get: (_, k) => (k === 'brass' ? plain : () => plain) }) as unknown as Materials;
-const make: Record<string, (m: Materials) => Prop> = { futon, ottoman, bookshelf, palm: (m) => palm(m, { seed: 2, tall: 1.1 }), popcorn: (m) => sideTable(m, 'popcorn'), champagne: (m) => sideTable(m, 'champagne'), minibar: (m) => bar(m, MINI_BAR) };
+const make: Record<string, (m: Materials) => Prop> = { futon, cocktail: cocktailTable, bookshelf, palm: (m) => palm(m, { seed: 2, tall: 1.1 }), popcorn: (m) => sideTable(m, 'popcorn'), champagne: (m) => sideTable(m, 'champagne'), minibar: (m) => bar(m, MINI_BAR) };
 
 const SOLID: Record<string, [w: number, d: number]> = { lampA: [0.4, 0.4], lampB: [0.4, 0.4], tv: [1.06, 0.56], gramophone: [0.76, 0.76] };
 
