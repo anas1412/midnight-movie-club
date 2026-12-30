@@ -141,7 +141,7 @@ describe('the tables, through the site', () => {
   });
   it('take no play that is not one, and none in the name of another', async () => {
     const good = { ...look, who: EDNA.id }; expect((await site({ method: 'POST', body: good })).code).toBe(200); expect((await site({ method: 'POST', body: { ...good, who: BOB.id } })).code).toBe(409);
-    for (const odd of [{ game: 'darts' }, { game: 'constructor' }, { game: 7 }, { what: 'stir' }, { what: 'coins' }, { what: 'put' }, { pays: 'house' }, { pays: undefined }, { spot: 1 }, { at: -1 }, { at: 64 }, { at: 0.5 }, { spot: 157 }, { spot: '1' }, { room: 'abc' }, { room: null }]) expect((await site({ method: 'POST', body: { ...good, ...odd } })).code).toBe(400);
+    for (const odd of [{ game: 'poker' }, { game: 'constructor' }, { game: 7 }, { what: 'stir' }, { what: 'coins' }, { what: 'put' }, { pays: 'house' }, { pays: undefined }, { spot: 1 }, { at: -1 }, { at: 64 }, { at: 0.5 }, { spot: 157 }, { spot: '1' }, { room: 'abc' }, { room: null }]) expect((await site({ method: 'POST', body: { ...good, ...odd } })).code).toBe(400);
     expect((await site({ method: 'POST', body: good, headers: { origin: 'https://elsewhere.test' } })).code).toBe(403);
   });
 });
