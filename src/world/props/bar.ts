@@ -34,16 +34,30 @@ export function bottle(mats: Materials, g: Group, kind: number, glass: Material,
   else add(g, new CylinderGeometry(0.011, 0.01, 0.018, 8), mats.wood(PALETTE.oak, 0.1), { x, y: y + tall + 0.005, z, cast: false });
 }
 
-export const BAR = { w: 2.4, d: 0.5, h: 1.04 };
+interface BarSize {
+  w: number; d: number; h: number; top: number;
+  panels: number; bays: [number, number][]; posts: number[]; shelves: number[]; glasses: number;
+  shaker: number; decanter: number; bucket: number; tray: number; bowl: number;
+}
+export const BAR: BarSize = {
+  w: 2.4, d: 0.5, h: 1.04, top: 2.3,
+  panels: 4, bays: [[-1.105, -0.425], [-0.375, 0.375], [0.425, 1.105]], posts: [-0.4, 0.4], shelves: [0.44, 0.83], glasses: 0.32,
+  shaker: 0.22, decanter: -0.24, bucket: 0.82, tray: -0.72, bowl: 0.52,
+};
+export const MINI_BAR: BarSize = {
+  w: 1.4, d: 0.5, h: 1.04, top: 1.68,
+  panels: 2, bays: [[-0.605, -0.245], [-0.195, 0.195], [0.245, 0.605]], posts: [-0.22, 0.22], shelves: [0.3], glasses: 0.14,
+  shaker: 0.08, decanter: -0.15, bucket: 0.49, tray: -0.44, bowl: 0.26,
+};
 
-export function bar(mats: Materials, mirror: Material): Prop {
-  const g = new Group(), { w: W, d: D, h: H } = BAR;
+export function bar(mats: Materials, size: BarSize = BAR, mirror?: Material): Prop {
+  const g = new Group(), { w: W, d: D, h: H, top: TOP } = size;
   const wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), brass = mats.brass, { bottles, crystal } = glassware();
 
   add(g, rbox(W - 0.06, H - 0.04, D - 0.06, 0.004), wood, { y: (H - 0.04) / 2, z: (D - 0.06) / 2 });
   add(g, mould(W - 0.06, D - 0.06, [[0.022, 0], [0.022, 0.11], [0.014, 0.124], [0.004, 0.13], [-0.01, 0.132]]), dark, { z: (D - 0.06) / 2 });
   add(g, mould(W - 0.06, D - 0.06, [[0, H - 0.1], [0.01, H - 0.09], [0.014, H - 0.07], [0.036, H - 0.056], [0.046, H - 0.045], [0.052, H - 0.03], [0.052, H - 0.008], [0.044, H], [-0.22, H]]), dark, { z: (D - 0.06) / 2 });
-  const face = D - 0.06, n = 4, pw = (W - 0.12) / n;
+  const face = D - 0.06, n = size.panels, pw = (W - 0.12) / n;
   for (let i = 0; i <= n; i++) {
     const x = (i - n / 2) * pw;
     add(g, rbox(0.07, H - 0.26, 0.022, 0.004), dark, { x, y: 0.55, z: face + 0.006, cast: false });
@@ -59,16 +73,18 @@ export function bar(mats: Materials, mirror: Material): Prop {
   }
   for (const s of [-1, 1]) add(g, new SphereGeometry(0.023, 12, 8), brass, { x: s * (W / 2 - 0.01), y: 0.2, z: D + 0.1, cast: false });
 
-  const TOP = 2.3, DEEP = 0.23;
+  const DEEP = 0.23;
   add(g, rbox(W - 0.1, TOP - H, 0.02, 0.002), dark, { y: (H + TOP) / 2, z: 0.012 });
-  for (const x of [-W / 2 + 0.07, -0.4, 0.4, W / 2 - 0.07]) {
+  for (const x of [-W / 2 + 0.07, ...size.posts, W / 2 - 0.07]) {
     add(g, rbox(0.05, TOP - H, DEEP, 0.004), wood, { x, y: (H + TOP) / 2, z: DEEP / 2 });
     for (const s of [-1, 1]) add(g, turned([[0.007, H + 0.06], [0.007, TOP - 0.08]], 6), wood, { x: x + s * 0.011, z: DEEP + 0.001, cast: false });
   }
   add(g, rbox(W - 0.06, 0.05, DEEP + 0.02, 0.004), wood, { y: TOP - 0.02, z: DEEP / 2 });
   add(g, mould(W - 0.06, DEEP + 0.02, [[0, TOP - 0.05], [0.008, TOP - 0.03], [0.012, TOP], [0.022, TOP + 0.014], [0.042, TOP + 0.034], [0.06, TOP + 0.046], [0.066, TOP + 0.052], [0.066, TOP + 0.07], [-0.11, TOP + 0.071]]), wood, { z: DEEP / 2 });
-  add(g, new PlaneGeometry(0.75, TOP - H - 0.07), mirror, { y: (H + TOP) / 2 - 0.015, z: 0.024, cast: false, receive: false });
-  const SHELVES = [H + 0.44, H + 0.83], bays = [[-W / 2 + 0.095, -0.425], [-0.375, 0.375], [0.425, W / 2 - 0.095]];
+  const topInSight = TOP < 2;
+  if (topInSight) add(g, rbox(W - 0.2, 0.012, DEEP - 0.04, 0.003), wood, { y: TOP + 0.064, z: DEEP / 2, cast: false });
+  if (mirror) add(g, new PlaneGeometry(0.75, TOP - H - 0.07), mirror, { y: (H + TOP) / 2 - 0.015, z: 0.024, cast: false, receive: false });
+  const SHELVES = size.shelves.map((y) => H + y), { bays } = size;
   for (const y of SHELVES) for (const [a, b] of bays) {
     add(g, rbox(b - a, 0.022, DEEP - 0.03, 0.007), wood, { x: (a + b) / 2, y: y - 0.011, z: DEEP / 2 - 0.01 });
     add(g, new CylinderGeometry(0.0035, 0.0035, b - a, 5).rotateZ(Math.PI / 2), brass, { x: (a + b) / 2, y: y + 0.035, z: DEEP - 0.03, cast: false });
@@ -85,27 +101,27 @@ export function bar(mats: Materials, mirror: Material): Prop {
       bottle(mats, g, kind, kind === 3 ? bottles[0] : bottles[Math.floor(r() * 4)], x, y, 0.1 + r() * 0.02, r() * 0.7 - 0.35);
     }
   }
-  for (const [y, shape, gap] of [[SHELVES[0], TUMBLER, 0.092], [SHELVES[1], COUPE, 0.105]] as const) for (let x = -0.32; x < 0.33; x += gap) for (const z of [0.06, 0.145]) add(g, turned([...shape] as [number, number][], 16), crystal, { x, y: y + 0.001, z, cast: false });
+  for (const [y, shape, gap] of ([[SHELVES[0], TUMBLER, 0.092], [SHELVES[1], COUPE, 0.105]] as const).slice(0, SHELVES.length)) for (let x = -size.glasses; x < size.glasses + 0.01; x += gap) for (const z of [0.06, 0.145]) add(g, turned([...shape] as [number, number][], 16), crystal, { x, y: y + 0.001, z, cast: false });
 
-  add(g, turned([[0, 0], [0.034, 0], [0.036, 0.006], [0.044, 0.12], [0.045, 0.135], [0.04, 0.15], [0.026, 0.175], [0.024, 0.2], [0.018, 0.212], [0, 0.216]], 22), brass, { x: 0.22, y: H, z: 0.27 });
-  add(g, turned([[0, 0], [0.046, 0], [0.05, 0.012], [0.05, 0.15], [0.034, 0.19], [0.022, 0.205], [0.022, 0.215], [0, 0.215]], 18), bottles[3], { x: -0.24, y: H, z: 0.2 });
-  add(g, turned([[0.02, 0.21], [0.024, 0.215], [0.024, 0.245], [0.012, 0.262], [0, 0.264]], 14), brass, { x: -0.24, y: H, z: 0.2, cast: false });
-  add(g, rbox(0.014, 0.014, 0.08, 0.005), brass, { x: -0.24, y: H + 0.238, z: 0.245, rx: 0.3, cast: false });
-  add(g, turned([[0, 0.004], [0.05, 0.004], [0.052, 0], [0.066, 0.004], [0.084, 0.16], [0.09, 0.166], [0.086, 0.17], [0.078, 0.16], [0.062, 0.02]], 24), brass, { x: 0.82, y: H, z: 0.25 });
-  for (const s of [-1, 1]) add(g, new TorusGeometry(0.02, 0.004, 6, 14), brass, { x: 0.82 + s * 0.09, y: H + 0.12, z: 0.25, ry: 0, cast: false });
+  add(g, turned([[0, 0], [0.034, 0], [0.036, 0.006], [0.044, 0.12], [0.045, 0.135], [0.04, 0.15], [0.026, 0.175], [0.024, 0.2], [0.018, 0.212], [0, 0.216]], 22), brass, { x: size.shaker, y: H, z: 0.27 });
+  add(g, turned([[0, 0], [0.046, 0], [0.05, 0.012], [0.05, 0.15], [0.034, 0.19], [0.022, 0.205], [0.022, 0.215], [0, 0.215]], 18), bottles[3], { x: size.decanter, y: H, z: 0.2 });
+  add(g, turned([[0.02, 0.21], [0.024, 0.215], [0.024, 0.245], [0.012, 0.262], [0, 0.264]], 14), brass, { x: size.decanter, y: H, z: 0.2, cast: false });
+  add(g, rbox(0.014, 0.014, 0.08, 0.005), brass, { x: size.decanter, y: H + 0.238, z: 0.245, rx: 0.3, cast: false });
+  add(g, turned([[0, 0.004], [0.05, 0.004], [0.052, 0], [0.066, 0.004], [0.084, 0.16], [0.09, 0.166], [0.086, 0.17], [0.078, 0.16], [0.062, 0.02]], 24), brass, { x: size.bucket, y: H, z: 0.25 });
+  for (const s of [-1, 1]) add(g, new TorusGeometry(0.02, 0.004, 6, 14), brass, { x: size.bucket + s * 0.09, y: H + 0.12, z: 0.25, ry: 0, cast: false });
   const chilled = new Group();
-  chilled.position.set(0.82, H + 0.035, 0.25); chilled.rotation.z = -0.28;
+  chilled.position.set(size.bucket, H + 0.035, 0.25); chilled.rotation.z = -0.28;
   bottle(mats, chilled, 3, bottles[0], 0, 0, 0, 0);
   g.add(chilled);
-  for (let i = 0; i < 9; i++) add(g, rbox(0.028, 0.028, 0.028, 0.005), crystal, { x: 0.8 + (i % 3) * 0.028 - 0.03, y: H + 0.155 + (i % 2) * 0.008, z: 0.215 + Math.floor(i / 3) * 0.034, ry: i, rx: i * 0.4, cast: false });
-  add(g, turned([[0, 0.004], [0.13, 0.004], [0.14, 0.012], [0.146, 0.012], [0.138, 0], [0, 0]], 32), brass, { x: -0.72, y: H, z: 0.27 });
+  for (let i = 0; i < 9; i++) add(g, rbox(0.028, 0.028, 0.028, 0.005), crystal, { x: size.bucket - 0.02 + (i % 3) * 0.028 - 0.03, y: H + 0.155 + (i % 2) * 0.008, z: 0.215 + Math.floor(i / 3) * 0.034, ry: i, rx: i * 0.4, cast: false });
+  add(g, turned([[0, 0.004], [0.13, 0.004], [0.14, 0.012], [0.146, 0.012], [0.138, 0], [0, 0]], 32), brass, { x: size.tray, y: H, z: 0.27 });
   for (const [dx, dz] of [[-0.05, 0.02], [0.055, -0.02]]) {
-    add(g, turned([[0, 0.012], [0.029, 0.012], [0.0315, 0.05], [0, 0.05]], 16), bottles[1], { x: -0.72 + dx, y: H + 0.004, z: 0.27 + dz, cast: false });
-    add(g, turned(TUMBLER, 16), crystal, { x: -0.72 + dx, y: H + 0.005, z: 0.27 + dz, cast: false });
+    add(g, turned([[0, 0.012], [0.029, 0.012], [0.0315, 0.05], [0, 0.05]], 16), bottles[1], { x: size.tray + dx, y: H + 0.004, z: 0.27 + dz, cast: false });
+    add(g, turned(TUMBLER, 16), crystal, { x: size.tray + dx, y: H + 0.005, z: 0.27 + dz, cast: false });
   }
-  add(g, turned([[0, 0.012], [0.05, 0.014], [0.09, 0.05], [0.094, 0.05], [0.05, 0.006], [0.035, 0], [0, 0]], 24), dark, { x: 0.52, y: H, z: 0.31 });
+  add(g, turned([[0, 0.012], [0.05, 0.014], [0.09, 0.05], [0.094, 0.05], [0.05, 0.006], [0.035, 0], [0, 0]], 24), dark, { x: size.bowl, y: H, z: 0.31 });
   const lemon = turned([[0, -0.036], [0.008, -0.033], [0.022, -0.018], [0.026, 0], [0.022, 0.018], [0.008, 0.033], [0, 0.036]], 14).rotateZ(Math.PI / 2);
-  for (const [dx, dy, dz, a] of [[-0.034, 0.045, 0.01, 0.3], [0.03, 0.045, 0.024, 2], [0.006, 0.045, -0.036, 1.1], [0, 0.082, 0.004, 0.7]]) add(g, lemon, mats.felt(0xd9a520), { x: 0.52 + dx, y: H + dy, z: 0.31 + dz, ry: a });
+  for (const [dx, dy, dz, a] of [[-0.034, 0.045, 0.01, 0.3], [0.03, 0.045, 0.024, 2], [0.006, 0.045, -0.036, 1.1], [0, 0.082, 0.004, 0.7]]) add(g, lemon, mats.felt(0xd9a520), { x: size.bowl + dx, y: H + dy, z: 0.31 + dz, ry: a });
   return { object: g, boxes: [{ x: 0, z: D / 2 - 0.02, w: W, d: D + 0.04, h: H }], seats: [] };
 }
 

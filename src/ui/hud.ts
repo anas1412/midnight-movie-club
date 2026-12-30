@@ -36,6 +36,9 @@ export class Hud {
   private toastTimer = 0;
   private prompt: HTMLElement;
   private promptText: HTMLElement;
+  private purse: HTMLElement;
+  private purseCount: HTMLElement;
+  private purseGain: HTMLElement;
   private readout: HTMLElement;
   private volume: HTMLInputElement;
   private house: HTMLInputElement;
@@ -183,6 +186,11 @@ export class Hud {
     this.dressLeave = el('span', '', this.dressBack);
     this.keycap('back', this.dressBack);
 
+    this.purse = el('div', 'purse off', this.root);
+    const held = el('div', 'item', this.purse);
+    this.purseGain = el('span', 'purse-gain', held);
+    held.append(icon('coins'));
+    this.purseCount = el('span', 'purse-count', held);
     this.readout = el('pre', 'readout', this.root);
     this.toast = el('div', 'toast', this.root);
     this.toast.setAttribute('role', 'status');
@@ -258,6 +266,17 @@ export class Hud {
 
   setTaught(taught: boolean): void {
     this.root.classList.toggle('taught', taught);
+  }
+
+  setCoins(coins: number | null, gained: number): void {
+    this.purse.classList.toggle('off', coins === null);
+    if (coins === null) return;
+    this.purseCount.textContent = coins.toLocaleString('en');
+    this.purseCount.setAttribute('aria-label', coins === 1 ? '1 coin' : `${coins} coins`);
+    if (gained <= 0) return;
+    this.purseGain.textContent = `+${gained}`;
+    this.purseGain.getAnimations().forEach((a) => a.cancel());
+    this.purseGain.animate([{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none', offset: 0.12 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500);
   }
 
   offerFeedback(): void {

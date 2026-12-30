@@ -63,7 +63,7 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   place(piano(mats), PIANO.x, z0, 0, into);
   place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0, into);
   place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
-  place(bar(mats, reflected), ARCH.x, z0, 0, into);
+  place(bar(mats, BAR, reflected), ARCH.x, z0, 0, into);
   for (const x of [-0.62, 0.62]) place(stool(mats), ARCH.x + x, z0 + 0.83, 0, into);
   const PALM = { x: 4.115, z: -3.55 };
   place(palm(mats, { seed: 5, spread: { x0: ARCH.x + BAR.w / 2 + 0.04 - PALM.x, x1: x1 - PANELLING - PALM.x, z0: z0 + PANELLING - PALM.z } }), PALM.x, PALM.z, 0, into);

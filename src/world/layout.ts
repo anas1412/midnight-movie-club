@@ -2,6 +2,8 @@ export interface Placement { prop: string; x: number; z: number; yaw: number }
 
 const toward = (x: number, z: number, tx: number, tz: number): number => Math.atan2(tx - x, tz - z);
 
+const MINI = { x: -4.5, z: 1.5, yaw: Math.PI / 2 };
+
 export const LAYOUT: Placement[] = [
   { prop: 'futon', x: -2.3, z: 0.5, yaw: 2.15 },
   { prop: 'futon', x: 2.3, z: 0.5, yaw: -2.15 },
@@ -16,6 +18,7 @@ export const LAYOUT: Placement[] = [
   { prop: 'lampB', x: 4.12, z: 1.95, yaw: 0 },
   { prop: 'gramophone', x: -3.85, z: 3.2, yaw: toward(-3.85, 3.2, 0, 0) },
   { prop: 'palm', x: -4.08, z: -2.82, yaw: 0 },
+  { prop: 'minibar', ...MINI },
 ];
 
 export const UP = 3.4;
@@ -43,6 +46,12 @@ export const HALL = { x0: -2.6, x1: 4.5, z0: -1, z1: 4.0, height: 3.1 };
 export const GROUND_FLOOR = { x0: -4.5, x1: 4.5, z0: -4, z1: 4 };
 export const PARTITION = 0.16;
 export const ARCH = { x: 2.55, w: 1.3, h: 2.42 };
+
+export interface Counter { x: number; z: number; yaw: number; half: number; reach: number }
+export const COUNTERS: { below: Counter; above: Counter } = {
+  below: { x: ARCH.x, z: GROUND_FLOOR.z0, yaw: 0, half: 1.05, reach: 1.15 },
+  above: { ...MINI, half: 0.3, reach: 1 },
+};
 
 export const STAIRS = {
   foot: { x: 4.0, z: -0.25 },

@@ -14,6 +14,8 @@
     "visits:deploy": "wrangler deploy -c visits.jsonc",
     "wardrobe:deploy": "wrangler deploy -c wardrobe.jsonc",
     "wardrobe:tables": "wrangler d1 execute midnight-movie-club-wardrobe -c wardrobe.jsonc --remote --file=wardrobe.sql",
+    "coins:deploy": "wrangler deploy -c coins.jsonc",
+    "coins:tables": "wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --file=coins.sql",
     "visits:check": "node ../scripts/check-visits.mjs"
   },
   "engines": {

@@ -35,6 +35,12 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .side .key { min-width: 100%; }
 @media (max-width: 720px) { .hud[data-state='paused'] :is(.side, .corner-talk) { opacity: 0; visibility: hidden; } }
 .hud[data-state='paused'] .stand, .hud[data-state='paused'] .mouse { display: none; }
+.purse { position: absolute; right: 1.6em; top: 1.3em; display: grid; justify-items: end; gap: .2em; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.hud:is([data-state='room'], [data-state='paused']) .purse { opacity: 1; visibility: visible; }
+.hud.watching[data-state='room'] .purse, .hud.dressing .purse, .hud.using .purse { opacity: 0; visibility: hidden; }
+.purse .icon { color: var(--lamp); }
+.purse-count { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.purse-gain { color: var(--lamp); opacity: 0; }
 .hints { flex: 0 0 100%; order: -2; display: flex; justify-content: center; margin-bottom: .7em; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
 .hints .key { margin-right: -.25em; }

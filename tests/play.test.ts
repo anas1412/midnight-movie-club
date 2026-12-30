@@ -10,7 +10,7 @@ import { DRINKS, SIPS } from '../src/play/drinks';
 import { STANDS } from '../src/play/giving';
 import { NOTE_OF } from '../src/play/piano';
 import { TREATS } from '../src/play/snacks';
-import { ARCH, COFFEE_BAR, GROUND_FLOOR, POPCORN } from '../src/world/layout';
+import { ARCH, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
 import { CARDS, SHELVES, STOOL, WING } from '../src/world/parlour';
 
 vi.mock('../src/play/reader', async () => {
@@ -55,6 +55,7 @@ let h: House;
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', globalThis); h = house(); return () => { vi.useRealTimers(); vi.unstubAllGlobals(); }; });
 const toBar = (x = h): void => { x.me.x = ARCH.x; x.me.z = GROUND_FLOOR.z0 + 0.6; };
 const toCoffee = (): void => { h.up = true; h.me.x = COFFEE_BAR.x; h.me.z = COFFEE_BAR.z - 0.6; };
+const toMiniBar = (): void => { h.up = true; h.me.floor = 3.4; h.me.x = COUNTERS.above.x + 1; h.me.z = COUNTERS.above.z; };
 const glass = (more = {}): Hold => ({ what: 'glass', which: 0, left: 1, sip: null, toast: null, ...more });
 
 describe('the bar', () => {
@@ -76,6 +77,32 @@ describe('the bar', () => {
   });
   it('lets them step away with nothing', () => { toBar(); h.act('interact', 'back'); h.go(1); expect([h.chooser, h.me.hold, h.p.busy]).toEqual([null, null, false]); });
   it('waits to mix until they have walked up to it', () => { toCoffee(); h.act('interact'); h.act('interact'); h.me.underWay = true; h.go(2); expect(h.me.hold).toBeNull(); h.me.underWay = false; h.go(0.2); expect(h.me.hold!.what).toBe('mix'); expect(h.me.steps).toHaveLength(1); });
+});
+
+describe('the mini bar upstairs', () => {
+  it('serves those who stand at it, and nobody across the room or below it', () => {
+    toMiniBar(); expect(h.p.prompt(null)!.text).toBe('Order a drink'); expect(h.p.prompt(null)!.at.y).toBeGreaterThan(4);
+    h.up = false; h.me.floor = 0; expect(h.p.prompt(null)?.text).not.toBe('Order a drink'); toMiniBar(); h.me.x += 1.5; expect(h.p.prompt(null)).toBeNull(); toMiniBar(); h.me.z -= 1.5; expect(h.p.prompt(null)).toBeNull();
+  });
+  it('has the same drinks as the bar below, mixed the same way', () => {
+    toMiniBar(); h.act('interact'); const names = MENUS.order.map(() => { const { name } = h.chooser!; h.act('right'); return name; }); expect(names).toEqual(DRINKS.filter((d) => !d.hot).map((d) => d.name));
+    h.act('right', 'interact'); h.go(12); expect(h.me.hold).toMatchObject({ what: 'glass', which: MENUS.order[1].which, left: 1 }); expect(h.noises.filter((n) => n === 'pour')).toHaveLength(1);
+  });
+  it('turns them to its wall and shows them from behind it', () => {
+    toMiniBar(); h.act('interact'); expect(Math.sin(h.p.facing!)).toBeCloseTo(-1); const [to] = h.me.steps as { x: number; z: number; yaw: number }[]; expect(to.x).toBeCloseTo(COUNTERS.above.x + 1.02); expect(to.z).toBeCloseTo(COUNTERS.above.z); expect(Math.sin(to.yaw)).toBeCloseTo(-1);
+    const from = new Vector3(), at = new Vector3(); expect(h.p.shot(from, at)).toBe(true); expect(from.x).toBeLessThan(h.me.x - 0.15); expect(from.x).toBeGreaterThan(COUNTERS.above.x + 0.2); expect(from.y).toBeGreaterThan(4); expect(from.distanceTo(at)).toBeLessThan(1.5);
+  });
+  it('takes them where they stand along the counter, but no further than its ends', () => {
+    const { x, z, half } = COUNTERS.above;
+    for (const [off, to] of [[0.2, 0.2], [-0.2, -0.2], [0.6, half], [-0.6, -half]]) { toMiniBar(); h.me.z = z + off; h.me.steps = []; const { at } = h.p.prompt(null)!; expect(at.x).toBeCloseTo(x + 0.42); expect(at.z).toBeCloseTo(z + to); h.act('interact'); expect((h.me.steps[0] as { z: number }).z).toBeCloseTo(z + to); h.act('back'); }
+  });
+  it('is seen from the same side and as near as the bar below', () => {
+    const from = new Vector3(), at = new Vector3(), side = Math.sqrt(1.2 - 0.65 ** 2);
+    toMiniBar(); h.me.z += 0.2; h.act('interact'); h.p.shot(from, at);
+    expect(from.x).toBeCloseTo(h.me.x - 0.65); expect(from.y).toBeCloseTo(4.744); expect(from.z).toBeCloseTo(h.me.z + side); expect(at.x).toBeCloseTo(h.me.x - 0.12); expect(at.y).toBeCloseTo(4.488); expect(at.z).toBeCloseTo(h.me.z + 0.04); h.act('back');
+    h.up = false; h.me.floor = 0; toBar(); h.me.x += 0.3; h.me.z = GROUND_FLOOR.z0 + 1; h.act('interact'); h.p.shot(from, at);
+    expect(from.x).toBeCloseTo(h.me.x - side); expect(from.y).toBeCloseTo(1.344); expect(from.z).toBeCloseTo(h.me.z - 0.65); expect(at.x).toBeCloseTo(h.me.x - 0.04); expect(at.z).toBeCloseTo(h.me.z - 0.12);
+  });
 });
 
 describe('a glass in the hand', () => {

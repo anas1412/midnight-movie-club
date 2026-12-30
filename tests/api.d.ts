@@ -10,6 +10,9 @@ declare module '*/api/_user.mjs' {
   export function visitPass(user: { id: string; name: string }): string | null;
   export function whoIs(req: { headers: Record<string, string | undefined> }): User | null;
 }
+declare module '*/api/coins.mjs' {
+  export default function handler(req: unknown, res: unknown): Promise<void>;
+}
 declare module '*/api/wardrobe.mjs' {
   export default function handler(req: unknown, res: unknown): Promise<void>;
 }
