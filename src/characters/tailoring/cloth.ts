@@ -10,6 +10,7 @@ export interface Pt {
   uv: [number, number];
   w: Pull;
   on?: [number, number];
+  lit?: V3;
 }
 
 export type Border = 'free' | 'seam' | 'none';
@@ -30,14 +31,14 @@ const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l,
 const swap = (bone: string): string => (/[a-z]L$/.test(bone) ? `${bone.slice(0, -1)}R` : /[a-z]R$/.test(bone) ? `${bone.slice(0, -1)}L` : bone);
 
 export const mirrored = (grid: Pt[][]): Pt[][] => grid.map((row) => row.map((q) => ({
-  p: [-q.p[0], q.p[1], q.p[2]], n: [-q.n[0], q.n[1], q.n[2]], uv: [-q.uv[0], q.uv[1]], w: q.w.map(([b, v]) => [swap(b), v]), on: q.on && [q.on[0], -q.on[1]],
+  p: [-q.p[0], q.p[1], q.p[2]], n: [-q.n[0], q.n[1], q.n[2]], uv: [-q.uv[0], q.uv[1]], w: q.w.map(([b, v]) => [swap(b), v]), on: q.on && [q.on[0], -q.on[1]], lit: q.lit && [-q.lit[0], q.lit[1], q.lit[2]],
 })));
 
 export type Cover = (s: number, th: number) => boolean;
 
 export class Cloth {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private sew: number[] = [];
-  private pull: Pull[] = []; private on: ([number, number] | undefined)[] = []; private idx: number[] = [];
+  private pull: Pull[] = []; private on: ([number, number] | undefined)[] = []; private lit = new Map<number, V3>(); private idx: number[] = [];
 
   sheet(grid: Pt[][], o: SheetOptions = {}): void {
     const R = grid.length, C = grid[0].length, first = this.pos.length / 3, tube = o.tube ?? false;
@@ -53,7 +54,8 @@ export class Cloth {
       agree += thin[thin.length - 1] === normals.length ? 0 : dot(n, grid[i][j].n);
       normals.push(n);
     }
-    if (!o.faced && agree < 0) normals.forEach((n, k) => { normals[k] = [-n[0], -n[1], -n[2]]; });
+    const over = agree < 0;
+    if (!o.faced && over) normals.forEach((n, k) => { normals[k] = [-n[0], -n[1], -n[2]]; });
     for (const k of thin) normals[k] = grid[Math.floor(k / C)][k % C].n;
     const far = (): number[] => new Array<number>(R * C).fill(1);
     const seam = far(), edge = far(), mark = (k: number, d: number, b: Border): void => {
@@ -76,12 +78,14 @@ export class Cloth {
     }
     for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
       const q = grid[i][j], k = i * C + j;
+      if (q.lit) this.lit.set(this.pos.length / 3, q.lit);
       this.add(q.p, normals[k], q.uv, [seam[k], edge[k]], q.w, q.on);
     }
     const quad = (a: number, b: number, c: number, d: number): void => { this.tri(a, b, c); this.tri(b, d, c); };
     for (let i = 0; i < R - 1; i++) for (let j = 0; j < (tube ? C : C - 1); j++) {
       const k = first + i * C, j1 = (j + 1) % C;
-      quad(k + j, k + j1, k + C + j, k + C + j1);
+      if (o.faced) quad(k + j, k + j1, k + C + j, k + C + j1);
+      else for (const [a, b, c] of [[k + j, k + j1, k + C + j], [k + j1, k + C + j1, k + C + j]]) this.idx.push(a, over ? c : b, over ? b : c);
     }
     const t = o.thick ?? 0.0026;
     const turn = (line: [number, number][], open: Along, inner: (i: number, j: number) => [number, number], ring: boolean): void => {
@@ -131,6 +135,7 @@ export class Cloth {
     const count = this.pos.length / 3;
     const at = new Map<string, number[]>(), key = (i: number): string => `${Math.round(this.pos[i * 3] * 4000)},${Math.round(this.pos[i * 3 + 1] * 4000)},${Math.round(this.pos[i * 3 + 2] * 4000)}`;
     for (let i = 0; i < count; i++) { const k = key(i), l = at.get(k); if (l) l.push(i); else at.set(k, [i]); }
+    for (const [i, n] of this.lit) this.nor.splice(i * 3, 3, ...n);
     const nor = this.nor.slice();
     for (const same of at.values()) if (same.length > 1) for (const i of same) {
       const n: V3 = [this.nor[i * 3], this.nor[i * 3 + 1], this.nor[i * 3 + 2]], sum: V3 = [0, 0, 0];

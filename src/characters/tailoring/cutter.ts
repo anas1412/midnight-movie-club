@@ -136,7 +136,7 @@ export class Cutter {
     const n = o.multiplyScalar(-cos(g)).addScaledVector(f, sin(g)), at = c.clone(), p = c.addScaledVector(n, r);
     const deep = e - this.fig.form.depth([p.x, p.y, p.z]), h = hypot(p.x, p.z) || 1;
     if (deep > 0 && deep < 0.09) {
-      const el = this.fig.arm.shoulder.distanceTo(this.fig.arm.elbow), give = mix(0.09, 0.0025, ramp(el * 0.4, el, d)), was = p.clone();
+      const el = this.fig.arm.shoulder.distanceTo(this.fig.arm.elbow), give = mix(0.02, 0.0025, ramp(el * 0.4, el, d)), was = p.clone();
       let push = deep;
       for (let i = 0; i < 12; i++) { p.set(was.x + (was.x / h) * push, was.y, was.z + (was.z / h) * push); if (p.clone().sub(at).cross(t).length() >= r - give) break; push *= 0.75; }
       if (p.clone().sub(at).cross(t).length() < r - give) p.copy(was);
@@ -159,7 +159,8 @@ export class Cutter {
         const rope = 0.003 * high * high * sin(PI * min(1, k * 2.5)) * (i ? 1 : 0);
         const w = new Map(h.w.map(([b, x]) => [b, x * (1 - ramp(0, 1, k * 1.25))]));
         w.set('armL', (w.get('armL') ?? 0) + ramp(0, 1, k * 1.25));
-        return { p: [at(0), at(1) + rope, at(2)] as V3, n: [mix(h.n[0], q.n[0], k), mix(h.n[1], q.n[1], k), mix(h.n[2], q.n[2], k)] as V3, uv: [q.uv[0], -under * k - (1 - k) * (under - L)] as [number, number], w: [...w] };
+        const turn = ramp(0, 1, k * 1.25), fold = sin(PI * turn) * (1 - high), open = new Vector3(mix(h.n[0], q.n[0], turn), mix(h.n[1], q.n[1], turn) - fold, mix(h.n[2], q.n[2], turn)).normalize();
+        return { p: [at(0), at(1) + rope, at(2)] as V3, n: [mix(h.n[0], q.n[0], k), mix(h.n[1], q.n[1], k), mix(h.n[2], q.n[2], k)] as V3, ...(high < 0.5 && { lit: open.toArray() as V3 }), uv: [q.uv[0], -under * k - (1 - k) * (under - L)] as [number, number], w: [...w] };
       }));
     }
     const N = this.steps(end - under, 8, this.cell * 0.72);
