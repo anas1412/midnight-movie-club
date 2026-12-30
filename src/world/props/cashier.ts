@@ -89,7 +89,7 @@ export function cashier(mats: Materials): Prop {
   for (const s of [-1, 1]) { put(rbox(curb, 0.03, 0.045, 0.006), wood, { x: s * (O + curb / 2), y: top + 0.015, z: G }); put(rbox(0.045, 0.03, G - 0.08, 0.006), wood, { x: s * (half - 0.028), y: top + 0.015, z: G / 2 }); }
   const bar = (from: number, to: number): BufferGeometry => {
     const long = to - from, knop = from < SPRING - 0.1 ? SPRING - 0.19 - from : -1;
-    return turned([[0, 0], [0.014, 0], [0.014, 0.012], [0.0085, 0.02], ...(knop > 0 ? [[0.0085, knop], [0.0125, knop + 0.004], [0.0125, knop + 0.01], [0.009, knop + 0.014], [0.018, knop + 0.028], [0.009, knop + 0.042], [0.0125, knop + 0.046], [0.0125, knop + 0.052], [0.0085, knop + 0.056]] as [number, number][] : []), [0.0085, long - 0.012], [0.013, long - 0.006], [0.013, long], [0, long]], 14);
+    return turned([[0, 0], [0.014, 0], [0.014, 0.012], [0.0085, 0.02], ...(knop > 0 ? [[0.0085, knop], [0.0125, knop + 0.004], [0.0125, knop + 0.01], [0.009, knop + 0.014], [0.018, knop + 0.028], [0.009, knop + 0.042], [0.0125, knop + 0.046], [0.0125, knop + 0.052], [0.0085, knop + 0.056]] as [number, number][] : []), [0.0085, long - 0.012], [0.013, long - 0.006], [0.013, long], [0, long]], 10);
   };
   const flat = (length: number, y: number, at: Place): void => put(rbox(length, 0.016, 0.022, 0.004), brass, { y, ...at });
   const STEP = 0.082;
@@ -108,7 +108,7 @@ export function cashier(mats: Materials): Prop {
   const curl = (s: number): BufferGeometry => {
     const points: Vector3[] = [];
     for (let k = 0; k <= 26; k++) { const t = k / 26, a = t * PI * 3.1, r = 0.034 * (1 - t * 0.8); points.push(new Vector3(s * (0.036 - Math.cos(a) * r), Math.sin(a) * r * 1.02 * (t < 0.02 ? 0.4 : 1), 0)); }
-    return new TubeGeometry(new CatmullRomCurve3(points), 44, 0.0046, 6);
+    return new TubeGeometry(new CatmullRomCurve3(points), 22, 0.0046, 5);
   };
   const high = (RAIL + HEAD) / 2 - 0.006;
   for (let i = 0; i < 8; i++) {
@@ -161,7 +161,7 @@ export function cashier(mats: Materials): Prop {
   { const uv = shell.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4.5, uv.getY(i) * 4.5); }
   put(shell, cast, { y: 0.094, cast: true }, till);
   const cream = new MeshStandardMaterial({ color: 0xeadfc6, roughness: 0.35 });
-  for (let row = 0; row < 4; row++) for (let k = 0; k < 7; k++) { const z = 0.121 - row * 0.023, y = 0.094 + 0.043 + row * 0.019 + (row === 3 ? 0.012 : 0), x = (k - 3) * 0.036; put(new CylinderGeometry(0.0028, 0.0028, 0.024, 6), brass, { x, y: y - 0.008, z, rx: 0.5 }, till); put(new CylinderGeometry(0.0118, 0.0118, 0.004, 16), brass, { x, y: y + 0.004, z: z + 0.005, rx: 0.5 }, till); put(new CylinderGeometry(0.0095, 0.0095, 0.0052, 16), k === 6 ? mats.bakelite : cream, { x, y: y + 0.0045, z: z + 0.0052, rx: 0.5 }, till); }
+  for (let row = 0; row < 4; row++) for (let k = 0; k < 7; k++) { const z = 0.121 - row * 0.023, y = 0.094 + 0.043 + row * 0.019 + (row === 3 ? 0.012 : 0), x = (k - 3) * 0.036; put(new CylinderGeometry(0.0028, 0.0028, 0.024, 5, 1, true), brass, { x, y: y - 0.008, z, rx: 0.5 }, till); put(new CylinderGeometry(0.0118, 0.0118, 0.004, 14), brass, { x, y: y + 0.004, z: z + 0.005, rx: 0.5 }, till); put(new CylinderGeometry(0.0095, 0.0095, 0.0052, 12), k === 6 ? mats.bakelite : cream, { x, y: y + 0.0045, z: z + 0.0052, rx: 0.5 }, till); }
   put(rbox(0.27, 0.085, 0.07, 0.006), cast, { y: 0.325, z: -0.04, cast: true }, till); put(frame(0.225, 0.045, [[0.007, 0], [0.007, 0.006], [0, 0.003]]), brass, { y: 0.327, z: -0.005 }, till);
   put(new PlaneGeometry(0.225, 0.045), new MeshPhysicalMaterial({ map: drawn(500, 100, (c) => { c.fillStyle = '#0c0907'; c.fillRect(0, 0, 500, 100); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 74px ${SERIF}`; ['0', '1', '0', '0'].forEach((n, i) => { const x = 95 + i * 104; c.fillStyle = CREAM; c.fillRect(x - 38, 10, 76, 80); c.fillStyle = INK; c.fillText(n, x, 54); }); }), roughness: 0.1, clearcoat: 1 }), { y: 0.327, z: -0.0035 }, till);
   put(turned([[0, 0], [0.04, 0], [0.034, 0.012], [0.016, 0.018], [0.018, 0.03], [0, 0.036]], 16).scale(1.5, 1, 0.7), brass, { y: 0.367, z: -0.04 }, till);
@@ -176,10 +176,10 @@ export function cashier(mats: Materials): Prop {
 
   const colours = [0x1b2f52, 0xa8201f, 0xd8c79c, 0x1d5b3a, 0x18161a], tray = new Group(); tray.position.set(0.42, top, 0.27); tray.rotation.y = -0.16; g.add(tray);
   put(rbox(0.3, 0.016, 0.2, 0.004), dark, { y: 0.008, cast: true }, tray); for (const s of [-1, 1]) { put(rbox(0.3, 0.03, 0.008, 0.002), dark, { y: 0.022, z: s * 0.097 }, tray); put(rbox(0.008, 0.03, 0.2, 0.002), dark, { x: s * 0.147, y: 0.022 }, tray); }
-  const chip = new CylinderGeometry(0.0195, 0.0195, 0.0041, 22), edge = new CylinderGeometry(0.0198, 0.0198, 0.0017, 22);
-  for (let k = 0; k < 5; k++) for (let row = 0; row < 3; row++) { const n = 9 + Math.floor(r() * 16); for (let i = 0; i < n; i++) { const at = { x: (k - 2) * 0.055 + (r() - 0.5) * 0.0016, y: 0.0185 + i * 0.0045, z: (row - 1) * 0.056 + (r() - 0.5) * 0.0016 }; put(chip, mats.felt(colours[k]), at, tray); put(edge, i % 2 ? mats.felt(0xe9dcc0) : mats.felt(colours[k]), at, tray); } }
+  const chip = new CylinderGeometry(0.0195, 0.0195, 0.0045, 16, 1, true), edge = new CylinderGeometry(0.0198, 0.0198, 0.0017, 16, 1, true), face = new CircleGeometry(0.0195, 16).rotateX(-PI / 2);
+  for (let k = 0; k < 5; k++) for (let row = 0; row < 3; row++) { const n = 9 + Math.floor(r() * 16); for (let i = 0; i < n; i++) { const at = { x: (k - 2) * 0.055 + (r() - 0.5) * 0.0016, y: 0.0185 + i * 0.0045, z: (row - 1) * 0.056 + (r() - 0.5) * 0.0016 }; put(chip, mats.felt(colours[k]), at, tray); if (i % 2) put(edge, mats.felt(0xe9dcc0), at, tray); if (i === n - 1) put(face, mats.felt(colours[k]), { ...at, y: at.y + 0.00226 }, tray); } }
 
-  const coin = new CylinderGeometry(0.0145, 0.0145, 0.0021, 20);
+  const coin = new CylinderGeometry(0.0145, 0.0145, 0.0021, 14);
   for (const [x, z, n] of [[0.15, 0.33, 12], [0.186, 0.35, 8], [0.166, 0.375, 5], [0.205, 0.315, 15]]) for (let i = 0; i < n; i++) put(coin, brass, { x: x + (r() - 0.5) * 0.002, y: top + 0.0012 + i * 0.0023, z: z + (r() - 0.5) * 0.002 });
   const scale = new Group(); scale.position.set(0.17, top, 0.17); scale.rotation.y = 0.2; g.add(scale);
   put(turned([[0, 0], [0.05, 0], [0.05, 0.008], [0.03, 0.014], [0.008, 0.022], [0.006, 0.05], [0.011, 0.056], [0.006, 0.062], [0.0045, 0.2], [0.009, 0.208], [0, 0.222]], 20), old, { cast: true }, scale);
