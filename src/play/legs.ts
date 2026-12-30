@@ -62,6 +62,7 @@ export const seatOf = (m: Match, who: number): number => m.sides.findIndex((s) =
 export const bedOf = (d: Dart): Bed => bedAt(d.x / FINE, d.y / FINE);
 export const visit = (m: Match): number => m.start - (m.sides[m.turn]?.left ?? m.start);
 export const mustFetch = (m: Match): boolean => m.ends !== null || m.darts.length === 3;
+export const NOBODY = -1;
 export const isOn = (m: Match): boolean => m.bet?.winner === null;
 export const inPair = (m: Match): boolean => m.sides.every((s) => s !== null);
 export const agreeing = (m: Match): boolean => inPair(m) && !isOn(m) && !mustFetch(m);
@@ -110,6 +111,7 @@ export class Marker {
   }
 
   forfeit(at: number): boolean { if (!isOn(this.match)) return false; this.wins(1 - at); return true; }
+  callOff(): boolean { if (!isOn(this.match)) return false; this.match.bet!.winner = NOBODY; return true; }
   private unready(): void { for (const s of this.match.sides) if (s) s.ready = false; }
   private wins(at: number): void {
     const { bet, sides } = this.match;
@@ -168,7 +170,7 @@ const whole = (v: unknown, least: number, most: number): v is number => typeof v
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 export const isDart = (v: unknown): v is Dart => object(v) && whole(v.x, -FAR.x * FINE, FAR.x * FINE) && whole(v.y, -FAR.y * FINE, FAR.y * FINE);
 const isThrower = (v: unknown): v is Thrower => object(v) && whole(v.who, 0, 63) && whole(v.left, 0, 501) && whole(v.legs, 0, 1e6) && (v.last === null || whole(v.last, 0, 180)) && whole(v.chips, 0, 1e9) && typeof v.ready === 'boolean';
-const isBet = (v: unknown): v is Bet => object(v) && whole(v.leg, 0, 1e9) && whole(v.staked, 0, 50) && (v.winner === null || whole(v.winner, 0, 1));
+const isBet = (v: unknown): v is Bet => object(v) && whole(v.leg, 0, 1e9) && whole(v.staked, 0, 50) && (v.winner === null || whole(v.winner, NOBODY, 1));
 export function isMatch(v: unknown): v is Match {
   return object(v) && isBacked(v) && (v.from === 301 || v.from === 501) && Array.isArray(v.sides) && v.sides.length === 2 && v.sides.every((s) => s === null || isThrower(s)) && whole(v.turn, 0, 1) && (v.sides[v.turn] !== null || v.sides[1 - v.turn] === null)
     && Array.isArray(v.darts) && v.darts.length <= 3 && v.darts.every(isDart) && whole(v.start, 0, 501) && (v.ends === null || v.ends === 'bust' || v.ends === 'won') && whole(v.thrown, 0, 1e9) && whole(v.serial, 0, 1e9)

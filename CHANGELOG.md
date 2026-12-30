@@ -36,7 +36,7 @@ Everyone in a room has to refresh the page after this update.
 
 ### Changed
 - Every game in the games room is played for chips or for coins. The house gives everybody 1,000 chips a day, signed in or not, new at midnight Greenwich time, and one stack does for all the games. C plays for coins instead.
-- Darts between two is played for a stake. Both put in the same, 10, 20 or 50, of the same kind, and the winner of the leg takes it all. Whoever walks away in the middle loses it. No more than 100 coins a day can be won from the same person.
+- Darts between two is played for a stake. Both put in the same, 10, 20 or 50, of the same kind, and the winner of the leg takes it all. Whoever walks away in the middle loses it, and if both drop out at once each gets their own back. No more than 100 coins a day can be won from the same person.
 - The cashier shows today’s chips beside your coins, and the notice at the window has the new rules.
 - Darts is hard now. The hand swings wider and never quite stops, a dart let go too soon drops, a moving hand carries the dart along, and the arm tires after a second and a half. There is still no luck: the dart lands where the ring was.
 - Capes are cloth now. They sway as you walk, stream out behind you on a run, flare when you turn or dance, and swing to rest about a second after you stop. It goes for the officer's cape and the Phantom's, on everybody. Far away they move a little more simply, so a full room stays quick.

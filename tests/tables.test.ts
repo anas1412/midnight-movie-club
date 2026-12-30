@@ -160,6 +160,7 @@ describe('darts between two', () => {
   it('goes to whoever stays when the other leaves or is gone for a minute', async () => {
     saved(100); saved(100, BOB); await both(); await ready(); await line('leave'); expect([await coins(), await coins(BOB)]).toEqual([90, 110]); expect((await line('look', BOB)).table.state.sides[0]).toBeNull(); await line('join'); await ready(); await later(50_000); await line('look'); await later(20_000); expect((await line('look')).table.state.sides[1]).toBeNull(); expect([await coins(), await coins(BOB), rows('wagers')]).toEqual([100, 100, 0]);
   });
+  it('gives both their own back when both are gone at once', async () => { saved(100); saved(100, BOB); await both(); await ready(); expect(await coins()).toBe(90); await later(62_000); expect([await coins(), await coins(BOB), rows('wagers')]).toEqual([100, 100, 0]); });
   it('counts only the darts of the one whose turn it is', async () => { saved(100); saved(100, BOB); await both(); expect((await line('throw', EDNA, { spot: D1 })).table.state.darts).toEqual([]); await ready(); expect((await line('throw', BOB, { spot: D1 })).table.state.darts).toEqual([]); expect((await line('throw', EDNA, { spot: D1 })).table.state.darts).toHaveLength(1); });
 });
 
