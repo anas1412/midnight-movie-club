@@ -21,6 +21,7 @@ import { emptyMatch, ORDERS, type Match } from '../src/play/legs';
 import { WHEEL } from '../src/world/props/wheel-table';
 import { NOOK, SHELVES, STOOL, WING } from '../src/world/parlour';
 import { chairAt, JACK } from '../src/world/props/jack-table';
+import { chessChair } from '../src/world/props/chess-table';
 
 vi.mock('../src/play/reader', async () => {
   const { Group } = await import('three');
@@ -32,6 +33,7 @@ const rim = vi.hoisted(() => ({ made: null as unknown as { cursor: number; folde
 vi.mock('../src/play/wheelview', async () => { const { Group } = await import('three'); return { WheelView: class { group = new Group(); who = -1; cursor = 0; folded = 0; landed = false; plate = -1; said: { head: string; lines: string[] } | null = null; constructor() { rim.made = this; } show(): void {} update(): void {} minted = false; mint(on: boolean): void { this.minted = on; } fold(): void { this.folded++; } plateAt(): number { return this.plate; } say(s: { head: string; lines: string[] } | null): void { this.said = s; } } }; });
 const slip = vi.hoisted(() => ({ made: null as unknown as { plates: ({ says: string } | null)[] } }));
 vi.mock('../src/play/deskview', async () => { const { Group } = await import('three'); return { DeskView: class { group = new Group(); plates: ({ says: string } | null)[] = []; constructor() { slip.made = this; } say(_: unknown, plates: never): void { this.plates = plates; } } }; });
+vi.mock('../src/play/chessview', async () => { const { Group, Vector3 } = await import('three'); return { NOTHING: {}, ChessView: class { group = new Group(); onPiece: unknown = null; world(): unknown { return new Vector3(); } time(): void {} show(): void {} mark(): void {} say(): void {} write(): void {} update(): void {} } }; });
 vi.mock('../src/play/laid', async () => { const { Group } = await import('three'); return { Laid: class { group = new Group(); chosen: number | null = null; show(): void {} update(): void {} } }; });
 const oche = vi.hoisted(() => ({ made: null as unknown as { busy: boolean; aim: { x: number; y: number; steady: number } | null; target: { n: number; times: number } | null; flew: number[][]; darts: number; held: number }, slate: null as unknown as { head: string; news: string; visit: string; advice: string; keys: { says: string }[] } }));
 vi.mock('../src/play/dartsview', async () => { const { Group, Vector3 } = await import('three'); return { chalkUp: (_: unknown, t: typeof oche.slate) => { oche.slate = t; }, DartsView: class { group = new Group(); busy = false; aim = null; target = null; flew: number[][] = []; darts = 0; held = 0; onStuck: unknown = null; constructor() { oche.made = this; } show(_: number, d: unknown[]): void { this.darts = d.length; } fly(side: number, _: unknown, d: { x: number; y: number }): void { this.flew.push([side, d.x, d.y]); } hold(): void { this.held++; } world(): unknown { return new Vector3(3.5, 1.7, -4.6); } update(): void {} } }; });
@@ -60,7 +62,7 @@ class Body {
   eyes(v: Vector3): void { v.set(this.x, 1.5, this.z); }
 }
 const seat = (x: number, z: number): Seat => ({ x, z, yaw: 0 }) as unknown as Seat;
-const stool = seat(STOOL.x, STOOL.z), chairs = [0, 1, 2, 3].map((i) => seat(chairAt(i).x, chairAt(i).z)), stools = STOOLS.map((s) => seat(s.x, s.z)), wing = seat(WING.x, WING.z), nook = seat(NOOK.x, NOOK.z);
+const boardside = [0, 1].map((i) => seat(chessChair(i).x, chessChair(i).z)), stool = seat(STOOL.x, STOOL.z), chairs = [0, 1, 2, 3].map((i) => seat(chairAt(i).x, chairAt(i).z)), stools = STOOLS.map((s) => seat(s.x, s.z)), wing = seat(WING.x, WING.z), nook = seat(NOOK.x, NOOK.z);
 
 class Cashier {
   signedIn = true; grown = true; away = false; coins = 100; may = 100; v = 1; counted: number[] = []; plays_: Play[] = []; rest: number | null = null;
@@ -94,7 +96,7 @@ function house(online = false, isHost = true) {
   const listen = (name: string, f: (e: unknown) => void): void => { it.page.set(name, [...(it.page.get(name) ?? []), f]); };
   vi.stubGlobal('addEventListener', listen);
   it.p = new Pastimes({
-    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [stool, ...chairs, ...stools, wing, nook], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: {}, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
+    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: {}, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
     sounds: { noise: (n: string) => { it.noises.push(n); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);

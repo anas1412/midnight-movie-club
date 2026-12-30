@@ -11,6 +11,7 @@ import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
 import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER } from '../world/games';
+import { CHESS, CHESS_RULES } from '../world/props/chess-table';
 import { DESK } from '../world/props/cashier';
 import { WHEEL } from '../world/props/wheel-table';
 import { BOOKTABLE, NOOK, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
@@ -18,8 +19,10 @@ import { BAR } from '../world/props/bar';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
 import type { HouseSounds, Spot } from '../world/sounds';
 import { Blackjack } from './blackjack';
-import { BLACKJACK, BOOKS, DARTS_RULES, ROULETTE } from './books';
+import { BLACKJACK, BOOKS, CHESS_BOOK, DARTS_RULES, ROULETTE } from './books';
 import type { Table } from './cards';
+import { Chessboard } from './chessboard';
+import type { Match as ChessMatch } from './chessmatch';
 import { Darts, LINE } from './darts';
 import { Desk } from './desk';
 import { DRINKS, SIPS } from './drinks';
@@ -104,6 +107,7 @@ export class Pastimes {
   private jack: Blackjack;
   private roulette: Roulette;
   private darts: Darts;
+  private chess: Chessboard;
   private desk: Desk;
   private games: readonly Game[];
   private on: Game | null = null;
@@ -133,11 +137,12 @@ export class Pastimes {
     this.jack = new Blackjack(gaming, () => this.keeper);
     this.roulette = new Roulette(gaming, () => this.keeper);
     this.darts = new Darts(gaming, () => this.keeper);
+    this.chess = new Chessboard(gaming, () => this.keeper);
     this.desk = new Desk(gaming);
-    this.games = [this.jack, this.roulette, this.darts, this.desk];
+    this.games = [this.jack, this.roulette, this.darts, this.chess, this.desk];
     this.laid = new Laid(h.mats);
     this.laid.group.position.set(COCKTAIL.x, UP + COCKTAIL.h + 0.001, COCKTAIL.z); this.laid.group.userData.dynamic = true;
-    h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.desk.view.group, this.laid.group, this.reader.group);
+    h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.chess.view.group, this.desk.view.group, this.laid.group, this.reader.group);
     this.keys = new Grand(h.mats);
     this.keys.group.position.set(PIANO.x, 0, GROUND_FLOOR.z0);
     h.scene.add(this.keys.group);
@@ -221,6 +226,7 @@ export class Pastimes {
       : p === 'darts' ? { text: 'Play darts', at: this.spot.set(LINE.x, 1.05, LINE.z + 0.35) }
       : p === 'desk' ? { text: 'See your account', at: this.spot.set(CASHIER.x + DESK.d, DESK.top + 0.2, CASHIER.z) }
       : p === 'dartrules' ? { text: 'Read how to play', at: this.spot.set(DARTS_BOOK.x, DARTS_BOOK.y + 0.12, DARTS_BOOK.z - 0.05) }
+      : p === 'chessrules' ? { text: 'Read how to play', at: this.spot.set(CHESS_RULES.x, CHESS.top + 0.14, CHESS_RULES.z) }
       : p === 'wheelrules' ? { text: 'Read how to play', at: this.spot.set(WHEEL_BOOK.x, WHEEL_BOOK.y + 0.14, WHEEL_BOOK.z) }
       : p === 'rules' ? { text: 'Read how to play', at: this.spot.set(BOOKLET.x, BOOKLET.y + 0.14, BOOKLET.z) }
       : p === 'shelves' ? { text: 'Take a book', at: this.spot.set(SHELVES.x + 0.2, 1.35, SHELVES.z) } : { text: 'Take a book', at: this.spot.set(BOOKTABLE.x, 0.85, BOOKTABLE.z) };
@@ -228,7 +234,7 @@ export class Pastimes {
 
   private beside(out: number): Vector3 { const { x, z } = this.along(this.counter, out); return this.spot.set(x, this.h.me().floor + 1.24, z); }
 
-  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'desk' | null {
+  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'chessrules' | 'desk' | null {
     const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs(), bar = up ? COUNTERS.above : COUNTERS.below;
     if (this.busy || p.seat || !(up || downstairs())) return null;
     const counter = { is: 'bar' as const, ...this.along(bar, 0.4), reach: bar.reach };
@@ -242,6 +248,7 @@ export class Pastimes {
       { is: 'shelves' as const, x: SHELVES.x, z: clamp(p.z, SHELVES.z - 0.7, SHELVES.z + 0.7), reach: 1.25 },
       { is: 'pile' as const, x: BOOKTABLE.x, z: BOOKTABLE.z, reach: 0.85 },
       { is: 'rules' as const, x: BOOKLET.x, z: BOOKLET.z, reach: 0.85 },
+      { is: 'chessrules' as const, ...CHESS_RULES, reach: 0.85 },
       { is: 'dartrules' as const, x: DARTS_BOOK.x, z: DARTS_BOOK.z, reach: 0.95 },
       ...(this.darts.free ? [{ is: 'darts' as const, x: LINE.x, z: clamp(p.z, LINE.z - 0.3, LINE.z + 1.2), reach: 0.9 }] : []),
       { is: 'desk' as const, x: CASHIER.x + DESK.d, z: clamp(p.z, CASHIER.z - 0.4, CASHIER.z + 0.4), reach: 0.85 },
@@ -298,7 +305,7 @@ export class Pastimes {
       const at = this.place(seat);
       if (!at) return false;
       if (at === 'tray' && this.dish()) { this.lay(); return true; }
-      if (at === 'rules' || at === 'wheelrules' || at === 'dartrules') { p.hold = { what: 'book', which: at === 'rules' ? BLACKJACK : at === 'dartrules' ? DARTS_RULES : ROULETTE }; this.read(); return true; }
+      if (at === 'rules' || at === 'wheelrules' || at === 'dartrules' || at === 'chessrules') { p.hold = { what: 'book', which: at === 'rules' ? BLACKJACK : at === 'dartrules' ? DARTS_RULES : at === 'chessrules' ? CHESS_BOOK : ROULETTE }; this.read(); return true; }
       if (at === 'darts') { this.darts.stand(); return true; }
       if (at === 'desk') { this.desk.stand(); return true; }
       if (at === 'wheel') { this.roulette.stand(); return true; }
@@ -557,6 +564,7 @@ export class Pastimes {
   asked(by: number, move: number): void { this.jack.asked(by, move); }
   askedBet(by: number, what: number, spot: number): void { this.roulette.asked(by, what, spot); }
   askedDart(by: number, what: number, x: number, y: number): void { this.darts.asked(by, what, x, y); }
+  askedChess(by: number, what: number, spot: number): void { this.chess.asked(by, what, spot); }
   arrived(i: number): void { for (const g of this.games) g.arrived(i); this.h.session.showSpread({ ...this.waiter.spread, by: -1, did: null }, i); }
 
   private dish(): Laying | null {
@@ -611,6 +619,7 @@ export class Pastimes {
   }
   hearTable(t: Table): void { this.jack.hear(t); }
   hearWheel(w: Wheel): void { this.roulette.hear(w); }
+  hearChess(m: ChessMatch): void { this.chess.hear(m); }
   hearDarts(m: Match): void { this.darts.hear(m); }
 
   update(dt: number): void {

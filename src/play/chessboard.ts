@@ -1,0 +1,231 @@
+import { Vector3, type Ray } from 'three';
+import type { Action } from '../core/bindings';
+import type { Player } from '../player/controller';
+import type { Seat } from '../player/seats';
+import { CHESS, chessChair } from '../world/props/chess-table';
+import { fileOf, INTO, kindOf, now, pack, rankOf, unpack, type Kind, type Line } from './chess';
+import { Arbiter, alone, ASKS, chairOf, colourAt, emptyMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from './chessmatch';
+import { ChessView, NOTHING } from './chessview';
+import { chessPlates, tellChess, type Eye } from './chesswords';
+import type { Game, GameHouse } from './game';
+import { Gestures } from './gestures';
+
+const HOLD = 0.38, AGAIN = 0.12, SURE = 4, REPLIES = 0.7, KNOWS = 2;
+const WAYS = { left: [-1, 0], right: [1, 0], forward: [0, 1], back: [0, -1] } as const;
+const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
+const PLATED: readonly Action[] = ['interact', 'use', 'drop', 'jump'];
+
+export class Partner {
+  private worker: Worker | null = null;
+  private id = 0;
+  private waiting = new Map<number, (move: number) => void>();
+  ask(moves: readonly number[], level: number): Promise<number> {
+    if (typeof Worker === 'undefined') return Promise.resolve(-1);
+    if (!this.worker) {
+      this.worker = new Worker(new URL('./chess.worker.ts', import.meta.url), { type: 'module' });
+      this.worker.onmessage = ({ data }: MessageEvent<{ id: number; move: number }>) => { this.waiting.get(data.id)?.(data.move); this.waiting.delete(data.id); };
+    }
+    const id = ++this.id;
+    return new Promise((r) => { this.waiting.set(id, r); this.worker!.postMessage({ id, moves, level }); });
+  }
+}
+
+export class Chessboard implements Game {
+  readonly view: ChessView;
+  readonly mouse = true;
+  readonly zoom = 1.12;
+  private arbiter = new Arbiter('house');
+  private base: Match = emptyMatch('house');
+  private match: Match = emptyMatch('house');
+  private line: Line = lineOf(this.match);
+  private chairs: Seat[];
+  private left: [number, number] = [600, 600];
+  private cursor = -1;
+  private picked = -1;
+  private into: { from: number; to: number; k: number } | null = null;
+  private dragging = false;
+  private sure = 0;
+  private holding = 0;
+  private partner = 1;
+  private thinking = '';
+  private since = 0;
+  private advice = { for: '', move: -1 };
+  private brain = new Partner();
+  private there = false;
+  private said = '';
+  private gestures: Gestures;
+
+  constructor(private h: GameHouse, private keeping: () => boolean) {
+    this.chairs = [0, 1].map((i) => { const { x, z } = chessChair(i); return h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)); });
+    this.view = new ChessView(h.mats);
+    this.gestures = new Gestures((p) => { const s = this.chairOf(p) === 1 ? 1 : -1; return [this.view.world(-s * 0.335, s * 0.315), this.view.world(s * 0.335, s * 0.315)]; });
+    this.view.onPiece = (at, taken) => h.sounds.noise('piece', at, taken ? 0.22 : 0.4);
+  }
+
+  private chairOf(p: Player): number { return p.seat ? this.chairs.indexOf(p.seat) : -1; }
+  private get seated(): Player[] { const me = this.h.me(); return this.h.players.filter((p) => (p === me || p.present) && this.chairOf(p) >= 0); }
+  private get side(): number { return this.chairOf(this.h.me()); }
+  get playing(): boolean { return this.side >= 0; }
+  private nameAt(i: number): string { const { players, me, nameOf } = this.h, who = players.findIndex((p) => (p === me() || p.present) && p.seat === this.chairs[i]); return who >= 0 ? nameOf(who) : 'Somebody'; }
+  private get myTurn(): boolean { const m = this.match, i = this.side; return m.on ? turnOf(m) === i : alone(m) && !this.line.finish && !!m.sides[i] && this.line.moves.length % 2 === colourAt(m, i); }
+
+  private ask(what: Ask, spot = 0): void { if (this.keeping()) { if (this.arbiter.move(this.side, what, spot)) this.tell(); } else this.h.session.askChess(ASKS.indexOf(what), spot); }
+  asked(by: number, what: number, spot = 0): void {
+    const p = this.h.players[by], i = p ? this.chairOf(p) : -1;
+    if (this.keeping() && i >= 0 && this.arbiter.move(i, ASKS[what], spot)) this.tell();
+  }
+
+  act(action: Action): boolean {
+    const m = this.match, i = this.side;
+    if (i < 0) return false;
+    if (action === 'view') { this.view.fold(); this.say(); return true; }
+    if (action === 'jump') {
+      if (this.into) { this.into = null; this.show(); return true; }
+      if (m.on && m.moves.length > 1 && this.sure <= 0) { this.sure = SURE; this.say(); return true; }
+      this.leave(); this.h.me().interact(); return true;
+    }
+    if (action !== 'drop') this.sure = 0;
+    if (this.into) {
+      if (action === 'left' || action === 'right') { this.into.k = (this.into.k + (action === 'right' ? 1 : 3)) % 4; this.show(); } else if (action === 'interact') this.crown(); else if (action === 'drop') { this.into = null; this.show(); }
+      return true;
+    }
+    const board = m.on || alone(m);
+    if (isWay(action)) { if (board) { this.step(action); this.holding = HOLD; } else this.want(action === 'right' ? 'more' : action === 'left' ? 'less' : action === 'forward' ? 'longer' : 'shorter'); return true; }
+    if (action === 'interact') { if (board) this.choose(this.cursor); else this.want('ready'); return true; }
+    if (action === 'use') { if (m.on) this.want('draw'); else if (alone(m)) { this.partner = (this.partner + 1) % 3; this.say(); } return true; }
+    if (action === 'drop') {
+      if (alone(m) && !m.on) this.want('again');
+      else if (m.on) { if (this.sure > 0) { this.sure = 0; this.want('resign'); } else { this.sure = SURE; this.say(); } }
+      return true;
+    }
+    return false;
+  }
+  private want(what: Ask): void { if (mayAsk(this.match, this.side, what)) this.ask(what); }
+
+  private step(way: keyof typeof WAYS): void {
+    const k = colourAt(this.match, this.side) ? -1 : 1, from = this.cursor < 0 ? (k > 0 ? 12 : 52) : this.cursor, f = fileOf(from) + WAYS[way][0] * k, r = rankOf(from) + WAYS[way][1] * k;
+    this.cursor = this.cursor < 0 ? from : f < 0 || f > 7 || r < 0 || r > 7 ? from : r * 8 + f;
+    this.show();
+  }
+  private own(s: number): boolean { const p = now(this.line), piece = p.board[s]; return s >= 0 && piece !== 0 && (piece > 0) === (p.turn === 0); }
+  private ways(from: number): number[] { return from < 0 || !this.myTurn ? [] : [...new Set(this.line.can.filter((n) => (n & 63) === from).map((n) => (n >> 6) & 63))]; }
+  private choose(s: number): void {
+    if (s < 0 || !this.myTurn) return;
+    this.cursor = s;
+    if (this.picked >= 0 && this.ways(this.picked).includes(s)) {
+      if (this.line.can.includes(pack({ from: this.picked, to: s, into: null }))) this.go(pack({ from: this.picked, to: s, into: null }));
+      else this.into = { from: this.picked, to: s, k: 0 };
+    } else this.picked = this.own(s) && s !== this.picked ? s : -1;
+    this.show();
+  }
+  private crown(): void { const { from, to, k } = this.into!; this.into = null; this.go(pack({ from, to, into: INTO[k] })); this.show(); }
+  private go(move: number): void { this.picked = -1; this.ask('move', move); }
+
+  press(down: boolean): void {
+    if (down || !this.dragging) return;
+    this.dragging = false;
+    if (this.picked >= 0 && this.cursor !== this.picked && this.ways(this.picked).includes(this.cursor)) this.choose(this.cursor);
+  }
+  point(ray: Ray, pressed: boolean, other: boolean): boolean {
+    const on = this.view.under(ray);
+    if (!on) return false;
+    if (on.plate >= 0) { if (pressed) this.plate(on.plate, other); return true; }
+    if (pressed && other) { this.picked = -1; this.into = null; this.show(); return false; }
+    if (this.into) { if (pressed && on.square === this.into.to) this.crown(); else if (pressed) { this.into = null; this.show(); } return on.square === this.into?.to; }
+    if (on.square < 0 || !(this.match.on || alone(this.match))) return false;
+    if (on.square !== this.cursor) { this.cursor = on.square; this.show(); }
+    if (pressed) { this.sure = 0; this.dragging = this.own(on.square) && on.square !== this.picked; this.choose(on.square); }
+    return this.myTurn && (this.own(on.square) || this.ways(this.picked).includes(on.square));
+  }
+  private plate(i: number, other: boolean): void {
+    const m = this.match;
+    if (this.into && i === 1) this.act('right');
+    else if (m.on || alone(m) || this.into || i === 0 || i === 3) this.act(PLATED[i]);
+    else this.act(i === 1 ? (other || !mayAsk(m, this.side, 'more') ? 'left' : 'right') : other || !mayAsk(m, this.side, 'longer') ? 'back' : 'forward');
+  }
+
+  shot(from: Vector3, at: Vector3): void {
+    const s = this.side === 1 ? 1 : -1;
+    from.copy(this.view.world(0, s * 0.62, 0.66)); at.copy(this.view.world(0, s * 0.075));
+  }
+
+  sit(): void { this.there = true; this.view.sits(this.side); this.cursor = this.picked = -1; this.view.write(this.line, this.names); this.said = ''; this.show(); }
+  leave(): void { this.there = false; this.picked = this.cursor = -1; this.into = null; this.sure = 0; this.thinking = ''; this.view.mark(NOTHING); this.view.say(null, []); }
+  takeOver(): void { this.arbiter.load(this.base); }
+  arrived(i: number): void { if (this.base.game || this.base.sides.some((s) => s)) this.h.session.showChess(this.base, i); }
+  private tell(): void { this.hear(this.arbiter.save()); this.h.session.showChess(this.base); }
+  hear(m: Match): void { this.base = m; this.refresh(m); }
+
+  private get names(): string[] { return [0, 1].map((c) => { const i = chairOf(this.match, c as 0 | 1); return this.match.sides[i] ? this.nameAt(i) : alone(this.match) ? 'The house' : ''; }); }
+  private refresh(m: Match): void {
+    const was = this.match, old = this.line, i = this.side, line = lineOf(m), mine = m.sides[i];
+    this.match = m; this.line = line; this.left = [...m.left];
+    if (m.moves.length !== was.moves.length || m.game !== was.game) { this.picked = -1; this.into = null; }
+    if (line.moves.length === old.moves.length + 1) this.reach(m, line);
+    this.view.show(line, m.white);
+    if (m.ends && was.on) {
+      if (m.ends.won >= 0) this.view.topple(1 - m.ends.won);
+      this.h.sounds.noise('bell', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.3);
+    } else if (!m.on && line.finish === 'mate') this.view.topple(chairOf(m, now(line).turn));
+    if (mine && m.offer === 1 - i && was.offer !== m.offer) this.h.sounds.noise('clink', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.12);
+    this.view.write(line, this.names);
+    this.show();
+  }
+  private reach(m: Match, l: Line): void {
+    const { from, to } = unpack(l.moves[l.moves.length - 1]), colour = (l.moves.length - 1) % 2, i = chairOf(m, colour as 0 | 1), p = this.seated.find((q) => this.chairOf(q) === i);
+    if (!p) return;
+    const kind = kindOf(now(l).board[to]), hands = this.gestures.of(p);
+    hands.do('place', this.view.at(from, kind), this.view.at(to, kind));
+    if (m.on) hands.do('tap', this.view.lever(i), this.view.lever(i));
+  }
+
+  private get eye(): Eye {
+    return { me: this.side, picked: this.picked, cursor: this.myTurn && this.own(this.cursor) ? this.cursor : -1, into: this.into ? INTO[this.into.k] : null, sure: this.sure > 0, partner: this.partner, thinking: !this.match.on && alone(this.match) && !this.myTurn && !this.line.finish, advice: this.tip, left: this.left, other: this.nameAt(1 - this.side), wait: false };
+  }
+  private get tip(): number { return !this.match.on && alone(this.match) && this.myTurn && !this.view.folded && this.advice.for === this.line.moves.join() ? this.advice.move : -1; }
+  private show(): void {
+    if (!this.there) return;
+    this.view.mark({ cursor: this.myTurn ? this.cursor : -1, picked: this.picked, can: this.ways(this.picked), advice: this.tip, into: this.into && { from: this.into.from, to: this.into.to, kind: INTO[this.into.k] as Kind } });
+    this.say();
+  }
+  private say(): void {
+    if (!this.there || this.side < 0) return;
+    const e = this.eye, saying = tellChess(this.match, this.line, e, this.h.key), plates = chessPlates(this.match, e, this.h.key), all = JSON.stringify([saying, plates]);
+    if (all === this.said) return;
+    this.said = all; this.view.say(saying, plates);
+  }
+
+  private think(dt: number): void {
+    const m = this.match, at = `${m.game}/${this.line.moves.join()}`;
+    if (m.on || !alone(m) || this.line.finish || !m.sides[this.side]) { this.thinking = ''; this.since = 0; return; }
+    if (this.myTurn) {
+      const key = this.line.moves.join();
+      this.since = 0;
+      if (this.advice.for !== key && this.thinking !== `?${at}` && !this.view.moving) { this.thinking = `?${at}`; void this.brain.ask(this.line.moves, KNOWS).then((move) => { this.advice = { for: key, move }; this.show(); }); }
+      return;
+    }
+    if (this.thinking === at) return;
+    if ((this.since += dt) < REPLIES) return;
+    this.thinking = at;
+    void this.brain.ask(this.line.moves, this.partner).then((move) => { if (move >= 0 && this.thinking === at && `${this.match.game}/${this.line.moves.join()}` === at) this.ask('move', move); });
+  }
+
+  update(dt: number, keeper: boolean): void {
+    if (keeper) {
+      const me = this.h.me(), on = this.chairs.map((c) => this.h.players.some((q) => q.seat === c && (q === me || q.present)));
+      if (this.arbiter.seat(on)) this.tell();
+      if (this.arbiter.tick(dt)) this.tell();
+    }
+    const m = this.match;
+    if (m.on) { const i = turnOf(m); this.left[i] = Math.max(0, this.left[i] - dt); }
+    this.view.time({ left: this.left, turn: m.on ? turnOf(m) : -1, on: m.on, fell: m.ends && (m.ends.how === 'time' || m.ends.how === 'unwinnable') ? turnOf(m) : -1 });
+    if (this.there) {
+      const way = (Object.keys(WAYS) as (keyof typeof WAYS)[]).find((a) => this.h.held(a));
+      if (!way || this.into || !(m.on || alone(m))) this.holding = 0; else if (this.holding > 0 && (this.holding -= dt) <= 0) { this.step(way); this.holding = AGAIN; }
+      if (this.sure > 0) this.sure -= dt;
+      this.think(dt); this.say();
+    }
+    this.gestures.update(dt, this.seated);
+    this.view.update(dt);
+  }
+}

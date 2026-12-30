@@ -9,6 +9,7 @@ import { aquarium } from './props/aquarium';
 import { bentwood, stool } from './props/bar';
 import { carpet, type CarpetImages } from './props/carpets';
 import { cashier } from './props/cashier';
+import { CHESS, CHESS_RULES, chessChair, chessTable } from './props/chess-table';
 import { palm } from './props/comforts';
 import { DARTS, dartboard, slate, type Slate } from './props/dartboard';
 import type { Bulb, FittingPlaces } from './props/fittings';
@@ -82,6 +83,11 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const wheel = rotor(mats);
   wheel.position.set(WHEEL.x + WHEEL.bowl.x, WHEEL.top + 0.002, WHEEL.z); wheel.rotation.y = 0.3; group.add(wheel);
 
+  place(chessTable(mats), CHESS.x, CHESS.z, CHESS.yaw, into);
+  for (const i of [0, 1]) { const c = chessChair(i); place(comeRound(bentwood(mats, 1), [0.72, -0.1]), c.x, c.z, c.yaw, into); }
+  const fourth = booklet(mats, 'Chess');
+  fourth.position.set(CHESS_RULES.x, CHESS.top, CHESS_RULES.z); fourth.rotation.y = CHESS.yaw + Math.PI / 2; fourth.userData.dynamic = true; group.add(fourth);
+
   const hung = (object: Object3D, x: number, y: number): void => { object.position.set(x, y, z1); object.rotation.y = Math.PI; group.add(object); };
   const board = slate(mats), spins = lastSpins(mats);
   const third = booklet(mats, 'Darts');
@@ -100,12 +106,12 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   carpet(group, carpets, 'runner', 0.95, { x: door.x, z: -6 });
 
   const enamel = new MeshPhysicalMaterial({ color: 0x0e4a2c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
-  const LOW = 1.95, lamps: [number, number, number][] = [[JACK.x, JACK.z - 0.35, 0.42], [WHEEL.x, WHEEL.z, 0.75]];
-  for (const [x, z, apart] of lamps) {
+  const LOW = 1.95, lamps: [number, number, number, number[]][] = [[JACK.x, JACK.z - 0.35, 0.42, [-1, 0, 1]], [WHEEL.x, WHEEL.z, 0.75, [-1, 0, 1]], [CHESS.x, CHESS.z, 0.06, [0]]];
+  for (const [x, z, apart, shades] of lamps) {
     const l = new Group();
     l.position.set(x, 0, z); group.add(l);
     for (const s of [-1, 1]) add(l, new CylinderGeometry(0.005, 0.005, H - LOW - 0.14, 6), mats.brass, { x: s * apart * 0.6, y: (H + LOW + 0.14) / 2, cast: false });
-    for (const s of [-1, 0, 1]) {
+    for (const s of shades) {
       const at = { x: s * apart, cast: false };
       add(l, turned([[0.22, LOW], [0.225, LOW + 0.006], [0.21, LOW + 0.05], [0.15, LOW + 0.11], [0.06, LOW + 0.145], [0.03, LOW + 0.15]], 32), enamel, at);
       add(l, turned([[0.03, LOW + 0.145], [0.06, LOW + 0.14], [0.148, LOW + 0.105], [0.206, LOW + 0.048], [0.22, LOW]], 32), mats.glow(0xffdca0, 0.9), { ...at, receive: false });
@@ -123,7 +129,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
     slate: board, spins, rotor: wheel, tick: tank.swim,
     sconces: [[-3.6, z0, 0], [-0.75, z0, 0], [2, z0, 0], [-2.1, z1, Math.PI], [x1, -6.4, -Math.PI / 2], [x0, -8.72, Math.PI / 2]],
     bulbs: [
-      ...lamps.flatMap(([x, z, apart]) => [-apart, 0, apart].map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),
+      ...lamps.flatMap(([x, z, apart, shades]) => shades.map((s) => s * apart).map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([2.3, 2.85, z1 - 1.1], [2.2, 1.6, z1], 0.7, 5, AMBER, 7),
       spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),

@@ -19,3 +19,8 @@ declare module '*/api/wardrobe.mjs' {
 declare module '*/api/auth/[step].mjs' {
   export default function handler(req: unknown, res: unknown): Promise<void>;
 }
+declare module '*/server/games/chess.js' {
+  type Arbiter = import('../src/play/chessmatch').Arbiter;
+  type Match = import('../src/play/chessmatch').Match;
+  export const rules: { asks: string[]; make(): Arbiter; join(h: Arbiter, at: number): number; drop(h: Arbiter, i: number): void; move(h: Arbiter, i: number, what: string, spot: number): boolean; giveUp(h: Arbiter, i: number): boolean; playing(m: Match, i: number): { hand: number; staked: number; over: boolean; back: number } | null };
+}
