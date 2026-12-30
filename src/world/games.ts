@@ -77,7 +77,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const other = booklet(mats, 'Roulette');
   other.position.set(WHEEL_BOOK.x, WHEEL_BOOK.y, WHEEL_BOOK.z); other.rotation.y = 0.25; other.userData.dynamic = true; group.add(other);
   place(wheelTable(mats), WHEEL.x, WHEEL.z, 0, into);
-  for (const s of STOOLS) place(comeRound(stool(mats), [0, -0.6]), s.x, s.z, 0, into);
+  for (const s of STOOLS) place(comeRound(stool(mats, 0.56), [0, -0.6]), s.x, s.z, 0, into);
   const wheel = rotor(mats);
   wheel.position.set(WHEEL.x + WHEEL.bowl.x, WHEEL.top + 0.002, WHEEL.z); wheel.rotation.y = 0.3; group.add(wheel);
 

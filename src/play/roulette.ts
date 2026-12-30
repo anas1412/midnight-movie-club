@@ -1,4 +1,5 @@
-import type { Ray, Vector3 } from 'three';
+import { Vector3, type Ray } from 'three';
+import type { Player } from '../player/controller';
 import type { Action } from '../core/bindings';
 import { clamp, damp, lerp } from '../core/math';
 import type { Seat } from '../player/seats';
@@ -6,7 +7,8 @@ import type { Engraving, Saying } from '../world/props/signs';
 import { STOOLS } from '../world/games';
 import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
 import type { Game, GameHouse } from './game';
-import { ASKS, CHIP, Croupier, emptyWheel, mayAsk, MOST, nearestSpot, paysOn, sideOf, SPOTS, staked, stepSpot, type Asked, type Wheel } from './wheel';
+import { Gestures } from './gestures';
+import { ASKS, CHIP, Croupier, emptyWheel, mayAsk, MOST, nearestSpot, paysOn, sideOf, SPOTS, staked, stepSpot, type Asked, type Stake, type Wheel } from './wheel';
 import { WheelView } from './wheelview';
 
 export const STANDS = [-0.635, 0, 0.62].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 1.42 }));
@@ -14,6 +16,7 @@ export const BESIDE_WHEEL = 2;
 const FIRST = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17), HOLD = 0.38, AGAIN = 0.1, KNOCK = 1.5, READS = 9;
 const WAYS = { left: [1, 0], right: [-1, 0], forward: [0, 1], back: [0, -1] } as const;
 const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
+const onCloth = (x: number, z: number): Vector3 => new Vector3(WHEEL.x + x, WHEEL.top, WHEEL.z + z);
 export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRed(n) ? 'red' : 'black'}`);
 
 export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string): Saying {
@@ -43,6 +46,7 @@ export class Roulette implements Game {
   private croupier = new Croupier();
   private wheel: Wheel = emptyWheel();
   private stools: Seat[];
+  private gestures = new Gestures((p) => [1, -1].map((s) => (this.onStool(p) ? onCloth(p.x - WHEEL.x + s * 0.2, -0.53) : new Vector3(p.x + s * 0.2, 1, p.z + 0.32))) as [Vector3, Vector3], (p) => this.onStool(p));
   private standing = false;
   private there = false;
   private knock = 0;
@@ -59,8 +63,11 @@ export class Roulette implements Game {
     this.view.onChips = () => h.sounds.noise('chips', at, 0.35);
     this.view.onBall = (what) => { if (what === 'roll') { h.sounds.noise('bell', at, 0.25); h.sounds.noise('roll', bowl, 0.6); } else h.sounds.noise('clink', bowl, 0.12); };
     this.view.onSettled = () => this.say();
+    this.view.onGather = () => { for (const s of this.wheel.sides) if (s?.won != null && s.won + staked(s.before) > 0) this.reach(s.who, 'rake', SPOTS[(s.before.find(([b]) => SPOTS[b].covers.includes(this.wheel.last[0])) ?? s.before[0])[0]]); };
   }
 
+  private onStool(p: Player): boolean { return !!p.seat && this.stools.includes(p.seat); }
+  private reach(who: number, what: 'place' | 'rake', to: { x: number; z: number }): void { const p = this.h.players[who]; if (p) this.gestures.of(p).do(what, onCloth(this.view.edge(who) - 0.11, -0.505), onCloth(to.x, to.z)); }
   private get who(): number { return this.h.players.indexOf(this.h.me()); }
   get playing(): boolean { const { seat } = this.h.me(); return this.standing || (!!seat && this.stools.includes(seat)); }
   get still(): boolean { return this.standing; }
@@ -113,9 +120,9 @@ export class Roulette implements Game {
   }
 
   shot(from: Vector3, at: Vector3): void {
-    const k = this.lean, x = WHEEL.x + CLOTH.zero - CLOTH.column * 6, wheel = WHEEL.x + WHEEL.bowl.x;
+    const k = this.lean, x = lerp(WHEEL.x + CLOTH.zero - CLOTH.column * 6, this.h.me().x, 0.25), wheel = WHEEL.x + WHEEL.bowl.x;
     from.set(lerp(x, wheel - 0.12, k), WHEEL.top + lerp(0.94, 0.72, k), WHEEL.z + lerp(-0.8, -0.62, k));
-    at.set(lerp(x, wheel - 0.02, k), WHEEL.top, WHEEL.z + lerp(0.05, -0.02, k));
+    at.set(lerp(x, wheel - 0.02, k), WHEEL.top, WHEEL.z + lerp(0.01, -0.02, k));
   }
 
   sit(): void { this.there = true; this.knock = 0; this.view.who = this.who; this.say(); }
@@ -128,6 +135,13 @@ export class Roulette implements Game {
 
   private tell(): void { this.hear(structuredClone(this.croupier.wheel)); this.h.session.showWheel(this.wheel); }
   hear(w: Wheel): void {
+    for (const s of w.sides) {
+      const o = s && !w.rolling && !this.wheel.rolling ? this.wheel.sides[sideOf(this.wheel, s.who)] : null;
+      if (!s || !o) continue;
+      const on = (bets: readonly Stake[], b: number): number => staked(bets.filter(([q]) => q === b));
+      for (const [b] of s.bets) if (on(s.bets, b) > on(o.bets, b)) this.reach(s.who, 'place', SPOTS[b]);
+      for (const [b] of o.bets) if (on(s.bets, b) < on(o.bets, b)) this.reach(s.who, 'rake', SPOTS[b]);
+    }
     if (this.wheel.rolling && !w.rolling) this.read = READS;
     this.wheel = w;
     this.view.show(w);
@@ -151,6 +165,7 @@ export class Roulette implements Game {
       if (!way) this.holding = 0; else if (this.holding > 0 && (this.holding -= dt) <= 0) { this.move(way); this.holding = AGAIN; }
       if (this.read > 0 && (this.read -= dt) <= 0) this.say();
     }
+    this.gestures.update(dt, this.wheel.sides.flatMap((s) => (s && this.near(s.who) ? [this.h.players[s.who]] : [])));
     this.lean += ((this.wheel.rolling ? 1 : 0) - this.lean) * damp(3, dt);
     this.lean = clamp(this.lean, 0, 1);
     this.view.update(dt);

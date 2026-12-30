@@ -3,6 +3,7 @@ import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CAPE } from './cast/build';
 import { Emoter, type Doing } from './emotes';
 import { JOINTS } from './grasp';
+import { HandsOn, type Hands } from './hands';
 import type { Hold, Holder } from './holding';
 import type { Face } from './face';
 import type { Stance } from './gesture';
@@ -30,6 +31,7 @@ export interface Motion {
   jump?: number | null;
   emote?: Doing | null;
   hold?: Hold | null;
+  hands?: Hands | null;
   beat?: number;
 }
 
@@ -147,6 +149,7 @@ export class Animator {
     }
   }
 
+  private table: HandsOn | null = null;
   private wayTo: Bend = { root: 0, joint: 0 };
   private way: Bend = { root: 0, joint: 0 };
   private rethink = 0;
@@ -190,6 +193,7 @@ export class Animator {
     const act = this.emoter.update(dt, m.emote ?? null, m.seated, m.beat), k = act?.k ?? 0, g = act?.g, dance = g?.body ?? null;
     const held = this.holder?.update(dt, m.hold ?? null, m.seated) ?? null, hk = held?.k ?? 0, h = held?.g;
 
+    if (this.holder && m.hands) this.table ??= new HandsOn(rig, this.holder.reach);
     const rest = rig.rest('hips');
     const legs = spec.legs, long = legs.thigh + legs.shin, sink = (j.bend * (0.22 - moving * 0.08) - j.wind * moving * 0.07) * long, tiptoe = j.toes ? this.toeDrop(j.toes * TIPTOE) : 0;
     const standY = rest.y - step * (walk * 0.025 - (walk * 0.02 + run * 0.02) * Math.cos(2 * ph)) + 0.003 * breath - sink + tiptoe;
@@ -200,7 +204,7 @@ export class Animator {
     rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold + (dance ? dance.pitch * k : 0), walk * 0.1 * Math.sin(ph) + (dance ? dance.yaw * k : 0), walk * 0.04 * Math.cos(ph) + (dance ? dance.roll * k : 0), qHips);
     if (dance) this.stand(dance, k, hips.position);
     hips.quaternion.copy(qHips);
-    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0) + (h ? h.spine.x * hk : 0), (g ? g.spine.y * k : 0) + (h ? h.spine.y * hk : 0), g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
+    rot(0.02 * breath + sit * 0.06 + j.bend * 0.1 + (g ? g.spine.x * k : 0) + (h ? h.spine.x * hk : 0) + (this.table?.lean ?? 0), (g ? g.spine.y * k : 0) + (h ? h.spine.y * hk : 0), g ? g.spine.z * k : 0, rig.bone('spine').quaternion);
     rot(0.015 * breath + sit * 0.06 + (g ? g.chest.x * k : 0), -walk * 0.16 * Math.sin(ph) + (g ? g.chest.y * k : 0), (g ? g.chest.z * k : 0) + (h ? h.chest.z * hk : 0), rig.bone('chest').quaternion);
 
     this.gazeYaw = lerp(this.gazeYaw, clamp(m.gazeYaw, -1.1, 1.1), damp(5, dt));
@@ -229,6 +233,8 @@ export class Animator {
       for (const n of JOINTS) rig.bone(`${n}${s}`).quaternion.identity();
     }
     if (h) this.emoter.arms(h, hk);
+    const dealt = this.table?.update(dt, m.hands ?? null, [!h?.uses[0], !h?.uses[1]]);
+    if (dealt) this.emoter.arms(dealt, smoothstep(0, 1, this.table!.weight));
     if (g) this.emoter.arms(g, k, held ? [false, held.free] : undefined);
 
     const trail = this.trail.update(-j.drift * 0.6, dt);

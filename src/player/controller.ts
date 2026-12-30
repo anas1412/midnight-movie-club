@@ -10,6 +10,7 @@ import type { Input } from '../core/input';
 import { angleDelta, clamp, damp, lerp } from '../core/math';
 import { backed, PANELLING, pushApart, pushOut, type Bounds, type Box } from '../world/colliders';
 import type { FollowCamera } from './camera';
+import type { Hands } from '../characters/hands';
 import { wayRound, type Spot } from './route';
 import { nearestFreeSeat, standPoint, type Seat } from './seats';
 
@@ -142,6 +143,7 @@ export class Player {
   }
 
   hold: Hold | null = null;
+  hands: Hands | null = null;
 
   get emoting(): Doing | null {
     return this.doing;
@@ -357,6 +359,7 @@ export class Player {
     m.emote = this.doing;
     m.beat = this.rhythm?.() ?? 0;
     m.hold = this.hold;
+    m.hands = this.hands;
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));
     m.tailLift = this.tailLift;

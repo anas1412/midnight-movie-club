@@ -44,7 +44,7 @@ vi.mock('../src/play/grand', async () => {
 const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
 
 class Body {
-  x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
+  hands: { busy: boolean } | null = null; x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
   character: { name: string; radius: number; height: number; group: { position: Vector3 }; brow: number; anchor(v: Vector3): Vector3; clear(v: Vector3): void };
   constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() }, brow: 0.1, anchor: (v) => v.set(0, 1.1, 0), clear() {} }; }
   interact(): void { this.got++; this.seat = null; }
@@ -280,6 +280,12 @@ describe('the blackjack table', () => {
     h.p.hearTable(t); h.go(0.05); h.session.isHost = true; h.go(0.05); h.p.asked(1, MOVES.indexOf('hit')); const now = last(h);
     expect(now.hand).toBe(5); expect(now.sides[0]!.cards.slice(0, 2)).toEqual([3, 4]); expect(now.sides[0]!.cards).toHaveLength(3); expect(new Set([...now.sides[0]!.cards, ...now.house]).size).toBe(3 + now.house.length);
   });
+  it('shows their hands on it, theirs and everybody else\u2019s, moving when they play', () => {
+    h = house(true, true); h.players[1].seat = chairs[0]; expect(h.p.bodiless).toBe(false); sit(h); expect([h.me.hands!.busy, h.players[1].hands!.busy, h.players[2].hands]).toEqual([false, false, null]);
+    h.p.asked(1, MOVES.indexOf('deal')); h.go(0.05); expect([h.me.hands!.busy, h.players[1].hands!.busy]).toEqual([false, true]); h.go(2); expect(h.players[1].hands!.busy).toBe(false); h.act('interact'); h.go(0.05); expect(h.me.hands!.busy).toBe(true); h.go(2);
+    if (last(h).turn >= 0) { const by = last(h).turn, who = by === 0 ? h.players[1] : h.me; if (by === 0) h.p.asked(1, MOVES.indexOf('stand')); else h.act('use'); h.go(0.05); expect(who.hands!.busy).toBe(true); }
+    h.me.seat = null; h.go(0.05); expect(h.me.hands).toBeNull();
+  });
   it('has its rules lying on it, for whoever stands by', () => {
     h.me.x = BOOKLET.x; h.me.z = BOOKLET.z + 0.6; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Blackjack') }); expect(h.p.still).toBe(true);
   });
@@ -294,6 +300,8 @@ describe('the roulette table', () => {
     h.act('use'); expect(last(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.go(10); expect(last(h).rolling).toBe(false); expect(last(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.head).toMatch(/red|black|Zero/);
     h.act('left'); expect(rim.made.said!.head).toBe('17, black'); h.act('use'); expect(staked(last(h).sides[0]!.bets)).toBe(10); h.act('jump'); h.go(0.05); expect([h.me.seat, h.p.busy, h.p.mouse, h.locks]).toEqual([null, false, false, 1]); expect(last(h).sides[0]).toBeNull();
   });
+  it('lets go of the cards for whoever goes from one table to the other', () => { h.me.seat = chairs[1]; h.go(0.05); expect(view.made.said).not.toBeNull(); sit(h); expect(view.made.said).toBeNull(); expect(rim.made.said).not.toBeNull(); expect(h.p.mouse).toBe(true); });
+  it('has a hand put each chip down and take it back', () => { sit(h); expect(h.me.hands!.busy).toBe(false); h.act('interact'); expect(h.me.hands!.busy).toBe(true); h.go(2); expect(h.me.hands!.busy).toBe(false); h.act('drop'); expect(h.me.hands!.busy).toBe(true); h.act('jump'); h.go(0.05); expect(h.me.hands).toBeNull(); });
   it('moves on while a key is held', () => { sit(h); h.act('right'); const once = rim.made.cursor; h.heldKeys.add('right'); h.go(0.2); expect(rim.made.cursor).toBe(once); h.go(0.6); expect(rim.made.cursor).not.toBe(once); h.heldKeys.clear(); });
   it('asks the host, once a moment, until it has a place', () => {
     h = house(true, false); sit(h); expect(h.bets).toEqual([[ASKS.indexOf('join'), 0]]); h.go(1); expect(h.bets).toHaveLength(1); h.go(1); expect(h.bets).toHaveLength(2); expect(h.wheels).toEqual([]);

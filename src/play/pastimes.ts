@@ -99,6 +99,7 @@ export class Pastimes {
   private jack: Blackjack;
   private roulette: Roulette;
   private games: readonly Game[];
+  private on: Game | null = null;
   private kept = true;
   private who: Player;
   private stool: Seat;
@@ -149,7 +150,7 @@ export class Pastimes {
     if (back && !this.book.open) this.away[this.tune ? 'song' : 'own'] = back > 0;
     return true;
   }
-  get bodiless(): boolean { return this.mode === 'read' || this.mode === 'cards'; }
+  get bodiless(): boolean { return this.mode === 'read'; }
   get atCards(): boolean { return this.mode === 'cards'; }
   get eyes(): boolean { return this.mode === 'read' || (this.mode === 'piano' && !this.apart) || this.mode === 'cards' || this.mode === 'tray'; }
 
@@ -643,7 +644,7 @@ export class Pastimes {
     if (p.seat === this.stool && this.h.downstairs()) {
       if (this.mode !== 'piano') { this.close(); this.mode = 'piano'; p.hold = { what: 'piano', at: [0.22, -0.22], down: [0, 0] }; this.h.input.alone = true; this.keys.label(hud.currentLayout); this.keys.show(true); hud.setPlaying(true); this.h.input.unlock(); }
     } else if (this.mode === 'piano' || (h?.what === 'piano')) { this.close(); p.hold = null; }
-    if (this.game && this.h.downstairs()) { if (this.mode !== 'cards') { this.close(); this.mode = 'cards'; hud.setGaming(true); this.game.sit(); if (this.game.mouse) this.h.input.unlock(); } } else if (this.mode === 'cards') this.close();
+    if (this.game && this.h.downstairs()) { if (this.mode !== 'cards' || this.on !== this.game) { this.close(); this.mode = 'cards'; this.on = this.game; hud.setGaming(true); this.game.sit(); if (this.game.mouse) this.h.input.unlock(); } } else if (this.mode === 'cards') this.close();
 
     this.tuneOn(dt);
     if (this.mode === 'piano') this.keys.label(hud.currentLayout);

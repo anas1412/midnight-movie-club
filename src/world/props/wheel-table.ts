@@ -38,8 +38,8 @@ function cloth(): ReturnType<typeof drawn> {
 export function wheelTable(mats: Materials): Prop {
   const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), { w: W, d: D, top: TOP, bowl } = WHEEL, R = bowl.r;
   add(g, rbox(W, 0.09, D, 0.03), wood, { y: TOP - 0.05 });
-  add(g, rbox(W - 0.2, 0.16, D - 0.2, 0.01), dark, { y: TOP - 0.16 });
-  for (const x of [-W / 2 + 0.25, W / 2 - 0.45]) for (const z of [-0.33, 0.33]) add(g, turned([[0, 0], [0.05, 0], [0.055, 0.03], [0.035, 0.07], [0.05, 0.3], [0.065, 0.55], [0.05, 0.68], [0.075, 0.74], [0, 0.74]], 18), wood, { x, z });
+  add(g, rbox(W - 0.2, 0.16, 0.7, 0.01), dark, { y: TOP - 0.16, z: 0.125 });
+  for (const x of [-W / 2 + 0.25, W / 2 - 0.45]) for (const z of [-0.16, 0.4]) add(g, turned([[0, 0], [0.05, 0], [0.055, 0.03], [0.035, 0.07], [0.05, 0.3], [0.065, 0.55], [0.05, 0.68], [0.075, 0.74], [0.075, TOP - 0.09], [0, TOP - 0.09]], 18), wood, { x, z });
   add(g, new PlaneGeometry(CLOTH.w, CLOTH.d).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: cloth(), color: 0xa8a8a8, roughness: 0.95 }), { x: CLOTH.x, y: TOP - 0.002, cast: false });
   add(g, turned([[0, 0], [R + 0.05, 0], [R + 0.055, 0.03], [R + 0.04, 0.085], [R, 0.09], [R - 0.03, 0.07], [0.305, 0.03], [0.3, 0.012], [0, 0.012]], 64), wood, { x: bowl.x, y: TOP - 0.01 });
   for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; add(g, rbox(i % 2 ? 0.05 : 0.016, 0.006, i % 2 ? 0.012 : 0.04, 0.003), mats.brass, { x: bowl.x + Math.sin(a) * 0.352, y: TOP + 0.0445, z: Math.cos(a) * 0.352, ry: a, rx: 0, cast: false }); }
