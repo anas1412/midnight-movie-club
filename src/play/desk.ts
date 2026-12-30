@@ -22,7 +22,7 @@ export function tellChips(at: Stack, name: string): Page {
   const head = name || 'Your chips';
   if (at === 'asking') return { head, big: '...', lines: ['The cashier counts them.'] };
   if (at === 'away') return { head, big: 'One moment', lines: ['The cashier has stepped out.', 'What you have is safe.'] };
-  return { head, big: amount(at, 'chips'), lines: [at < 10 ? 'All gone for today.' : 'Free, for every game in this room.', 'The house deals everybody 1,000 a day,', 'new at midnight, Greenwich time.'] };
+  return { head, big: amount(at, 'chips'), lines: [at < 10 ? 'All gone for today.' : 'Free, for every game here.', '1,000 a day for everybody,', 'new at midnight in Greenwich.'] };
 }
 export function tellCoins(at: Standing, key: (a: Action) => string): Page {
   const head = 'Your coins', earns = ['One for each minute in company,', '180 a day at most.'];

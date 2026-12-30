@@ -33,6 +33,9 @@ Everyone in a room has to refresh the page after this update.
 - A shop hidden under the hall stairs, behind carved panelling with a pawnbroker's sign above it and a line of light at the floor. Push the panel with three brass balls: it clicks, swings open and lets the light out. The spider behind the counter hands you her ledger, a catalogue with a picture and a price for everything she sells: four whole outfits, and hats, clothes, gloves, shoes and accessories one by one. Leaf through it by kind, by colour, by what you can afford or by what is already yours. Anybody may try things on. What you buy is yours on every guest, and waits for you at the mirror.
 
 ### Changed
+- Every game in the games room is played for chips or for coins. The house gives everybody 1,000 chips a day, signed in or not, new at midnight Greenwich time, and one stack does for all the games. C plays for coins instead.
+- Darts between two is played for a stake. Both put in the same, 10, 20 or 50, of the same kind, and the winner of the leg takes it all. Whoever walks away in the middle loses it. No more than 100 coins a day can be won from the same person.
+- The cashier shows today’s chips beside your coins, and the notice at the window has the new rules.
 - Darts is hard now. The hand swings wider and never quite stops, a dart let go too soon drops, a moving hand carries the dart along, and the arm tires after a second and a half. There is still no luck: the dart lands where the ring was.
 - Capes are cloth now. They sway as you walk, stream out behind you on a run, flare when you turn or dance, and swing to rest about a second after you stop. It goes for the officer's cape and the Phantom's, on everybody. Far away they move a little more simply, so a full room stays quick.
 - The cupboard door beside the front door is gone, and the hall clock stands where the panelling ends.

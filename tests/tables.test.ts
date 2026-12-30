@@ -2,6 +2,7 @@ import tables from '../server/coins.sql?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Table } from '../src/play/cards';
 import { SPOTS, staked, type Wheel } from '../src/play/wheel';
+import { FINE, middleOf, spotOf, type Match } from '../src/play/legs';
 import { FakeD1, FakeStorage, only } from './fake-worker';
 
 vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
@@ -130,6 +131,35 @@ describe('roulette for coins', () => {
   it('gives back what was on the cloth to whoever leaves before', async () => { saved(100); await wheel('join'); await wheel('put', { spot: BLACK }); await wheel('leave'); expect(await coins()).toBe(100); expect(rows('tallies')).toBe(0); });
   it('lets nobody bet more than they have, or may still lose today', async () => { saved(20); await wheel('join'); for (let i = 0; i < 4; i++) await wheel('put', { spot: RED }); expect(staked((await wheel('look')).table.state.sides[0]!.bets)).toBe(20); await wheel('leave'); saved(500, BOB); net(-170, BOB); await wheel('join', { who: BOB }); for (let i = 0; i < 5; i++) await wheel('put', { spot: RED, who: BOB }); expect(staked((await wheel('look', { who: BOB })).table.state.sides[0]!.bets)).toBe(30); });
   it('sends nobody the seat of somebody else', async () => { saved(100); saved(100, BOB); await wheel('join', { at: 2 }); expect((await wheel('join', { at: 2, who: BOB })).table.mine).toBe(-1); expect((await wheel('join', { at: 4, who: BOB })).table.mine).toBe(1); });
+});
+
+describe('darts between two', () => {
+  const D1 = spotOf({ x: Math.round(middleOf({ n: 1, times: 2 }).x * FINE), y: Math.round(middleOf({ n: 1, times: 2 }).y * FINE) });
+  const line = async (what: string, who = EDNA, more: Record<string, unknown> = {}, path = '/table'): Promise<Answer<Match>> => (await post(path, { who, room: 'ABC234', game: 'darts', what, at: who === EDNA ? 0 : 1, spot: 0, ...more })).json() as Promise<Answer<Match>>;
+  const both = async (path = '/table'): Promise<void> => { await line('join', EDNA, {}, path); await line('join', BOB, {}, path); };
+  const ready = async (path = '/table'): Promise<Answer<Match>> => { await line('ready', EDNA, {}, path); return line('ready', BOB, {}, path); };
+  const wins = async (path = '/table', name = 'ABC234:darts'): Promise<string> => {
+    const kept = JSON.parse(rooms.get(name)!.ctx.storage.kept.get('table')!) as { house: { match: Match } }, m = kept.house.match; for (const s of m.sides) s!.left = 2; m.start = 2; rooms.get(name)!.ctx.storage.kept.set('table', JSON.stringify(kept)); open(name);
+    const who = m.turn === 0 ? EDNA : BOB; expect((await line('throw', who, { spot: D1 }, path)).table.state.ends).toBe('won'); await line('fetch', who, {}, path); return who;
+  };
+  it('takes the same from both when both are ready, and gives both to the winner', async () => {
+    saved(100); saved(100, BOB); await both(); await line('more'); expect((await line('ready')).coins).toBe(100); const on = await ready(); expect([on.coins, await coins(), rows('wagers')]).toEqual([80, 80, 2]); expect(on.table.state.bet).toEqual({ leg: 1, staked: 20, winner: null });
+    expect(await wins()).toBe(EDNA); expect([await coins(), await coins(BOB), rows('wagers')]).toEqual([120, 80, 0]); expect(d1.db.prepare('SELECT a, b, net FROM pairs').get()).toEqual({ a: BOB, b: EDNA, net: -20 });
+    await ready(); expect(await wins()).toBe(BOB); expect([await coins(), await coins(BOB)]).toEqual([100, 100]);
+  });
+  it('takes from neither when one cannot pay', async () => {
+    saved(100); saved(10, BOB); await both(); await line('join', BOB, { room: 'XYZ789', at: 0 }); await line('join', EDNA, { room: 'XYZ789', at: 1 }); await ready(); expect(await coins(BOB)).toBe(0); await line('ready', EDNA, { room: 'XYZ789' }); const no = await line('ready', BOB, { room: 'XYZ789' }); expect(no.table.state.bet).toBeNull(); expect(no.table.state.sides.find((s) => s!.who === 0)!.chips).toBe(0); expect([await coins(), rows('wagers')]).toEqual([90, 2]);
+  });
+  it('stops at 100 won from the same person in a day, and at no more from another or tomorrow', async () => {
+    saved(1000); saved(1000, BOB); d1.db.exec(`INSERT INTO pairs VALUES ('${BOB}', '${EDNA}', ${Math.floor(Date.now() / DAY)}, -80)`); await both(); expect((await line('look')).table).toMatchObject({ may: 20, pair: false }); expect((await line('look')).table.state.sides.map((s) => s!.chips)).toEqual([20, 20]);
+    await line('more'); await line('more'); expect((await ready()).table.state.bet).toBeNull(); await line('less'); expect((await ready()).table.state.bet).not.toBeNull(); expect(await wins()).toBe(EDNA); expect((await line('look')).table).toMatchObject({ may: 0, pair: true }); await line('less'); expect((await ready()).table.state.bet!.winner).toBe(0);
+    await line('leave', BOB); saved(1000, 'google:9'); await line('join', 'google:9', { at: 2 }); expect((await line('look')).table).toMatchObject({ may: 100, pair: false }); await line('leave', 'google:9', { at: 2 }); await later(DAY); await both(); expect((await line('look')).table.may).toBe(100);
+  });
+  it('has no such stop for chips', async () => { await both('/chips'); for (let i = 0; i < 2; i++) await line('more', EDNA, {}, '/chips'); let won = 0; for (let i = 0; i < 6; i++) { await ready('/chips'); won += (await wins('/chips', 'ABC234:darts:chips')) === EDNA ? 50 : -50; } expect((await line('look', EDNA, {}, '/chips')).coins).toBe(1000 + won); expect(rows('pairs')).toBe(0); });
+  it('goes to whoever stays when the other leaves or is gone for a minute', async () => {
+    saved(100); saved(100, BOB); await both(); await ready(); await line('leave'); expect([await coins(), await coins(BOB)]).toEqual([90, 110]); expect((await line('look', BOB)).table.state.sides[0]).toBeNull(); await line('join'); await ready(); await later(50_000); await line('look'); await later(20_000); expect((await line('look')).table.state.sides[1]).toBeNull(); expect([await coins(), await coins(BOB), rows('wagers')]).toEqual([100, 100, 0]);
+  });
+  it('counts only the darts of the one whose turn it is', async () => { saved(100); saved(100, BOB); await both(); expect((await line('throw', EDNA, { spot: D1 })).table.state.darts).toEqual([]); await ready(); expect((await line('throw', BOB, { spot: D1 })).table.state.darts).toEqual([]); expect((await line('throw', EDNA, { spot: D1 })).table.state.darts).toHaveLength(1); });
 });
 
 describe('a long evening', () => {
