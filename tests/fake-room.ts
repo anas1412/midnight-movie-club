@@ -58,6 +58,7 @@ export function house(): House {
       changed: () => log('changed'), opened: (on) => log(`opened ${on}`), unlisted: () => log('unlisted'),
       note: (t) => { p.note = t; if (t) log(`note ${t}`); },
       notes: (by, n) => log(`played ${by} ${n.length}`), play: (by, move) => log(`move ${by} ${move}`), table: (t) => log(`table ${t.hand}`),
+      lay: (by, d) => log(`lay ${by} ${d.what} ${d.which} ${d.left}`), lift: (by, id) => log(`lift ${by} ${id}`), spread: (s) => log(`spread ${s.last}`),
       closed: (why) => { p.closed = why; log(`closed ${why}`); },
     };
     const setEvery = globalThis.setInterval, listen = (event: string, f: () => void): void => { p.page.set(event, [...(p.page.get(event) ?? []), f]); };

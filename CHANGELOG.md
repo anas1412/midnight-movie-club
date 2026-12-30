@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A cocktail table before the big screen, in place of the ottoman: low, dark and polished, after the French tables of the 1920s, with a sunburst of veneer, a fine ivory line and brass shoes. Put your drink or your snack on it with E and it stays there, as full as you left it, until somebody takes it. Everyone in the room sees the same things on it, and so does whoever comes later.
 - A small bar upstairs, standing only, against the wall by the window. It mixes the same eight drinks as the bar below. It has its back to the wall and the whole room before it, and Venus hangs above it.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.

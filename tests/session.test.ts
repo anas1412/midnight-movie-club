@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeNet, FakeStudios } from './fake-net';
 import { CAST, house, run, type House, type Player } from './fake-room';
 import { emptyTable } from '../src/play/cards';
+import { emptySpread } from '../src/play/spread';
 import { PROTOCOL, type Reel } from '../src/net/protocol';
 
 vi.mock('../src/net/relay', () => ({ iceServers: () => Promise.resolve([]), hasRelay: () => false }));
@@ -488,6 +489,13 @@ describe('what is said in a room', () => {
     expect(news(a, 0, /^move/)).toEqual(['move 1 2']); expect(news(c, 0, /^(move|table)/)).toEqual([]);
     a.s.showTable(table, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^table/))).toEqual([['table 4'], []]);
     a.s.showTable(table); await run(100); expect(news(c, 0, /^table/)).toEqual(['table 4']);
+  });
+  it('about the drinks table goes to the host, and what lies there from the host alone', async () => {
+    const [a, b, c] = await room(), spread = { ...emptySpread(), last: 4 };
+    b.s.askLay({ what: 'glass', which: 2, left: 0.5 }); c.s.askLift(3); a.s.askLift(1); b.s.showSpread({ ...spread, last: 9 }); b.link().send({ t: 'lay', dish: { what: 'glass', which: 2, left: 7 } }); await run(100);
+    expect(news(a, 0, /^(lay|lift)/).sort()).toEqual(['lay 1 glass 2 0.5', 'lift 2 3']); expect(news(b, 0, /^(lay|lift)/)).toEqual([]); expect(news(c, 0, /^(lay|lift|spread)/)).toEqual([]);
+    a.s.showSpread(spread, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^spread/))).toEqual([['spread 4'], []]);
+    a.s.showSpread(spread); await run(100); expect(news(c, 0, /^spread/)).toEqual(['spread 4']);
   });
 });
 

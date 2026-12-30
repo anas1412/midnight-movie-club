@@ -2,7 +2,7 @@ import { CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, SphereGeo
 import { seeded } from '../../core/math';
 import { add, finer, frame, mould, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { pad, piping, rim } from '../../render/upholstery';
+import { pad, piping } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
 const BOTTLES: [number, number][][] = [
@@ -133,26 +133,6 @@ export function stool(mats: Materials): Prop {
   add(g, finer(turned([[0, SEAT - 0.085], [0.158, SEAT - 0.085], [0.17, SEAT - 0.07], [0.176, SEAT - 0.045], [0.17, SEAT - 0.016], [0.145, SEAT - 0.001], [0.09, SEAT + 0.006], [0.03, SEAT + 0.001], [0, SEAT - 0.004]], 32), 6), hide);
   add(g, new TorusGeometry(0.168, 0.006, 6, 40).rotateX(Math.PI / 2), brass, { y: SEAT - 0.08, cast: false });
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.34, d: 0.34, h: SEAT }], seats: [{ x: 0, y: SEAT, z: 0, tail: 1, width: 0.24, front: 0.17, arm: 0, open: 0.176 }] };
-}
-
-export function ottoman(mats: Materials): Prop {
-  const g = new Group(), { bottles, crystal } = glassware(), W = 1.3, D = 0.8, TOP = 0.42, cover = mats.velvet(PALETTE.mustard), wood = mats.wood(PALETTE.mahogany, 0.8);
-  add(g, pad(W, 0.16, D, 0.04, 0.004), cover, { y: 0.22 });
-  add(g, pad(W + 0.03, 0.15, D + 0.03, 0.055, 0.02), cover, { y: TOP - 0.085 });
-  for (const up of [1, -1] as const) add(g, piping(rim(W + 0.03, 0.15, D + 0.03, 0.055, up), true), cover, { y: TOP - 0.085, cast: false });
-  const leg = turned([[0, 0], [0.018, 0], [0.024, 0.02], [0.018, 0.04], [0.03, 0.1], [0.036, 0.15], [0, 0.15]], 16);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) add(g, leg, wood, { x: x * (W / 2 - 0.09), z: z * (D / 2 - 0.09) });
-  const y = TOP + 0.012, at = -0.24;
-  add(g, turned([[0, 0.002], [0.19, 0.002], [0.198, 0.018], [0.204, 0.018], [0.196, 0], [0, 0]], 40), mats.brass, { x: at, y });
-  bottle(mats, g, 2, bottles[1], at, y + 0.003, 0, 0.4);
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2, x = at + Math.sin(a) * 0.125, z = Math.cos(a) * 0.125;
-    add(g, turned([[0, 0.012], [0.029, 0.012], [0.0315, 0.045], [0, 0.045]], 16), bottles[1], { x, y: y + 0.002, z, cast: false });
-    add(g, turned(TUMBLER, 16), crystal, { x, y: y + 0.003, z, cast: false });
-  }
-  for (const [i, [w, h, d, colour, turn]] of ([[0.24, 0.032, 0.17, PALETTE.green, 0.2], [0.21, 0.026, 0.15, PALETTE.mahogany, -0.12]] as const).entries())
-    add(g, rbox(w, h, d, 0.004), mats.leather(colour), { x: 0.3, y: y + (i ? 0.045 : 0.016), z: 0.03, ry: turn });
-  return { object: g, boxes: [{ x: 0, z: 0, w: W, d: D, h: TOP }], seats: [] };
 }
 
 export function cardTable(mats: Materials): Prop {

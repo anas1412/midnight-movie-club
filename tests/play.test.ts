@@ -10,7 +10,8 @@ import { DRINKS, SIPS } from '../src/play/drinks';
 import { STANDS } from '../src/play/giving';
 import { NOTE_OF } from '../src/play/piano';
 import { TREATS } from '../src/play/snacks';
-import { ARCH, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
+import { emptySpread, isSpread, lying, PLACES, type Dish, type Spread } from '../src/play/spread';
+import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
 import { CARDS, SHELVES, STOOL, WING } from '../src/world/parlour';
 
 vi.mock('../src/play/reader', async () => {
@@ -18,6 +19,7 @@ vi.mock('../src/play/reader', async () => {
   return { Reader: class { group = new Group(); at = { page: 1, of: 3 }; open(): void { this.at.page = 1; } turn(by: number): boolean { const to = this.at.page + by; if (to < 1 || to > 3) return false; this.at.page = to; return true; } place(): void {} } };
 });
 vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); view = 0; onCard = (): void => {}; show(): void {} update(): void {} } }; });
+vi.mock('../src/play/laid', async () => { const { Group } = await import('three'); return { Laid: class { group = new Group(); chosen: number | null = null; show(): void {} update(): void {} } }; });
 const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
 
 class Body {
@@ -35,8 +37,8 @@ function house(online = false, isHost = true) {
   const players = ['Fox', 'Owl', 'Cat'].map((n) => new Body(n)); players[1].x = 50; players[2].x = -50;
   const it = {
     players, me: players[0], up: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false,
-    noises: [] as string[], struck: [] as number[], off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], locks: 0, unlocks: 0, lit: new Set<number>(),
-    session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); } },
+    noises: [] as string[], struck: [] as number[], off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, lit: new Set<number>(),
+    session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
     input: { taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
     piano: {} as { press(n: number): void; release(n: number): void; tune(i: number): void; leave(): void },
     p: null as unknown as InstanceType<typeof Pastimes>,
@@ -191,6 +193,51 @@ describe('the cards', () => {
     h.p.arrived(2); expect(h.tables.at(-1)![1]).toBe(2); h.players[1].present = false; h.go(0.05); expect(h.tables.at(-1)![0].sides).toEqual([null, null]);
   });
   it('stay on the table as they lie when the host changes', () => { h = house(true, false); h.players[1].seat = far; const t: Table = { hand: 5, sides: [{ cards: [3, 4], done: false, chips: 70, bet: 10, won: null }, null], house: [20, 30], hidden: true, turn: 0 }; h.p.hearTable(t); h.go(0.05); h.session.isHost = true; h.go(0.05); h.p.asked(1, MOVES.indexOf('hit')); const now = h.tables.at(-1)![0]; expect(now.hand).toBe(5); expect(now.sides[0]!.cards.slice(0, 2)).toEqual([3, 4]); expect(now.sides[0]!.cards).toHaveLength(3); expect(new Set([...now.sides[0]!.cards, ...now.house]).size).toBe(3 + now.house.length); });
+});
+
+describe('the table before the screen', () => {
+  const toTable = (x: House, p = x.me): void => { x.up = true; p.floor = 3.4; p.x = COCKTAIL.x; p.z = COCKTAIL.z + COCKTAIL.d / 2 + 0.35; };
+  const popcorn = (left = 1): Hold => ({ what: 'snack', which: 0, left, bite: null });
+  const now = (x: House): Spread => x.spreads.at(-1)![0];
+  it('offers nothing while it is bare and their hands are empty', () => { toTable(h); expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact')).toEqual([false]); });
+  it('keeps what is put on it, as much as was left, for whoever takes it', () => {
+    toTable(h); h.me.hold = glass({ which: 3, left: 0.6 }); expect(h.p.prompt(null)!.text).toBe('Put it on the table'); h.act('interact'); expect(h.me.hold).toBeNull();
+    h.me.hold = popcorn(0.5); h.act('drop'); expect(h.me.hold).toBeNull(); expect(lying(now(h)).map((t) => [t.what, t.which, t.left])).toEqual([['glass', 3, 0.6], ['snack', 0, 0.5]]);
+    expect(h.p.prompt(null)!.text).toBe('Take something from the table'); h.act('interact'); expect([h.p.still, h.p.eyes]).toEqual([true, true]); expect(h.chooser!.name).toBe(DRINKS[3].name); h.act('right'); expect(h.chooser!.name).toBe(TREATS[0].name); h.act('right'); expect(h.chooser!.name).toBe(DRINKS[3].name); h.act('left', 'interact');
+    expect(h.me.hold).toEqual(popcorn(0.5)); expect([h.p.busy, h.chooser]).toEqual([false, null]); expect(lying(now(h))).toHaveLength(1);
+  });
+  it('takes nothing that is empty, being drunk or a book, and X away from it puts things down as ever', () => {
+    toTable(h); for (const x of [glass({ left: 0 }), glass({ sip: 0.2 }), { what: 'book', which: 0 } as Hold]) { h.me.hold = x; expect(h.p.prompt(null)).toBeNull(); }
+    h.me.z = COCKTAIL.z + 3; h.me.hold = glass(); h.act('drop'); expect(h.me.hold).toBeNull(); expect(h.spreads).toEqual([]);
+    h.up = false; h.me.floor = 0; toTable(h); h.up = false; h.me.hold = glass(); expect(h.p.prompt(null)).toBeNull();
+  });
+  it('lets them step away with nothing', () => { toTable(h); h.me.hold = glass(); h.act('interact', 'interact', 'back'); expect([h.p.busy, h.me.hold]).toEqual([false, null]); expect(lying(now(h))).toHaveLength(1); });
+  it('says so when it is full, and leaves the glass in their hand', () => { toTable(h); for (let i = 0; i < PLACES; i++) { h.me.hold = glass(); h.act('interact'); } h.me.hold = glass(); h.act('interact'); expect(h.me.hold).toEqual(glass()); expect(h.said.at(-1)).toContain('full'); });
+  it('is asked of the host by a guest, who lets go only when the host has it', () => {
+    const g = house(true, false); toTable(g); g.me.hold = glass(); g.act('interact', 'interact'); expect(g.wants).toEqual([{ what: 'glass', which: 0, left: 1 }]); expect(g.me.hold).toEqual(glass());
+    const s: Spread = { ...emptySpread(), by: 0, did: 'laid', id: 1, last: 1 }; s.things[0] = { id: 1, what: 'glass', which: 0, left: 1 }; g.p.hearSpread(s); expect(g.me.hold).toBeNull();
+    g.act('interact', 'interact'); expect(g.wants.at(-1)).toBe(1); expect(g.me.hold).toBeNull(); g.p.hearSpread({ ...emptySpread(), by: 0, did: 'took', id: 1, last: 1 }); expect(g.me.hold).toEqual(glass());
+  });
+  it('can be asked again when the host never answers', () => { const g = house(true, false); toTable(g); g.me.hold = glass(); g.act('interact'); g.go(4); g.act('interact'); expect(g.wants).toHaveLength(2); });
+  it('gives one thing to one guest only, and tells the other', () => {
+    h = house(true, true); toTable(h); h.me.hold = glass(); h.act('interact'); const { id } = lying(now(h))[0]; for (const q of h.players.slice(1)) toTable(h, q);
+    h.p.askedLift(1, id); expect(now(h)).toMatchObject({ by: 1, did: 'took', id }); h.p.askedLift(2, id); expect(h.spreads.at(-1)).toEqual([expect.objectContaining({ by: 2, did: 'refused' }), 2]);
+    const g = house(true, false); g.p.hearSpread({ ...emptySpread(), by: 0, did: 'refused' }); expect(g.me.hold).toBeNull(); expect(g.said.at(-1)).toContain('quicker');
+  });
+  it('never gives a new thing the number of one that is gone', () => { toTable(h); h.me.hold = glass(); h.act('interact'); const { id } = lying(now(h))[0]; h.act('interact', 'interact', 'interact'); expect(lying(now(h))[0].id).toBeGreaterThan(id); });
+  it('serves nobody who is not there, and nothing that does not exist', () => {
+    h = house(true, true); h.p.askedLay(1, { what: 'glass', which: 0, left: 1 }); expect(now(h).did).toBe('refused'); toTable(h, h.players[1]); h.p.askedLay(1, { what: 'glass', which: 99, left: 1 }); expect(now(h).did).toBe('refused');
+    h.p.askedLay(1, { what: 'glass', which: 0, left: 1 }); expect(now(h).did).toBe('laid'); h.players[1].floor = 0; h.p.askedLift(1, now(h).id); expect(now(h).did).toBe('refused');
+  });
+  it('is shown to whoever comes later, and stays as it is when the host changes', () => {
+    h = house(true, true); toTable(h); h.me.hold = glass(); h.act('interact'); h.p.arrived(2); expect(h.spreads.at(-1)).toEqual([expect.objectContaining({ by: -1, did: null }), 2]); expect(lying(now(h))).toHaveLength(1);
+    const g = house(true, false); g.go(0.05); g.p.hearSpread(now(h)); g.session.isHost = true; toTable(g, g.players[1]); g.p.askedLay(1, { what: 'snack', which: 1, left: 1 }); expect(lying(now(g)).map((t) => t.what)).toEqual(['glass', 'snack']);
+  });
+  it('believes only a table that can be', () => {
+    const one = { id: 1, what: 'glass', which: 0, left: 1 }, s = (things: unknown[], more = {}): unknown => ({ ...emptySpread(), last: 5, things: [...things, ...Array.from({ length: PLACES - things.length }, () => null)], ...more });
+    expect(isSpread(JSON.parse(JSON.stringify(s([one, { ...one, id: 2, what: 'snack' }]))))).toBe(true);
+    for (const bad of [null, {}, s([one, one]), s([{ ...one, left: 2 }]), s([{ ...one, what: 'book' }]), s([{ ...one, which: -1 }]), s([{ ...one, id: 6 }]), s([], { did: 'stole' }), s([], { by: 1.5 }), s([], { things: [] })]) expect(isSpread(bad)).toBe(false);
+  });
 });
 
 describe('leaving the room', () => {
