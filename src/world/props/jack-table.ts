@@ -1,12 +1,12 @@
-import { CylinderGeometry, ExtrudeGeometry, Group, MeshStandardMaterial, Shape } from 'three';
+import { ExtrudeGeometry, Group, MeshStandardMaterial, Shape } from 'three';
 import { add, rbox, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE, type Prop } from '../prop';
+import { askew, Chips } from './chips';
 import { drawn, FELT, GOLD, SERIF } from './signs';
 
 export const JACK = { x: -1.8, z: -8.55, yaw: 0.35, r: 0.98, top: 0.8, chair: 1.22, ring: 0.7, cards: 0.83 };
 export const ANGLES = [2.62, 1.92, 1.22, 0.52];
-export const CHIPS = [{ worth: 50, color: 0x1b2f52 }, { worth: 10, color: 0xa8201f }, { worth: 5, color: 0xd8c79c }] as const;
 export const SHOE = { x: -0.62, z: 0, yaw: 0.35 }, TRAY = { x: 0, z: 0.03 }, SPENT = { x: 0.33, z: 0.02 }, RULES = { x: 0.62, z: -0.03 };
 
 export const onTable = (a: number, r: number, off = 0): { x: number; z: number } => ({ x: Math.cos(a) * r - Math.sin(a) * off, z: -Math.sin(a) * r - Math.cos(a) * off });
@@ -51,8 +51,9 @@ export function jackTable(mats: Materials): Prop {
   for (const [x, z] of [[-0.55, -0.28], [0.55, -0.28], [0, -0.55]]) add(g, turned([[0, 0], [0.09, 0], [0.09, 0.02], [0.05, 0.05], [0.04, 0.1], [0.06, 0.22], [0.045, 0.4], [0.05, TOP - 0.12], [0.09, TOP - 0.065], [0, TOP - 0.065]], 20), wood, { x, z });
   add(g, rbox(0.14, 0.09, 0.24, 0.01), mats.bakelite, { x: SHOE.x, y: TOP + 0.045, z: SHOE.z, ry: SHOE.yaw });
   add(g, rbox(0.34, 0.012, 0.06, 0.004), mats.brass, { x: TRAY.x, y: TOP + 0.004, z: TRAY.z, cast: false });
-  const chip = new CylinderGeometry(0.019, 0.019, 0.0045, 20);
-  for (let k = 0; k < 7; k++) for (let i = 0; i < 9; i++) add(g, chip, mats.felt(CHIPS[k % 3].color), { x: TRAY.x - 0.135 + k * 0.045, y: TOP + 0.0125 + i * 0.0047, z: TRAY.z, cast: false });
+  const bank = new Chips(0.022, 0.0043, 64);
+  [6, 5, 4, 3, 2, 1, 0].forEach((kind, k) => { for (let i = 0; i < 9 - (kind < 3 ? 3 - kind : 0) * 2; i++) bank.put(kind, TRAY.x - 0.135 + k * 0.045, TOP + 0.0125 + i * 0.0045, TRAY.z, askew(i + k)); });
+  bank.done(); g.add(bank.mesh);
   return {
     object: g, seats: [],
     boxes: [[-0.02, 1.9, 0.26], [-0.28, 1.76, 0.24], [-0.52, 1.5, 0.22], [-0.74, 1.04, 0.2]].map(([z, w, d]) => ({ x: 0, z, w, d, h: TOP })),

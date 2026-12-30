@@ -1,7 +1,8 @@
-import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
 import { damp, seeded } from '../core/math';
 import type { Materials } from '../render/materials/library';
-import { ANGLES, CHIPS, JACK, onTable, SHOE, SPENT, TRAY } from '../world/props/jack-table';
+import { askew, changeFor, Chips, nudged } from '../world/props/chips';
+import { ANGLES, JACK, onTable, SHOE, SPENT, TRAY } from '../world/props/jack-table';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
 import { CHAIRS, isTwentyOne, moment, patience, rankOf, suitOf, total, type Table } from './cards';
 
@@ -40,7 +41,7 @@ function sheet(): CanvasTexture {
 const DEALT = 0.24, DRAWN = 0.75, TURNED = 0.9, SWEPT = 0.4, PAID = 0.8, MOST_CHIPS = 360, CHIP = 0.0045;
 
 interface Laid { mesh: Mesh; card: number; to: Vector3; turn: number; up: boolean; wait: number; flip: number; slow: boolean; gone: boolean }
-interface Pile { worth: number; x: number; z: number; toX: number; toZ: number; wait: number; ends: boolean; columns: boolean }
+interface Pile { worth: number; x: number; z: number; toX: number; toZ: number; wait: number; ends: boolean; columns: boolean; turn: number; twice?: boolean }
 
 const box = (face: number, back: number): BoxGeometry => {
   const g = new BoxGeometry(W, THICK, D), uv = g.getAttribute('uv');
@@ -50,14 +51,10 @@ const box = (face: number, back: number): BoxGeometry => {
   return g;
 };
 
-export function chipsOf(worth: number, change = false): number[] {
-  const out: number[] = [];
-  let left = worth;
-  CHIPS.forEach((c, i) => { while (left >= c.worth * (change && i === 0 ? 2 : 1) && out.length < 30) { out.push(i); left -= c.worth; } });
-  return out;
-}
-
-export const gilded = (): MeshStandardMaterial => new MeshStandardMaterial({ metalness: 0.75, roughness: 0.32, envMapIntensity: 3 });
+const facing = (seat: number): number => ANGLES[seat] + Math.PI / 2;
+export const betChips = (worth: number, twice = false): number[] => (twice ? [...changeFor(worth / 2), ...changeFor(worth / 2)] : changeFor(worth));
+const BESIDE = 0.047;
+export const PURSE_AT = { r: 0.79, off: 0.17, apart: 0.0465, wide: 3 };
 
 export class CardTable {
   readonly group = new Group();
@@ -73,7 +70,7 @@ export class CardTable {
   private quiet = 0;
   private open = false;
   private piles: Pile[] = [];
-  private chips: InstancedMesh;
+  private chips = new Chips(0.022, CHIP - 0.0002, MOST_CHIPS);
   private spent: Mesh;
   private halos: { mesh: Mesh; look: MeshBasicMaterial; now: number }[];
   private kit = new Group();
@@ -82,17 +79,10 @@ export class CardTable {
   private glass: Sandglass;
   private at = '';
   private clock = 0;
-  private one = new Object3D();
-  private plain: Material;
-  private gold: Material | null = null;
-  private minted = false;
 
   constructor(mats: Materials) {
     this.group.userData.dynamic = true;
     this.group.position.set(JACK.x, JACK.top, JACK.z); this.group.rotation.y = JACK.yaw;
-    this.chips = new InstancedMesh(new CylinderGeometry(0.019, 0.019, CHIP - 0.0003, 20), (this.plain = mats.felt(0xffffff)), MOST_CHIPS);
-    this.chips.count = 0; this.chips.frustumCulled = false; this.chips.castShadow = true;
-    for (let i = 0; i < MOST_CHIPS; i++) this.chips.setColorAt(i, WHITE);
     this.spent = new Mesh(box(52, 52), this.look);
     this.spent.position.set(SPENT.x, 0, SPENT.z); this.spent.rotation.y = 0.2; this.spent.visible = false;
     const ring = new TorusGeometry(0.066, 0.0032, 8, 48).rotateX(Math.PI / 2);
@@ -113,10 +103,10 @@ export class CardTable {
     this.kit.add(this.placard.group); this.kit.visible = false;
     this.glass = new Sandglass(mats);
     this.glass.group.position.set(0.47, 0, -0.1);
-    this.group.add(this.chips, this.spent, this.kit, this.glass.group);
+    this.group.add(this.chips.mesh, this.spent, this.kit, this.glass.group);
   }
 
-  mint(on: boolean): void { this.minted = on; this.chips.material = on ? (this.gold ??= gilded()) : this.plain; }
+  mint(_on: boolean): void {}
   get settling(): boolean { return this.quiet > 0; }
   get shut(): boolean { return this.placard.shut; }
   fold(): void { this.placard.shut = !this.placard.shut; }
@@ -171,12 +161,12 @@ export class CardTable {
     const piles: Pile[] = [];
     this.table?.sides.forEach((s, i) => {
       if (!s) return;
-      const ring = onTable(ANGLES[i], JACK.ring), purse = onTable(ANGLES[i], 0.79, 0.17), ready = this.table!.turn < 0 && s.ready, bet = ready ? s.stake : s.won === null || before ? s.bet : 0;
+      const ring = onTable(ANGLES[i], JACK.ring), purse = onTable(ANGLES[i], PURSE_AT.r, PURSE_AT.off), ready = this.table!.turn < 0 && s.ready, bet = ready ? s.stake : s.won === null || before ? s.bet : 0;
       const own = ready ? s.chips - s.stake : before && s.won !== null ? Math.max(0, s.chips - s.won - s.bet) : s.chips;
-      if (own > 0) piles.push({ worth: own, x: purse.x, z: purse.z, toX: purse.x, toZ: purse.z, wait: 0, ends: false, columns: true });
+      if (own > 0) piles.push({ worth: own, x: purse.x, z: purse.z, toX: purse.x, toZ: purse.z, wait: 0, ends: false, columns: true, turn: facing(i) });
       if (bet > 0) {
         const old = this.piles.find((p) => !p.columns && !p.ends && p.toX === ring.x && p.toZ === ring.z);
-        piles.push(old ? { ...old, worth: bet } : { worth: bet, x: purse.x, z: purse.z, toX: ring.x, toZ: ring.z, wait: 0, ends: false, columns: false });
+        piles.push(old ? { ...old, worth: bet, twice: old.twice || bet === old.worth * 2 } : { worth: bet, x: purse.x, z: purse.z, toX: ring.x, toZ: ring.z, wait: 0, ends: false, columns: false, turn: facing(i) });
         if (!old) this.onChips?.();
       }
     });
@@ -188,10 +178,10 @@ export class CardTable {
     this.bank(true);
     t?.sides.forEach((s, i) => {
       if (!s || s.won === null) return;
-      const ring = onTable(ANGLES[i], JACK.ring), beside = onTable(ANGLES[i], JACK.ring, 0.045), pile = this.piles.find((p) => !p.columns && p.toX === ring.x && p.toZ === ring.z);
+      const ring = onTable(ANGLES[i], JACK.ring), beside = onTable(ANGLES[i], JACK.ring, BESIDE), pile = this.piles.find((p) => !p.columns && p.toX === ring.x && p.toZ === ring.z);
       if (!pile) return;
       if (s.won < 0) { pile.toX = TRAY.x; pile.toZ = TRAY.z - 0.05; pile.ends = true; }
-      else if (s.won > 0) this.piles.push({ worth: s.won, x: TRAY.x, z: TRAY.z - 0.05, toX: beside.x, toZ: beside.z, wait: 0, ends: false, columns: false });
+      else if (s.won > 0) this.piles.push({ worth: s.won, x: TRAY.x, z: TRAY.z - 0.05, toX: beside.x, toZ: beside.z, wait: 0, ends: false, columns: false, turn: facing(i) });
       this.onChips?.();
     });
     this.home = PAID;
@@ -201,7 +191,7 @@ export class CardTable {
     this.onGather?.();
     this.table?.sides.forEach((s, i) => {
       if (!s || s.won === null) return;
-      const ring = onTable(ANGLES[i], JACK.ring), beside = onTable(ANGLES[i], JACK.ring, 0.045), purse = onTable(ANGLES[i], 0.79, 0.17);
+      const ring = onTable(ANGLES[i], JACK.ring), beside = onTable(ANGLES[i], JACK.ring, BESIDE), purse = onTable(ANGLES[i], PURSE_AT.r, PURSE_AT.off);
       for (const p of this.piles) if (!p.columns && !p.ends && ((p.toX === ring.x && p.toZ === ring.z) || (p.toX === beside.x && p.toZ === beside.z))) { p.toX = purse.x; p.toZ = purse.z; p.ends = true; }
     });
   }
@@ -241,12 +231,8 @@ export class CardTable {
   }
 
   private stack(dt: number): void {
-    let n = 0, home = false;
-    const put = (kind: number, x: number, y: number, z: number, turn: number): void => {
-      if (n >= MOST_CHIPS) return;
-      this.one.position.set(x, y, z); this.one.rotation.y = turn; this.one.updateMatrix();
-      this.chips.setMatrixAt(n, this.one.matrix); this.chips.setColorAt(n++, (this.minted ? MINTED : COLORS)[kind]);
-    };
+    let home = false;
+    this.chips.clear();
     this.piles = this.piles.filter((p) => {
       const k = damp(8, dt), far = Math.hypot(p.toX - p.x, p.toZ - p.z);
       p.x += (p.toX - p.x) * k; p.z += (p.toZ - p.z) * k;
@@ -256,16 +242,16 @@ export class CardTable {
     });
     if (home && !this.piles.some((p) => p.ends)) this.bank(false);
     for (const p of this.piles) {
-      const high = [0, 0, 0, 0, 0, 0];
-      let i = 0;
-      for (const kind of chipsOf(p.worth, p.columns)) {
-        const column = p.columns ? kind + (high[kind] >= 9 ? 3 : 0) : 0, spread = p.columns ? 0.024 : 0, a = (column % 3) * 2.094 + (column > 2 ? 1.047 : 0), out = column > 2 ? spread * 2 : spread;
-        const x = p.x + Math.cos(a) * out, z = p.z + Math.sin(a) * out, y = high[column]++;
-        put(kind, x + Math.sin(i * 7.3) * 0.0008, 0.0024 + y * CHIP, z + Math.cos(i * 5.1) * 0.0008, i++ * 1.7);
-      }
+      const c = Math.cos(p.turn), q = Math.sin(p.turn);
+      const tossed = p.columns ? 0 : Math.min(0.045, Math.hypot(p.toX - p.x, p.toZ - p.z) * 0.3);
+      let column = -1, high = 0, last = -1;
+      (p.columns ? changeFor(p.worth, true) : betChips(p.worth, p.twice)).forEach((kind, i) => {
+        if (!p.columns) high = i; else if (kind !== last || high >= 9) { column++; high = 0; last = kind; } else high++;
+        const along = p.columns ? (column % PURSE_AT.wide) * PURSE_AT.apart : 0, back = p.columns ? (Math.floor(column / PURSE_AT.wide) - 0.5) * PURSE_AT.apart : 0, [nx, nz] = nudged(i);
+        this.chips.put(kind, p.x + along * c + back * q + nx, 0.0024 + tossed + high * CHIP, p.z - along * q + back * c + nz, p.turn + askew(i));
+      });
     }
-    this.chips.count = n; this.chips.instanceMatrix.needsUpdate = true;
-    if (this.chips.instanceColor) this.chips.instanceColor.needsUpdate = true;
+    this.chips.done();
   }
 }
-const UP = new Vector3(0, 1, 0), ALONG = new Vector3(0, 0, 1), roll = new Quaternion(), WHITE = new Color(0xffffff), HALO = new Color(0xffd27a), COLORS = CHIPS.map((c) => new Color(c.color)), MINTED = [0xffd76a, 0xe0a63c, 0xc07a3a].map((c) => new Color(c));
+const UP = new Vector3(0, 1, 0), ALONG = new Vector3(0, 0, 1), roll = new Quaternion(), HALO = new Color(0xffd27a);

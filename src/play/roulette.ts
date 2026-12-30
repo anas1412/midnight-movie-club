@@ -11,7 +11,7 @@ import { Gestures } from './gestures';
 import type { Pays } from './pays';
 import { CoinTable, counting, switches, tellTrouble } from './cointable';
 import { ASKS, CHIP, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, sideOf, SPOTS, staked, stepSpot, type Asked, type Stake, type Wheel } from './wheel';
-import { WheelView } from './wheelview';
+import { PURSE_Z, WheelView } from './wheelview';
 
 export const STANDS = [-0.635, 0, 0.62].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 1.42 }));
 export const BESIDE_WHEEL = 2;
@@ -73,7 +73,7 @@ export class Roulette implements Game {
   }
 
   private onStool(p: Player): boolean { return !!p.seat && this.stools.includes(p.seat); }
-  private reach(who: number, what: 'place' | 'rake', to: { x: number; z: number }): void { const p = this.h.players[who]; if (p) this.gestures.of(p).do(what, onCloth(this.view.edge(who) - 0.11, -0.505), onCloth(to.x, to.z)); }
+  private reach(who: number, what: 'place' | 'rake', to: { x: number; z: number }): void { const p = this.h.players[who]; if (p) this.gestures.of(p).do(what, onCloth(this.view.edge(who) - 0.11, PURSE_Z), onCloth(to.x, to.z)); }
   private get who(): number { return this.h.players.indexOf(this.h.me()); }
   get playing(): boolean { const { seat } = this.h.me(); return this.standing || (!!seat && this.stools.includes(seat)); }
   get still(): boolean { return this.standing; }

@@ -4,6 +4,7 @@ import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
 import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, START, stepSpot, type Wheel } from '../src/play/wheel';
 import { ballAt, LANDS, payout, WheelView } from '../src/play/wheelview';
+import { changeFor, KINDS, ownTen } from '../src/world/props/chips';
 import type { Materials } from '../src/render/materials/library';
 import { CLOTH, isRed, ORDER, WHEEL } from '../src/world/props/wheel-table';
 
@@ -119,22 +120,22 @@ describe('the wheel', () => {
     let was = ballAt(0, 5, 0); for (let t = 0.02; t <= LANDS; t += 0.02) { const b = ballAt(t, 5, 0); expect(Math.hypot(b.x - was.x, b.y - was.y, b.z - was.z), `${t}`).toBeLessThan(0.12); was = b; }
   });
   it('shows chips on their bets, sweeps the losers, pays the winners, and remembers the number', () => {
-    const { v, rotor, shown, heard } = made(), c = table(20, 0), tell = (): void => v.show(structuredClone(c.wheel)); v.who = 0; tell(); expect(chips(v)).toHaveLength(0); go(v, 0.1); const purse = chips(v).length; expect(purse).toBe(1);
+    const { v, rotor, shown, heard } = made(), c = table(20, 0), tell = (): void => v.show(structuredClone(c.wheel)); v.who = 0; tell(); expect(chips(v)).toHaveLength(0); go(v, 0.1); expect(chips(v)).toHaveLength(changeFor(100, true).length);
     c.ask(0, 'put', on(20)); c.ask(0, 'put', on(20)); c.ask(0, 'put', on(1)); tell(); go(v, 1); expect([near(v, on(20)), near(v, on(1))]).toEqual([2, 1]); c.ask(0, 'take', on(20)); tell(); go(v, 1); expect(near(v, on(20))).toBe(1);
     c.ask(0, 'ready'); tell(); expect(heard).toEqual(['roll']); expect(v.rolling).toBe(true); go(v, LANDS - 0.5); expect(heard).toEqual(['roll']); go(v, 0.6); expect(heard).toEqual(['roll', 'land']); expect(rotor.rotation.y).not.toBe(0);
-    c.tick(0.01); c.tick(ROLL); tell(); expect(shown).toEqual([20]); go(v, 1); expect([near(v, on(20)), near(v, on(1))]).toEqual([1, 0]); go(v, 1.2); expect(near(v, on(20), 0.04)).toBeGreaterThan(3);
-    go(v, 4); expect(near(v, on(20), 0.04)).toBe(0); expect(chips(v)).toHaveLength(payout(c.wheel.sides[0]!.chips, 0).length);
+    c.tick(0.01); c.tick(ROLL); tell(); expect(shown).toEqual([20]); go(v, 1); expect([near(v, on(20)), near(v, on(1))]).toEqual([1, 0]); go(v, 1.2); expect(near(v, on(20), 0.05)).toBeGreaterThan(3);
+    go(v, 4); expect(near(v, on(20), 0.05)).toBe(0); expect(chips(v)).toHaveLength(payout(c.wheel.sides[0]!.chips, 0, true).length);
   });
   it('keeps two people\u2019s chips on one number apart', () => {
     const { v } = made(), c = table(20, 0, 1); for (const w of [0, 1]) for (let i = 0; i < 3; i++) c.ask(w, 'put', on(8)); v.show(c.wheel); go(v, 1);
     const all = chips(v).filter((p) => Math.hypot(p.x - SPOTS[on(8)].x, p.z - SPOTS[on(8)].z) < 0.03), sides = [all.filter((p) => p.x > SPOTS[on(8)].x), all.filter((p) => p.x < SPOTS[on(8)].x)];
-    expect(sides.map((s) => s.length)).toEqual([3, 3]); expect(sides[0][0].x - sides[1][0].x).toBeGreaterThan(0.033);
+    expect(sides.map((s) => s.length)).toEqual([3, 3]); expect(sides[0][0].x - sides[1][0].x).toBeGreaterThan(0.041);
   });
   it('puts the marker on the number for whoever walks in later', () => {
     const { v, heard } = made(); v.show({ ...emptyWheel(), spin: 4, number: 9, last: [9] }); go(v, 0.1); expect(heard).toEqual([]); expect(v.landed).toBe(true);
     const marker = v.group.children.filter((o) => o instanceof Mesh && o.visible && !(o instanceof InstancedMesh)); expect(marker.some((m) => Math.hypot(m.position.x - SPOTS[on(9)].x, m.position.z - SPOTS[on(9)].z) < 0.06)).toBe(true);
   });
-  it('gives any win in chips', () => { for (let n = 0; n <= 1750; n += 10) expect(payout(n, 2).reduce((a, k) => a + (k === 7 ? 100 : k === 6 ? 50 : 10), 0)).toBe(n); expect([isRed(1), isRed(2)]).toEqual([true, false]); });
+  it('gives any win in chips', () => { for (let n = 0; n <= 1750; n += 10) expect(payout(n, 2).reduce((a, k) => a + KINDS[k].worth, 0)).toBe(n); expect(payout(30, 2)).toEqual([KINDS.findIndex((k) => k.worth === 20), ownTen(2)]); expect([isRed(1), isRed(2)]).toEqual([true, false]); });
   it('knows which plate the mouse is on', () => {
     const { v } = made(); expect(v.plateAt(-0.37, 0.25)).toBe(-1); v.say({ head: '', lines: [] }, wheelPlates(emptyWheel(), 0, 0, key as never)); expect(new Set(Array.from({ length: 130 }, (_, i) => v.plateAt(0.27 - i * 0.01, 0.25)))).toEqual(new Set([-1, 0, 1, 2, 3, 4])); expect(v.plateAt(-0.37, 0)).toBe(-1);
   });

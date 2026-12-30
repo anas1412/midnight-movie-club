@@ -3,6 +3,7 @@ import { seeded } from '../../core/math';
 import { add, frame, mould, rbox, turned, worldUV, type Place } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE, type Prop } from '../prop';
+import { askew, Chips } from './chips';
 import { CREAM, drawn, fitted, INK, SERIF, WINE } from './signs';
 
 export const DESK = { w: 1.35, d: 0.74, top: 1.05, grille: 0.5, window: 0.215 } as const;
@@ -174,10 +175,11 @@ export function cashier(mats: Materials): Prop {
   for (const s of [-1, 1]) put(new CircleGeometry(0.056, 28, -0.3 * s, PI).rotateY((s * PI) / 2), green, { x: s * 0.105, y: 0.236, z: 0.022 }, lamp);
   put(new CylinderGeometry(0.009, 0.009, 0.15, 10).rotateZ(PI / 2), mats.glow(0xffdf9e, 1.6), { y: 0.25, z: 0.022, receive: false }, lamp); for (const s of [-1, 1]) put(new SphereGeometry(0.009, 10, 8), brass, { x: s * 0.108, y: 0.25, z: 0.022 }, lamp);
 
-  const colours = [0x1b2f52, 0xa8201f, 0xd8c79c, 0x1d5b3a, 0x18161a], tray = new Group(); tray.position.set(0.42, top, 0.27); tray.rotation.y = -0.16; g.add(tray);
+  const tray = new Group(); tray.position.set(0.42, top, 0.27); tray.rotation.y = -0.16; g.add(tray);
   put(rbox(0.3, 0.016, 0.2, 0.004), dark, { y: 0.008, cast: true }, tray); for (const s of [-1, 1]) { put(rbox(0.3, 0.03, 0.008, 0.002), dark, { y: 0.022, z: s * 0.097 }, tray); put(rbox(0.008, 0.03, 0.2, 0.002), dark, { x: s * 0.147, y: 0.022 }, tray); }
-  const chip = new CylinderGeometry(0.0195, 0.0195, 0.0045, 16, 1, true), edge = new CylinderGeometry(0.0198, 0.0198, 0.0017, 16, 1, true), face = new CircleGeometry(0.0195, 16).rotateX(-PI / 2);
-  for (let k = 0; k < 5; k++) for (let row = 0; row < 3; row++) { const n = 9 + Math.floor(r() * 16); for (let i = 0; i < n; i++) { const at = { x: (k - 2) * 0.055 + (r() - 0.5) * 0.0016, y: 0.0185 + i * 0.0045, z: (row - 1) * 0.056 + (r() - 0.5) * 0.0016 }; put(chip, mats.felt(colours[k]), at, tray); if (i % 2) put(edge, mats.felt(0xe9dcc0), at, tray); if (i === n - 1) put(face, mats.felt(colours[k]), { ...at, y: at.y + 0.00226 }, tray); } }
+  const bank = new Chips(0.0195, 0.0043, 400);
+  for (let k = 0; k < 5; k++) for (let row = 0; row < 3; row++) { const n = 9 + Math.floor(r() * 16); for (let i = 0; i < n; i++) bank.put([3, 5, 4, 2, 1][k], (k - 2) * 0.055 + (r() - 0.5) * 0.0016, 0.0185 + i * 0.0045, (row - 1) * 0.056 + (r() - 0.5) * 0.0016, askew(i + row + k * 5)); }
+  bank.done(); tray.add(bank.mesh);
 
   const coin = new CylinderGeometry(0.0145, 0.0145, 0.0021, 14);
   for (const [x, z, n] of [[0.15, 0.33, 12], [0.186, 0.35, 8], [0.166, 0.375, 5], [0.205, 0.315, 15]]) for (let i = 0; i < n; i++) put(coin, brass, { x: x + (r() - 0.5) * 0.002, y: top + 0.0012 + i * 0.0023, z: z + (r() - 0.5) * 0.002 });
