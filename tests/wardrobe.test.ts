@@ -5,23 +5,21 @@ import { HATS } from '../src/characters/cast/millinery';
 import { Bench, buildCharacter } from '../src/characters/body';
 import { lighterReady } from '../src/characters/lighter';
 import { Rig } from '../src/characters/rig';
-import { CAME_AS, dressed, isLook, nameOf, RAILS, sameLook, turned, type Look } from '../src/characters/wardrobe';
+import { CAME_AS, dressed, isLook, nameOf, RAILS, offered, type Look } from '../src/characters/wardrobe';
 import { fitFor } from '../src/characters/cast/extras';
-import { EXTRAS, lookOf, tellLook } from '../src/characters/wardrobe';
+import { cameWith, EXTRAS, lookOf, tellLook } from '../src/characters/wardrobe';
 import { isMessage } from '../src/net/protocol';
 
 const names = CAST.map((make) => make().name);
 
 describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror', (_name, i) => {
-  it('comes to everything on each rail once, and back to what they came in', () => {
+  it('is offered everything on each rail once, first of all what they came in', () => {
     RAILS.forEach((_, rail) => {
-      const seen = new Set<string>();
-      let look: Look = CAME_AS, n = 0;
-      do { look = turned(i, look, rail, 1); expect(isLook(look)).toBe(true); expect(seen.has(nameOf(i, rail, look[rail]))).toBe(false); seen.add(nameOf(i, rail, look[rail])); } while (!sameLook(look, CAME_AS) && ++n < 40);
-      expect(sameLook(look, CAME_AS)).toBe(true);
-      expect(seen.size).toBeGreaterThan(5);
-      const back = turned(i, turned(i, CAME_AS, rail, 1), rail, -1);
-      expect(sameLook(back, CAME_AS)).toBe(true);
+      const all = offered(i, rail), called = all.map((n) => (n ? nameOf(i, rail, n) : cameWith(i, rail)));
+      expect(all[0]).toBe(0);
+      for (const n of all) expect(isLook(CAME_AS.map((_, k) => (k === rail ? n : 0)))).toBe(true);
+      expect(new Set(called).size, called.join()).toBe(called.length);
+      expect(called.length).toBeGreaterThan(5);
     });
   });
 
@@ -72,7 +70,7 @@ it('builds the same guest with what is on the bench as from nothing, and nothing
 
 describe.each(names.map((name, i) => [name, i] as const))('women\u2019s clothes on the %s', (name, i) => {
   const she = name === 'Rabbit' || name === 'Cat';
-  const rail = (r: number): string[] => { const all: string[] = []; let look: Look = CAME_AS; do { all.push(nameOf(i, r, look[r])); look = turned(i, look, r, 1); } while (!sameLook(look, CAME_AS)); return all; };
+  const rail = (r: number): string[] => offered(i, r).map((n) => (n ? nameOf(i, r, n) : cameWith(i, r)));
 
   it(she ? 'are all there for her' : 'are trousers, without the pearls', () => {
     for (const c of [3, 5]) {

@@ -1,7 +1,10 @@
 import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
-import { dressed, lookOf, nameOf as nameOnRail, RAILS, sameLook, tellLook, turned, type Look } from './characters/wardrobe';
+import { labelFor } from './core/keyboard-layout';
+import { Outfitter } from './play/outfitter';
+import { offersFor, wornFrom } from './characters/catalogue';
+import { dressed, lookOf, RAILS, sameLook, tellLook, type Look } from './characters/wardrobe';
 import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
@@ -447,7 +450,7 @@ const free = (from: number, by: number): number => {
   return -1;
 };
 
-let dressing: { from: number; asked: boolean; row: number } | null = null;
+let dressing: { from: number; asked: boolean; row: number; spin: number; locked: boolean } | null = null;
 const trying = new Map<number, Look>();
 const mine = (i: number): Look => lookOf(settings.looks[CAST_NAMES[i]]);
 const wears: Look[] = players.map((_, i) => mine(i));
@@ -484,12 +487,43 @@ const wear = (i: number): void => {
   void redress(i, trying.get(i) ?? mine(i));
   choose(i);
 };
+const outfitter = new Outfitter({
+  look: (row) => { if (dressing) { dressing.row = row; dressing.spin = 0; } },
+  done: () => confirmDressing(),
+  back: () => cancelDressing(),
+  rustle: () => sounds.noise('page', player.character.group.position, 0.5),
+  key: (what) => labelFor(input.bindings.primary(what === 'done' ? 'use' : 'drop'), hud.currentLayout),
+  guest: (i) => {
+    if (!dressing || dressing.asked || (i !== dressing.from && taken.has(i))) return;
+    dressing.row = 0;
+    wear(i);
+    showDressing();
+  },
+  wear: (rail, n) => {
+    if (!dressing || dressing.asked) return;
+    const i = players.indexOf(player), look = [...(trying.get(i) ?? mine(i))] as [number, number, number, number, number];
+    look[rail] = n;
+    dressing.row = rail + 1;
+    trying.set(i, look);
+    void redress(i, look);
+    showDressing();
+  },
+});
+scene.add(outfitter.group);
+canvas.addEventListener('pointermove', (e) => { if (dressing && !input.locked) canvas.style.cursor = outfitter.point(e.clientX, e.clientY, camera) ? 'pointer' : outfitter.over ? 'default' : 'grab'; });
 const showDressing = (note = ''): void => {
   const i = players.indexOf(player), look = trying.get(i) ?? mine(i);
-  hud.setWardrobe([{ label: 'Guest', value: player.character.name }, ...RAILS.map((label, k) => ({ label, value: nameOnRail(i, k, look[k]) }))], dressing?.row ?? 0, note || (making.has(i) ? 'Changing' : ''));
+  outfitter.show({
+    guest: i, busy: dressing?.asked === true,
+    guests: players.map((p, k) => ({ i: k, name: p.character.name, who: k !== dressing?.from && taken.has(k) ? `${nameOf(k)} is here` : '' })),
+    rails: RAILS.map((_, k) => { const offers = offersFor(i, k); return { offers, worn: wornFrom(offers, look, k) }; }),
+  }, note || (making.has(i) ? 'Changing' : 'Drag the guest to turn round'));
 };
 const stopDressing = (): void => {
-  dressing = null; hud.setWardrobe(null); attend();
+  const locked = dressing?.locked;
+  dressing = null; hud.setWardrobe(false); attend();
+  canvas.style.cursor = '';
+  if (locked) { mouseFree = false; input.lock(); }
   for (const i of trying.keys()) if (!taken.has(i) || players[i] === player) void redress(i, mine(i));
   trying.clear();
   window.clearTimeout(tailorLeaves);
@@ -502,29 +536,22 @@ const mirrorFrom = new Vector3(), mirrorAt = new Vector3();
 const dressingShot = (dt: number): boolean => {
   if (!dressing) return false;
   const tall = player.character.height, [y, far] = ([[tall * 0.52, 2.75], [tall - 0.3, 1.75], [tall * 0.52, 2.6], [tall * 0.45, 2.1], [0.32, 1.7], [tall - 0.34, 1.6]] as const)[dressing.row];
-  mirrorAt.set(player.x, player.floor + y, player.z - far * 0.22);
-  mirrorFrom.set(player.x + far, player.floor + Math.max(0.55, y + 0.12), player.z);
+  const { left, top } = Outfitter.frame(camera), half = Math.tan((camera.fov * Math.PI) / 360), back = top < 1 ? far * 1.5 : far;
+  mirrorAt.set(player.x, player.floor + y - (1 - top) * half * back, player.z - (1 - left) * half * camera.aspect * back);
+  mirrorFrom.set(player.x + back, player.floor + Math.max(0.55, y + 0.12), player.z);
   const k = usingView < 0.02 ? 1 : damp(6, dt);
   propShot.from.lerp(mirrorFrom, k); propShot.at.lerp(mirrorAt, k);
   return true;
 };
 const startDressing = (): void => {
   const i = players.indexOf(player);
-  dressing = { from: i, asked: false, row: 0 };
+  dressing = { from: i, asked: false, row: 0, spin: 0, locked: input.locked };
+  freeMouse();
   window.clearTimeout(tailorLeaves);
   void (tailor ??= new Builder(2)).guest(i, wears[i], quality.bodyCell, false).catch(() => {});
+  hud.setWardrobe(true);
   showDressing();
-};
-const turnDressing = (by: -1 | 1): void => {
-  if (!dressing || dressing.asked) return;
-  if (dressing.row) {
-    const i = players.indexOf(player), look = turned(i, trying.get(i) ?? mine(i), dressing.row - 1, by);
-    trying.set(i, look);
-    void redress(i, look);
-    showDressing();
-    return;
-  }
-  nextGuest(by);
+  outfitter.open();
 };
 const nextGuest = (by: -1 | 1): void => {
   if (!dressing) return;
@@ -1015,6 +1042,7 @@ const session = new Session(players.length, {
     players.forEach((p, i) => { if (p !== player && !taken.has(i)) pastimes.gone(i); });
     cinema.roster(guests);
     attend();
+    if (dressing) showDressing();
     remoteWas = { id: cinema.reel?.clip.id ?? '', holder: cinema.holder };
     if (dressing && !dressing.asked && players.indexOf(player) !== dressing.from && taken.has(players.indexOf(player))) nextGuest(1);
     netLine();
@@ -1331,7 +1359,8 @@ const carryOn = (): void => {
   window.setTimeout(() => { if (state.current === 'room' && !input.locked && !using) hud.say('Click to look around'); }, 400);
 };
 hud.onCarryOn = () => { carryOn(); share.resume(); voice.resume(); };
-canvas.addEventListener('click', () => {
+canvas.addEventListener('click', (e) => {
+  if (dressing) { if (outfitter.point(e.clientX, e.clientY, camera)) outfitter.press(); return; }
   if (!layoutKnown && settings.layout === 'auto') void detectLayout().then((l) => { if (l && !layoutKnown) useLayout(l); });
   if (state.current === 'paused') carryOn();
   else if (state.current === 'room' && !input.locked && !using && !pastimes.mouse) input.lock();
@@ -1374,7 +1403,8 @@ const act = (action: Action): void => {
     if (action === 'subtitles') { strip.choose('subtitles'); return; }
   }
   if (shareBox.open && !['mic', 'chat', 'lock'].includes(action)) return;
-  if (action === 'mouse') { toggleMouse(); return; }
+  if (dressing && action === 'pause') { cancelDressing(); return; }
+  if (action === 'mouse') { if (!dressing) toggleMouse(); return; }
   if (state.current === 'room' && !walk && !dressing && !tuning && !leanIn && pastimes.act(action, player.seatInReach())) return;
   if (action === 'pause') {
     cancelDressing();
@@ -1397,10 +1427,9 @@ const act = (action: Action): void => {
     return;
   }
   if (dressing) {
-    if (action === 'left') turnDressing(-1);
-    else if (action === 'right') turnDressing(1);
-    else if (action === 'forward' || action === 'back') { if (!dressing.asked) { dressing.row = (dressing.row + (action === 'back' ? 1 : RAILS.length)) % (RAILS.length + 1); showDressing(); } }
-    else if (action === 'interact') confirmDressing();
+    if (action === 'left' || action === 'right' || action === 'forward' || action === 'back') outfitter.move(action);
+    else if (action === 'interact' || action === 'chat') outfitter.press();
+    else if (action === 'use') confirmDressing();
     else if (action === 'drop') cancelDressing();
     return;
   }
@@ -1540,8 +1569,10 @@ const frame = (dt: number, time: number): void => {
     pastimes.update(dt);
     for (const name of comings.tick(dt)) hud.say(`${name} left`);
     player.still = leanIn || shareBox.open || dressing !== null || tuning || using !== null || pastimes.still;
-    player.facing = dressing ? Math.PI / 2 - 0.35 : pastimes.facing;
-    if (!leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
+    if (dressing && !outfitter.over) dressing.spin += look.dx * 0.009;
+    if (dressing && look.wheel) outfitter.turn(look.wheel > 0 ? 1 : -1);
+    player.facing = dressing ? Math.PI / 2 - 0.35 + dressing.spin : pastimes.facing;
+    if (!dressing && !leanIn && !using && !shareBox.open && !wheel.isOpen && !dances.isOpen && state.current !== 'paused') view.look(look.dx, look.dy, look.wheel);
     if (!settings.taught) {
       learnt.look += Math.abs(look.dx) + Math.abs(look.dy);
       learnt.walk += Math.hypot(player.x - learnt.x, player.z - learnt.z);
@@ -1638,6 +1669,7 @@ const frame = (dt: number, time: number): void => {
   else if (seat) hud.setPrompt('Sit down', seatAt.set(seat.x, player.floor + seat.y + 0.55, seat.z), camera);
   else hud.setPrompt(null, null, camera);
   pastimes.place3d(camera, dt);
+  outfitter.hold(camera, dt, dressing !== null);
   camera.updateMatrixWorld();
   listen(time);
   hall.show((indoors > 0.001 || doorOpen > 0.001) && groundInView());

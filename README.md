@@ -91,6 +91,7 @@ Without them, or when the database does not answer, clothes stay in the browser 
 - A browser knows whose clothes it keeps. When somebody else signs in, they start with their own.
 - Clothes are kept by name, such as `{"hat":"Bowler"}`, so the lists in `src/characters/wardrobe.ts` can grow and change order. A name must not change once it is in the game; `tests/closet.test.ts` holds them all.
 - A new guest has to be added to `api/wardrobe.mjs` as well.
+- The catalogue at the mirror prints a picture of every piece from `public/catalogue`. After adding or changing a guest or anything to wear, give a new piece its type and colour in `src/characters/catalogue.ts` and run `npm run catalogue`, or `npm run catalogue hat bear` for some of them; it needs Chrome or Edge.
 - To make the wardrobe forget someone: `npx wrangler d1 execute midnight-movie-club-wardrobe -c wardrobe.jsonc --remote --command "DELETE FROM people WHERE id = (SELECT person FROM doors WHERE door = 'google:123')"`.
 - To go back to an earlier moment of the last 7 days: `npx wrangler d1 time-travel restore midnight-movie-club-wardrobe -c wardrobe.jsonc --timestamp=...`.
 

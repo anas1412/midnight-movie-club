@@ -357,37 +357,8 @@ export class Hud {
     this.dressBack.classList.toggle('off', !c.leave);
   }
 
-  private rails: { row: HTMLElement; value: HTMLElement }[] = [];
-  private wardrobe: HTMLElement | null = null;
-  private wardrobeNote!: HTMLElement;
-  setWardrobe(rows: { label: string; value: string }[] | null, at = 0, note = ''): void {
-    this.root.classList.toggle('wardrobing', rows !== null);
-    if (!rows) return;
-    if (!this.wardrobe) {
-      const box = this.wardrobe = el('div', 'box wardrobe', this.root);
-      for (const _ of rows) {
-        const row = el('div', 'rail', box);
-        el('span', 'rail-label', row);
-        this.keycap('left', row);
-        const value = el('span', 'rail-value', row);
-        this.keycap('right', row);
-        this.rails.push({ row, value });
-      }
-      this.wardrobeNote = el('div', 'rail-note', box);
-      const foot = el('div', 'rail-foot', box);
-      for (const [text, ...keys] of [['Move', 'forward', 'back'], ['Wear this', 'interact'], ['As you were', 'drop']] as [string, ...Action[]][]) {
-        const one = el('span', 'rail-key', foot);
-        for (const k of keys) this.keycap(k, one);
-        one.append(text);
-      }
-      this.setLayout(this.layout);
-    }
-    rows.forEach(({ label, value }, i) => {
-      const r = this.rails[i];
-      r.row.firstElementChild!.textContent = label; r.value.textContent = value;
-      r.row.classList.toggle('on', i === at);
-    });
-    this.wardrobeNote.textContent = note;
+  setWardrobe(open: boolean): void {
+    this.root.classList.toggle('wardrobing', open);
   }
 
   setMouse(free: boolean): void {

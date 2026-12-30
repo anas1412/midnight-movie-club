@@ -59,10 +59,12 @@ function passed(i: number, rail: number, n: number): boolean {
   if (rail === 4) return n === 1 ? !HAVE[own.name] : HAVE[own.name] === name || notHisEither(i, n);
   return n - 2 === i || notHis(i, n);
 }
-export function turned(i: number, look: Look, rail: number, by: -1 | 1): Look {
-  const many = LISTS[rail].length + 1, to = [...look] as [number, number, number, number, number];
-  do to[rail] = (to[rail] + by + many) % many; while (passed(i, rail, to[rail]));
-  return to;
+export const offered = (i: number, rail: number): number[] => [0, ...LISTS[rail].map((_, k) => k + 1).filter((n) => !passed(i, rail, n))];
+
+const OWN: Record<string, readonly (string | undefined)[]> = { Rabbit: ['Blue ribbon'], Owl: [undefined, undefined, 'Umber leather'], Dragon: [undefined, undefined, 'Sand'], Rat: [undefined, undefined, 'Dark brown leather'] };
+export function cameWith(i: number, rail: number): string {
+  const { name, wear } = guest(i);
+  return OWN[name]?.[rail] ?? [CAME_IN[name] ?? 'Bare head', SUITS[i], GLOVES.find((g) => g.wear.color === wear.gloves?.color)?.name ?? 'Bare hands', SHOES[i], HAVE[name] ?? 'Nothing'][rail];
 }
 
 export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {

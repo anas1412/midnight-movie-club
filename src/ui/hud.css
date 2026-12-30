@@ -213,18 +213,8 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .dress-more { display: flex; flex-direction: column; }
 .dress .off { display: none; }
 
-.wardrobe { position: absolute; right: 3vw; top: 50%; transform: translateY(-50%); width: 25em; max-width: calc(100vw - 2em); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
-.hud.wardrobing[data-state='room'] .wardrobe { opacity: 1; visibility: visible; }
-.rail { display: flex; align-items: center; gap: .6em; min-height: 2.3em; }
-.rail-label { width: 5.2em; opacity: .75; }
-.rail-value { flex: 1; min-width: 0; text-align: center; }
-.rail .key { visibility: hidden; }
-.rail.on .key { visibility: visible; }
-.rail.on .rail-label { opacity: 1; }
-.rail.on .rail-value { color: var(--lamp); }
-.rail-note { min-height: 1.4em; text-align: center; opacity: .8; }
-.rail-foot { display: flex; justify-content: space-between; gap: 1em; margin-top: .5em; white-space: nowrap; }
-.rail-key { display: inline-flex; align-items: center; gap: .4em; }
+.hud.wardrobing .corner-talk { opacity: 0; visibility: hidden; }
+.hud.wardrobing::before { opacity: 0 !important; }
 .hud.wardrobing .bar, .hud.wardrobing .side, .hud.wardrobing .hints { opacity: 0 !important; visibility: hidden; }
 .hands { flex: 0 0 100%; order: -1; display: flex; justify-content: center; gap: 2em; }
 .hands:not(:has(.item:not(.off))), .hud[data-state='paused'] .hands { display: none; }
