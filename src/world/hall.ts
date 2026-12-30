@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, type Object3D, type PointLight } from 'three';
+import { BoxGeometry, Group, type Object3D, type PointLight, type Texture } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -15,7 +15,7 @@ import { float } from 'three/tsl';
 import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { pierGlass, type MirrorProp } from './props/mirror';
 import { clock } from './props/clock';
-import { hatStand } from './props/comforts';
+import { hatStand, palm } from './props/comforts';
 import { DESK, hallLantern, lectern, phoneCard } from './props/entry';
 import { houseBoard } from './props/houseboard';
 import { phoneTable } from './props/phone';
@@ -64,7 +64,7 @@ export interface Hall {
   show(shown: boolean): void;
 }
 
-export function buildHall(mats: Materials, quality: Quality, lantern: PointLight, paintings: PaintingImages, carpets: CarpetImages): Hall {
+export function buildHall(mats: Materials, quality: Quality, lantern: PointLight, paintings: PaintingImages, carpets: CarpetImages, seenInside: Texture): Hall {
   const group = new Group();
   const { x0, x1, z0, z1, height: H } = HALL;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, width = x1 - x0, depth = z1 - z0, G = GROUND_FLOOR;
@@ -111,7 +111,8 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   const tall = clock(mats);
   place(tall, CLOCK.x, CLOCK.z, CLOCK.yaw, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
-  const parlour = buildParlour(mats, group, boxes, seats, carpets);
+  place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: 0.27, z1: 0.27 } }), 3.15, 2.65, 0, { group, boxes, seats });
+  const parlour = buildParlour(mats, group, boxes, seats, carpets, seenInside);
 
   const hang = new Group();
   hang.position.set(cx - 0.4, H, cz - 0.1);
@@ -119,7 +120,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   group.add(hang);
   lantern.position.set(hang.position.x, H - 0.7, hang.position.z);
 
-  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['venus', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2]];
+  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['wave', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2]];
   hangs.forEach(([which, x, y, z, yaw], i) => {
     const p = painting(mats, paintings, which, i === 1);
     p.position.set(x, y, z); p.rotation.y = yaw;

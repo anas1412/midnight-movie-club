@@ -142,7 +142,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     group.add(c);
   }
 
-  const hang: [Painting, number, number, number, number][] = [['pearl', -W, 1.7, 1.55, Math.PI / 2], ['scream', -W, 1.95, 2.3, Math.PI / 2], ['kiss', -W, 1.65, 3.05, Math.PI / 2], ['starrynight', W, 1.75, 0.55, -Math.PI / 2], ['nightwatch', W, 1.9, 3.0, -Math.PI / 2], ['wave', 1.72, 1.85, D, Math.PI]];
+  const hang: [Painting, number, number, number, number][] = [['pearl', -W, 1.7, 1.42, Math.PI / 2], ['venus', -W, 1.9, 2.25, Math.PI / 2], ['kiss', -W, 1.65, 3.12, Math.PI / 2], ['starrynight', W, 1.75, 0.55, -Math.PI / 2], ['nightwatch', W, 1.9, 3.0, -Math.PI / 2], ['scream', 1.72, 1.85, D, Math.PI]];
   hang.forEach(([which, x, y, z, yaw], i) => {
     const p = painting(mats, paintings, which, i % 2 === 1);
     p.position.set(x, y, z); p.rotation.y = yaw;

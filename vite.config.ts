@@ -8,12 +8,12 @@ function lightBake(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__bakeLight/', (req, res) => {
         const room = (req.url ?? '').replace(/^\//, '');
-        if (req.method !== 'POST' || !/^(hall|cinema|street|beyond|window)$/.test(room)) { res.statusCode = 400; res.end(); return; }
+        if (req.method !== 'POST' || !/^(hall|cinema|street|beyond|window|parlour)$/.test(room)) { res.statusCode = 400; res.end(); return; }
         const parts: Buffer[] = [];
         req.on('data', (b: Buffer) => parts.push(b));
         req.on('end', () => {
           mkdirSync('public/lightmaps', { recursive: true });
-          writeFileSync(`public/lightmaps/${room}.${room === 'window' ? 'webp' : 'bin'}`, Buffer.concat(parts));
+          writeFileSync(`public/lightmaps/${room}.${room === 'window' || room === 'parlour' ? 'webp' : 'bin'}`, Buffer.concat(parts));
           res.statusCode = 204;
           res.end();
         });

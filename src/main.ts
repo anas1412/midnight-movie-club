@@ -68,7 +68,9 @@ import '@fontsource-variable/cabin/index.css';
 import './ui/hud.css';
 import { buildExterior, STREET } from './world/exterior';
 import { layFog } from './world/street/weather';
-import { photographStreet } from './world/street/window';
+import { STREET_VIEW } from './world/street/window';
+import { PARLOUR_VIEW } from './world/props/looking-glass';
+import { photograph } from './render/photograph';
 import { loadPhotos } from './render/photos';
 import { boxAt, PANELLING, type Box } from './world/colliders';
 import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
@@ -108,7 +110,7 @@ const paintingImages = loadPaintings(import.meta.env.BASE_URL);
 const carpetImages = loadCarpets(import.meta.env.BASE_URL);
 const wallpaperImage = loadWallpaper(import.meta.env.BASE_URL);
 const baking = params.get('bakeLight') === '1';
-const streetPhoto = baking ? Promise.resolve({ street: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp' });
+const streetPhoto = baking ? Promise.resolve({ street: new Texture(), parlour: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp', parlour: 'lightmaps/parlour.webp' });
 const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
 const CAST_NAMES = CAST.map((make) => make().name);
 const looksAtFirst = CAST_NAMES.map((name): Look => lookOf(settings.looks[name]));
@@ -267,9 +269,9 @@ for (const { name, b } of await Promise.all(roomTextures)) mats.provide(name, b)
 mark('textures');
 progress(0.2, 'Sweeping the hall');
 await nextFrame();
-const [paintings, carpets, wallpaper, { street: seenOutside }] = await Promise.all([paintingImages, carpetImages, wallpaperImage, streetPhoto]);
+const [paintings, carpets, wallpaper, { street: seenOutside, parlour: seenInside }] = await Promise.all([paintingImages, carpetImages, wallpaperImage, streetPhoto]);
 papers.wall = wallpaper;
-const hall = buildHall(mats, quality, lights.hall, paintings, carpets);
+const hall = buildHall(mats, quality, lights.hall, paintings, carpets, seenInside);
 scene.add(hall.group);
 mark('hall');
 progress(0.25, 'Dusting the cinema');
@@ -312,10 +314,14 @@ if (baking) {
   const url = (name: RoomName): string => `${import.meta.env.BASE_URL}lightmaps/${name}.bin?${Date.now()}`;
   for (const r of lightRooms) if (r.name === 'street' || r.name === 'beyond') await useBakedLight(renderer, r, url(r.name), [lights.fill]);
   lights.fill.intensity = 1;
-  const photo = await photographStreet(renderer, scene);
-  await fetch('/__bakeLight/window', { method: 'POST', body: photo });
-  console.info('[bake] window', `${Math.round(photo.size / 1024)} KB`);
+  const keep = async (name: string, photo: Blob): Promise<void> => {
+    await fetch(`/__bakeLight/${name}`, { method: 'POST', body: photo });
+    console.info('[bake]', name, `${Math.round(photo.size / 1024)} KB`);
+  };
+  await keep('window', await photograph(renderer, scene, STREET_VIEW));
   hall.show(true); screen.object.visible = true;
+  for (const r of lightRooms) if (r.name === 'hall') await useBakedLight(renderer, r, url(r.name), [lights.fill]);
+  await keep('parlour', await photograph(renderer, scene, PARLOUR_VIEW));
   console.info('[bake] done: reload without ?bakeLight=1 to play by it');
 } else {
   const lit = await Promise.all(lightRooms.map((r) =>

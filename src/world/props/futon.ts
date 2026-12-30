@@ -50,7 +50,7 @@ export function futon(mats: Materials): Prop {
     const u = p.x / 0.21, v = p.y / 0.21;
     p.z *= 0.06 + 0.94 * Math.max(0, (1 - u * u) * (1 - v * v)) ** 0.42;
     p.x *= 1 - 0.09 * (1 - v * v); p.y *= 1 - 0.09 * (1 - u * u);
-  }, 1, [0.03, 0.03, 0.5]), mats.velvet(PALETTE.mustard), { x: 0, y: 0.6, z: -0.13, rx: -0.4, rz: 0.1 });
+  }, 1, [0.03, 0.03, 0.5]), mats.velvet(PALETTE.midnight), { x: 0, y: 0.6, z: -0.13, rx: -0.4, rz: 0.1 });
   return {
     object: g,
     boxes: [{ x: 0, z: 0, w: 2.16, d: 1.0, h: 0.78 }],

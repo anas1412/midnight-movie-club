@@ -10,7 +10,7 @@ import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders
 import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/world/hall';
 import { ARCH, CLOCK, COFFEE_BAR, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
-import { BOOKTABLE, HEARTH, SHELVES } from '../src/world/parlour';
+import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { buildRoom, ROOM } from '../src/world/room';
 
 const plain = new MeshBasicMaterial();
@@ -22,7 +22,7 @@ interface Floor { boxes: Box[]; bounds: Bounds; seats: Seat[]; from: { x: number
 let below: Floor, above: Floor;
 beforeAll(() => {
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) });
-  const hall = buildHall(mats, quality, new PointLight(), anyPicture, anyPicture);
+  const hall = buildHall(mats, quality, new PointLight(), anyPicture, anyPicture, new Texture());
   below = { boxes: hall.boxes, bounds: GROUND_BOUNDS, seats: hall.seats, from: { x: 0, z: 2.5 } };
   const lights = { fill: new AmbientLight(), lamps: [new SpotLight(), new SpotLight()], hall: new PointLight(), porch: new SpotLight(), moon: new SpotLight() } as never;
   const room = buildRoom(mats, quality, lights, anyPicture, anyPicture, new Texture());
@@ -76,6 +76,11 @@ describe.each(guests)('the %s', (_name, r) => {
     expect(near(walked, POPCORN.x, POPCORN.z - 0.5)).toBeLessThan(0.9);
     for (const s of above.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
   });
+});
+
+it('turns the wing chair to the arch, so nobody comes in behind it', () => {
+  const dx = ARCH.x - WING.x, dz = HALL.z0 - WING.z;
+  expect((dx * Math.sin(WING.yaw) + dz * Math.cos(WING.yaw)) / Math.hypot(dx, dz)).toBeGreaterThan(0.3);
 });
 
 it('has no furniture standing inside other furniture downstairs', () => {

@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, SpotLight, type Object3D } from 'three';
+import { CylinderGeometry, Group, SpotLight, type Object3D, type Texture } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -14,6 +14,7 @@ import type { Bulb, FittingPlaces } from './props/fittings';
 import { FIRE, hearth } from './props/hearth';
 import { piano, pianoStool } from './props/piano';
 import { AMBER } from './props/lamp';
+import { reflection, roundMirror } from './props/looking-glass';
 import { place, wall } from './room';
 
 export interface Parlour {
@@ -24,10 +25,12 @@ export interface Parlour {
 
 export const CARDS = { x: -3.93, z: 2.72, top: 0.7025 };
 export const HEARTH = { x: GROUND_FLOOR.x0, z: -2.78 };
-export const WING = { x: -2.66, z: -3.34, yaw: -Math.PI / 2 + 0.45 }, BOOKTABLE = { x: -1.76, z: -3.68 };
-export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, STOOL = { x: -0.62, z: GROUND_FLOOR.z0 + 1.0 };
+export const WING = { x: -2.72, z: -3.36, yaw: 0.12 }, BOOKTABLE = { x: -1.76, z: -3.68 };
+export const PIANO = { x: -0.62 };
+export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, STOOL = { x: PIANO.x, z: GROUND_FLOOR.z0 + 1.0 };
 
-export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages): Parlour {
+export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages, seenInside: Texture): Parlour {
+  const reflected = reflection(seenInside);
   const { x0, x1, z0, z1 } = GROUND_FLOOR, H = HALL.height;
   const back = HALL.z0 - PARTITION, side = HALL.x0 - PARTITION;
   const arch = { w: ARCH.w, h: ARCH.h };
@@ -57,13 +60,17 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   const fire = hearth(mats);
   place(fire, HEARTH.x, HEARTH.z, Math.PI / 2, into);
   place(wingback(mats), WING.x, WING.z, WING.yaw, into);
-  place(piano(mats), -0.62, z0, 0, into);
+  place(piano(mats), PIANO.x, z0, 0, into);
   place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0, into);
   place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
-  place(bar(mats), ARCH.x, z0, 0, into);
+  place(bar(mats, reflected), ARCH.x, z0, 0, into);
   for (const x of [-0.62, 0.62]) place(stool(mats), ARCH.x + x, z0 + 0.83, 0, into);
   const PALM = { x: 4.115, z: -3.55 };
   place(palm(mats, { seed: 5, spread: { x0: ARCH.x + BAR.w / 2 + 0.04 - PALM.x, x1: x1 - PANELLING - PALM.x, z0: z0 + PANELLING - PALM.z } }), PALM.x, PALM.z, 0, into);
+  place(palm(mats, { seed: 3, tall: 0.95, spread: { x0: x0 + PANELLING + 4.13, z0: z0 + PANELLING + 3.71, x1: 0.5, z1: 0.18 } }), -4.13, -3.71, 0, into);
+  const round = roundMirror(mats, reflected);
+  round.position.set(PIANO.x, 1.86, z0);
+  group.add(round);
   place(bookshelf(mats), SHELVES.x, SHELVES.z, Math.PI / 2, into);
   place(cardTable(mats), CARDS.x, CARDS.z, Math.PI / 2, into);
   place(bentwood(mats, 1), CARDS.x, CARDS.z - 0.62, 0, into);

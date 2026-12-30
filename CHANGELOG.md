@@ -11,6 +11,10 @@ Everyone in a room has to refresh the page after this update.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 
 ### Changed
+- The house is arranged by feng shui. In the cinema the two rear sofas have swung out into a horseshoe, so all eight seats see who comes up the stairs and still have the picture before them. By the fire, the green armchair has its back to the wall and the room in front of it.
+- A broad rug lies in the hall under the lantern in place of the narrow runner, palms stand under the stairs, by the fire and by the cinema window, and the sofa cushions are midnight blue.
+- The Great Wave hangs by the front door, The Birth of Venus beside The Kiss in the cinema, and The Scream above the stairwell.
+- A round mirror hangs over the piano and there is mirror glass behind the bar. They show the room, but not the guests in it.
 - The hall wall has room to breathe: the clock now stands under the stairs, a lamp hangs on each side of the board of open rooms, and the telephone and the guest book stand well clear of it.
 - The television is off while a video or a shared screen is on the big screen: E no longer turns its channels in the dark, and it comes back by itself when the big screen is free.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.

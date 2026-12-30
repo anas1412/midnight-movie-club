@@ -4,7 +4,7 @@ import { clearLine, wayRound, type Spot } from '../src/player/route';
 import { looksAt, standPoint, type Seat } from '../src/player/seats';
 import type { Materials } from '../src/render/materials/library';
 import { boxAt, overlaps, PANELLING, pushOut, type Box } from '../src/world/colliders';
-import { FIXTURES, LAYOUT, STANDING } from '../src/world/layout';
+import { FIXTURES, LAYOUT, SPAWN, STAIR_PATH, STANDING } from '../src/world/layout';
 import type { Prop } from '../src/world/prop';
 import { ottoman } from '../src/world/props/bar';
 import { bookshelf } from '../src/world/props/bookshelf';
@@ -38,8 +38,12 @@ describe("the cinema's seats", () => {
   it('are for talking: everybody has somebody else before them, across the ring and no further', () => {
     for (const s of seats) expect(seats.some((o) => {
       const dx = o.x - s.x, dz = o.z - s.z, far = Math.hypot(dx, dz), faces = (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / far, back = -(dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw)) / far;
-      return o !== s && far < 4.7 && faces > 0.35 && back > 0.35;
+      return o !== s && far < 6.3 && faces > 0.35 && back > 0.35;
     }), `seat ${s.id}`).toBe(true);
+  });
+  it('leave nobody with their back to the stairs: whoever comes up them is in sight of every one', () => {
+    const top = STAIR_PATH[STAIR_PATH.length - 1];
+    for (const s of seats) { const dx = top.x - s.x, dz = top.z - s.z; expect((dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / Math.hypot(dx, dz), `seat ${s.id}`).toBeGreaterThan(0); }
   });
   it('are for films too: the picture is within a turn of the head from every one', () => {
     for (const s of seats) { const dx = -s.x, dz = -3.93 - s.z; expect(Math.acos((dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / Math.hypot(dx, dz)), `seat ${s.id}`).toBeLessThan(1); }
@@ -65,11 +69,11 @@ describe('the way to a seat', () => {
     expect(clearLine({ x: 0, z: 0 }, { x: 0, z: 0 }, 0.2, box)).toBe(false);
   });
 
-  it.each([0.2, 0.3, 0.36])('goes round the furniture, never through it, for a guest %f wide', (r) => {
+  it.each([0.2, 0.3, 0.36])('goes round the furniture, never through it, from wherever a guest %f wide can have walked', (r) => {
     let tried = 0;
     for (const seat of seats) for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2, from = { x: seat.x + Math.sin(a) * 1.4, z: seat.z + Math.cos(a) * 1.4 };
-      if (!inside(r)(from) || !clearLine(from, from, r, boxes)) continue;
+      if (!inside(r)(from) || !clearLine(from, from, r, boxes) || !wayRound(SPAWN, from, r, boxes, inside(r), 20)) continue;
       const to = standPoint(seat, 0.95), way = wayRound(from, to, r, boxes, inside(r), 9);
       expect(way, `seat ${seat.id} from ${from.x.toFixed(2)}, ${from.z.toFixed(2)}`).not.toBeNull();
       expect(way![way!.length - 1]).toEqual(to);

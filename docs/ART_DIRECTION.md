@@ -26,6 +26,7 @@ All models are generated in code. That limit is the style: fur shells, felt, tur
 | Oxblood velvet | `#6E1423` |
 | Bottle green | `#22553A` |
 | Mustard | `#B98A2E` |
+| Midnight blue | `#1B2F52` |
 | Brass | `#C9A24B` |
 | Lamp amber | `#FFB868` |
 | Paper | `#EDE0C4` |

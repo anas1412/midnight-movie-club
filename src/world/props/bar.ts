@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
+import { CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
 import { seeded } from '../../core/math';
 import { add, finer, frame, mould, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
@@ -36,7 +36,7 @@ export function bottle(mats: Materials, g: Group, kind: number, glass: Material,
 
 export const BAR = { w: 2.4, d: 0.5, h: 1.04 };
 
-export function bar(mats: Materials): Prop {
+export function bar(mats: Materials, mirror: Material): Prop {
   const g = new Group(), { w: W, d: D, h: H } = BAR;
   const wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), brass = mats.brass, { bottles, crystal } = glassware();
 
@@ -67,6 +67,7 @@ export function bar(mats: Materials): Prop {
   }
   add(g, rbox(W - 0.06, 0.05, DEEP + 0.02, 0.004), wood, { y: TOP - 0.02, z: DEEP / 2 });
   add(g, mould(W - 0.06, DEEP + 0.02, [[0, TOP - 0.05], [0.008, TOP - 0.03], [0.012, TOP], [0.022, TOP + 0.014], [0.042, TOP + 0.034], [0.06, TOP + 0.046], [0.066, TOP + 0.052], [0.066, TOP + 0.07], [-0.11, TOP + 0.071]]), wood, { z: DEEP / 2 });
+  add(g, new PlaneGeometry(0.75, TOP - H - 0.07), mirror, { y: (H + TOP) / 2 - 0.015, z: 0.024, cast: false, receive: false });
   const SHELVES = [H + 0.44, H + 0.83], bays = [[-W / 2 + 0.095, -0.425], [-0.375, 0.375], [0.425, W / 2 - 0.095]];
   for (const y of SHELVES) for (const [a, b] of bays) {
     add(g, rbox(b - a, 0.022, DEEP - 0.03, 0.007), wood, { x: (a + b) / 2, y: y - 0.011, z: DEEP / 2 - 0.01 });

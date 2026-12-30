@@ -10,7 +10,7 @@ export type Carpet = keyof typeof CARPETS;
 export type CarpetImages = Record<Carpet, Texture>;
 
 export const LAID = {
-  hall: { which: 'runner', width: 1.3, x: 0.2, z: 1.85, lengthwise: false },
+  hall: { which: 'rug', width: 2.0, x: 0.5, z: 1.42, lengthwise: true },
   bar: { which: 'runner', width: 1.1, x: -0.9, z: -2.05, lengthwise: true },
   cinema: { which: 'rug', width: 4.2, x: 0, z: -0.5, lengthwise: true },
 } as const;
