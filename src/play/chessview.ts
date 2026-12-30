@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RingGeometry, Vector3, type Ray } from 'three';
+import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RingGeometry, Vector3, type Ray } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { add } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -24,6 +24,18 @@ export function squareAt(x: number, z: number, white: number): number {
 }
 export const trayAt = (n: number, chair: number): { x: number; z: number } => ({ x: 0.269 + Math.floor(n / 5) * 0.037, z: (chair ? 1 : -1) * (0.206 - (n % 5) * 0.034) });
 
+function clay(): Material[] {
+  const spots = (c: CanvasRenderingContext2D, W: number, H: number, top: boolean): void => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.fillStyle = '#efe3c8';
+    if (!top) { for (let i = 0; i < 6; i++) c.fillRect((i / 6) * W, 0, W / 14, H); return; }
+    c.translate(W / 2, H / 2);
+    for (let i = 0; i < 6; i++) { c.save(); c.rotate((i / 6) * PI * 2); c.beginPath(); c.arc(0, 0, W / 2, -0.22, 0.22); c.arc(0, 0, W * 0.37, 0.18, -0.18, true); c.fill(); c.restore(); }
+    c.strokeStyle = '#efe3c8'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, W * 0.3, 0, 7); c.stroke(); c.strokeStyle = '#8c8c8c'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, W * 0.345, 0, 7); c.stroke();
+    c.fillStyle = '#efe3c8'; for (let i = 0; i < 4; i++) { c.save(); c.rotate((i / 4) * PI * 2); c.beginPath(); c.moveTo(0, -W * 0.2); c.lineTo(W * 0.06, -W * 0.07); c.lineTo(0, 0); c.lineTo(-W * 0.06, -W * 0.07); c.fill(); c.restore(); }
+  }, look = (top: boolean): Material => new MeshStandardMaterial({ map: drawn(256, top ? 256 : 32, (c, W, H) => { spots(c, W, H, top); }), roughness: 0.5 });
+  const face = look(true);
+  return [look(false), face, face];
+}
 interface Stack { chair: number; worth: number; x: number; z: number; to: { x: number; z: number }; ends: boolean; lies: number }
 const CHIP = 0.0042, MINTED = [0xffd76a, 0xe0a63c, 0xc07a3a];
 interface Piece { man: Man; at: Vector3; from: Vector3; to: Vector3; t: number; long: number; arc: number; fall: number; falls: boolean; turn: number; knocks: boolean }
@@ -59,7 +71,7 @@ export class ChessView {
   private piles: Stack[] = [];
   private bets = '';
   private chips: InstancedMesh;
-  private plain: Material;
+  private plain: Material[];
   private gold: Material | null = null;
   private minted = false;
 
@@ -68,24 +80,24 @@ export class ChessView {
     this.group.position.set(CHESS.x, CHESS.top + 0.001, CHESS.z); this.group.rotation.y = CHESS.yaw;
     const shapes = KINDS.map((k) => CARVED[k]());
     this.sets = WOODS.map((c, side) => { const look = mats.wood(c, side ? 1.1 : 1).clone() as MeshStandardMaterial; if (side) look.envMapIntensity = 5; return shapes.map((g) => { const m = new InstancedMesh(g, look, SAME); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }); });
-    const flat = (geometry: CircleGeometry | RingGeometry | PlaneGeometry, order: number): InstancedMesh => {
-      const m = new InstancedMesh(geometry.rotateX(-PI / 2), new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }), 64);
+    const flat = (geometry: CircleGeometry | RingGeometry | PlaneGeometry, order: number, glows = false): InstancedMesh => {
+      const m = new InstancedMesh(geometry.rotateX(-PI / 2), new MeshBasicMaterial({ transparent: true, opacity: glows ? 1 : 0.88, blending: glows ? AdditiveBlending : NormalBlending, depthWrite: false }), 64);
       m.frustumCulled = false; m.renderOrder = order; for (let i = 0; i < 64; i++) m.setColorAt(i, this.colour.setScalar(0)); this.group.add(m); return m;
     };
-    this.tint = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2); this.dots = flat(new CircleGeometry(S * 0.15, 24), 3); this.rings = flat(new RingGeometry(S * 0.39, S * 0.47, 40), 3);
+    this.tint = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2, true); this.dots = flat(new CircleGeometry(S * 0.15, 24), 3); this.rings = flat(new RingGeometry(S * 0.39, S * 0.47, 40), 3);
     const W = 1024, B = HALF + 0.034, map = drawn(W, W, (c) => {
       const at = (v: number): number => W / 2 + (v / B) * (W / 2);
       c.fillStyle = '#d9b25a'; c.font = `600 34px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (let i = 0; i < 8; i++) for (const s of [-1, 1]) for (const [text, x, y] of [['abcdefgh'[i], at((i - 3.5) * S), at(s * (HALF + 0.0175))], [String(i + 1), at(s * (HALF + 0.0175)), at((3.5 - i) * S)]] as const) { c.save(); c.translate(x, y); if (s < 0) c.rotate(PI); c.fillText(text, 0, 2); c.restore(); }
     });
     this.labels = new Mesh(new PlaneGeometry(B * 2, B * 2).rotateX(-PI / 2), new MeshStandardMaterial({ map, transparent: true, roughness: 0.5, depthWrite: false })); this.labels.position.y = 0.0006; this.labels.receiveShadow = true;
-    this.placard = new Placard(mats, 0.225, 0.152); this.placard.group.position.set(-0.4, 0, 0.185); this.placard.group.rotation.y = 0.34;
+    this.placard = new Placard(mats, 0.225, 0.152); this.placard.group.position.set(-0.386, 0, 0.187); this.placard.group.rotation.y = 0.34;
     let x = -PLATES.reduce((a, b) => a + b + 0.006, -0.006) / 2;
     this.plates = PLATES.map((w) => { const p = new Plate(w, 0.036); p.group.position.set(x + w / 2, 0.0012, 0.283); x += w + 0.006; this.kit.add(p.group); return p; });
     this.kit.add(this.placard.group); this.kit.visible = false;
     this.group.add(this.labels, this.kit);
     this.dials(mats);
-    this.chips = new InstancedMesh(new CylinderGeometry(0.0145, 0.0145, CHIP - 0.0003, 24), (this.plain = mats.felt(0xffffff)), 32); this.chips.count = 0; this.chips.frustumCulled = false; this.chips.castShadow = this.chips.receiveShadow = true;
+    this.chips = new InstancedMesh(new CylinderGeometry(0.0145, 0.0145, CHIP - 0.0003, 24), (this.plain = clay()), 32); this.chips.count = 0; this.chips.frustumCulled = false; this.chips.castShadow = this.chips.receiveShadow = true;
     for (let i = 0; i < 32; i++) this.chips.setColorAt(i, this.colour.setScalar(1));
     this.group.add(this.chips);
     const paper = drawn(560, 780, () => {}), sheet = new Mesh(new PlaneGeometry(0.105, 0.146).rotateX(-PI / 2), new MeshStandardMaterial({ map: paper, roughness: 0.9 }));
@@ -256,10 +268,10 @@ export class ChessView {
     for (let s = 0; s < 64; s++) {
       const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.2 + 0.3 * beat : last && (last.from === s || last.to === s) ? 0.16 : 0, on = s === cursor ? Math.max(lit, 0.3) : lit;
       this.glow[s] += (on - this.glow[s]) * damp(14, dt);
-      const goes = can.includes(s), takes = goes && !!p && (p.board[s] !== 0 || (s === p.past && abs(p.board[picked] ?? 0) === 1)), bright = s === cursor ? 1 : 0.62;
+      const goes = can.includes(s), takes = goes && !!p && (p.board[s] !== 0 || (s === p.past && abs(p.board[picked] ?? 0) === 1)), here = s === cursor, big = (on: boolean): number => (on ? (here ? 1.25 : 1) : 0), light = (fileOf(s) + rankOf(s)) % 2 === 1;
       this.one.makeTranslation(x, 0.0009, z); this.tint.setMatrixAt(s, this.one); this.tint.setColorAt(s, this.colour.copy(red ? RED : tip && (tip.from === s || tip.to === s) && s !== picked ? BLUE : GOLD).multiplyScalar(this.glow[s]));
-      this.one.makeTranslation(x, 0.0013, z); this.dots.setMatrixAt(s, this.one); this.dots.setColorAt(s, this.colour.copy(GOLD).multiplyScalar(goes && !takes ? bright : 0));
-      this.rings.setMatrixAt(s, this.one); this.rings.setColorAt(s, this.colour.copy(takes ? RED : GOLD).multiplyScalar(takes ? bright : s === cursor ? 0.8 : 0));
+      this.dots.setMatrixAt(s, this.one.makeScale(big(goes && !takes), 1, big(goes && !takes)).setPosition(x, 0.0013, z)); this.dots.setColorAt(s, light ? INKED : GOLD);
+      this.rings.setMatrixAt(s, this.one.makeScale(takes || here ? 1 : 0, 1, takes || here ? 1 : 0).setPosition(x, 0.0014, z)); this.rings.setColorAt(s, takes ? TAKEN : GOLD);
     }
     for (const m of [this.tint, this.dots, this.rings]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
   }
@@ -274,5 +286,5 @@ export class ChessView {
     });
   }
 }
-const GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
+const INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
 
