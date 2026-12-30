@@ -141,7 +141,7 @@ describe('the songbook', () => {
 });
 
 it('makes every small sound, none of them louder than another or cut off', () => {
-  for (const k of NOISES) { const s = noise(k, 22050); expect(s.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeCloseTo(0.7, 1); expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01); expect(s.every(Number.isFinite)).toBe(true); }
+  for (const k of NOISES) { const s = noise(k, 22050); expect(s.reduce((most, v) => Math.max(most, Math.abs(v)), 0)).toBeCloseTo(0.7, 1); expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01); expect(s.every(Number.isFinite)).toBe(true); }
 });
 
 it('leaves less in a glass the more is drunk, and never spills', () => {
