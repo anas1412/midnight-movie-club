@@ -41,6 +41,7 @@ Everyone in a room has to refresh the page after this update.
 - At the piano every other shortcut is off. Alt used to take the mouse away, and Enter opened the chat.
 - The house is arranged by feng shui. In the cinema the two rear sofas have swung out into a horseshoe, so all eight seats see who comes up the stairs and still have the picture before them. By the fire, the green armchair has its back to the wall and the room in front of it.
 - A broad rug lies in the hall under the lantern in place of the narrow runner, palms stand under the stairs, by the fire and by the cinema window, and the sofa cushions are midnight blue.
+- No rug in the house is there twice any more. The hall has a red Kazak with two sunbursts, blackjack stands on a deep red Turkmen carpet, and inside the games room door lies a Turkmen door rug. The fire has a rug from 1890 with two deer under a pomegranate tree, and the reading chair a blue one from Dagestan. All five are real antiques, photographed by the Cleveland Museum of Art.
 - The Great Wave hangs by the front door, The Birth of Venus beside The Kiss in the cinema, and The Scream above the stairwell.
 - A round mirror hangs over the piano and there is mirror glass behind the bar. They show the room, but not the guests in it.
 - The hall wall has room to breathe: the clock now stands under the stairs, a lamp hangs on each side of the board of open rooms, and the telephone and the guest book stand well clear of it.

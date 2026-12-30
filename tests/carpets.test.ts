@@ -1,10 +1,11 @@
 import { Group, Mesh, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carpet, CARPETS, LAID, type CarpetImages } from '../src/world/props/carpets';
+import { NOOK } from '../src/world/parlour';
 
 describe('the carpets', () => {
   it('each lie with the pattern as it was woven, not stretched', () => {
-    const images = { rug: new Texture(), runner: new Texture() } as CarpetImages;
+    const images = Object.fromEntries(Object.keys(CARPETS).map((which) => [which, new Texture()])) as CarpetImages;
     for (const at of Object.values(LAID)) {
       const g = new Group(), { aspect, upright } = CARPETS[at.which], w = upright ? 1 : aspect, h = upright ? aspect : 1;
       carpet(g, images, at.which, at.width, at);
@@ -20,5 +21,16 @@ describe('the carpets', () => {
       const photo = (uv.getX(p) - uv.getX(a)) * (uv.getY(q) - uv.getY(a)) - (uv.getY(p) - uv.getY(a)) * (uv.getX(q) - uv.getX(a));
       expect(Math.sign(floor)).toBe(Math.sign(photo));
     }
+  });
+
+  it('are all different: no pattern lies in the house twice', () => {
+    const laid = Object.values(LAID).map((at) => at.which);
+    expect(new Set(laid).size).toBe(laid.length);
+  });
+
+  it('lie square to the armchair in the reading corner, turned as it is', () => {
+    const g = new Group(), images = Object.fromEntries(Object.keys(CARPETS).map((which) => [which, new Texture()])) as CarpetImages;
+    carpet(g, images, LAID.nook.which, LAID.nook.width, LAID.nook);
+    expect(g.children[0].rotation.y).toBeCloseTo(NOOK.yaw);
   });
 });

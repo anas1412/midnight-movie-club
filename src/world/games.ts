@@ -7,14 +7,14 @@ import { GAMES, GROUND_FLOOR, HALL } from './layout';
 import { PALETTE, type Prop } from './prop';
 import { aquarium } from './props/aquarium';
 import { bentwood, stool } from './props/bar';
-import { carpet, type CarpetImages } from './props/carpets';
+import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { cashier } from './props/cashier';
 import { CHESS, CHESS_RULES, chessChair, chessTable } from './props/chess-table';
 import { palm } from './props/comforts';
 import { DARTS, dartboard, slate, type Slate } from './props/dartboard';
 import type { Bulb, FittingPlaces } from './props/fittings';
 import { futon } from './props/futon';
-import { ANGLES, chairAt, inRoom, JACK, jackTable, onTable, RULES } from './props/jack-table';
+import { ANGLES, chairAt, inRoom, JACK, jackTable, RULES } from './props/jack-table';
 import { AMBER } from './props/lamp';
 import { booklet } from './props/signs';
 import { lastSpins, rotor, WHEEL, wheelTable } from './props/wheel-table';
@@ -102,8 +102,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   place(tank, TANK.x, TANK.z, Math.PI / 2, into);
   place(palm(mats, { seed: 4, tall: 1.1, spread: { x1: 0.3, z0: -0.3 } }), 4.05, -10.55, 0, into);
   place(palm(mats, { seed: 9, tall: 0.95, spread: { x1: 0.4, z1: 0.3 } }), -1.2, -4.95, 0, into);
-  carpet(group, carpets, 'rug', 2.3, { ...inRoom(onTable(Math.PI / 2, 0.6)), lengthwise: true });
-  carpet(group, carpets, 'runner', 0.95, { x: door.x, z: -6 });
+  for (const at of [LAID.blackjack, LAID.gamesDoor]) carpet(group, carpets, at.which, at.width, at);
 
   const enamel = new MeshPhysicalMaterial({ color: 0x0e4a2c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
   const LOW = 1.95, lamps: [number, number, number, number[]][] = [[JACK.x, JACK.z - 0.35, 0.42, [-1, 0, 1]], [WHEEL.x, WHEEL.z, 0.75, [-1, 0, 1]], [CHESS.x, CHESS.z, 0.06, [0]]];
