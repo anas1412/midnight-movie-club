@@ -86,6 +86,11 @@ if (doors && await arrive()) {
   await step('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
   await step('E sits down in the chair before them', async () => { await ask('(() => { const s = g.player.seats[0], yaw = s.yaw; g.player.standAt(s.x + Math.sin(yaw) * 0.95, s.z + Math.cos(yaw) * 0.95, yaw + Math.PI); g.view.yaw = yaw; return true; })()'); await press('KeyE'); }, 'g.player.seat === g.player.seats[0] && !g.player.underWay');
   await step('E gets up', () => press('KeyE'), 'g.player.seat === null && !g.player.underWay');
+  await step('E at the television turns its channels', async () => { await ask('(g.toTv(), true)'); await press('KeyE'); }, 'g.tuning');
+  await step('it is let go of when something comes on the big screen', () => ask('(g.share.watch(new MediaStream()), true)'), 'g.share.active && !g.tuning');
+  await step('and cannot be turned while that is on', () => press('KeyE'), 'g.share.active && !g.tuning');
+  await step('it can be turned again once the big screen is free', async () => { await ask('(g.share.stop(), g.toTv(), true)'); await press('KeyE'); }, '!g.share.active && g.tuning');
+  await step('E lets go of it', () => press('KeyE'), '!g.tuning');
   await step('T opens sharing', () => press('KeyT'), 'g.shareBox.open');
   await step('Escape shuts it again', () => press('Escape'), "!g.shareBox.open && g.state.current === 'room'");
   await step('Escape opens the menu', () => press('Escape'), "g.state.current === 'paused'");

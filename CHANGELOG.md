@@ -4,6 +4,9 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-30
 
+### Changed
+- The television is off while a video or a shared screen is on the big screen: E no longer turns its channels in the dark, and it comes back by itself when the big screen is free.
+
 ### Fixed
 - The television goes quiet when you join a room where something is already on the big screen. It used to keep playing over the film, because it was told to stop before it had finished loading, or was turned to the host's channel after it had stopped. It now stops for a shared screen too.
 

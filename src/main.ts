@@ -1088,8 +1088,9 @@ tube.onDead = () => {
   tuneTo(channel + 1, !session.online || session.isHost);
 };
 let tuning = false;
+const screenTaken = (): boolean => share.active || cinema.reel !== null;
 const atTv = (): boolean => {
-  if (!CHANNELS.length || level !== roomLevel || player.seat || Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) >= TV_NEAR.reach) return false;
+  if (!CHANNELS.length || screenTaken() || level !== roomLevel || player.seat || Math.hypot(player.x - TV_NEAR.x, player.z - TV_NEAR.z) >= TV_NEAR.reach) return false;
   const seat = player.seatInReach();
   return !seat || looksAt(player, view.yaw, tvAt, seat);
 };
@@ -1414,7 +1415,7 @@ const act = (action: Action): void => {
     else void voice.toggleMic().then((mic) => { hud.setMic(voice.micOn); hud.say(MIC_SAYS[mic]); });
   }
   else if (action === 'chat') { if (session.online) chat.open(); else hud.say(ALONE.chat); }
-  else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); hud.say(`The television is ${settings.music ? 'on' : 'off'}`); }
+  else if (action === 'music') { settings.music = !settings.music; saveSettings(settings); hud.say(!settings.music ? 'The television is off' : screenTaken() ? 'The television comes on when the big screen is free' : 'The television is on'); }
   else if (action === 'view') {
     leanIn = !leanIn;
     if (leanIn && cinema.reel && !share.active) freeMouse();
@@ -1498,7 +1499,8 @@ const frame = (dt: number, time: number): void => {
   const inRoom = state.current === 'room' || state.current === 'paused';
   const live = settings.music && inRoom && showLevel < 0.5;
   const reel = share.active ? null : cinema.reel;
-  tube.setOn(settings.music && inRoom && !reel && !share.active);
+  tube.setOn(settings.music && inRoom && !screenTaken());
+  if (tuning && screenTaken()) stopTuning();
   cinema.setOn(inRoom && !share.active);
   screen.setOpen(reel !== null);
   tvPower = lerp(tvPower, live ? 1 : 0, damp(live ? 3.2 : 6, dt));
@@ -1733,6 +1735,8 @@ Object.assign(window, {
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },
+    get tuning() { return tuning; },
+    toTv: () => { player.standAt(TV_NEAR.x, TV_NEAR.z, tvAt.yaw + Math.PI); view.yaw = tvAt.yaw; },
     pastimes,
     use: (name: PropName) => startUsing(name),
     setLean: (on: boolean) => (leanIn = on),

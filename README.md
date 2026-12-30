@@ -32,7 +32,7 @@ GitHub runs the same checks on every push to `main` and on every pull request. V
 
 The set in the corner plays YouTube live streams. The list is in [`src/show/channels.json`](src/show/channels.json): one entry per channel, a `name` and a `link` (any YouTube link to the video, or its id). Change it, push, and the next build has the new list.
 
-In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped.
+In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped. While a video or a shared screen is on the big screen, the set is off and cannot be turned; it comes back by itself afterwards.
 
 ## Film and voices
 
