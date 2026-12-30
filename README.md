@@ -137,7 +137,7 @@ How many people come, how long they stay and what they do is counted by a Cloudf
 2. `npx wrangler secret put STATS_KEY -c visits.jsonc`, and give it a long random key (16 characters at least; `openssl rand -hex 24` makes one). Without it nobody can see the numbers.
 3. Put the address the first step prints in `VITE_VISITS_SERVER` on Vercel, and deploy the page. Without it the page counts nothing.
 
-To see the numbers, open https://stats.midnightmovie.club, which `vercel.json` sends on to that address, and enter the key. It shows who is there now, people a day, a week and a month, who came back, hours in the house, rooms, and what people spend their time on.
+To see the numbers, open https://stats.midnightmovie.club, which shows that address under its own name by the route in `vercel.json`, and enter the key. It shows who is there now, people a day, a week and a month, who came back, hours in the house, rooms, and what people spend their time on.
 
 - Whoever is signed in is one person on any device, and is listed by the name of the account, with the days they came, when they were last there, their time in the house and what they do most. For this `api/auth/me` gives them a pass signed with `VISIT_PASS_SECRET`: put the same long random string on Vercel and on the Worker (`npx wrangler secret put VISIT_PASS_SECRET -c visits.jsonc`). Without it, or with a pass that is not right, they are counted as below.
 - Anyone else is a keyed hash of network address and browser, so the same person on another network or browser is counted again, and two people with the same browser on one network count as one. Somebody new who then signs in is counted once.

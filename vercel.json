@@ -3,12 +3,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
-  "redirects": [
+  "routes": [
     {
-      "source": "/(.*)",
+      "src": "/(.*)",
       "has": [{ "type": "host", "value": "stats.midnightmovie.club" }],
-      "destination": "https://midnight-movie-club-visits.anas-bassoumi.workers.dev/",
-      "permanent": false
+      "dest": "https://midnight-movie-club-visits.anas-bassoumi.workers.dev/$1"
     }
   ],
   "headers": [
