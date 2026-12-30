@@ -30,10 +30,11 @@ export class FollowCamera {
 
   look(dx: number, dy: number, wheel: number): void {
     this.yaw -= dx * 0.0026;
-    this.pitch = clamp(this.pitch + dy * 0.0022, -0.6, 1.1);
+    this.pitch = clamp(this.pitch + dy * 0.0022, -0.6, 1.35);
     if (wheel) this.zoom = clamp(this.zoom + wheel * 0.55, 0, 4.2);
     if (this.zoom < 0.9 && wheel < 0) this.zoom = 0;
     if (this.zoom < 0.9 && wheel > 0) this.zoom = 1.2;
+    this.pitch = Math.min(this.pitch, this.firstPerson ? 1.35 : 1.1);
   }
 
   update(dt: number, eye: Vector3): void {

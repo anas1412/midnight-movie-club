@@ -49,6 +49,7 @@ describe('the camera behind a guest', () => {
     view.look(0, 0, 1); expect(view.zoom).toBe(1.2); expect(view.firstPerson).toBe(false); run(2); expect(view.inside).toBe(false);
     for (let i = 0; i < 20; i++) view.look(0, 0, 1); expect(view.zoom).toBe(4.2);
   });
+  it('may look further down with their own eyes, to see themselves', () => { view.zoom = 0; view.look(0, 1e6, 0); expect(view.pitch).toBe(1.35); view.look(0, 0, 1); expect(view.pitch).toBe(1.1); });
 });
 
 describe('the camera in another room', () => {

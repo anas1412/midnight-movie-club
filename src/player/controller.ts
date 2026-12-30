@@ -16,6 +16,7 @@ import { nearestFreeSeat, standPoint, type Seat } from './seats';
 export const WALK = 1.15, RUN = 3.4;
 const TIP = 0.06;
 const FOLLOW = 0.35;
+const ASTERN = 1.8, SIDLE = 0.6;
 const BEHIND = 0.07;
 
 export interface Level {
@@ -283,7 +284,7 @@ export class Player {
 
   update(dt: number, watch?: Vector3): void {
     if (!this.present) return;
-    const before = this.yaw;
+    const before = this.yaw, from = { x: this.x, z: this.z };
     const far = this.remote;
     if (this.leap !== null && ((this.leap += dt) >= JUMP || this.seat)) this.leap = null;
     if (far) {
@@ -321,7 +322,8 @@ export class Player {
         if (len > 0) {
           const sy = Math.sin(this.view.yaw), cy = Math.cos(this.view.yaw);
           this.heading.x = (-sy * a.z + cy * a.x) / len; this.heading.z = (-cy * a.z - sy * a.x) / len;
-          this.yaw += angleDelta(this.yaw, Math.atan2(this.heading.x, this.heading.z)) * damp(11, dt);
+          const way = Math.atan2(this.heading.x, this.heading.z);
+          this.yaw += angleDelta(this.yaw, this.view.firstPerson ? this.bearing(way) : way) * damp(11, dt);
         }
         const { x: wx, z: wz } = this.heading;
         goal = this.aloft ? Math.max(this.launch, len > 0 ? WALK : 0) : this.input.isHeld('run') ? RUN : WALK;
@@ -334,8 +336,9 @@ export class Player {
         this.x = p.x; this.z = p.z;
       } else {
         this.speed = lerp(this.speed, 0, damp(10, dt));
-        if (this.active && this.facing !== null) {
-          this.yaw += angleDelta(this.yaw, this.facing) * damp(8, dt);
+        const to = this.facing ?? (this.view.firstPerson && !this.still && !this.doing ? this.view.yaw + Math.PI : null);
+        if (this.active && to !== null) {
+          this.yaw += angleDelta(this.yaw, to) * damp(8, dt);
           const p = { x: this.x, z: this.z };
           this.keepClear(p, dt);
           this.x = p.x; this.z = p.z;
@@ -345,6 +348,8 @@ export class Player {
 
     const m = this.motion;
     m.speed = this.speed;
+    const over = (this.x - from.x) * Math.sin(this.yaw) + (this.z - from.z) * Math.cos(this.yaw), gone = Math.hypot(this.x - from.x, this.z - from.z);
+    if (gone > 1e-4) m.back = !this.seat && over < gone * -0.3;
     m.turn = clamp(angleDelta(before, this.yaw) / Math.max(dt, 1e-4), -6, 6);
     m.seated = this.seat !== null;
     m.talking = this.talking;
@@ -376,8 +381,14 @@ export class Player {
     this.character.group.visible = true;
     if (!this.active) return;
     this.character.anchor(eye);
-    if (!this.view.firstPerson) eye.y -= this.off * (1 - FOLLOW);
+    if (this.view.firstPerson) { eye.x += Math.sin(this.yaw) * this.character.brow; eye.z += Math.cos(this.yaw) * this.character.brow; }
+    else eye.y -= this.off * (1 - FOLLOW);
     this.view.update(dt, eye);
+  }
+
+  private bearing(way: number): number {
+    const ahead = this.view.yaw + Math.PI, off = angleDelta(ahead, way), back = Math.abs(off) > ASTERN;
+    return ahead + clamp(back ? off - Math.sign(off) * Math.PI : off, -SIDLE, SIDLE);
   }
 
   eyes(out: Vector3): Vector3 {

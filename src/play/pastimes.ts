@@ -142,8 +142,16 @@ export class Pastimes {
   get busy(): boolean { return this.mode !== null || this.making !== null; }
   get still(): boolean { return isMenu(this.mode) || this.mode === 'tray' || this.mode === 'shelf' || this.mode === 'read' || (this.mode === 'cards' && this.game?.still === true) || this.making !== null; }
   get mouse(): boolean { return this.mode === 'piano' || (this.mode === 'cards' && this.game?.mouse === true); }
+  private away = { own: false, song: true };
+  private get apart(): boolean { return !this.book.open && this.away[this.tune ? 'song' : 'own']; }
+  step(back: number): boolean {
+    if (this.mode !== 'piano') return false;
+    if (back && !this.book.open) this.away[this.tune ? 'song' : 'own'] = back > 0;
+    return true;
+  }
+  get bodiless(): boolean { return this.mode === 'read' || this.mode === 'cards'; }
   get atCards(): boolean { return this.mode === 'cards'; }
-  get eyes(): boolean { return this.mode === 'read' || this.mode === 'piano' || this.mode === 'cards' || this.mode === 'tray'; }
+  get eyes(): boolean { return this.mode === 'read' || (this.mode === 'piano' && !this.apart) || this.mode === 'cards' || this.mode === 'tray'; }
 
   shot(from: Vector3, at: Vector3): boolean {
     const me = this.h.me();
@@ -153,16 +161,16 @@ export class Pastimes {
       return true;
     }
     if (this.mode === 'tray') {
-      me.eyes(from);
+      me.character.anchor(from); from.x += Math.sin(me.yaw) * me.character.brow; from.z += Math.cos(me.yaw) * me.character.brow;
       at.set(lerp(COCKTAIL.x, clamp(me.x, COCKTAIL.x - COCKTAIL.w / 2, COCKTAIL.x + COCKTAIL.w / 2), 0.3), me.floor + COCKTAIL.h, COCKTAIL.z);
       return true;
     }
-    if (this.mode === 'cards') { this.game?.shot(from, at); return true; }
+    if (this.mode === 'cards') { this.game?.shot(from, at); me.character.clear(from); return true; }
     if (this.mode === 'piano') {
       const { z0 } = GROUND_FLOOR, x = PIANO.x + (this.tune ? 0 : keyAt((LOWEST + HIGHEST) / 2 + this.octave * 12) * 0.8);
       if (this.book.open) { from.set(PIANO.x, 1.09, z0 + 0.83); at.set(PIANO.x, 1.037, z0 + 0.39); }
-      else if (this.tune) { from.set(x, 1.36, z0 + 1.24); at.set(x, 0.91, z0 + 0.45); }
-      else { from.set(x, 1.27, z0 + 0.96); at.set(lerp(x, PIANO.x, 0.3), 0.905, z0 + 0.45); }
+      else if (this.apart) { from.set(PIANO.x + 1.42, 1.66, z0 + 1.16); at.set(PIANO.x - 0.04, 0.93, z0 + 0.68); }
+      else { const on = Math.max(0, me.character.brow - 0.12); from.set(x, Math.max(1.27, me.character.anchor(this.spot).y), z0 + 0.96 - on); at.set(lerp(x, PIANO.x, 0.3), 0.905 + on * 0.4, z0 + 0.45); }
       return true;
     }
     if (this.mode === 'coffee' || (this.making && DRINKS[this.making.which].hot)) {
@@ -406,6 +414,7 @@ export class Pastimes {
     if (again) return true;
     if (code === 'Escape') { if (this.book.open) this.openBook(false); else this.leavePiano(); }
     else if (code === 'Tab') this.openBook(!this.book.open);
+    else if (code === 'ArrowUp' || code === 'ArrowDown') this.step(code === 'ArrowUp' ? -1 : 1);
     else if (code === 'ArrowLeft') this.reach(this.octave - 1);
     else if (code === 'ArrowRight') this.reach(this.octave + 1);
     else if (code === 'Enter' || code === 'NumpadEnter') { if (this.book.open) this.playTune(this.book.at); else this.endTune(); }
