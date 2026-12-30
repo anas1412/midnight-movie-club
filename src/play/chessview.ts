@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RingGeometry, Vector3, type Ray } from 'three';
+import { AdditiveBlending, CanvasTexture, CustomBlending, OneFactor, SrcColorFactor, ZeroFactor, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RingGeometry, Vector3, type Ray } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { add } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -50,6 +50,7 @@ export class ChessView {
   private white = 0;
   private labels: Mesh;
   private tint: InstancedMesh;
+  private wash: InstancedMesh;
   private dots: InstancedMesh;
   private rings: InstancedMesh;
   private glow: number[] = Array.from({ length: 64 }, () => 0);
@@ -84,7 +85,8 @@ export class ChessView {
       const m = new InstancedMesh(geometry.rotateX(-PI / 2), new MeshBasicMaterial({ transparent: true, opacity: glows ? 1 : 0.88, blending: glows ? AdditiveBlending : NormalBlending, depthWrite: false }), 64);
       m.frustumCulled = false; m.renderOrder = order; for (let i = 0; i < 64; i++) m.setColorAt(i, this.colour.setScalar(0)); this.group.add(m); return m;
     };
-    this.tint = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2, true); this.dots = flat(new CircleGeometry(S * 0.15, 24), 3); this.rings = flat(new RingGeometry(S * 0.39, S * 0.47, 40), 3);
+    this.tint = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2, true); this.wash = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2);
+    Object.assign(this.wash.material, { blending: CustomBlending, blendSrc: ZeroFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, opacity: 1 }); this.dots = flat(new CircleGeometry(S * 0.15, 24), 3); this.rings = flat(new RingGeometry(S * 0.39, S * 0.47, 40), 3);
     const W = 1024, B = HALF + 0.034, map = drawn(W, W, (c) => {
       const at = (v: number): number => W / 2 + (v / B) * (W / 2);
       c.fillStyle = '#d9b25a'; c.font = `600 34px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -266,14 +268,16 @@ export class ChessView {
   private light(dt: number): void {
     const { cursor, picked, can, advice, into } = this.shown, l = this.line, p = l && now(l), last = l && l.moves.length ? unpack(l.moves[l.moves.length - 1]) : null, king = p && inCheck(p) && !this.moving ? kingOf(p.board, p.turn) : -1, tip = advice >= 0 ? unpack(advice) : null, beat = 0.5 + 0.5 * sin(this.clock * 4);
     for (let s = 0; s < 64; s++) {
-      const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.2 + 0.3 * beat : last && (last.from === s || last.to === s) ? 0.16 : 0, on = s === cursor ? Math.max(lit, 0.3) : lit;
+      const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.2 + 0.3 * beat : last && (last.from === s || last.to === s) ? 0.34 : 0, on = s === cursor ? Math.max(lit, 0.3) : lit;
       this.glow[s] += (on - this.glow[s]) * damp(14, dt);
       const goes = can.includes(s), takes = goes && !!p && (p.board[s] !== 0 || (s === p.past && abs(p.board[picked] ?? 0) === 1)), here = s === cursor, big = (on: boolean): number => (on ? (here ? 1.25 : 1) : 0), light = (fileOf(s) + rankOf(s)) % 2 === 1;
-      this.one.makeTranslation(x, 0.0009, z); this.tint.setMatrixAt(s, this.one); this.tint.setColorAt(s, this.colour.copy(red ? RED : tip && (tip.from === s || tip.to === s) && s !== picked ? BLUE : GOLD).multiplyScalar(this.glow[s]));
+      this.one.makeTranslation(x, 0.0009, z); this.tint.setMatrixAt(s, this.one); this.wash.setMatrixAt(s, this.one);
+      const hue = red ? 0 : tip && (tip.from === s || tip.to === s) && s !== picked ? 1 : 2;
+      this.tint.setColorAt(s, this.colour.copy([RED, BLUE, GOLD][hue]).multiplyScalar(light ? 0 : this.glow[s])); this.wash.setColorAt(s, this.colour.setScalar(1).lerp(WASHES[hue], light ? Math.min(1, this.glow[s] * 1.7) : 0));
       this.dots.setMatrixAt(s, this.one.makeScale(big(goes && !takes), 1, big(goes && !takes)).setPosition(x, 0.0013, z)); this.dots.setColorAt(s, light ? INKED : GOLD);
       this.rings.setMatrixAt(s, this.one.makeScale(takes || here ? 1 : 0, 1, takes || here ? 1 : 0).setPosition(x, 0.0014, z)); this.rings.setColorAt(s, takes ? TAKEN : GOLD);
     }
-    for (const m of [this.tint, this.dots, this.rings]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
+    for (const m of [this.tint, this.wash, this.dots, this.rings]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
   }
 
   private tell(dt: number): void {
@@ -286,5 +290,5 @@ export class ChessView {
     });
   }
 }
-const INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
+const WASHES = [new Color(0xf0402c), new Color(0x4a86ea), new Color(0xf2b53a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
 

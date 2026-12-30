@@ -61,7 +61,7 @@ export class Chessboard implements Game {
   private partner = 1;
   private thinking = '';
   private since = 0;
-  private advice = { for: '', move: -1 };
+  private advice = { for: 'none', move: -1 };
   private brain = new Partner();
   private there = false;
   private said = '';
@@ -118,7 +118,7 @@ export class Chessboard implements Game {
     this.gone = '';
     if (action === 'subtitles') { if (!m.on && !this.coins.waits && this.coins.on) this.turn('coins'); return true; }
     if (action === 'interact' && this.stuck === 'age') { void this.coins.ask('grown', i); return true; }
-    if (action === 'view') { this.view.fold(); this.say(); return true; }
+    if (action === 'view') { this.view.fold(); this.show(); return true; }
     if (action === 'jump') {
       if (this.into) { this.into = null; this.show(); return true; }
       if (m.on && m.moves.length > 1 && this.sure <= 0) { this.sure = SURE; this.say(); return true; }
@@ -214,10 +214,9 @@ export class Chessboard implements Game {
     if (m.moves.length !== was.moves.length || m.game !== was.game) { this.picked = -1; this.into = null; }
     if (line.moves.length === old.moves.length + 1) this.reach(m, line);
     this.view.show(line, m.white);
-    if (m.ends && was.on) {
-      if (m.ends.won >= 0) this.view.topple(1 - m.ends.won);
-      this.h.sounds.noise('bell', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.3);
-    } else if (!m.on && line.finish === 'mate') this.view.topple(chairOf(m, now(line).turn));
+    if (m.ends && was.on) this.h.sounds.noise('bell', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.3);
+    if (m.ends && m.ends.won >= 0) this.view.topple(1 - m.ends.won);
+    else if (!m.on && line.finish === 'mate') this.view.topple(chairOf(m, now(line).turn));
     if (mine && m.offer === 1 - i && was.offer !== m.offer) this.h.sounds.noise('clink', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.12);
     this.view.write(line, this.names);
     this.show();

@@ -167,10 +167,14 @@ describe('at the board', () => {
     const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); for (const m of ['h2h4', 'g7g5', 'h4g5', 'h7h6', 'g5h6', 'a7a6', 'h6h7', 'a6a5']) r.board.asked(r.match().moves.length % 2, ASKS.indexOf('move'), mv(m)); r.click('h7'); r.click('g8'); expect(seen.made.shown.into?.kind).toBe('q'); r.act('right'); expect(seen.made.shown.into?.kind).toBe('r'); r.act('interact'); expect(r.match().moves.map(said).pop()).toBe('h7g8r');
   });
   it('asks twice before giving up, and lays the king down', () => {
-    const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); r.board.asked(0, 5, mv('e2e4')); r.board.asked(1, 5, mv('e7e5')); r.act('drop'); expect(r.match().on).toBe(true); r.go(5); r.act('drop'); expect(r.match().on).toBe(true); r.act('drop'); expect(r.match().ends).toEqual({ how: 'resign', won: 1 }); expect(seen.made.fell).toBe(0);
+    const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); r.board.asked(0, 5, mv('e2e4')); r.board.asked(1, 5, mv('e7e5')); r.act('drop'); expect(r.match().on).toBe(true); r.go(5); r.act('drop'); expect(r.match().on).toBe(true); r.act('drop'); expect(r.match().ends).toEqual({ how: 'resign', won: 1 }); expect(seen.made.fell).toBe(0); r.board.hear(structuredClone(r.match())); expect(seen.made.fell).toBe(0);
   });
   it('does not let them get up in the middle by one touch', () => { const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); r.board.asked(0, 5, mv('e2e4')); r.board.asked(1, 5, mv('e7e5')); r.act('jump'); expect(r.fox.got).toBe(0); r.act('jump'); expect(r.fox.got).toBe(1); r.go(0.2); expect(r.match().sides).toMatchObject([null, { wins: 1 }]); });
   it('sends what they ask to the host, and plays nothing by itself', () => { const r = room(true, false); r.both(); const a = new Arbiter('house'); a.seat([true, true]); r.board.hear(a.save()); r.act('interact'); expect(r.sent).toEqual([[0, 0]]); a.move(0, 'ready'); a.move(1, 'ready'); r.board.hear(a.save()); r.click('e2'); r.click('e4'); expect(r.sent[1]).toEqual([5, mv('e2e4')]); expect(r.shows).toEqual([]); });
+  it('shows one alone a good move from the very first', async () => {
+    vi.stubGlobal('Worker', class { onmessage: ((e: unknown) => void) | null = null; postMessage(q: { id: number }): void { queueMicrotask(() => this.onmessage?.({ data: { id: q.id, move: mv('e2e4') } })); } });
+    const r = room(); r.sit(); r.go(0.2); await Promise.resolve(); await Promise.resolve(); await new Promise((d) => { setTimeout(d, 0); }); expect(seen.made.shown.advice).toBe(mv('e2e4')); r.act('view'); expect(seen.made.shown.advice).toBe(-1);
+  });
   it('listens only to those who sit at it', () => { const r = room(); r.sit(); r.board.asked(1, ASKS.indexOf('move'), mv('e2e4')); expect(r.match().moves).toEqual([]); });
 });
 
