@@ -25,18 +25,18 @@ describe('the board', () => {
 });
 
 describe('the way out', () => {
-  it('ends in a double, adds up, and is known for everything that can be finished', () => {
-    const never = [169, 168, 166, 165, 163, 162, 159];
-    for (let left = 2; left <= 170; left++) {
+  it('adds up, ends with any dart, and is known for everything that can be finished', () => {
+    const never = [179, 178, 176, 175, 173, 172, 169, 166, 163];
+    for (let left = 1; left <= 180; left++) {
       const way = finish(left, 3);
       if (never.includes(left)) { expect(way, `${left}`).toBeNull(); continue; }
-      expect(way!.reduce((s, b) => s + worth(b), 0)).toBe(left); expect(way!.at(-1)!.times).toBe(2); expect(way!.length).toBeLessThanOrEqual(3);
+      expect(way!.reduce((s, b) => s + worth(b), 0)).toBe(left); expect(way!.length).toBeLessThanOrEqual(3);
     }
-    expect([finish(1, 3), finish(171, 3), finish(180, 3), finish(3, 1), finish(100, 1), finish(40, 0)]).toEqual([null, null, null, null, null, null]);
+    expect([finish(0, 3), finish(181, 3), finish(23, 1), finish(100, 1), finish(40, 0)]).toEqual([null, null, null, null, null]);
   });
-  it('is the one people take', () => { const way = (n: number, d = 3): string => finish(n, d)!.map(shortOf).join(' '); expect([way(170), way(40), way(32), way(50, 1), way(60), way(36), way(100)]).toEqual(['T20 T20 Bull', 'D20', 'D16', 'Bull', '20 D20', 'D18', 'T20 D20']); });
-  it('is treble twenty until then, and otherwise leaves a double for the next visit', () => {
-    expect(advise(501, 3)).toEqual({ at: bed('T20'), way: null }); expect(advise(40, 1).at).toEqual(bed('D20')); expect(advise(5, 1)).toEqual({ at: bed('1'), way: null }); expect(advise(33, 1).way).toBeNull(); expect(worth(advise(33, 1).at)).toBe(1); expect(advise(170, 2).way).toBeNull();
+  it('is the one people take', () => { const way = (n: number, d = 3): string => finish(n, d)!.map(shortOf).join(' '); expect([way(180), way(40), way(32), way(50, 1), way(20), way(1), way(60)]).toEqual(['T20 T20 T20', 'D20', 'D16', 'Bull', '20', '1', 'T20']); });
+  it('is treble twenty until then, and otherwise leaves one dart for the next visit', () => {
+    expect(advise(501, 3)).toEqual({ at: bed('T20'), way: null }); expect(advise(40, 1).at).toEqual(bed('D20')); expect(advise(5, 1)).toEqual({ at: bed('5'), way: [bed('5')] }); expect(advise(23, 1).way).toBeNull(); expect(worth(advise(23, 1).at)).toBeLessThan(23); expect(advise(170, 2).way).toBeNull();
   });
 });
 
@@ -45,8 +45,8 @@ describe('a leg of darts', () => {
     const k = alone(); throws(k, 4, 'T20', '5'); expect(visit(k.match)).toBe(65); expect(k.order(4, 'fetch')).toBe(false); throws(k, 4, '0'); expect(k.match.sides[0]).toMatchObject({ who: 4, left: 436, legs: 0, last: 65 }); expect(mustFetch(k.match)).toBe(true); expect(k.order(4, 'throw', 0, 0)).toBe(false);
     expect(k.match.best).toEqual({ who: 4, score: 65 }); expect(k.order(4, 'fetch')).toBe(true); expect([k.match.darts, k.match.start, k.match.serial, k.match.turn]).toEqual([[], 436, 3, 0]); throws(k, 4, '1', '1', '1'); expect(k.match.best!.score).toBe(65);
   });
-  it('is won only by a double, and counts for nothing when it goes too far', () => {
-    for (const [left, beds, ends, after] of [[40, ['D20'], 'won', 0], [50, ['Bull'], 'won', 0], [20, ['20'], 'bust', 20], [21, ['20'], 'bust', 21], [10, ['5', '6'], 'bust', 10], [32, ['16', 'D8'], 'won', 0], [22, ['20'], null, 2]] as const) {
+  it('is won by any dart that reaches nothing, and counts for nothing when it goes too far', () => {
+    for (const [left, beds, ends, after] of [[40, ['D20'], 'won', 0], [50, ['Bull'], 'won', 0], [20, ['20'], 'won', 0], [60, ['T20'], 'won', 0], [21, ['20'], null, 1], [1, ['1'], 'won', 0], [1, ['2'], 'bust', 1], [10, ['5', '6'], 'bust', 10], [32, ['16', 'D8'], 'won', 0], [22, ['20'], null, 2]] as const) {
       const k = alone(501, left); throws(k, 4, ...beds); expect([k.match.ends, k.match.sides[0]!.left], `${left}`).toEqual([ends, after]); expect(k.match.sides[0]!.legs).toBe(ends === 'won' ? 1 : 0);
     }
     const k = alone(501, 40); throws(k, 4, 'D20'); k.order(4, 'fetch'); expect(k.match).toMatchObject({ ends: null, thrown: 0, start: 501, sides: [{ left: 501, legs: 1 }, null] });
@@ -114,7 +114,7 @@ describe('the slate', () => {
     const k = alone(501, 100); throws(k, 4, 'T20'); expect(says(k).visit).toBe('60'); expect(says(k).advice).toBe('Hit the blue and you win!'); expect(says(k).sides[0]).toMatchObject({ name: 'You', left: '40', on: true });
   });
   it('explains a bust, and says who won', () => {
-    for (const [left, beds, why] of [[20, ['20'], 'must hit the outer ring'], [21, ['20'], 'cannot finish from 1'], [10, ['20'], 'Too many points']] as const) { const k = alone(501, left); throws(k, 4, ...beds); expect(says(k).news).toContain(why); expect(says(k).news).toContain(`Back to ${left}`); }
+    for (const [left, beds, why] of [[19, ['20'], 'Too many points'], [10, ['5', '6'], 'Too many points']] as const) { const k = alone(501, left); throws(k, 4, ...beds); expect(says(k).news).toContain(why); expect(says(k).news).toContain(`Back to ${left}`); }
     const k = two(); k.match.sides[0]!.left = k.match.start = 2; throws(k, 4, 'D1'); expect(says(k).news).toBe('You win, and 20 coins'); expect(says(k, 7).news).toBe('Fox wins and 20 coins');
   });
   it('says what the two play for before they begin, and who is ready', () => {

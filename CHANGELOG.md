@@ -36,7 +36,7 @@ Everyone in a room has to refresh the page after this update.
 
 ### Changed
 - Every game now tells you what to do, and there is nothing to work out. At blackjack a tile shows what each hand is worth, the card says "Take a card", "Stop here" or "Double your bet", the key to press glows green, and you can click it. Green means you won, red means you lost.
-- At darts you aim at a blue spot and the slate does the counting. At chess the pieces you can move glow, and the card says in a few words how each one goes. Roulette starts on red and says what your bet would win.
+- At darts you aim at a blue spot and the slate does the counting. Any dart that lands you on exactly 0 wins: it no longer has to be a double. At chess the pieces you can move glow, and the card says in a few words how each one goes. Roulette starts on red and says what your bet would win.
 - There are no free chips any more. Every game takes coins and pays coins, and the chips on the cloth only show what is bet. When the cashier cannot be reached nothing is dealt, and the table goes on by itself once it answers. Alone at the dartboard or the chess table you can still warm up until somebody comes.
 - Darts between two is played for a stake. Both put in the same, 10, 20 or 50 coins, and the winner of the leg takes it all. Whoever walks away in the middle loses it, and if both drop out at once each gets their own back. No more than 100 coins a day can be won from the same person.
 - Darts is hard now. The hand swings wider and never quite stops, a dart let go too soon drops, a moving hand carries the dart along, and the arm tires after a second and a half. There is still no luck: the dart lands where the ring was.

@@ -39,7 +39,7 @@ export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number
   if (trouble && at < 0) { const { head, lines, foot = '' } = tellTrouble(trouble, key); return { ...board, head: 'Darts', about: head, sides: [], visit: '', news: lines[0], advice: lines.slice(1).join(' '), keys: trouble === 'age' ? [{ keys: key('interact'), says: 'Yes, I am 18 or older', lit: true }] : [], foot }; }
   if (!now) return { ...board, head: 'Darts', about: '', visit: 'Stand at the brass line', news: `${key('interact')} to throw. Two play for coins`, foot: board.foot };
   if (won) board.news = `${mine ? 'You win' : `${name(now.who)} wins`}${m.bet && both ? `${mine ? ', and' : ' and'} ${amount(both)}` : ''}`;
-  else if (m.ends === 'bust') { const rest = m.start - sum; board.news = `${rest < 0 ? 'Too many points!' : rest === 1 ? 'You cannot finish from 1!' : 'The last dart must hit the outer ring!'} Back to ${m.start}`; }
+  else if (m.ends === 'bust') board.news = `Too many points! Back to ${m.start}`;
   else if (over) board.news = visit(m) === 180 ? 'One hundred and eighty!' : `${mine ? 'You' : name(now.who)} scored ${visit(m)}`;
   else if (!mine && at >= 0) board.news = `${name(now.who)} throws`;
   else if (mine && !m.darts.length && now.left === m.from) board.news = 'Every point you hit comes off your number';
