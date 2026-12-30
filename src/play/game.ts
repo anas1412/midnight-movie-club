@@ -22,13 +22,17 @@ export interface Game {
   readonly playing: boolean;
   readonly mouse?: boolean;
   readonly still?: boolean;
+  readonly zoom?: number;
+  readonly facing?: number | null;
+  look?(dx: number, dy: number): void;
+  press?(down: boolean): void;
   act(action: Action): boolean;
   shot(from: Vector3, at: Vector3): void;
   sit(): void;
   leave(): void;
   takeOver(): void;
   arrived(i: number): void;
-  asked(by: number, move: number, spot?: number): void;
+  asked(by: number, move: number, x?: number, y?: number): void;
   point?(ray: Ray, pressed: boolean, other: boolean): boolean;
   update(dt: number, keeper: boolean): void;
 }

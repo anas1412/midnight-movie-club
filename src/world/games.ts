@@ -10,7 +10,7 @@ import { bentwood, stool } from './props/bar';
 import { carpet, type CarpetImages } from './props/carpets';
 import { cashier } from './props/cashier';
 import { palm } from './props/comforts';
-import { chalk, DARTS, dartboard, slate, type Slate } from './props/dartboard';
+import { DARTS, dartboard, slate, type Slate } from './props/dartboard';
 import type { Bulb, FittingPlaces } from './props/fittings';
 import { futon } from './props/futon';
 import { ANGLES, chairAt, inRoom, JACK, jackTable, onTable, RULES } from './props/jack-table';
@@ -30,6 +30,7 @@ export interface GamesRoom {
 
 export const STOOLS = [-0.95, -0.32, 0.31].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 0.84 }));
 export const WHEEL_BOOK = { x: WHEEL.x - 1.1, y: WHEEL.top, z: WHEEL.z + 0.36 };
+export const DARTS_BOOK = { x: 2.45, y: 1, z: GAMES.z1 };
 export const BOOKLET = { ...inRoom(RULES), y: JACK.top };
 export const CASHIER = { x: GAMES.x0, z: -5.5 }, TANK = { x: GAMES.x0, z: -10.05 }, SOFA = { x: GAMES.x0 + 0.52, z: -7.36 };
 
@@ -77,14 +78,15 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const other = booklet(mats, 'Roulette');
   other.position.set(WHEEL_BOOK.x, WHEEL_BOOK.y, WHEEL_BOOK.z); other.rotation.y = 0.25; other.userData.dynamic = true; group.add(other);
   place(wheelTable(mats), WHEEL.x, WHEEL.z, 0, into);
-  for (const s of STOOLS) place(comeRound(stool(mats), [0, -0.6]), s.x, s.z, 0, into);
+  for (const s of STOOLS) place(comeRound(stool(mats, 0.56), [0, -0.6]), s.x, s.z, 0, into);
   const wheel = rotor(mats);
   wheel.position.set(WHEEL.x + WHEEL.bowl.x, WHEEL.top + 0.002, WHEEL.z); wheel.rotation.y = 0.3; group.add(wheel);
 
   const hung = (object: Object3D, x: number, y: number): void => { object.position.set(x, y, z1); object.rotation.y = Math.PI; group.add(object); };
   const board = slate(mats), spins = lastSpins(mats);
+  const third = booklet(mats, 'Darts');
+  third.position.set(DARTS_BOOK.x, DARTS_BOOK.y, z1 - 0.04); third.rotation.set(Math.PI / 2, Math.PI, 0, 'YXZ'); third.userData.dynamic = true; group.add(third);
   hung(dartboard(mats), DARTS.x, DARTS.y); hung(board.object, 2.45, 1.68); hung(spins.object, 1.66, 1.72);
-  board.write((c) => { chalk(c, 'Darts', 555, 620, 150); chalk(c, 'soon', 555, 780, 110, '#f0c674'); });
   add(group, new BoxGeometry(0.9, 0.006, 0.045), mats.brass, { x: DARTS.x, y: 0.003, z: z1 - DARTS.throw, cast: false });
   add(group, new BoxGeometry(0.72, 0.005, 2.3), mats.felt(0x2a2320), { x: DARTS.x, y: 0.002, z: z1 - 1.17, cast: false });
 

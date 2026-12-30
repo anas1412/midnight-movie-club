@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeNet, FakeStudios } from './fake-net';
 import { CAST, house, run, type House, type Player } from './fake-room';
 import { emptyTable } from '../src/play/cards';
+import { emptyMatch } from '../src/play/legs';
 import { emptyWheel } from '../src/play/wheel';
 import { emptySpread } from '../src/play/spread';
 import { PROTOCOL, type Reel } from '../src/net/protocol';
@@ -490,6 +491,11 @@ describe('what is said in a room', () => {
     expect(news(a, 0, /^move/)).toEqual(['move 1 2']); expect(news(c, 0, /^(move|table)/)).toEqual([]);
     a.s.showTable(table, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^table/))).toEqual([['table 4'], []]);
     a.s.showTable(table); await run(100); expect(news(c, 0, /^table/)).toEqual(['table 4']);
+  });
+  it('about the darts goes to the host, and the slate from the host alone', async () => {
+    const [a, b, c] = await room(), match = { ...emptyMatch(), serial: 4 };
+    b.s.askDarts(1, 30, -20); a.s.askDarts(1, 2, 2); b.s.showDarts({ ...match, serial: 9 }); await run(100); expect(news(a, 0, /^dart /)).toEqual(['dart 1 1 30 -20']); expect(news(c, 0, /^darts? /)).toEqual([]);
+    a.s.showDarts(match, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^darts /))).toEqual([['darts 4'], []]); a.s.showDarts(match); await run(100); expect(news(c, 0, /^darts /)).toEqual(['darts 4']);
   });
   it('about the wheel goes to the host, and the wheel from the host alone', async () => {
     const [a, b, c] = await room(), wheel = { ...emptyWheel(), spin: 4 };

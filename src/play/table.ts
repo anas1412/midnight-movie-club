@@ -63,6 +63,7 @@ export class CardTable {
   onCard: (() => void) | null = null;
   onChips: (() => void) | null = null;
   onSettled: (() => void) | null = null;
+  onGather: (() => void) | null = null;
   private look = new MeshStandardMaterial({ map: sheet(), roughness: 0.55 });
   private laid = new Map<string, Laid>();
   private swept: Laid[] = [];
@@ -191,6 +192,7 @@ export class CardTable {
   }
   private home = 0;
   private gather(): void {
+    this.onGather?.();
     this.table?.sides.forEach((s, i) => {
       if (!s || s.won === null) return;
       const ring = onTable(ANGLES[i], JACK.ring), beside = onTable(ANGLES[i], JACK.ring, 0.045), purse = onTable(ANGLES[i], 0.79, 0.17);

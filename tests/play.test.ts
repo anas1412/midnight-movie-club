@@ -13,8 +13,9 @@ import { SONGS } from '../src/play/songs';
 import { TREATS } from '../src/play/snacks';
 import { emptySpread, isSpread, lying, PLACES, type Dish, type Spread } from '../src/play/spread';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
-import { BOOKLET, STOOLS, WHEEL_BOOK } from '../src/world/games';
+import { BOOKLET, DARTS_BOOK, STOOLS, WHEEL_BOOK } from '../src/world/games';
 import { ASKS, SPOTS, staked, type Wheel } from '../src/play/wheel';
+import { emptyMatch, ORDERS, type Match } from '../src/play/legs';
 import { WHEEL } from '../src/world/props/wheel-table';
 import { NOOK, SHELVES, STOOL, WING } from '../src/world/parlour';
 import { chairAt, JACK } from '../src/world/props/jack-table';
@@ -28,6 +29,8 @@ vi.mock('../src/play/table', async () => { const { Group } = await import('three
 const rim = vi.hoisted(() => ({ made: null as unknown as { cursor: number; folded: number; who: number; said: { head: string; lines: string[] } | null; plate: number } }));
 vi.mock('../src/play/wheelview', async () => { const { Group } = await import('three'); return { WheelView: class { group = new Group(); who = -1; cursor = 0; folded = 0; landed = false; plate = -1; said: { head: string; lines: string[] } | null = null; constructor() { rim.made = this; } show(): void {} update(): void {} fold(): void { this.folded++; } plateAt(): number { return this.plate; } say(s: { head: string; lines: string[] } | null): void { this.said = s; } } }; });
 vi.mock('../src/play/laid', async () => { const { Group } = await import('three'); return { Laid: class { group = new Group(); chosen: number | null = null; show(): void {} update(): void {} } }; });
+const oche = vi.hoisted(() => ({ made: null as unknown as { busy: boolean; aim: { x: number; y: number; steady: number } | null; target: { n: number; times: number } | null; flew: number[][]; darts: number; held: number }, slate: null as unknown as { head: string; news: string; visit: string; advice: string; keys: { says: string }[] } }));
+vi.mock('../src/play/dartsview', async () => { const { Group, Vector3 } = await import('three'); return { chalkUp: (_: unknown, t: typeof oche.slate) => { oche.slate = t; }, DartsView: class { group = new Group(); busy = false; aim = null; target = null; flew: number[][] = []; darts = 0; held = 0; onStuck: unknown = null; constructor() { oche.made = this; } show(_: number, d: unknown[]): void { this.darts = d.length; } fly(side: number, _: unknown, d: { x: number; y: number }): void { this.flew.push([side, d.x, d.y]); } hold(): void { this.held++; } world(): unknown { return new Vector3(3.5, 1.7, -4.6); } update(): void {} } }; });
 const grand = vi.hoisted(() => ({ made: null as unknown as Fake, under: null as unknown }));
 interface Fake { lit: Set<number>; songs: number[]; book: [boolean, number]; octave: number; shown: boolean; pages: number[] }
 vi.mock('../src/play/grand', async () => {
@@ -42,9 +45,10 @@ vi.mock('../src/play/grand', async () => {
   } };
 });
 const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
+const { ASIDE, CALM, LINE } = await import('../src/play/darts');
 
 class Body {
-  x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
+  hands: { busy: boolean } | null = null; x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
   character: { name: string; radius: number; height: number; group: { position: Vector3 }; brow: number; anchor(v: Vector3): Vector3; clear(v: Vector3): void };
   constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() }, brow: 0.1, anchor: (v) => v.set(0, 1.1, 0), clear() {} }; }
   interact(): void { this.got++; this.seat = null; }
@@ -58,9 +62,9 @@ function house(online = false, isHost = true) {
   const players = ['Fox', 'Owl', 'Cat'].map((n) => new Body(n)); players[1].x = 50; players[2].x = -50;
   const it = {
     players, me: players[0], up: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false, gaming: false,
-    noises: [] as string[], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], bets: [] as number[][], wheels: [] as [Wheel, number | undefined][], heldKeys: new Set<string>(), spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
-    session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askBet: (what: number, spot: number) => { it.bets.push([what, spot]); }, showWheel: (w: Wheel, to?: number) => { it.wheels.push([structuredClone(w), to]); }, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
-    input: { bindings: { primary: (a: string) => ({ interact: 'KeyE', use: 'KeyR', drop: 'KeyX', left: 'KeyA', right: 'KeyD', back: 'KeyS', forward: 'KeyW', jump: 'Space', view: 'KeyV' })[a] }, isHeld: (a: string) => it.heldKeys.has(a), alone: false, taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
+    noises: [] as string[], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], bets: [] as number[][], wheels: [] as [Wheel, number | undefined][], orders: [] as number[][], matches: [] as [Match, number | undefined][], heldKeys: new Set<string>(), spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
+    session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askBet: (what: number, spot: number) => { it.bets.push([what, spot]); }, showWheel: (w: Wheel, to?: number) => { it.wheels.push([structuredClone(w), to]); }, askDarts: (...o: number[]) => { it.orders.push(o); }, showDarts: (m: Match, to?: number) => { it.matches.push([structuredClone(m), to]); }, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
+    input: { bindings: { primary: (a: string) => ({ interact: 'KeyE', use: 'KeyR', drop: 'KeyX', left: 'KeyA', right: 'KeyD', back: 'KeyS', forward: 'KeyW', jump: 'Space', view: 'KeyV' })[a] }, isHeld: (a: string) => it.heldKeys.has(a), alone: false, locked: true, taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
     p: null as unknown as InstanceType<typeof Pastimes>,
     act: (...a: Action[]): boolean[] => a.map((x) => it.p.act(x, null)),
     go: (s: number, dt = 0.05): void => { for (let t = 0; t < s; t += dt) { vi.advanceTimersByTime(dt * 1000); it.p.update(dt); } },
@@ -280,6 +284,12 @@ describe('the blackjack table', () => {
     h.p.hearTable(t); h.go(0.05); h.session.isHost = true; h.go(0.05); h.p.asked(1, MOVES.indexOf('hit')); const now = last(h);
     expect(now.hand).toBe(5); expect(now.sides[0]!.cards.slice(0, 2)).toEqual([3, 4]); expect(now.sides[0]!.cards).toHaveLength(3); expect(new Set([...now.sides[0]!.cards, ...now.house]).size).toBe(3 + now.house.length);
   });
+  it('shows their hands on it, theirs and everybody else\u2019s, moving when they play', () => {
+    h = house(true, true); h.players[1].seat = chairs[0]; expect(h.p.bodiless).toBe(false); sit(h); expect([h.me.hands!.busy, h.players[1].hands!.busy, h.players[2].hands]).toEqual([false, false, null]);
+    h.p.asked(1, MOVES.indexOf('deal')); h.go(0.05); expect([h.me.hands!.busy, h.players[1].hands!.busy]).toEqual([false, true]); h.go(2); expect(h.players[1].hands!.busy).toBe(false); h.act('interact'); h.go(0.05); expect(h.me.hands!.busy).toBe(true); h.go(2);
+    if (last(h).turn >= 0) { const by = last(h).turn, who = by === 0 ? h.players[1] : h.me; if (by === 0) h.p.asked(1, MOVES.indexOf('stand')); else h.act('use'); h.go(0.05); expect(who.hands!.busy).toBe(true); }
+    h.me.seat = null; h.go(0.05); expect(h.me.hands).toBeNull();
+  });
   it('has its rules lying on it, for whoever stands by', () => {
     h.me.x = BOOKLET.x; h.me.z = BOOKLET.z + 0.6; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Blackjack') }); expect(h.p.still).toBe(true);
   });
@@ -294,6 +304,8 @@ describe('the roulette table', () => {
     h.act('use'); expect(last(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.go(10); expect(last(h).rolling).toBe(false); expect(last(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.head).toMatch(/red|black|Zero/);
     h.act('left'); expect(rim.made.said!.head).toBe('17, black'); h.act('use'); expect(staked(last(h).sides[0]!.bets)).toBe(10); h.act('jump'); h.go(0.05); expect([h.me.seat, h.p.busy, h.p.mouse, h.locks]).toEqual([null, false, false, 1]); expect(last(h).sides[0]).toBeNull();
   });
+  it('lets go of the cards for whoever goes from one table to the other', () => { h.me.seat = chairs[1]; h.go(0.05); expect(view.made.said).not.toBeNull(); sit(h); expect(view.made.said).toBeNull(); expect(rim.made.said).not.toBeNull(); expect(h.p.mouse).toBe(true); });
+  it('has a hand put each chip down and take it back', () => { sit(h); expect(h.me.hands!.busy).toBe(false); h.act('interact'); expect(h.me.hands!.busy).toBe(true); h.go(2); expect(h.me.hands!.busy).toBe(false); h.act('drop'); expect(h.me.hands!.busy).toBe(true); h.act('jump'); h.go(0.05); expect(h.me.hands).toBeNull(); });
   it('moves on while a key is held', () => { sit(h); h.act('right'); const once = rim.made.cursor; h.heldKeys.add('right'); h.go(0.2); expect(rim.made.cursor).toBe(once); h.go(0.6); expect(rim.made.cursor).not.toBe(once); h.heldKeys.clear(); });
   it('asks the host, once a moment, until it has a place', () => {
     h = house(true, false); sit(h); expect(h.bets).toEqual([[ASKS.indexOf('join'), 0]]); h.go(1); expect(h.bets).toHaveLength(1); h.go(1); expect(h.bets).toHaveLength(2); expect(h.wheels).toEqual([]);
@@ -308,6 +320,45 @@ describe('the roulette table', () => {
     h.act('interact'); h.go(0.05); expect([h.p.atCards, h.p.still]).toEqual([true, true]); expect(h.me.steps).toHaveLength(1); expect(last(h).sides[0]!.who).toBe(0); h.act('jump'); expect(h.p.still).toBe(false); expect(h.me.got).toBe(0); stools.forEach((s) => { s.occupant = null; });
   });
   it('has its own rules lying on it', () => { h.me.x = WHEEL_BOOK.x - 0.3; h.me.z = WHEEL_BOOK.z + 0.4; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Roulette') }); });
+});
+
+describe('the dartboard', () => {
+  const step = (x: House): void => { x.me.x = LINE.x; x.me.z = LINE.z; x.act('interact'); x.go(0.1); };
+  const last = (x: House): Match => x.matches.at(-1)![0];
+  const throwIt = (x: House, held = 0.8): void => { x.heldKeys.add('interact'); x.act('interact'); x.go(held); x.heldKeys.delete('interact'); x.go(0.1); };
+  const beds = (x: House): number => last(x).darts.length;
+  it('is played from the brass line: hold to steady, let go to throw, and the dart lands where the ring was', () => {
+    h.me.x = LINE.x; h.me.z = LINE.z; expect(h.p.prompt(null)!.text).toBe('Play darts'); expect(oche.slate.head).toBe('Darts'); step(h); expect([h.p.atCards, h.p.still, h.p.mouse, h.p.eyes, h.p.facing, h.gaming]).toEqual([true, true, false, true, 0, true]); expect(last(h).sides[0]!.who).toBe(0); expect(h.me.steps).toHaveLength(1);
+    expect(oche.made.target).toEqual({ n: 20, times: 3 }); expect(oche.slate.head).toBe('501'); expect(h.p.look(0, -60)).toBe(true); h.go(0.05); expect(oche.made.aim!.steady).toBe(0);
+    h.heldKeys.add('interact'); h.act('interact'); h.go(0.6); expect(oche.made.aim!.steady).toBe(1); expect(beds(h)).toBe(0); expect(h.p.zoom).toBeGreaterThan(CALM.far + 0.5); const { x, y } = oche.made.aim!; h.heldKeys.clear(); h.go(0.05); expect(beds(h)).toBe(1);
+    const [d] = last(h).darts; expect(Math.hypot(d.x / 1e4 - x, d.y / 1e4 - y)).toBeLessThan(0.004); expect(d.y / 1e4).toBeGreaterThan(0.05); expect(oche.made.flew).toEqual([[0, d.x, d.y]]); expect(h.noises).toContain('whoosh');
+  });
+  it('aims with the keys as well, and throws with the mouse button too', () => {
+    step(h); h.heldKeys.add('left'); h.go(1); h.heldKeys.clear(); h.go(0.05); expect(oche.made.aim!.x).toBeLessThan(-0.1); const c = (h.p as unknown as { h: { canvas: unknown } }).h.canvas; h.p.place3d(new PerspectiveCamera(), 0.05);
+    for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'mouse' }); h.go(0.5); expect(beds(h)).toBe(0); for (const f of h.page.get('pointerup')!) f({}); h.go(0.1); expect(beds(h)).toBe(1); for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'touch' }); h.go(0.5); expect(oche.made.aim!.steady).toBe(0);
+  });
+  it('starts to steady by itself for whoever was too early, but only if they still hold', () => { step(h); oche.made.busy = true; h.heldKeys.add('interact'); h.act('interact'); h.go(0.2); oche.made.busy = false; h.go(0.2); expect(oche.made.aim!.steady).toBe(1); h.heldKeys.clear(); h.go(0.1); expect(beds(h)).toBe(1); oche.made.busy = true; h.act('interact'); h.go(0.2); oche.made.busy = false; h.go(0.2); expect(oche.made.aim!.steady).toBe(0); expect(beds(h)).toBe(1); });
+  it('keeps three darts until they walk up and fetch them', () => {
+    step(h); for (let i = 0; i < 3; i++) throwIt(h); expect(beds(h)).toBe(3); h.act('interact'); h.go(0.2); expect(beds(h)).toBe(3); expect(oche.made.aim).toBeNull(); const walked = h.me.steps.length; expect((h.me.steps.at(-1) as { z: number }).z).toBeGreaterThan(LINE.z + 1); h.go(1); expect(beds(h)).toBe(0); expect(h.me.steps.length).toBe(walked + 1); expect((h.me.steps.at(-1) as { z: number }).z).toBeCloseTo(LINE.z);
+  });
+  it('lets them choose the game, hide the advice and leave, with a hand of their own all the while', () => {
+    step(h); expect(h.me.hands).not.toBeNull(); expect(oche.made.held).toBeGreaterThan(0); h.act('use'); expect(last(h).from).toBe(301); expect(oche.slate.head).toBe('301'); h.act('view'); h.go(0.05); expect([oche.made.target, oche.slate.advice]).toEqual([null, '']); h.act('jump'); h.go(0.05); expect([h.p.busy, h.p.still, h.p.zoom, h.me.hands, h.gaming]).toEqual([false, false, 1, null, false]); expect(last(h).sides).toEqual([null, null]); expect(oche.made.aim).toBeNull(); expect(oche.slate.head).toBe('Darts');
+  });
+  it('is for two, who take turns at the line, and has no place for a third', () => {
+    h = house(true, true); h.players[1].x = LINE.x - 1; h.players[1].z = LINE.z; step(h); h.p.askedDart(1, ORDERS.indexOf('join'), 0, 0); expect(last(h).sides.map((s) => s!.who)).toEqual([0, 1]); for (let i = 0; i < 4; i++) throwIt(h); h.go(1.5); expect(last(h).turn).toBe(1); expect(h.me.steps.at(-1)).toMatchObject({ x: ASIDE.x, z: ASIDE.z }); throwIt(h); expect(beds(h)).toBe(0); h.go(2); expect(h.p.zoom).toBeLessThan(CALM.far);
+    oche.made.flew = []; h.p.askedDart(1, ORDERS.indexOf('throw'), 0, 1030); expect(last(h).sides[1]!.left).toBe(441); expect(oche.made.flew).toEqual([[1, 0, 1030]]); expect(h.players[1].hands).not.toBeNull(); expect(oche.slate.news).toBe('Owl throws');
+    const g = house(true, false); g.p.hearDarts(last(h)); g.players[1].x = g.players[0].x = LINE.x; g.players[1].z = g.players[0].z = LINE.z; expect(g.p.prompt(null)).toBeNull();
+  });
+  it('is kept by the host, who listens only to those beside it and lets go of those who walk off', () => {
+    h = house(true, true); h.p.askedDart(1, 0, 0, 0); expect(h.matches).toEqual([]); h.players[1].x = LINE.x; h.players[1].z = LINE.z; h.p.askedDart(1, 0, 0, 0); expect(last(h).sides[0]!.who).toBe(1); h.p.arrived(2); expect(h.matches.at(-1)![1]).toBe(2); h.players[1].x = 50; h.go(0.05); expect(last(h).sides).toEqual([null, null]);
+  });
+  it('is asked of the host by a guest, whose dart flies once and at once', () => {
+    h = house(true, false); step(h); expect(h.orders).toEqual([[0, 0, 0]]); expect(h.matches).toEqual([]); const m: Match = { ...emptyMatch(), sides: [{ who: 0, left: 501, legs: 0, last: null }, null] }; h.p.hearDarts(m); h.go(0.1); throwIt(h); const [what, x, y] = h.orders.at(-1)!; expect(ORDERS[what]).toBe('throw'); expect(oche.made.flew).toHaveLength(1);
+    h.p.hearDarts({ ...m, serial: 1, thrown: 1, darts: [{ x, y }] }); expect(oche.made.flew).toHaveLength(1);
+  });
+  it('goes on when the host changes', () => { h = house(true, false); h.players[1].x = LINE.x; h.players[1].z = LINE.z; h.go(0.05); h.p.hearDarts({ ...emptyMatch(), sides: [{ who: 1, left: 200, legs: 2, last: 60 }, null], start: 200, thrown: 9 }); h.session.isHost = true; h.go(0.05); h.p.askedDart(1, ORDERS.indexOf('throw'), 0, 0); expect(last(h).sides[0]).toMatchObject({ left: 150, legs: 2 }); });
+  it('is watched from beside the line with the thrower in the picture', () => { const from = new Vector3(), at = new Vector3(); step(h); h.p.shot(from, at); expect(at.z).toBeCloseTo(-4.5); expect(Math.abs(at.x - 3.2)).toBeLessThan(0.2); });
+  it('has its own rules under the slate', () => { h.me.x = DARTS_BOOK.x; h.me.z = DARTS_BOOK.z - 0.7; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Darts') }); });
 });
 
 describe('the table before the screen', () => {

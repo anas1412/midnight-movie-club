@@ -1,13 +1,17 @@
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
 import type { Action } from '../core/bindings';
+import type { Feat } from '../characters/hands';
 import type { Seat } from '../player/seats';
 import { ANGLES, chairAt, inRoom, JACK, onTable } from '../world/props/jack-table';
 import type { Engraving, Saying } from '../world/props/signs';
 import { Dealer, emptyTable, isTwentyOne, mayAt, MOVES, rankOf, total, type Move, type Table } from './cards';
 import type { Game, GameHouse } from './game';
+import { Gestures } from './gestures';
+import type { Player } from '../player/controller';
 import { advise, type Advice } from './odds';
 import { CardTable } from './table';
 
+const onFelt = (i: number, r: number, along = 0): Vector3 => { const { x, z } = inRoom(onTable(ANGLES[Math.max(0, i)], r, along)); return new Vector3(x, JACK.top, z); };
 const inHundred = (n: number): number => Math.round(n * 100);
 const cardName = (card: number): string => (rankOf(card) === 0 ? 'an ace' : String(Math.min(10, rankOf(card) + 1)));
 
@@ -54,6 +58,7 @@ export class Blackjack implements Game {
   private dealer = new Dealer();
   private table: Table = emptyTable();
   private chairs: Seat[];
+  private gestures = new Gestures((p) => { const i = this.chairOf(p); return [onFelt(i, 0.955, -0.285), onFelt(i, 0.955, 0.285)]; });
   private told: { t: Table; advice: Advice | null } | null = null;
 
   constructor(private h: GameHouse, private keeping: () => boolean) {
@@ -63,9 +68,13 @@ export class Blackjack implements Game {
     this.view.onCard = () => h.sounds.noise('card', at, 0.5);
     this.view.onChips = () => h.sounds.noise('chips', at, 0.4);
     this.view.onSettled = () => this.say();
+    this.view.onGather = () => this.table.sides.forEach((s, i) => { if (s?.won) this.gesture(i, s.won > 0 ? 'rake' : null, 0.79, 0.17, JACK.ring, 0.03); });
   }
 
-  private get side(): number { const s = this.h.me().seat; return s ? this.chairs.indexOf(s) : -1; }
+  private chairOf(p: Player): number { return p.seat ? this.chairs.indexOf(p.seat) : -1; }
+  private gesture(i: number, what: Feat | null, r: number, along: number, to: number, aside = 0): void { const p = this.seated.find((q) => this.chairOf(q) === i); if (p && what) this.gestures.of(p).do(what, onFelt(i, r, along), onFelt(i, to, aside)); }
+  private get seated(): Player[] { const me = this.h.me(); return this.h.players.filter((p) => (p === me || p.present) && this.chairOf(p) >= 0); }
+  private get side(): number { return this.chairOf(this.h.me()); }
   get playing(): boolean { return this.side >= 0; }
 
   act(action: Action): boolean {
@@ -87,8 +96,8 @@ export class Blackjack implements Game {
   }
 
   shot(from: Vector3, at: Vector3): void {
-    const a = ANGLES[Math.max(0, this.side)], eye = inRoom(onTable(a, 1.3)), to = inRoom(onTable(a, 0.55));
-    from.set(eye.x, JACK.top + 0.8, eye.z); at.set(to.x, JACK.top, to.z);
+    const a = ANGLES[Math.max(0, this.side)], eye = inRoom(onTable(a, 1.3)), to = inRoom(onTable(a, 0.6));
+    from.set(eye.x, JACK.top + 0.87, eye.z); at.set(to.x, JACK.top, to.z);
   }
 
   sit(): void { this.hear(this.table); }
@@ -98,6 +107,15 @@ export class Blackjack implements Game {
 
   private deal(): void { this.hear(structuredClone(this.dealer.table)); this.h.session.showTable(this.table); }
   hear(t: Table): void {
+    const was = this.table;
+    t.sides.forEach((s, i) => {
+      const o = was.sides[i];
+      if (!s || !o) return;
+      const own = was.hand === t.hand && was.turn === i;
+      if ((s.ready && !o.ready) || (t.hand > was.hand && s.bet > 0 && !o.ready) || (own && s.bet > o.bet)) this.gesture(i, 'place', 0.79, 0.17, JACK.ring);
+      else if (own && s.cards.length > o.cards.length) this.gesture(i, 'tap', 0.79, 0.17, 0.77, 0.075);
+      else if (own && t.turn !== i) this.gesture(i, 'wave', 0.72, 0, 0.72, 0.1);
+    });
     this.table = t;
     this.view.mine = this.side;
     this.view.show(t);
@@ -118,6 +136,7 @@ export class Blackjack implements Game {
       if (this.dealer.seat(on)) this.deal();
       if (this.dealer.tick(dt)) this.deal();
     }
+    this.gestures.update(dt, this.seated);
     this.view.update(dt);
   }
 }

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { advise, bedAt, emptyMatch, FAR, finish, FINE, IDLE, FETCHED, isDart, isMatch, longOf, Marker, mayOrder, middleOf, mustFetch, shortOf, visit, worth, type Bed, type Match } from '../src/play/legs';
+import { CALM, swayAt, tellDarts, unsteady } from '../src/play/darts';
+import { RINGS, SECTORS } from '../src/world/props/dartboard';
+
+const bed = (says: string): Bed => (says === 'Bull' ? { n: 25, times: 2 } : says === '25' ? { n: 25, times: 1 } : says === '0' ? { n: 0, times: 0 } : /^[DT]/.test(says) ? { n: Number(says.slice(1)), times: says[0] === 'D' ? 2 : 3 } : { n: Number(says), times: 1 });
+const spot = (says: string): [number, number] => { if (says === '0') return [2000, 0]; const { x, y } = middleOf(bed(says)); return [Math.round(x * FINE), Math.round(y * FINE)]; };
+const throws = (k: Marker, who: number, ...beds: string[]): void => { for (const b of beds) expect(k.order(who, 'throw', ...spot(b)), b).toBe(true); };
+const alone = (from: 301 | 501 = 501, left?: number): Marker => { const k = new Marker(); k.order(4, 'join'); if (from === 301) k.order(4, 'swap'); if (left !== undefined) { k.match.sides[0]!.left = left; k.match.start = left; k.match.thrown = 9; } return k; };
+const two = (): Marker => { const k = alone(); k.order(7, 'join'); return k; };
+
+describe('the board', () => {
+  it('counts what a dart lands in, by the real rings and the real order of the numbers', () => {
+    expect([bedAt(0, 0), bedAt(0, 0.0064), bedAt(0, 0.0159), bedAt(0, 0.0161), bedAt(0, 0.098), bedAt(0, 0.1), bedAt(0, 0.108), bedAt(0, 0.163), bedAt(0, 0.171)].map(shortOf)).toEqual(['Bull', '25', '25', '20', '20', 'T20', '20', 'D20', '0']);
+    expect([bedAt(0.13, 0), bedAt(-0.13, 0), bedAt(0, -0.13), bedAt(0.04, 0.12), bedAt(-0.04, 0.12)].map((b) => b.n)).toEqual([6, 11, 3, 1, 5]);
+  });
+  it('has a middle for every bed that lies in that bed', () => { for (const n of [...SECTORS, 25]) for (const times of [1, 2, 3] as const) if (n !== 25 || times < 3) { const m = middleOf({ n, times }); expect(bedAt(m.x, m.y)).toEqual({ n, times }); } expect(Math.hypot(...Object.values(middleOf(bed('T7'))) as [number, number])).toBeCloseTo((RINGS.treble[0] + RINGS.treble[1]) / 2); });
+  it('is spoken of in words', () => { expect(['Bull', '25', 'T20', 'D7', '3', '0'].map((s) => longOf(bed(s)))).toEqual(['the bull', 'the ring round the bull', 'treble 20', 'double 7', '3', 'nothing']); });
+});
+
+describe('the way out', () => {
+  it('ends in a double, adds up, and is known for everything that can be finished', () => {
+    const never = [169, 168, 166, 165, 163, 162, 159];
+    for (let left = 2; left <= 170; left++) {
+      const way = finish(left, 3);
+      if (never.includes(left)) { expect(way, `${left}`).toBeNull(); continue; }
+      expect(way!.reduce((s, b) => s + worth(b), 0)).toBe(left); expect(way!.at(-1)!.times).toBe(2); expect(way!.length).toBeLessThanOrEqual(3);
+    }
+    expect([finish(1, 3), finish(171, 3), finish(180, 3), finish(3, 1), finish(100, 1), finish(40, 0)]).toEqual([null, null, null, null, null, null]);
+  });
+  it('is the one people take', () => { const way = (n: number, d = 3): string => finish(n, d)!.map(shortOf).join(' '); expect([way(170), way(40), way(32), way(50, 1), way(60), way(36), way(100)]).toEqual(['T20 T20 Bull', 'D20', 'D16', 'Bull', '20 D20', 'D18', 'T20 D20']); });
+  it('is treble twenty until then, and otherwise leaves a double for the next visit', () => {
+    expect(advise(501, 3)).toEqual({ at: bed('T20'), way: null }); expect(advise(40, 1).at).toEqual(bed('D20')); expect(advise(5, 1)).toEqual({ at: bed('1'), way: null }); expect(advise(33, 1).way).toBeNull(); expect(worth(advise(33, 1).at)).toBe(1); expect(advise(170, 2).way).toBeNull();
+  });
+});
+
+describe('a leg of darts', () => {
+  it('counts down three darts at a time, and waits for them to be fetched', () => {
+    const k = alone(); throws(k, 4, 'T20', '5'); expect(visit(k.match)).toBe(65); expect(k.order(4, 'fetch')).toBe(false); throws(k, 4, '0'); expect(k.match.sides[0]).toEqual({ who: 4, left: 436, legs: 0, last: 65 }); expect(mustFetch(k.match)).toBe(true); expect(k.order(4, 'throw', 0, 0)).toBe(false);
+    expect(k.match.best).toEqual({ who: 4, score: 65 }); expect(k.order(4, 'fetch')).toBe(true); expect([k.match.darts, k.match.start, k.match.serial, k.match.turn]).toEqual([[], 436, 3, 0]); throws(k, 4, '1', '1', '1'); expect(k.match.best!.score).toBe(65);
+  });
+  it('is won only by a double, and counts for nothing when it goes too far', () => {
+    for (const [left, beds, ends, after] of [[40, ['D20'], 'won', 0], [50, ['Bull'], 'won', 0], [20, ['20'], 'bust', 20], [21, ['20'], 'bust', 21], [10, ['5', '6'], 'bust', 10], [32, ['16', 'D8'], 'won', 0], [22, ['20'], null, 2]] as const) {
+      const k = alone(501, left); throws(k, 4, ...beds); expect([k.match.ends, k.match.sides[0]!.left], `${left}`).toEqual([ends, after]); expect(k.match.sides[0]!.legs).toBe(ends === 'won' ? 1 : 0);
+    }
+    const k = alone(501, 40); throws(k, 4, 'D20'); k.order(4, 'fetch'); expect(k.match).toMatchObject({ ends: null, thrown: 0, start: 501, sides: [{ left: 501, legs: 1 }, null] });
+  });
+  it('is 501 or 301, chosen before the first dart', () => { const k = alone(301); expect(k.match.sides[0]!.left).toBe(301); throws(k, 4, '1'); expect(k.order(4, 'swap')).toBe(false); });
+  it('goes from one to the other, and whoever did not start starts the next', () => {
+    const k = two(); expect(k.match.sides.map((s) => s!.who)).toEqual([4, 7]); expect(k.order(7, 'throw', 0, 0)).toBe(false); throws(k, 4, '1', '1', '1'); expect(k.order(7, 'fetch')).toBe(false); k.order(4, 'fetch'); expect(k.match.turn).toBe(1); throws(k, 7, 'T20', 'T20', 'T20'); k.order(7, 'fetch');
+    expect([k.match.turn, k.match.start]).toEqual([0, 498]); k.match.sides[0]!.left = k.match.start = 2; throws(k, 4, 'D1'); k.order(4, 'fetch'); expect(k.match.turn).toBe(1); expect(k.match.sides.map((s) => [s!.left, s!.legs])).toEqual([[501, 1], [501, 0]]);
+  });
+  it('starts afresh when a second one steps up, has no room for a third, and goes on when one leaves', () => {
+    const k = alone(); throws(k, 4, 'T20'); k.order(7, 'join'); expect(k.match).toMatchObject({ thrown: 0, darts: [], turn: 0, sides: [{ left: 501 }, { left: 501 }] }); expect(k.order(9, 'join')).toBe(false); expect(k.order(4, 'join')).toBe(false);
+    throws(k, 4, '20'); k.order(4, 'leave'); expect(k.match).toMatchObject({ turn: 1, darts: [], start: 501 }); throws(k, 7, '20', '20', '20'); k.order(7, 'fetch'); expect(k.match.turn).toBe(1); expect(k.keep(() => false)).toBe(true); expect(k.match).toMatchObject({ sides: [null, null], darts: [], best: { score: 60 } }); expect(k.keep(() => false)).toBe(false);
+  });
+  it('does not wait for ever in company, and does alone', () => {
+    const k = two(); expect(k.tick(IDLE - 1)).toBe(false); expect(k.tick(2)).toBe(true); expect(k.match.turn).toBe(1); throws(k, 7, '1', '1', '1'); expect(k.tick(FETCHED - 1)).toBe(false); expect(k.tick(2)).toBe(true); expect(k.match).toMatchObject({ turn: 0, darts: [] });
+    k.order(4, 'leave'); expect(k.tick(1000)).toBe(false);
+  });
+  it('goes on with another host where it was', () => { const a = two(); throws(a, 4, 'T20'); const b = new Marker(); b.adopt(a.match); throws(b, 4, 'T19'); expect(b.match.sides[0]!.left).toBe(501 - 117); expect(a.match.darts).toHaveLength(1); });
+  it('is believed only when it can be', () => {
+    const k = two(); throws(k, 4, 'T20', '0'); const good = (): Match => structuredClone(k.match); expect(isMatch(JSON.parse(JSON.stringify(good())))).toBe(true); expect(isMatch(emptyMatch())).toBe(true);
+    for (const bad of [null, {}, { ...good(), from: 401 }, { ...good(), turn: 2 }, { ...good(), sides: [null, good().sides[1]] }, { ...good(), sides: [null] }, { ...good(), darts: [{ x: 1e6, y: 0 }] }, { ...good(), darts: Array(4).fill({ x: 0, y: 0 }) }, { ...good(), ends: 'tie' }, { ...good(), best: { who: 1, score: 181 } }, { ...good(), start: -1 }]) expect(isMatch(bad)).toBe(false);
+    expect([isDart({ x: 0.5, y: 0 }), isDart({ x: FAR.x * FINE, y: 0 }), isDart({ x: 0, y: FAR.y * FINE + 1 })]).toEqual([false, true, false]);
+  });
+});
+
+describe('the arm', () => {
+  it('steadies when held, tires when held too long, and never sways further than that', () => {
+    expect(unsteady(1.5)).toBeLessThan(unsteady(-1) / 3); expect(unsteady(6)).toBeGreaterThan(unsteady(-1)); let most = 0; for (let t = 0; t < 60; t += 0.05) { const s = swayAt(t, 0.01); most = Math.max(most, Math.abs(s.x), Math.abs(s.y)); } expect(most).toBeLessThanOrEqual(0.01); expect(most).toBeGreaterThan(0.008); expect(CALM.near).toBeGreaterThan(CALM.far);
+  });
+});
+
+describe('the slate', () => {
+  const says = (k: Marker, who = 4, hint = true): ReturnType<typeof tellDarts> => tellDarts(k.match, who, hint, (i) => ({ 4: 'Fox', 7: 'Owl' })[i] ?? 'Cat', (a) => ({ interact: 'E', use: 'R', view: 'V', jump: 'Space', forward: 'W', left: 'A', back: 'S', right: 'D' })[a as string]!);
+  it('invites whoever passes while nobody plays, and shows them the game when somebody does', () => { expect(says(new Marker())).toMatchObject({ head: 'Darts', visit: 'Stand at the brass line', sides: [] }); expect(says(alone(), 9).keys).toHaveLength(1); expect(says(two(), 9).keys).toEqual([]); expect(says(two(), 9).sides.map((s) => s.name)).toEqual(['Fox', 'Owl']); });
+  it('says what to aim for and how to finish, unless they would rather not know', () => {
+    expect(says(alone()).advice).toBe('Aim for treble 20'); expect(says(alone(501, 170)).advice).toBe('To finish:  T20  T20  Bull'); expect(says(alone(), 4, false).advice).toBe(''); expect(says(alone(), 4, false).keys.map((k) => k.says)).toContain('Show the advice');
+    const k = alone(501, 100); throws(k, 4, 'T20'); expect(says(k).visit).toBe('T20'); expect(says(k).advice).toBe('To finish:  D20'); expect(says(k).sides[0]).toMatchObject({ name: 'You', left: '40', on: true });
+  });
+  it('explains a bust, and says who won', () => {
+    for (const [left, beds, why] of [[20, ['20'], 'no double'], [21, ['20'], '1 left has no double'], [10, ['20'], '10 too many']] as const) { const k = alone(501, left); throws(k, 4, ...beds); expect(says(k).news).toContain('Bust'); expect(says(k).news).toContain(why); expect(says(k).news).toContain(`Back to ${left}`); }
+    const k = two(); k.match.sides[0]!.left = k.match.start = 2; throws(k, 4, 'D1'); expect(says(k).news).toBe('Finished. The leg is yours'); expect(says(k, 7).news).toBe('Fox takes the leg');
+  });
+  it('names the keys that work now', () => {
+    const k = two(), lit = (who: number): string[] => says(k, who).keys.filter((x) => x.lit).map((x) => x.keys); expect(lit(4)).toEqual(['E', 'Mouse', 'V', 'R']); expect(lit(7)).toEqual(['V', 'R']); expect(says(k, 7).news).toBe('Fox throws'); throws(k, 4, 'T20', 'T20', 'T20'); expect(says(k).news).toBe('One hundred and eighty!'); expect(says(k).keys[0].says).toBe('Fetch the darts'); expect(says(k).foot).toBe('Best three darts tonight: 180, you'); expect(mayOrder(k.match, 4, 'fetch')).toBe(true);
+  });
+});

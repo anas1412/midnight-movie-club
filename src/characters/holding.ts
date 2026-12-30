@@ -46,7 +46,7 @@ export class Holder {
   private weight = 0;
   private g = nothing();
   private t = 0;
-  private reach: Reach;
+  readonly reach: Reach;
   private mouth: Vector3;
   private item: Object3D | null = null;
   private glass: Glass | null = null;

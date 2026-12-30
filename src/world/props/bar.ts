@@ -125,8 +125,8 @@ export function bar(mats: Materials, size: BarSize = BAR, mirror?: Material): Pr
   return { object: g, boxes: [{ x: 0, z: D / 2 - 0.02, w: W, d: D + 0.04, h: H }], seats: [] };
 }
 
-export function stool(mats: Materials): Prop {
-  const g = new Group(), hide = mats.leather(PALETTE.oxblood), brass = mats.brass, SEAT = 0.72;
+export function stool(mats: Materials, SEAT = 0.72): Prop {
+  const g = new Group(), hide = mats.leather(PALETTE.oxblood), brass = mats.brass;
   add(g, turned([[0, 0], [0.17, 0], [0.176, 0.006], [0.17, 0.014], [0.09, 0.026], [0.04, 0.045], [0.026, 0.075], [0.022, 0.1], [0.022, 0.3], [0.03, 0.31], [0.03, 0.33], [0.019, 0.34], [0.019, SEAT - 0.12], [0.05, SEAT - 0.09], [0.1, SEAT - 0.08], [0, SEAT - 0.08]], 28), brass);
   add(g, new TorusGeometry(0.135, 0.009, 8, 36).rotateX(Math.PI / 2), brass, { y: 0.29 });
   for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.6; add(g, new CylinderGeometry(0.006, 0.006, 0.13, 6).rotateZ(Math.PI / 2), brass, { x: Math.cos(a) * 0.075, y: 0.3, z: -Math.sin(a) * 0.075, ry: a, cast: false }); }

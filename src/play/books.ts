@@ -168,6 +168,31 @@ export const BOOKS: readonly Book[] = [
       'They belong to the house and cost nothing. You start with 100, and get another 100 when you run out.',
     ],
   },
+  {
+    title: 'How to Play Darts', about: 'What to aim at, and how to stop', color: 0x2a3f5e,
+    text: [
+      '# The idea',
+      'Start at 501 and throw your way down to exactly nothing. The last dart has to land in a double. Three darts are one visit to the board, and then it is the other one\u2019s turn.',
+      'Two can play, or you can practise alone. Before the first dart of a leg, [KeyR] makes it 301, which is shorter.',
+      '# Throwing',
+      'Stand at the brass line and press [KeyE]. The mouse moves the small ring of light, or use [KeyW], [KeyA], [KeyS] and [KeyD]. The dart lands exactly where the ring is when you let go. Nothing else decides.',
+      'Your hand sways. Hold [KeyE], or the left mouse button, and it steadies. After about two seconds the arm tires and it gets worse again, so do not wait too long.',
+      'When three darts are in the board, [KeyE] walks up and fetches them. The space bar takes you away from the line.',
+      '# The board',
+      'The number at the edge is what the slice is worth. The narrow ring at the rim counts double, the narrow ring halfway in counts treble. The red middle is 50 and counts as a double. The green ring round it is 25.',
+      'The most one dart can do is treble 20, which is 60. Three of those are 180, and there is nothing better.',
+      '# Going bust',
+      'Go below nothing, leave exactly 1, or reach nothing without a double, and the whole visit counts for nothing. You are back at what you had before it.',
+      'Leaving 1 is no good because the smallest double is 2.',
+      '# The advice',
+      'The bed that glows is a good one to aim for now. From 170 down the slate writes how to finish, dart by dart: T is treble, D is double, a bare number is a single. [KeyV] wipes the advice off.',
+      'Even numbers are your friends. From 32, a missed double 16 that lands in the single 16 leaves double 8, and that leaves double 4.',
+      '# Manners',
+      'The other player waits beside the line. If somebody falls asleep there, their turn passes after a minute, and their darts are fetched for them after half of one. Whoever did not start the last leg starts the next.',
+      'No chips here, and no coins. Only the slate remembers, and only for tonight.',
+    ],
+  },
 ];
+export const DARTS_RULES = BOOKS.findIndex((b) => b.title === 'How to Play Darts');
 export const ROULETTE = BOOKS.findIndex((b) => b.title === 'How to Play Roulette');
 export const BLACKJACK = BOOKS.findIndex((b) => b.title === 'How to Play Blackjack');
