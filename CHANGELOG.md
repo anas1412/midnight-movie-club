@@ -33,6 +33,7 @@ Everyone in a room has to refresh the page after this update.
 - A shop hidden under the hall stairs, behind carved panelling with a pawnbroker's sign above it and a line of light at the floor. Push the panel with three brass balls: it clicks, swings open and lets the light out. The spider behind the counter hands you her ledger, a catalogue with a picture and a price for everything she sells: four whole outfits, and hats, clothes, gloves, shoes and accessories one by one. Leaf through it by kind, by colour, by what you can afford or by what is already yours. Anybody may try things on. What you buy is yours on every guest, and waits for you at the mirror.
 
 ### Changed
+- Darts is hard now. The hand swings wider and never quite stops, a dart let go too soon drops, a moving hand carries the dart along, and the arm tires after a second and a half. There is still no luck: the dart lands where the ring was.
 - Capes are cloth now. They sway as you walk, stream out behind you on a run, flare when you turn or dance, and swing to rest about a second after you stop. It goes for the officer's cape and the Phantom's, on everybody. Far away they move a little more simply, so a full room stays quick.
 - The cupboard door beside the front door is gone, and the hall clock stands where the panelling ends.
 - The card table by the front window has moved out for an armchair, a lamp and some books. Cards now come out of a shoe one by one, chips slide across the felt, and the house turns its hidden card slowly. Nothing about the game is written over the picture any more.

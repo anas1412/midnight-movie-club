@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { advise, bedAt, emptyMatch, FAR, finish, FINE, IDLE, FETCHED, isDart, isMatch, longOf, Marker, mayOrder, middleOf, mustFetch, shortOf, visit, worth, type Bed, type Match } from '../src/play/legs';
 import { isMessage } from '../src/net/protocol';
-import { CALM, swayAt, tellDarts, unsteady } from '../src/play/darts';
+import { CALM, sagging, swayAt, tellDarts, unsteady } from '../src/play/darts';
 import { RINGS, SECTORS } from '../src/world/props/dartboard';
 
 const bed = (says: string): Bed => (says === 'Bull' ? { n: 25, times: 2 } : says === '25' ? { n: 25, times: 1 } : says === '0' ? { n: 0, times: 0 } : /^[DT]/.test(says) ? { n: Number(says.slice(1)), times: says[0] === 'D' ? 2 : 3 } : { n: Number(says), times: 1 });
@@ -77,8 +77,14 @@ describe('what is sent about the darts', () => {
 
 describe('the arm', () => {
   it('steadies when held, tires when held too long, and never sways further than that', () => {
-    expect(unsteady(1.5)).toBeLessThan(unsteady(-1) / 3); expect(unsteady(6)).toBeGreaterThan(unsteady(-1)); let most = 0; for (let t = 0; t < 60; t += 0.05) { const s = swayAt(t, 0.01); most = Math.max(most, Math.abs(s.x), Math.abs(s.y)); } expect(most).toBeLessThanOrEqual(0.01); expect(most).toBeGreaterThan(0.008); expect(CALM.near).toBeGreaterThan(CALM.far);
+    expect(unsteady(1.2)).toBeLessThan(unsteady(-1) / 2); expect(unsteady(6)).toBeGreaterThan(unsteady(-1)); let most = 0; for (let t = 0; t < 60; t += 0.05) { const s = swayAt(t, 0.01); most = Math.max(most, Math.abs(s.x), Math.abs(s.y)); } expect(most).toBeLessThanOrEqual(0.01); expect(most).toBeGreaterThan(0.008); expect(CALM.near).toBeGreaterThan(CALM.far);
   });
+  it('is never still enough to do the aiming: at its calmest it swings far past a treble, and it is back in the same place soon', () => {
+    const bed = RINGS.treble[1] - RINGS.treble[0]; let inside = 0, visits = 0, was = false;
+    for (let t = 0; t < 600; t += 0.01) { const { x, y } = swayAt(t, unsteady(1)), on = Math.hypot(x, y) < bed; if (on) inside++; if (on && !was) visits++; was = on; }
+    expect(inside / 60_000).toBeLessThan(0.15); expect(visits).toBeGreaterThan(100);
+  });
+  it('drops the dart of whoever lets go too soon', () => { expect(sagging(0.1)).toBeGreaterThan(0.05); expect(sagging(0.8)).toBe(0); expect(sagging(-1)).toBe(0); });
 });
 
 describe('the slate', () => {

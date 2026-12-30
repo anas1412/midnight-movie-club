@@ -408,6 +408,10 @@ describe('the dartboard', () => {
     h.heldKeys.add('interact'); h.act('interact'); h.go(0.6); expect(oche.made.aim!.steady).toBe(1); expect(beds(h)).toBe(0); expect(h.p.zoom).toBeGreaterThan(CALM.far + 0.5); const { x, y } = oche.made.aim!; h.heldKeys.clear(); h.go(0.05); expect(beds(h)).toBe(1);
     const [d] = last(h).darts; expect(Math.hypot(d.x / 1e4 - x, d.y / 1e4 - y)).toBeLessThan(0.004); expect(d.y / 1e4).toBeGreaterThan(0.05); expect(oche.made.flew).toEqual([[0, d.x, d.y]]); expect(h.noises).toContain('whoosh');
   });
+  it('carries the dart along with a hand that has not stopped moving', () => {
+    const at = (move: number): number => { const x = house(); step(x); x.heldKeys.add('interact'); x.act('interact'); x.go(1); x.p.look(move, 0); x.go(0.05); x.heldKeys.clear(); x.go(0.05); return last(x).darts[0].x / 1e4; };
+    const still = at(0), moved = at(60) - still, far = (60 * 0.0011) / (CALM.near / CALM.far); expect(moved).toBeGreaterThan(far * 1.1);
+  });
   it('aims with the keys as well, and throws with the mouse button too', () => {
     step(h); h.heldKeys.add('left'); h.go(1); h.heldKeys.clear(); h.go(0.05); expect(oche.made.aim!.x).toBeLessThan(-0.1); const c = (h.p as unknown as { h: { canvas: unknown } }).h.canvas; h.p.place3d(new PerspectiveCamera(), 0.05);
     for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'mouse' }); h.go(0.5); expect(beds(h)).toBe(0); for (const f of h.page.get('pointerup')!) f({}); h.go(0.1); expect(beds(h)).toBe(1); for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'touch' }); h.go(0.5); expect(oche.made.aim!.steady).toBe(0);

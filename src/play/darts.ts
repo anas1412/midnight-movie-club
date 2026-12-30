@@ -11,13 +11,14 @@ import { advise, bedOf, emptyMatch, FAR, FINE, longOf, Marker, mayOrder, mustFet
 
 export const LINE = { x: DARTS.x, z: GAMES.z1 - DARTS.throw - 0.12 }, ASIDE = { x: 2.3, z: LINE.z - 0.76 }, BEFORE = { x: DARTS.x + 0.12, z: GAMES.z1 - 0.72 };
 export const BESIDE_BOARD = 3.4;
-const KNOCK = 1.5, PULLS = 0.8, LOOSE = 0.028, TIGHT = 0.0065, SPENT = 0.042;
+const KNOCK = 1.5, PULLS = 0.8, LOOSE = 0.055, TIGHT = 0.027, SPENT = 0.09, SAG = 0.08, CARRY = 0.05;
 export const CALM = { far: 1.5, near: 2.7, watching: 1 };
 const MOUSE = 0.0011, KEYS = 0.16, { sin } = Math;
 const WAYS = { left: [-1, 0], right: [1, 0], forward: [0, 1], back: [0, -1] } as const;
 
-export const unsteady = (held: number): number => (held <= 0 ? LOOSE : lerp(lerp(LOOSE, TIGHT, smoothstep(0, 0.6, held)), SPENT, smoothstep(2.4, 5.5, held)));
-export const swayAt = (t: number, much: number): { x: number; y: number } => ({ x: much * (0.7 * sin(t * 1.9) + 0.3 * sin(t * 4.3 + 1)), y: much * (0.7 * sin(t * 2.3 + 2) + 0.3 * sin(t * 3.7)) });
+export const unsteady = (held: number): number => (held <= 0 ? LOOSE : lerp(lerp(LOOSE, TIGHT, smoothstep(0, 0.7, held)), SPENT, smoothstep(1.5, 3.2, held)));
+export const sagging = (held: number): number => (held < 0 ? 0 : SAG * (1 - smoothstep(0, 0.7, held)));
+export const swayAt = (t: number, much: number): { x: number; y: number } => ({ x: much * (0.66 * sin(t * 2.1) + 0.28 * sin(t * 4.7 + 1) + 0.06 * sin(t * 9.1)), y: much * (0.66 * sin(t * 2.5 + 2) + 0.28 * sin(t * 4.1) + 0.06 * sin(t * 8.3 + 1)) });
 
 export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number) => string, key: (a: Action) => string): Chalked {
   const at = seatOf(m, who), now = m.sides[m.turn], mine = at >= 0 && at === m.turn, over = mustFetch(m), beds = m.darts.map(bedOf), won = m.ends === 'won', left = 3 - m.darts.length;
@@ -54,6 +55,9 @@ export class Darts implements Game {
   private at: 'line' | 'aside' | 'board' | null = null;
   private pull = 0;
   private aimed = { x: 0, y: 0 };
+  private was = { x: 0, y: 0 };
+  private pace = { x: 0, y: 0 };
+  private ring: Dart = { x: 0, y: 0 };
   private clock = 0;
   private held = -1;
   private pressed = false;
@@ -114,10 +118,14 @@ export class Darts implements Game {
   }
   private lands(): Dart {
     const s = swayAt(this.clock, unsteady(this.held)), whole = (v: number, most: number): number => Math.round(clamp(v, -most, most) * FINE);
-    return { x: whole(this.aimed.x + s.x, FAR.x), y: whole(this.aimed.y + s.y, FAR.y) };
+    return { x: whole(this.aimed.x + s.x + this.pace.x * CARRY, FAR.x), y: whole(this.aimed.y + s.y + this.pace.y * CARRY - sagging(this.held), FAR.y) };
+  }
+  private follow(dt: number): void {
+    const k = damp(14, dt);
+    for (const a of ['x', 'y'] as const) { this.pace[a] += ((this.aimed[a] - this.was[a]) / Math.max(dt, 1e-3) - this.pace[a]) * k; this.was[a] = this.aimed[a]; }
   }
   private toss(): void {
-    const d = this.lands();
+    const d = this.ring;
     this.held = -1; this.waits = KNOCK; this.flew++;
     this.launch(this.h.me(), this.match.turn, d);
     this.ask('throw', d.x, d.y);
@@ -201,7 +209,8 @@ export class Darts implements Game {
       const way = (Object.keys(WAYS) as (keyof typeof WAYS)[]).filter((a) => this.h.held(a)), k = (KEYS * dt) / (this.zoom / CALM.far) ** 1.4;
       for (const a of way) this.move(WAYS[a][0] * k, WAYS[a][1] * k);
     }
-    const { ready } = this, now = this.match.sides[this.match.turn], d = this.lands();
+    this.follow(dt);
+    const { ready } = this, now = this.match.sides[this.match.turn], d = this.ring = this.lands();
     this.view.aim = ready ? { x: d.x / FINE, y: d.y / FINE, steady: this.held >= 0 ? 1 : 0 } : null;
     this.view.target = ready && this.hint && now ? advise(now.left, 3 - this.match.darts.length).at : null;
   }
