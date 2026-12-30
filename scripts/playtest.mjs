@@ -12,7 +12,7 @@ const browser = await openBrowser(soft ? ['--use-angle=swiftshader', '--enable-u
 const send = await talkTo((await browser.tabs())[0], (m) => {
   if (m.method === 'Runtime.exceptionThrown') wrong.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') wrong.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
-  if (m.method === 'Network.responseReceived' && m.params.response.url.startsWith(url) && m.params.response.status >= 400) wrong.push(`${m.params.response.status} ${m.params.response.url}`);
+  if (m.method === 'Network.responseReceived' && m.params.response.url.startsWith(url) && m.params.response.status >= 400 && !m.params.response.url.endsWith('/api/coins')) wrong.push(`${m.params.response.status} ${m.params.response.url}`);
 });
 const ask = async (expression) => {
   const r = await send('Runtime.evaluate', { expression: `(() => { const g = window.game; return (${expression}); })()`, awaitPromise: true, returnByValue: true });
@@ -84,9 +84,10 @@ if (doors && await arrive()) {
   await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
   await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
   await step('E sits down at the blackjack table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 1.8, b.z + 9.7) < Math.hypot(a.x + 1.8, a.z + 9.7) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay');
+  await step('the house lends them chips, for there is no cashier here', nothing, "g.pastimes.jack.table.pays === 'house' && !g.pastimes.jack.view.settling");
   await step('E puts their chips on the ring and the cards come out', () => press('KeyE'), 'g.pastimes.jack.table.hand === 1 && g.pastimes.jack.table.house.length >= 2 && !g.pastimes.jack.view.settling');
   await step('S gets up from it', () => press('KeyS'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
-  await step('E sits down at the roulette table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x - 1.68, b.z + 9.84) < Math.hypot(a.x - 1.68, a.z + 9.84) ? b : a)); g.player.standAt(s.stand.x, s.stand.z, 0); g.view.yaw = Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay && g.pastimes.roulette.wheel.sides[0] !== null');
+  await step('E sits down at the roulette table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x - 1.68, b.z + 9.84) < Math.hypot(a.x - 1.68, a.z + 9.84) ? b : a)); g.player.standAt(s.stand.x, s.stand.z, 0); g.view.yaw = Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay && g.pastimes.roulette.wheel.sides[0] !== null && g.pastimes.roulette.wheel.pays === \'house\'');
   await step('E puts a chip on seventeen and R turns the wheel', async () => { await press('KeyE'); await press('KeyR'); }, 'g.pastimes.roulette.wheel.spin === 1');
   await step('the ball falls and the board on the wall keeps the number', () => {}, 'g.pastimes.roulette.wheel.last.length === 1 && !g.pastimes.roulette.wheel.rolling', 60);
   await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
