@@ -97,7 +97,7 @@ if (doors && await arrive()) {
     await step('S gets up from it', () => press('KeyS'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
     await step('E sits down at the roulette table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x - 1.68, b.z + 9.84) < Math.hypot(a.x - 1.68, a.z + 9.84) ? b : a)); g.player.standAt(s.stand.x, s.stand.z, 0); g.view.yaw = Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay && g.pastimes.roulette.wheel.sides[0] !== null && g.pastimes.roulette.wheel.pays === \'house\'');
     await step('E puts a chip on seventeen and R turns the wheel', async () => { await press('KeyE'); await press('KeyR'); }, 'g.pastimes.roulette.wheel.spin === 1');
-    await longStep('the ball falls and the board on the wall keeps the number', () => {}, 'g.pastimes.roulette.wheel.last.length === 1 && !g.pastimes.roulette.wheel.rolling', 60);
+    await longStep('the ball falls and the board on the wall keeps the number', () => {}, 'g.pastimes.roulette.wheel.last.length === 1 && !g.pastimes.roulette.wheel.rolling', 90);
     await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
     await stand(3.5, -7, Math.PI);
     await step('E steps up to the dartboard', () => press('KeyE'), 'g.pastimes.darts.view.aim !== null && !g.player.underWay', 20);

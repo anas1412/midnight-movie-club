@@ -1,11 +1,16 @@
 import { seeded } from '../core/math';
 
-export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop' | 'chips' | 'roll' | 'bell' | 'thud' | 'whoosh' | 'chalk' | 'latch' | 'creak' | 'piece' | 'reels';
-export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop', 'chips', 'roll', 'bell', 'thud', 'whoosh', 'chalk', 'latch', 'creak', 'piece', 'reels'];
+export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop' | 'chips' | 'rim' | 'fret' | 'diamond' | 'bell' | 'thud' | 'whoosh' | 'chalk' | 'latch' | 'creak' | 'piece' | 'reels';
+export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop', 'chips', 'rim', 'fret', 'diamond', 'bell', 'thud', 'whoosh', 'chalk', 'latch', 'creak', 'piece', 'reels'];
 
-const { sin, exp, PI, max, min, abs } = Math;
+const { sin, exp, PI, max, min, abs, sqrt } = Math;
+export function endless(data: Float32Array<ArrayBuffer>, over: number): Float32Array<ArrayBuffer> {
+  const n = data.length - over, out = data.slice(0, n);
+  for (let i = 0; i < over; i++) out[i] = data[i] * sqrt(i / over) + data[n + i] * sqrt(1 - i / over);
+  return out;
+}
 export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
-  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09, steam: 1.6, crunch: 0.4, pop: 1.3, chips: 0.5, roll: 8.3, bell: 1.8, thud: 0.3, whoosh: 0.3, chalk: 0.55, latch: 0.3, creak: 1.6, piece: 0.22, reels: 3.1 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
+  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09, steam: 1.6, crunch: 0.4, pop: 1.3, chips: 0.5, rim: 2.6, fret: 0.12, diamond: 0.5, bell: 1.8, thud: 0.3, whoosh: 0.3, chalk: 0.55, latch: 0.3, creak: 1.6, piece: 0.22, reels: 3.1 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
   const ring = (from: number, f: number, loud: number, dies: number): void => {
     for (let i = Math.floor(from * rate); i < n; i++) { const t = i / rate - from, a = loud * exp(-dies * t); if (a < 0.0004) break; out[i] += a * sin(2 * PI * f * t); }
   };
@@ -39,10 +44,10 @@ export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
   else if (kind === 'creak') {
     for (let t = 0.02, k = 0; t < 1.45; k++) { const u = t / 1.5, l = sin(PI * u) ** 0.8 * (0.6 + 0.4 * r()); ring(t, 410 + 160 * u, l * 0.6, 150); ring(t, 930 + 240 * u, l * 0.5, 190); ring(t, 1720, l * 0.2, 260); t += 0.011 + 0.017 * (1 - sin(PI * u)) + r() * 0.004; }
     rush(180, 900, (t) => 0.12 * sin(PI * Math.min(1, t / 1.58)));
-  } else if (kind === 'roll') {
-    rush(260, 1500, (t) => 0.42 * Math.min(1, t * 5) * max(0, 1 - t / 6.6) ** 0.6 * (0.75 + 0.25 * sin(2 * PI * 2.4 * t * (1 - t / 18))));
-    for (let t = 5.75, gap = 0.3, l = 0.5; t < 8.1 && gap > 0.03; t += gap, gap *= 0.86, l *= 0.9) { ring(t, 1500 + r() * 900, l, 60); ring(t, 3900 + r() * 700, l * 0.5, 90); }
   }
+  else if (kind === 'rim') { rush(240, 1300, () => 0.55); rush(1800, 5200, () => 0.16); for (let t = 0; t < 2.6; t += 0.011 + r() * 0.03) ring(t, 700 + r() * 900, 0.05 + r() * 0.07, 210); }
+  else if (kind === 'fret') { for (const [f, l, d] of [[1720, 0.6, 95], [3180, 0.8, 120], [4930, 0.4, 170], [7400, 0.2, 260]]) ring(0, f, l, d); rush(900, 6000, (t) => 0.5 * exp(-t * 420)); }
+  else if (kind === 'diamond') { for (const [f, l, d] of [[2310, 0.4, 24], [3870, 0.5, 30], [6120, 0.3, 42], [820, 0.6, 85]]) ring(0, f, l, d); rush(900, 6000, (t) => 0.6 * exp(-t * 380)); }
   else rush(700, 4200, (t) => exp(-t * 60));
   let most = 1e-6;
   for (let i = 0; i < n; i++) { out[i] *= Math.min(1, (n - i) / (rate * 0.02)); most = max(most, abs(out[i])); }

@@ -58,6 +58,8 @@ export class Roulette implements Game {
   private read = 0;
   private holding = 0;
   private lean = 0;
+  private close = 0;
+  private held = false;
 
   constructor(private h: GameHouse, private keeping: () => boolean) {
     this.stools = h.seats.filter((s) => STOOLS.some(({ x, z }) => Math.hypot(s.x - x, s.z - z) < 0.1));
@@ -67,7 +69,9 @@ export class Roulette implements Game {
     const at = { x: WHEEL.x, y: WHEEL.top, z: WHEEL.z }, bowl = { ...at, x: WHEEL.x + WHEEL.bowl.x };
     this.view.edge = (who) => (h.players[who]?.x ?? WHEEL.x) - WHEEL.x;
     this.view.onChips = () => h.sounds.noise('chips', at, 0.35);
-    this.view.onBall = (what) => { if (what === 'roll') { h.sounds.noise('bell', at, 0.25); h.sounds.noise('roll', bowl, 0.6); } else h.sounds.noise('clink', bowl, 0.12); };
+    this.view.onBall = (what) => { if (what === 'roll') h.sounds.noise('bell', at, 0.25); };
+    this.view.onRun = (pace, p) => h.sounds.run('rim', { ...at, x: WHEEL.x + p.x, z: WHEEL.z + p.z }, 0.1 + pace * 0.05, 0.62 + pace * 0.045, pace > 0);
+    this.view.onHit = (what, hard) => h.sounds.noise(what === 'wood' ? 'piece' : what, bowl, (what === 'diamond' ? 0.3 : what === 'fret' ? 0.4 : 0.22) * Math.min(1, 0.2 + hard * 0.8));
     this.view.onSettled = () => this.say();
     this.view.onGather = () => { for (const s of this.wheel.sides) if (s?.won != null && s.won + staked(s.before) > 0) this.reach(s.who, 'rake', SPOTS[(s.before.find(([b]) => SPOTS[b].covers.includes(this.wheel.last[0])) ?? s.before[0])[0]]); };
   }
@@ -131,7 +135,7 @@ export class Roulette implements Game {
 
   shot(from: Vector3, at: Vector3): void {
     const k = this.lean, x = lerp(WHEEL.x + CLOTH.zero - CLOTH.column * 6, this.h.me().x, 0.25), wheel = WHEEL.x + WHEEL.bowl.x;
-    from.set(lerp(x, wheel - 0.12, k), WHEEL.top + lerp(0.94, 0.72, k), WHEEL.z + lerp(-0.8, -0.62, k));
+    from.set(lerp(x, wheel - 0.12, k), WHEEL.top + lerp(0.94, lerp(0.78, 0.58, this.close), k), WHEEL.z + lerp(-0.8, lerp(-0.62, -0.44, this.close), k));
     at.set(lerp(x, wheel - 0.02, k), WHEEL.top, WHEEL.z + lerp(0.01, -0.02, k));
   }
 
@@ -153,6 +157,8 @@ export class Roulette implements Game {
   private refresh(): void {
     if (this.paid !== this.coins.pays) { this.paid = this.coins.pays; this.read = 0; this.view.mint(this.paid === 'coins'); this.wheel = emptyWheel(); }
     const w = this.coins.on ? this.coins.state ?? emptyWheel() : this.base;
+    this.held = this.wheel.rolling && !w.rolling && w.spin === this.wheel.spin && this.view.falling;
+    if (this.held) return;
     for (const s of w.sides) {
       const o = s && !w.rolling && !this.wheel.rolling ? this.wheel.sides[sideOf(this.wheel, s.who)] : null;
       if (!s || !o) continue;
@@ -187,10 +193,12 @@ export class Roulette implements Game {
       if (this.read > 0 && (this.read -= dt) <= 0) this.say();
     }
     const { x, z, floor } = this.h.me();
-    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - WHEEL.x, z - WHEEL.z) < 7, this.there && sideOf(this.base, this.who) >= 0 ? this.who : -1, false);
+    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - WHEEL.x, z - WHEEL.z) < 7, this.there && sideOf(this.base, this.who) >= 0 ? this.who : -1, this.held);
     this.gestures.update(dt, this.wheel.sides.flatMap((s) => (s && this.near(s.who) ? [this.h.players[s.who]] : [])));
     this.lean += ((this.wheel.rolling ? 1 : 0) - this.lean) * damp(3, dt);
     this.lean = clamp(this.lean, 0, 1);
+    this.close += ((this.view.closing ? 1 : 0) - this.close) * damp(1.6, dt);
     this.view.update(dt);
+    if (this.held && !this.view.falling) this.refresh();
   }
 }

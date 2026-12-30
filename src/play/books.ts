@@ -165,6 +165,7 @@ export const BOOKS: readonly Book[] = [
       '# A spin',
       'Sit on a stool, or stand behind them if they are taken. [KeyW], [KeyA], [KeyS] and [KeyD] move the gold ring over the cloth, and the numbers it covers light up. [KeyE] puts down 10. [KeyX] takes 10 back. You can use the mouse too: click to bet, right click to take back.',
       '[KeyR] says you are ready. When everybody is, the wheel turns. In company the sand runs for 25 seconds after the first chip, and then it turns anyway.',
+      'The ball runs against the wheel, about ten times round. When it tires it rolls down, knocks against the brass diamonds and hops from pocket to pocket. Where it stays, wins.',
       'You can put up to 50 on one spin, all in one place or here and there. After a spin, [KeyR] puts the same bets down again. The space bar takes you away from the table.',
       '# Inside bets',
       'On a number: 35 to 1. On the line between two: 17 to 1. On the edge of a row of three: 11 to 1. Where four meet: 8 to 1. On the edge between two rows: 5 to 1, for six numbers.',

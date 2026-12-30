@@ -1,9 +1,11 @@
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three';
+import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
 import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, START, stepSpot, type Wheel } from '../src/play/wheel';
-import { ballAt, LANDS, payout, WheelView } from '../src/play/wheelview';
+import { BALL, BOWL, handed, pocketAt, seedOf, TAKES, thrown } from '../src/play/spin';
+import { endless, noise } from '../src/play/noises';
+import { LINGERS, payout, WheelView } from '../src/play/wheelview';
 import type { Materials } from '../src/render/materials/library';
 import { CLOTH, isRed, ORDER, WHEEL } from '../src/world/props/wheel-table';
 
@@ -109,21 +111,24 @@ describe('the wheel', () => {
   const made = (): { v: WheelView; rotor: Object3D; shown: number[]; heard: string[] } => { const rotor = new Object3D(), shown: number[] = [], heard: string[] = [], v = new WheelView(mats, rotor, { show: (n) => { shown.splice(0, 99, ...n); } }); v.onBall = (w) => { heard.push(w); }; return { v, rotor, shown, heard }; };
   const go = (v: WheelView, s: number): void => { for (let t = 0; t < s; t += 0.02) v.update(0.02); };
   const chips = (v: WheelView): Vector3[] => { const m = v.group.children.find((o) => o instanceof InstancedMesh && o.count !== 37) as InstancedMesh, at = new Matrix4(); return Array.from({ length: m.count }, (_, i) => { m.getMatrixAt(i, at); return new Vector3().setFromMatrixPosition(at); }); };
+  const down = (w: Wheel): number => thrown(seedOf(w.spin, w.number!, w.last), pocketOf(w.number!)).down;
+  const ballOn = (v: WheelView, rotor: Object3D): number => { const b = v.group.children.find((o) => o instanceof Mesh && o.geometry instanceof SphereGeometry)!; return ORDER[pocketAt(Math.atan2(b.position.x - WHEEL.bowl.x, -b.position.z) + rotor.rotation.y)]; };
   const near = (v: WheelView, spot: number, r = 0.012): number => chips(v).filter((p) => Math.hypot(p.x - SPOTS[spot].x, p.z - SPOTS[spot].z) < r).length;
 
-  it('carries the ball round the rim, down, and into the pocket of its number, however the rotor stands', () => {
-    for (const n of [0, 17, 26, 36]) for (const turned of [0, 1, 4]) {
-      const b = ballAt(LANDS, pocketOf(n), turned), a = Math.atan2(b.x - WHEEL.bowl.x, -b.z) + turned, slot = Math.round(((a / (Math.PI * 2)) * 37 + 74) % 37) % 37; expect(ORDER[slot]).toBe(n);
-      const early = ballAt(1, pocketOf(n), turned); expect(Math.hypot(early.x - WHEEL.bowl.x, early.z)).toBeCloseTo(0.372, 3); expect(early.y).toBeGreaterThan(b.y);
-    }
-    let was = ballAt(0, 5, 0); for (let t = 0.02; t <= LANDS; t += 0.02) { const b = ballAt(t, 5, 0); expect(Math.hypot(b.x - was.x, b.y - was.y, b.z - was.z), `${t}`).toBeLessThan(0.12); was = b; }
-  });
   it('shows chips on their bets, sweeps the losers, pays the winners, and remembers the number', () => {
     const { v, rotor, shown, heard } = made(), c = table(20, 0), tell = (): void => v.show(structuredClone(c.wheel)); v.who = 0; tell(); expect(chips(v)).toHaveLength(0); go(v, 0.1); const purse = chips(v).length; expect(purse).toBe(1);
     c.ask(0, 'put', on(20)); c.ask(0, 'put', on(20)); c.ask(0, 'put', on(1)); tell(); go(v, 1); expect([near(v, on(20)), near(v, on(1))]).toEqual([2, 1]); c.ask(0, 'take', on(20)); tell(); go(v, 1); expect(near(v, on(20))).toBe(1);
-    c.ask(0, 'ready'); tell(); expect(heard).toEqual(['roll']); expect(v.rolling).toBe(true); go(v, LANDS - 0.5); expect(heard).toEqual(['roll']); go(v, 0.6); expect(heard).toEqual(['roll', 'land']); expect(rotor.rotation.y).not.toBe(0);
-    c.tick(0.01); c.tick(ROLL); tell(); expect(shown).toEqual([20]); go(v, 1); expect([near(v, on(20)), near(v, on(1))]).toEqual([1, 0]); go(v, 1.2); expect(near(v, on(20), 0.04)).toBeGreaterThan(3);
+    c.ask(0, 'ready'); tell(); expect(heard).toEqual(['roll']); expect(v.rolling).toBe(true); go(v, down(c.wheel) - 0.5); expect(heard).toEqual(['roll']); expect(v.landed).toBe(false); go(v, 0.6); expect(heard).toEqual(['roll', 'land']); expect(v.falling).toBe(true); go(v, LINGERS); expect(v.falling).toBe(false); expect(rotor.rotation.y).not.toBe(0);
+    c.tick(0.01); c.tick(ROLL); tell(); expect(shown).toEqual([20]); expect(ballOn(v, rotor)).toBe(20); go(v, 1); expect([near(v, on(20)), near(v, on(1))]).toEqual([1, 0]); go(v, 1.2); expect(near(v, on(20), 0.04)).toBeGreaterThan(3);
     go(v, 4); expect(near(v, on(20), 0.04)).toBe(0); expect(chips(v)).toHaveLength(payout(c.wheel.sides[0]!.chips, 0).length);
+  });
+  it('keeps the ball in its pocket while the wheel runs on, and lays it elsewhere when another table is looked at', () => {
+    const { v, rotor } = made(), w = { ...emptyWheel(), spin: 3, number: 33, rolling: true }, ran: number[] = []; v.onRun = (pace) => { ran.push(pace); }; v.show(w); go(v, 2); expect(ran.at(-1)).toBeGreaterThan(0);
+    v.show({ ...w, rolling: false, last: [33] }); expect(ran.at(-1)).toBe(0); for (let i = 0; i < 6; i++) { go(v, 1.7); expect(ballOn(v, rotor)).toBe(33); }
+    v.show({ ...emptyWheel(), spin: 9, number: 4, last: [4] }); go(v, 0.1); expect(ballOn(v, rotor)).toBe(4); expect(v.falling).toBe(false);
+  });
+  it('knocks on brass and frets as the ball comes down, and never before', () => {
+    const { v } = made(), w = { ...emptyWheel(), spin: 3, number: 8, rolling: true }, hits: string[] = []; v.onHit = (what) => { hits.push(what); }; v.show(w); const s = thrown(seedOf(3, 8, []), pocketOf(8)); go(v, s.rolls - 0.1); expect(hits).toEqual([]); go(v, s.down - s.rolls + 0.2); expect(hits).toEqual(s.hits.map((h) => h.what));
   });
   it('keeps two people\u2019s chips on one number apart', () => {
     const { v } = made(), c = table(20, 0, 1); for (const w of [0, 1]) for (let i = 0; i < 3; i++) c.ask(w, 'put', on(8)); v.show(c.wheel); go(v, 1);
@@ -138,4 +143,33 @@ describe('the wheel', () => {
   it('knows which plate the mouse is on', () => {
     const { v } = made(); expect(v.plateAt(-0.37, 0.25)).toBe(-1); v.say({ head: '', lines: [] }, wheelPlates(emptyWheel(), 0, 0, key as never)); expect(new Set(Array.from({ length: 130 }, (_, i) => v.plateAt(0.27 - i * 0.01, 0.25)))).toEqual(new Set([-1, 0, 1, 2, 3, 4])); expect(v.plateAt(-0.37, 0)).toBe(-1);
   });
+});
+
+describe('the throw', () => {
+  const some = Array.from({ length: 60 }, (_, i) => ({ n: i % 37, s: thrown(i * 7919 + 3, i % 37) })), at = (p: { a: number; r: number; y: number }): Vector3 => new Vector3(Math.sin(p.a) * p.r, p.y, -Math.cos(p.a) * p.r);
+  it('ends in the pocket it was asked for, and stays there however long the wheel turns', () => { for (const { n, s } of some) for (const late of [0, 1, 20]) expect(pocketAt(s.ball(s.down + late).a - s.rotor(s.down + late))).toBe(n); });
+  it('runs against the wheel, about ten times round, and slows down all the way', () => {
+    for (const { s } of some) {
+      expect(s.laps).toBeGreaterThan(8); expect(s.laps).toBeLessThan(14); let was = Infinity;
+      for (let t = 0.5; t < s.rolls; t += 0.5) { const run = s.ball(t).a - s.ball(t - 0.5).a; expect(run).toBeGreaterThan(0); expect(run).toBeLessThan(was); was = run; expect(s.rotor(t) - s.rotor(t - 0.5)).toBeLessThan(0); expect(s.pace(t)).toBeGreaterThan(0); }
+      expect(s.pace(s.rolls + 0.01)).toBe(0);
+    }
+  });
+  it('takes long enough to hope and not so long that anybody leaves', () => { for (const { s } of some) { expect(s.down).toBeGreaterThan(10); expect(s.down).toBeLessThan(18); } });
+  it('never jumps, never sinks into the wheel, and ends lying on the floor of its pocket', () => {
+    for (const { s } of some) {
+      let was = at(s.ball(0)); for (let t = 0.004; t < s.down + 0.5; t += 0.004) { const now = at(s.ball(t)); expect(now.distanceTo(was)).toBeLessThan(0.022); expect(now.y).toBeGreaterThan(BOWL.floor + BALL - 0.002); was = now; }
+      expect(s.rest.y).toBeCloseTo(BOWL.floor + BALL, 3); expect(s.rest.r).toBeGreaterThan(BOWL.hub); expect(s.rest.r).toBeLessThan(BOWL.mouth);
+    }
+  });
+  it('knocks a diamond and at least two frets on its way, and no two throws alike', () => {
+    for (const { s } of some) { expect(s.hits.some((h) => h.what === 'diamond')).toBe(true); expect(s.hits.filter((h) => h.what === 'fret').length).toBeGreaterThan(1); for (const h of s.hits) { expect(h.t).toBeGreaterThan(s.rolls); expect(h.t).toBeLessThanOrEqual(s.down); } }
+    expect(new Set(some.map(({ s }) => `${s.down} ${s.rest.r} ${s.laps}`)).size).toBe(60);
+  });
+  it('is the same throw for everybody at the table', () => { const a = thrown(seedOf(4, 17, [3, 9]), 8), b = thrown(seedOf(4, 17, [3, 9]), 8); expect([a.down, a.rest]).toEqual([b.down, b.rest]); expect(seedOf(4, 17, [3, 9])).not.toBe(seedOf(4, 17, [9, 3])); });
+  it('takes the wheel over from however it stood, without a jerk or a turn back', () => {
+    const s = some[5].s;
+    for (const from of [0, 2, -5]) for (const speed of [0, -0.5, -2.2]) { let was = handed(0, from, speed, s); expect(was).toBeCloseTo(from, 9); for (let t = 0.02; t < TAKES + 1; t += 0.02) { const now = handed(t, from, speed, s); expect(now).toBeLessThan(was + 1e-9); expect(was - now).toBeLessThan(0.09); was = now; } expect(pocketAt(handed(9, from, speed, s) - s.rotor(9))).toBe(0); }
+  });
+  it('sounds without a seam while the ball rolls', () => { const rate = 22050, d = endless(noise('rim', rate), rate / 5); expect(d.length).toBeLessThan(noise('rim', rate).length); let most = 0; for (let i = 1; i < d.length; i++) most = Math.max(most, Math.abs(d[i] - d[i - 1])); expect(Math.abs(d[0] - d[d.length - 1])).toBeLessThanOrEqual(most); });
 });

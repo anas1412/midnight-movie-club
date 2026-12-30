@@ -84,7 +84,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   place(wheelTable(mats), WHEEL.x, WHEEL.z, 0, into);
   for (const s of STOOLS) place(comeRound(stool(mats, 0.56), [0, -0.6]), s.x, s.z, 0, into);
   const wheel = rotor(mats);
-  wheel.position.set(WHEEL.x + WHEEL.bowl.x, WHEEL.top + 0.002, WHEEL.z); wheel.rotation.y = 0.3; group.add(wheel);
+  wheel.position.set(WHEEL.x + WHEEL.bowl.x, WHEEL.top, WHEEL.z); wheel.rotation.y = 0.3; group.add(wheel);
 
   place(chessTable(mats), CHESS.x, CHESS.z, CHESS.yaw, into);
   for (const i of [0, 1]) { const c = chessChair(i); place(comeRound(bentwood(mats, 1), [0.72, -0.1]), c.x, c.z, c.yaw, into); }
