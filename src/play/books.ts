@@ -32,6 +32,7 @@ export const BOOKS: readonly Book[] = [
       'If you cannot play, the piano can. Choose a song in the book on the stand and look modest.',
       '# The games room',
       'Through the door between the piano and the bar. The house deals blackjack to four at the half-moon table. The card in front of you does the sums, and the red book on the table has the rules.',
+      'The cashier in the corner keeps your account: how many coins you have, and how much the tables may still take from you today.',
       'The armchair by the front window is for whoever has had enough.',
       '# Your coins',
       'The house pays its guests for their company: a coin for every minute you stay while the door is open to everyone. Behind a private door it pays nothing.',

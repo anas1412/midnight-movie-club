@@ -1,4 +1,4 @@
-import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, MeshStandardMaterial, RepeatWrapping, SpotLight, SRGBColorSpace, type Object3D, type Texture, type Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, SpotLight, SRGBColorSpace, type Object3D, type Texture, type Vector3 } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -99,6 +99,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   carpet(group, carpets, 'rug', 2.3, { ...inRoom(onTable(Math.PI / 2, 0.6)), lengthwise: true });
   carpet(group, carpets, 'runner', 0.95, { x: door.x, z: -6 });
 
+  const enamel = new MeshPhysicalMaterial({ color: 0x0e4a2c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
   const LOW = 1.95, lamps: [number, number, number][] = [[JACK.x, JACK.z - 0.35, 0.42], [WHEEL.x, WHEEL.z, 0.75]];
   for (const [x, z, apart] of lamps) {
     const l = new Group();
@@ -106,7 +107,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
     for (const s of [-1, 1]) add(l, new CylinderGeometry(0.005, 0.005, H - LOW - 0.14, 6), mats.brass, { x: s * apart * 0.6, y: (H + LOW + 0.14) / 2, cast: false });
     for (const s of [-1, 0, 1]) {
       const at = { x: s * apart, cast: false };
-      add(l, turned([[0.22, LOW], [0.225, LOW + 0.006], [0.21, LOW + 0.05], [0.15, LOW + 0.11], [0.06, LOW + 0.145], [0.03, LOW + 0.15]], 32), mats.leather(0x0f3d25), at);
+      add(l, turned([[0.22, LOW], [0.225, LOW + 0.006], [0.21, LOW + 0.05], [0.15, LOW + 0.11], [0.06, LOW + 0.145], [0.03, LOW + 0.15]], 32), enamel, at);
       add(l, turned([[0.03, LOW + 0.145], [0.06, LOW + 0.14], [0.148, LOW + 0.105], [0.206, LOW + 0.048], [0.22, LOW]], 32), mats.glow(0xffdca0, 0.9), { ...at, receive: false });
       add(l, turned([[0, LOW + 0.035], [0.022, LOW + 0.045], [0.028, LOW + 0.07], [0, LOW + 0.12]], 14), mats.glow(0xffe2b0, 2), { ...at, receive: false });
     }
@@ -124,7 +125,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
     bulbs: [
       ...lamps.flatMap(([x, z, apart]) => [-apart, 0, apart].map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([2.3, 2.85, z1 - 1.1], [2.2, 1.6, z1], 0.7, 5, AMBER, 7),
-      spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6),
+      spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
       spot([door.x, 2.95, -6.2], [door.x, 0, -6.2], 1.15, 6, AMBER, 9),
     ],
