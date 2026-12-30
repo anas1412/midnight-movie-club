@@ -8,7 +8,7 @@ import { markNoSolid } from '../render/layers';
 import type { BakeLight } from '../render/lightmap';
 import type { Materials } from '../render/materials/library';
 import { mergeStatic } from '../render/merge';
-import { CINEMA_WINDOW, DOORWAY, FACADE, WALL } from './layout';
+import { CINEMA_WINDOW, DOORWAY, FACADE, GAMES, HALL, WALL } from './layout';
 import { BLANK_PLATE, paintNamePlate, type PlateText } from './nameplate';
 import { block, canvasTexture, chimney, hipRoof, neighbours, paintInside, type House, type Inside } from './street/houses';
 import { bareTree } from './street/trees';
@@ -99,7 +99,13 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
     block(near, brick, -HALF, -HALF + SIDE, p.y0, p.y1, p.x0, p.x1);
   }
   block(near, brick, HALF - SIDE, HALF, GROUND, EAVES, -DEPTH, BACK);
-  block(near, brick, -HALF, HALF, GROUND, EAVES, -DEPTH - 0.2, -DEPTH);
+  const { door } = GAMES, annexe = { x: GAMES.x1 + 0.5, z: GAMES.z0 - 0.5, top: HALL.height + 0.2 };
+  for (const p of wallPieces({ x0: -HALF, x1: HALF, y0: GROUND, y1: EAVES }, [{ x0: door.x - door.w / 2, x1: door.x + door.w / 2, y0: GROUND, y1: door.h }])) block(near, brick, p.x0, p.x1, p.y0, p.y1, -DEPTH - 0.19, -DEPTH);
+  for (const s of [-1, 1]) block(near, brick, Math.min(s * annexe.x, s * (annexe.x - SIDE)), Math.max(s * annexe.x, s * (annexe.x - SIDE)), GROUND, annexe.top, annexe.z, -DEPTH - 0.2);
+  block(near, brick, -annexe.x, annexe.x, GROUND, annexe.top, annexe.z, annexe.z + SIDE);
+  block(near, lead, -annexe.x, annexe.x, annexe.top - 0.05, annexe.top, annexe.z, -DEPTH - 0.2);
+  block(near, stone, -annexe.x - 0.05, annexe.x + 0.05, annexe.top, annexe.top + 0.12, annexe.z - 0.05, annexe.z + SIDE + 0.05);
+  for (const s of [-1, 1]) block(near, stone, s < 0 ? -annexe.x - 0.05 : annexe.x - SIDE - 0.05, s < 0 ? -annexe.x + SIDE + 0.05 : annexe.x + 0.05, annexe.top, annexe.top + 0.12, annexe.z, -DEPTH - 0.2);
   for (const [x0, x1] of [[-HALF - 0.04, -DOORWAY.w / 2 - 0.4], [DOORWAY.w / 2 + 0.4, HALF + 0.04]]) block(near, stone, x0, x1, GROUND, 0.04, BACK, FRONT + 0.04);
   block(near, stone, -HALF - 0.04, HALF + 0.04, 3.42, 3.58, BACK, FRONT + 0.05);
   for (const s of [-1, 1]) {
@@ -240,7 +246,7 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   const flat = (parent: Group, mat: Material, x0: number, x1: number, z0: number, z1: number, y: number): void => {
     add(parent, worldUV(new PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), mat === lawn || mat === soil ? 0.7 : 2), mat, { y, cast: false });
   };
-  flat(near, lawn, LEFT, RIGHT, FRONT, GATE_Z, GROUND); flat(near, lawn, LEFT, -HALF, FAR_BACK, FRONT, GROUND); flat(near, lawn, HALF, RIGHT, FAR_BACK, FRONT, GROUND); flat(near, lawn, -HALF, HALF, FAR_BACK, -DEPTH, GROUND);
+  flat(near, lawn, LEFT, RIGHT, FRONT, GATE_Z, GROUND); flat(near, lawn, LEFT, -HALF, FAR_BACK, FRONT, GROUND); flat(near, lawn, HALF, RIGHT, FAR_BACK, FRONT, GROUND); flat(near, lawn, -HALF, HALF, FAR_BACK, annexe.z + 0.1, GROUND);
   flat(near, paving, -0.8, 0.8, FRONT + 1.3, GATE_Z + 0.4, GROUND + 0.02);
   const r = seeded(19);
   for (const s of [-1, 1]) {
@@ -335,11 +341,12 @@ export function buildExterior(mats: Materials, porch: PointLight): Exterior {
   for (const l of LAMPS) { const g = lampPost.clone(); g.position.set(l.x, GROUND + LAMP_HEIGHT - 3.45, l.z); far.add(g); }
 
   const SEEDS = [4, 9, 23], trees = SEEDS.map((seed) => bareTree(seed, 9));
-  const housed = (x: number, y: number, z: number): boolean => Math.abs(x) < HALF + 0.6 && z > -DEPTH - 0.8 && z < FRONT + 0.6 && y < roofY + RISE;
+  const housed = (x: number, y: number, z: number): boolean => Math.abs(x) < HALF + 0.6 && z > -DEPTH - 0.8 && z < FRONT + 0.6 && y < roofY + RISE
+    || Math.abs(x) < annexe.x + 0.4 && z > annexe.z - 0.4 && z < -DEPTH && y < annexe.top + 0.5;
   const at = new Vector3();
   for (const [kind, x, z, size, turn] of [
     [0, 6.1, 8.6, 0.8, 0.4], [1, -6.9, 8.3, 0.72, 2.2], [2, -17.4, -3.6, 0.95, 1], [0, -17.4, 11, 0.9, 3], [1, -17.4, -19, 1, 5], [2, 9.5, -2, 1.2, 0.3],
-    [1, 6, 21.4, 0.95, 4], [2, -9.5, 21.4, 1, 2.6], [0, 17, 21.4, 1, 1.4], [0, 13.5, 9, 0.85, 5.2], [2, -9, -30, 1, 0], [1, -3, -12, 1.25, 1.9],
+    [1, 6, 21.4, 0.95, 4], [2, -9.5, 21.4, 1, 2.6], [0, 17, 21.4, 1, 1.4], [0, 13.5, 9, 0.85, 5.2], [2, -9, -30, 1, 0], [1, -3, -13.6, 1.25, 1.9],
   ]) {
     const c = Math.cos(turn) * size, s = Math.sin(turn) * size, cut = (p: Vector3): boolean => housed(x + p.x * c + p.z * s, GROUND + p.y * size, z - p.x * s + p.z * c);
     const by = trees[kind].getAttribute('position'), reaches = Array.from({ length: by.count }, (_, i) => i).some((i) => cut(at.fromBufferAttribute(by, i)));

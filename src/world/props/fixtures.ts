@@ -109,6 +109,7 @@ export const PAINTINGS = {
   starrynight: { aspect: 1.2636 }, nightwatch: { aspect: 1.2296 }, wave: { aspect: 1.4866 },
   pearl: { aspect: 0.8445 }, scream: { aspect: 0.8055 }, kiss: { aspect: 0.9961 },
   monalisa: { aspect: 0.6711 }, venus: { aspect: 1.592 }, gothic: { aspect: 0.8289 },
+  cards: { aspect: 1.2561, size: 0.78 },
 } as const;
 export type Painting = keyof typeof PAINTINGS;
 export type PaintingImages = Record<Painting, Texture>;
@@ -119,7 +120,8 @@ export function loadPaintings(base: string): Promise<PaintingImages> {
 }
 
 function canvasSize(which: Painting): { w: number; h: number } {
-  const a = PAINTINGS[which].aspect;
+  const it: { aspect: number; size?: number } = PAINTINGS[which], a = it.aspect;
+  if (it.size) return { w: it.size * a, h: it.size };
   return { w: Math.sqrt(CANVAS * a), h: Math.sqrt(CANVAS / a) };
 }
 

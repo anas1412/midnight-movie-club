@@ -1,4 +1,4 @@
-import { isTable, type Table } from '../play/cards';
+import { isTable, MOVES, type Table } from '../play/cards';
 import { isDish, isId, isSpread, type Dish, type Spread } from '../play/spread';
 export interface GuestState {
   i: number;
@@ -16,7 +16,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 30;
+export const PROTOCOL = 31;
 
 export const NAME_LIMIT = 14;
 
@@ -154,7 +154,7 @@ export function isMessage(v: unknown): v is Message {
     case 'ask': return isAsk(m.ask);
     case 'notes': return index(m.by) && m.by >= 0 && Array.isArray(m.n) && m.n.length > 0 && m.n.length <= 32
       && m.n.every((p) => Array.isArray(p) && p.length === 3 && num(p[0]) && Number.isInteger(p[0]) && p[0] >= 21 && p[0] <= 108 && some(p[1], 1) && some(p[2], 1000));
-    case 'play': return index(m.move) && m.move >= 0 && m.move < 4;
+    case 'play': return index(m.move) && m.move >= 0 && m.move < MOVES.length;
     case 'table': return isTable(m.table);
     case 'lay': return isDish(m.dish);
     case 'lift': return isId(m.id);

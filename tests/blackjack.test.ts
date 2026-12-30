@@ -1,0 +1,97 @@
+import { Box3, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { adviceFor, platesFor, tellHand } from '../src/play/blackjack';
+import { Dealer, emptyTable, moment, newSide, patience, THINKING, total, WAITING, type Table } from '../src/play/cards';
+import { advise, houseEnds } from '../src/play/odds';
+import { CardTable, chipsOf } from '../src/play/table';
+import type { Materials } from '../src/render/materials/library';
+import { ANGLES, CHIPS, JACK, onTable } from '../src/world/props/jack-table';
+
+const c = (rank: number, suit = 0): number => rank - 1 + suit * 13;
+const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W' })[a] ?? '?';
+
+describe('the odds on the hint card', () => {
+  it('are exact: sixteen against an eight breaks 29 times in 49 and should still take a card', () => {
+    const a = advise([c(9), c(7)], c(8), [], true);
+    expect(a.best).toBe('hit'); expect(a.breaks).toBeCloseTo(29 / 49, 9); expect(a.loses).toBeCloseTo(0.763, 3); expect(a.wins + a.loses).toBeCloseTo(1, 9);
+  });
+  it('count the cards that lie face up before the others', () => {
+    const tens = [c(10), c(11), c(12), c(13), c(10, 1), c(11, 1), c(12, 1), c(13, 1)];
+    expect(advise([c(9), c(7)], c(8), tens, true).breaks).toBeCloseTo(21 / 41, 9);
+  });
+  it('agree with what every book of blackjack says about the plain hands', () => {
+    for (const [mine, up, best] of [[[5, 6], 6, 'double'], [[10, 10], 6, 'stand'], [[10, 2], 10, 'hit'], [[10, 3], 5, 'stand'], [[1, 8], 7, 'stand'], [[2, 3], 1, 'hit'], [[10, 7], 10, 'stand']] as const) expect(advise(mine.map((r, i) => c(r, i)), c(up, 2), [], true).best, `${mine} against ${up}`).toBe(best);
+    expect(advise([c(5), c(6)], c(6), [], false).best).toBe('hit');
+  });
+  it('know every way the house can end', () => {
+    const full = [4, 4, 4, 4, 4, 4, 4, 4, 4, 16];
+    for (let up = 0; up < 10; up++) { const left = [...full]; left[up]--; const ends = houseEnds(up, left); expect(ends.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9); expect(ends[5]).toBeCloseTo(up === 0 ? 16 / 51 : up === 9 ? 4 / 51 : 0, 9); }
+  });
+});
+
+describe('the sand', () => {
+  it('runs for nobody who sits alone, and for each card and each bet in company', () => {
+    let seed = 3;
+    const d = new Dealer(() => seed++);
+    d.seat([true, false, false, false]); expect(patience(d.table)).toBe(0); d.move(0, 'deal'); expect(patience(d.table)).toBe(0); while (d.table.turn >= 0) d.move(0, 'stand');
+    d.seat([true, true, false, false]); expect(patience(d.table)).toBe(0); d.move(1, 'deal'); expect(patience(d.table)).toBe(WAITING);
+    expect(d.tick(WAITING - 1)).toBe(false); expect(d.tick(2)).toBe(true); expect(d.table.sides[0]!.cards).toEqual([]); expect(d.table.sides[1]!.cards).toHaveLength(2);
+    if (d.table.turn === 1) { expect(patience(d.table)).toBe(THINKING); const at = moment(d.table); d.tick(THINKING - 1); if (d.move(1, 'hit') && d.table.turn === 1) { expect(moment(d.table)).not.toBe(at); expect(d.tick(THINKING - 1)).toBe(false); } }
+  });
+});
+
+describe('the card before the player', () => {
+  const t: Table = { ...emptyTable(), hand: 3, sides: [null, { ...newSide(), cards: [c(9), c(7)], done: false, bet: 10, chips: 90 }, { ...newSide(), cards: [c(10), c(12)], bet: 10 }, null], house: [c(8), c(2)], hidden: true, turn: 1 };
+  it('says what is best and why, only to the one whose turn it is', () => {
+    const said = tellHand(t, 1, adviceFor(t, 1), key as never, () => 'Fox')!;
+    expect(said.head).toBe('16 against 8'); expect(said.lines[0]).toBe('Take a card'); expect(said.lines[1]).toMatch(/breaks you \d+ times in 100/); expect(said.lines[2]).toMatch(/Staying loses \d+ in 100/); expect(said.foot).toContain('W');
+    expect(adviceFor(t, 2)).toBeNull(); expect(tellHand(t, 2, null, key as never, () => 'Fox')!.head).toBe('Fox is playing'); expect(tellHand(t, 0, null, key as never, () => '')).toBeNull();
+  });
+  it('never gives away the hidden card', () => {
+    const other = structuredClone(t); other.house[1] = c(13, 3);
+    expect(tellHand(other, 1, adviceFor(other, 1), key as never, () => '')).toEqual(tellHand(t, 1, adviceFor(t, 1), key as never, () => ''));
+  });
+  it('says how it ended', () => {
+    const end = (won: number, mine: number[], house: number[]): string[] => { const s = tellHand({ ...t, turn: -1, hidden: false, house, sides: [null, { ...newSide(), cards: mine, bet: 10, won }, null, null] }, 1, null, key as never, () => '')!; return [s.head, s.lines[1]]; };
+    expect(end(10, [c(10), c(9)], [c(10), c(8)])).toEqual(['You win 10', 'Your 19, the house\u2019s 18.']); expect(end(-10, [c(10), c(9), c(5)], [c(10), c(8)])).toEqual(['The house wins', '24 is over 21.']); expect(end(0, [c(10), c(8)], [c(9), c(9)])[0]).toBe('A draw'); expect(end(15, [c(1), c(13)], [c(10), c(8)])[0]).toBe('You win 15');
+  });
+  it('has plates that are lit only for what may be done', () => {
+    expect(platesFor(t, 1, false, key as never).map((p) => p!.lit)).toEqual([true, true, true]); expect(platesFor(t, 2, false, key as never).map((p) => p!.lit)).toEqual([false, false, false]); expect(platesFor(t, 1, true, key as never).map((p) => p!.lit)).toEqual([false, false, false]);
+  });
+});
+
+describe('the table', () => {
+  const plain = new MeshBasicMaterial(), mats = new Proxy({}, { get: (_, k) => (['brass', 'paper', 'bakelite'].includes(String(k)) ? plain : () => plain) }) as unknown as Materials;
+  const ink: object = new Proxy(() => ink, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : ink), set: () => true, apply: () => ink });
+  beforeAll(() => vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) }));
+  afterAll(() => vi.unstubAllGlobals());
+  const cardsOf = (v: CardTable): Mesh[] => (v.group.children.filter((m) => m instanceof Mesh && !(m instanceof InstancedMesh) && m.castShadow) as Mesh[]);
+  const go = (v: CardTable, s: number): void => { for (let t = 0; t < s; t += 0.02) v.update(0.02); };
+  const chipsAt = (v: CardTable): { x: number; z: number; worth: number }[] => {
+    const m = v.group.children.find((o) => o instanceof InstancedMesh) as InstancedMesh, at = new Matrix4(), p = new Vector3(), out: { x: number; z: number; worth: number }[] = [];
+    for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, at); p.setFromMatrixPosition(at); out.push({ x: p.x, z: p.z, worth: 0 }); }
+    return out;
+  };
+  it('changes any sum into chips', () => { for (let n = 0; n <= 500; n += 5) for (const change of [true, false]) expect(chipsOf(n, change).reduce((a, i) => a + CHIPS[i].worth, 0)).toBe(n); expect(chipsOf(100, true).length).toBeGreaterThan(chipsOf(100).length); });
+  it('lays the most cards there can be on the felt, and nobody\u2019s over anybody else\u2019s', () => {
+    const v = new CardTable(mats), hand = (from: number): number[] => Array.from({ length: 7 }, (_, i) => from + i);
+    v.show({ hand: 1, sides: [0, 7, 14, 21].map((n) => ({ ...newSide(), cards: hand(n) })), house: hand(28), hidden: false, turn: -1 });
+    go(v, 14); v.group.updateMatrixWorld(true);
+    const cards = cardsOf(v); expect(cards).toHaveLength(35);
+    v.group.position.set(0, 0, 0); v.group.rotation.set(0, 0, 0); v.group.updateMatrixWorld(true);
+    const boxes = cards.map((m) => new Box3().setFromObject(m, true));
+    for (const b of boxes) for (const x of [b.min.x, b.max.x]) expect(Math.hypot(x, Math.min(0, b.min.z))).toBeLessThan(JACK.r + 0.03);
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (const a of cards.slice(i * 7, i * 7 + 7)) for (const b of cards.slice(j * 7, j * 7 + 7)) expect(a.position.distanceTo(b.position)).toBeGreaterThan(0.09);
+  });
+  it('keeps the bet in the ring until the house has shown its hand, and then pays', () => {
+    const v = new CardTable(mats), side = { ...newSide(), cards: [c(10), c(9)], bet: 10, chips: 90 }, ring = onTable(ANGLES[1], JACK.ring), inRing = (): number => chipsAt(v).filter((p) => Math.hypot(p.x - ring.x, p.z - ring.z) < 0.02).length;
+    let settled = 0; v.onSettled = () => { settled++; };
+    v.show({ hand: 1, sides: [null, { ...side, done: false }, null, null], house: [c(10, 1), c(7)], hidden: true, turn: 1 }); expect(v.settling).toBe(true); go(v, 3); expect([v.settling, inRing(), settled]).toEqual([false, 1, 1]);
+    v.show({ hand: 1, sides: [null, { ...side, won: 10, chips: 110 }, null, null], house: [c(10, 1), c(7)], hidden: false, turn: -1 }); go(v, 0.5); expect([v.settling, inRing()]).toEqual([true, 1]);
+    go(v, 5); expect([v.settling, inRing(), settled]).toEqual([false, 0, 2]); expect(chipsAt(v)).toHaveLength(chipsOf(110, true).length);
+  });
+  it('sweeps the old hand away before the new one', () => {
+    const v = new CardTable(mats), show = (hand: number, a: number): void => v.show({ hand, sides: [{ ...newSide(), cards: [a, a + 1] }, null, null, null], house: [a + 2, a + 3], hidden: true, turn: 0 });
+    show(1, 0); go(v, 3); expect(cardsOf(v)).toHaveLength(4); show(2, 10); go(v, 4); expect(cardsOf(v)).toHaveLength(4); expect(total([10]).points).toBe(10);
+  });
+});

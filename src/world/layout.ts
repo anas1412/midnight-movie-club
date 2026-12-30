@@ -47,6 +47,7 @@ export const HALL = { x0: -2.6, x1: 4.5, z0: -1, z1: 4.0, height: 3.1 };
 
 export const GROUND_FLOOR = { x0: -4.5, x1: 4.5, z0: -4, z1: 4 };
 export const PARTITION = 0.16;
+export const GAMES = { x0: -4.5, x1: 4.5, z0: -11, z1: -4.5, door: { x: 0.74, w: 0.96, h: 2.12 } };
 export const ARCH = { x: 2.55, w: 1.3, h: 2.42 };
 
 export interface Counter { x: number; z: number; yaw: number; half: number; reach: number }

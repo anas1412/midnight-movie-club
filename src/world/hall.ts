@@ -6,7 +6,8 @@ import { mergeStatic } from '../render/merge';
 import type { Quality } from '../render/quality';
 import { shower } from '../render/shown';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
-import { ARCH, CLOCK, DOORWAY, GROUND_FLOOR, HALL, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
+import { ARCH, CLOCK, DOORWAY, GAMES, GROUND_FLOOR, HALL, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
+import { buildGames, type GamesRoom } from './games';
 import { buildParlour, HEARTH } from './parlour';
 import { PALETTE, type Prop } from './prop';
 import { framed, painting, type Painting, type PaintingImages } from './props/fixtures';
@@ -29,8 +30,8 @@ export const HALL_BOUNDS: Bounds = {
 };
 
 export const GROUND_BOUNDS: Bounds = {
-  halfWidth: (GROUND_FLOOR.x1 - GROUND_FLOOR.x0) / 2, halfDepth: (GROUND_FLOOR.z1 - GROUND_FLOOR.z0) / 2, height: HALL.height,
-  x: (GROUND_FLOOR.x0 + GROUND_FLOOR.x1) / 2, z: (GROUND_FLOOR.z0 + GROUND_FLOOR.z1) / 2, floor: 0,
+  halfWidth: (GROUND_FLOOR.x1 - GROUND_FLOOR.x0) / 2, halfDepth: (GROUND_FLOOR.z1 - GAMES.z0) / 2, height: HALL.height,
+  x: (GROUND_FLOOR.x0 + GROUND_FLOOR.x1) / 2, z: (GAMES.z0 + GROUND_FLOOR.z1) / 2, floor: 0,
 };
 
 export const PHONE = { x: -1.9, z: HALL.z0 + 0.36, yaw: Math.PI / 4 };
@@ -61,6 +62,7 @@ export interface Hall {
   mirror: MirrorProp;
   faces: Record<PropName, Object3D>;
   fittings: Fittings;
+  games: GamesRoom;
   show(shown: boolean): void;
 }
 
@@ -112,7 +114,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   place(tall, CLOCK.x, CLOCK.z, CLOCK.yaw, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
   place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: 0.27, z1: 0.27 } }), 3.15, 2.65, 0, { group, boxes, seats });
-  const parlour = buildParlour(mats, group, boxes, seats, carpets, seenInside);
+  const parlour = buildParlour(mats, group, boxes, seats, carpets, seenInside), games = buildGames(mats, group, boxes, seats, carpets);
 
   const hang = new Group();
   hang.position.set(cx - 0.4, H, cz - 0.1);
@@ -120,21 +122,22 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   group.add(hang);
   lantern.position.set(hang.position.x, H - 0.7, hang.position.z);
 
-  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['wave', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2]];
+  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['wave', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2], ['cards', GAMES.door.x - 0.35, 1.8, GAMES.z0, 0]];
   hangs.forEach(([which, x, y, z, yaw], i) => {
-    const p = painting(mats, paintings, which, i === 1);
+    const p = painting(mats, paintings, which, i === 1 || i === 3);
     p.position.set(x, y, z); p.rotation.y = yaw;
     group.add(p);
   });
 
   const lit = fittings(mats, group, {
-    sconces: [[board.x - 0.88, z0, 0], [board.x + 0.88, z0, 0], [3.92, z0, 0], ...parlour.sconces],
+    sconces: [[board.x - 0.88, z0, 0], [board.x + 0.88, z0, 0], [3.92, z0, 0], ...parlour.sconces, ...games.sconces],
     paintings: hangs.map(([which, x, y, z, yaw]) => ({ x, y, z, yaw, ...framed(which) })),
   }, float(1));
 
-  lit.bulbs.push(...parlour.bulbs.map((b) => b.bulb));
+  const more = [...parlour.bulbs, ...games.bulbs];
+  lit.bulbs.push(...more.map((b) => b.bulb));
   const { attachBulbs } = lit;
-  lit.attachBulbs = () => { attachBulbs(); for (const { bulb: { light }, parent } of parlour.bulbs) parent.add(light, light.target); };
+  lit.attachBulbs = () => { attachBulbs(); for (const { bulb: { light }, parent } of more) parent.add(light, light.target); };
 
   for (const clash of overlaps(boxes)) console.warn(`Hall layout: colliders ${clash[0]} and ${clash[1]} overlap`);
   const p = PANELLING, west = x0 - PARTITION - p, south = z0 - PARTITION - p;
@@ -142,12 +145,14 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
     { minX: west, maxX: ARCH.x - ARCH.w / 2 + 0.03, minZ: south, maxZ: z0 + p, height: H, wall: true },
     { minX: ARCH.x + ARCH.w / 2 - 0.03, maxX: x1, minZ: south, maxZ: z0 + p, height: H, wall: true },
     { minX: west, maxX: x0 + p, minZ: south, maxZ: z1, height: H, wall: true },
+    { minX: G.x0 - 0.2, maxX: GAMES.door.x - GAMES.door.w / 2 + 0.01, minZ: GAMES.z1 - p, maxZ: G.z0 + p, height: H, wall: true },
+    { minX: GAMES.door.x + GAMES.door.w / 2 - 0.01, maxX: G.x1 + 0.2, minZ: GAMES.z1 - p, maxZ: G.z0 + p, height: H, wall: true },
   );
   mergeStatic(group);
   for (const face of [houses, ...Object.values(faces)]) group.add(face);
   return {
-    group, boxes, seats, mirror, faces, fittings: lit, show: shower(group),
-    tick(seconds) { parlour.burn(seconds); tall.tick(new Date(), seconds); },
+    group, boxes, seats, mirror, faces, fittings: lit, games, show: shower(group),
+    tick(seconds) { parlour.burn(seconds); tall.tick(new Date(), seconds); games.tick(seconds); },
   };
 }
 
