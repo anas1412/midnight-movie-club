@@ -600,7 +600,7 @@ const enterShop = (): void => {
   sounds.noise('latch', SHOP.balls, 0.5);
 };
 const shopFrom = new Vector3(), shopAt = new Vector3(), shopEyes = new Vector3();
-const shopBefore = new Vector3(SHOP.x - 0.1, 1.45, 0.35), shopDoor = new Vector3(SHOP.x, 1.3, STAIRS.second.z0);
+const shopBefore = new Vector3(SHOP.x - 0.95, 1.6, 0.65), shopDoor = new Vector3(SHOP.x, 1.3, STAIRS.second.z0);
 const shopShot = (dt: number): boolean => {
   if (!counter.open) return false;
   const { left, top } = Outfitter.frame(camera), half = Math.tan((camera.fov * Math.PI) / 360), tall = player.character.height;
@@ -1783,7 +1783,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && !walk && !street && !dressing && !counter.on && (pastimes.eyes || counter.open || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
+    p.character.setOwnEyes(p === player && !walk && !street && !dressing && !counter.on && (pastimes.eyes || (counter.open && shopOpen > 0.6) || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
   }
 
   if (testCamera) {
