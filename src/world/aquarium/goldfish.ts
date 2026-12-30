@@ -132,7 +132,7 @@ export function goldfish(): Goldfish {
   const where = uniformArray(many(SHOAL), 'vec4'), turn = uniformArray(many(SHOAL), 'vec4'), move = uniformArray(many(SHOAL), 'vec4');
   const paintOf = (f: (c: Coat, i: number) => number[]): ReturnType<typeof uniformArray> => uniformArray(COATS.map((c, i) => new Vector4(...f(c, i))), 'vec4');
   const backs = paintOf((c) => [...c.back, c.patches]), flanks = paintOf((c, i) => [...c.flank, i * 7.31]), bellies = paintOf((c) => [...c.belly, c.metal]), patched = paintOf((c) => [...c.patch, 0]), builds = paintOf((c) => [c.deep, c.tail, 0, 0]);
-  const me = int(mod(instanceIndex, SHOAL)), of = (a: ReturnType<typeof uniformArray>): V4 => a.element(me) as unknown as V4;
+  const me = int(mod(instanceIndex, SHOAL)), of = (a: ReturnType<typeof uniformArray>, which = me): V4 => a.element(which) as unknown as V4;
   const at = of(where), heading = of(turn), swim = of(move), build = of(builds);
 
   const posed = (raw: V3, slack: F, flap: V3 | null): { place: V3; lean: F } => {
@@ -142,22 +142,23 @@ export function goldfish(): Goldfish {
     const lean = amp.mul(cos(wave)).mul(4.6).sub(swim.y.mul(behind).mul(0.21).mul(sin(wave))).add(heading.w.mul(behind.sub(0.35)).mul(0.84)) as F;
     let p: V3 = vec3(raw.x.sub(stretch), raw.y.mul(mix(build.x, 1, smoothstep(0.8, 1.05, behind))), raw.z.add(amp.mul(sin(wave))).add(curve)) as V3;
     if (flap) { const beat = sin(swim.z.add(flap.x.mul(0.6))), reach = max(flap.y.sub(raw.x), 0); p = p.add(vec3(0, reach.mul(beat).mul(0.22), reach.mul(beat.mul(0.5).add(0.25)).mul(flap.x).mul(0.8)).mul(abs(flap.x).greaterThan(0.1).select(float(1), float(0)))) as V3; }
-    return { place: at.xyz.add(spin(p).mul(at.w)) as V3, lean };
+    return { place: at.xyz.add(spin(p, heading).mul(at.w)) as V3, lean };
   };
-  const spin = (p: V3): V3 => {
-    const cy = heading.x, sy = heading.y, cp = cos(heading.z), sp = sin(heading.z), x = p.x.mul(cp).sub(p.y.mul(sp)), y = p.x.mul(sp).add(p.y.mul(cp));
+  const spin = (p: V3, by: V4): V3 => {
+    const cy = by.x, sy = by.y, cp = cos(by.z), sp = sin(by.z), x = p.x.mul(cp).sub(p.y.mul(sp)), y = p.x.mul(sp).add(p.y.mul(cp));
     return vec3(x.mul(cy).add(p.z.mul(sy)), y, p.z.mul(cy).sub(x.mul(sy))) as V3;
   };
-  const back = varying(of(backs)) as V4, flank = varying(of(flanks)) as V4, belly = varying(of(bellies)) as V4, patch = varying(of(patched)) as V4;
+  const coat = (mine: F): Record<'back' | 'flank' | 'belly' | 'patch' | 'heading', V4> => { const i = int(mine.add(0.5)) as unknown as typeof me; return { back: of(backs, i), flank: of(flanks, i), belly: of(bellies, i), patch: of(patched, i), heading: of(turn, i) }; };
 
   const raw = positionGeometry as V3, still = posed(raw, float(0) as F, null), n0 = normalGeometry as V3;
   const leaned = normalize(vec3(n0.x.sub(still.lean.mul(n0.z)), n0.y, n0.z)) as V3;
-  const facing = varying(spin(leaned)) as V3, ahead = varying(spin(vec3(1, 0, 0) as V3)) as V3, high = varying(spin(vec3(0, 1, 0) as V3)) as V3;
-  const skin = varying(uv()), eye = varying(attribute<'float'>('eye', 'float')), side = varying(raw.z);
+  const turned = varying(vec4(spin(leaned, heading), float(me))) as V4, hide = varying(vec4(uv(), attribute<'float'>('eye', 'float'), raw.z)) as V4;
+  const skin = hide.xy, eye = hide.z, side = hide.w;
   const body = submerged(bodyShape(), wet(still.place, SHOAL, (s) => {
-    const n = normalize(facing).toVar(), e = 1 / 700, tex = sheets.goldfish.sample(skin).toVar();
+    const { back, flank, belly, patch, heading: mine } = coat(turned.w), ahead = spin(vec3(1, 0, 0) as V3, mine), high = spin(vec3(0, 1, 0) as V3, mine);
+    const n = normalize(turned.xyz).toVar(), e = 1 / 700, tex = sheets.goldfish.sample(skin).toVar();
     const du = sheets.goldfish.sample(skin.add(vec2(e, 0))).g.sub(tex.g), dv = sheets.goldfish.sample(skin.add(vec2(0, e * 2))).g.sub(tex.g);
-    const bumped = normalize(n.add(normalize(ahead).mul(du.mul(1.5))).sub(normalize(high).mul(dv.mul(1.1)))) as V3;
+    const bumped = normalize(n.add(ahead.mul(du.mul(1.5))).sub(high.mul(dv.mul(1.1)))) as V3;
     const v = float(1).sub(skin.y), blot = mx_noise_float(vec3(skin.x.mul(4.2).add(flank.w), v.mul(2.1), side.sign().mul(0.35).add(flank.w))) as unknown as F, speck = mx_noise_float(vec3(skin.mul(vec2(26, 13)), flank.w)) as unknown as F;
     const base = mix(mix(back.rgb, flank.rgb, smoothstep(0.1, 0.42, v)), belly.rgb, smoothstep(0.62, 0.93, v.add(blot.mul(0.08))));
     const spotted = mix(base, patch.rgb, smoothstep(0.02, 0.1, blot.add(back.w).sub(0.5)).mul(back.w.greaterThan(0.01).select(float(1), float(0))));
@@ -171,10 +172,10 @@ export function goldfish(): Goldfish {
   }), SHOAL);
 
   const kind = attribute<'vec4'>('fin', 'vec4'), web = uv(), ripple = web.y.mul(kind.z), loose = posed(raw, ripple as F, kind.xyz as unknown as V3);
-  const wavy = loose.place.add(spin(vec3(0, 0, 1) as V3).mul(sin(swim.x.mul(0.8).sub(web.y.mul(2.6)).add(web.x.mul(5))).mul(web.y).mul(web.y).mul(kind.z).mul(0.026).mul(at.w))) as V3;
-  const outward = varying(spin(normalize(vec3(n0.x.sub(loose.lean.mul(n0.z)), n0.y, n0.z)) as V3)) as V3, sail = varying(web), rays = varying(kind.w);
+  const wavy = loose.place.add(spin(vec3(0, 0, 1) as V3, heading).mul(sin(swim.x.mul(0.8).sub(web.y.mul(2.6)).add(web.x.mul(5))).mul(web.y).mul(web.y).mul(kind.z).mul(0.026).mul(at.w))) as V3;
+  const outward = varying(vec4(spin(normalize(vec3(n0.x.sub(loose.lean.mul(n0.z)), n0.y, n0.z)) as V3, heading), float(me))) as V4, sail = varying(vec3(web, kind.w)) as V3, rays = sail.z;
   const fins = submerged(finShape(), wet(wavy, SHOAL, (s) => {
-    const n0 = normalize(outward).toVar(), n = n0.mul(dot(n0, s.toEye).greaterThan(0).select(float(1), float(-1))) as V3, t = sail.y;
+    const { back, flank, belly } = coat(outward.w), n0 = normalize(outward.xyz).toVar(), n = n0.mul(dot(n0, s.toEye).greaterThan(0).select(float(1), float(-1))) as V3, t = sail.y;
     const comb = (k: F): F => pow(abs(sin(sail.x.mul(k).mul(Math.PI))), 5) as F, ray = mix(comb(rays as F), comb(rays.mul(2) as F), smoothstep(0.38, 0.62, t));
     const joint = sin(t.mul(95)).mul(0.07).add(0.95), thin = float(1).sub(ray);
     const torn = mx_noise_float(vec3(sail.x.mul(rays), t.mul(2), flank.w)) as unknown as F, edge = float(1).sub(smoothstep(0.93, 0.995, t.add(torn.mul(0.045))));

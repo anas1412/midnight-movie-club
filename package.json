@@ -11,9 +11,10 @@
     "test": "vitest run",
     "playtest": "node scripts/playtest.mjs",
     "meet": "node scripts/meet.mjs",
+    "shaders": "node scripts/shaders.mjs",
     "catalogue": "node scripts/catalogue.mjs",
     "mutate": "node scripts/mutate.mjs",
-    "check": "npm run typecheck && npm test && npm run meet && npm run build && npm run playtest && npm run mutate -- --since=origin/main --floor=70",
+    "check": "npm run typecheck && npm test && npm run meet && npm run shaders && npm run build && npm run playtest && npm run mutate -- --since=origin/main --floor=70",
     "signal": "npm --prefix server run dev",
     "deploy": "vercel deploy --prod --yes"
   },

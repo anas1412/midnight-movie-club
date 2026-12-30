@@ -2,7 +2,7 @@
 
 The code has no comments. What it must do is written down in `tests/`, and the names of the tests read as the rules. Before changing a file, read the tests that import it.
 
-1. Run `npm run check` before calling anything done. It runs the types, the tests, three browsers sharing a screen and talking (`npm run meet`), the build, a playthrough in a real browser, and `mutate` on the lines you changed.
+1. Run `npm run check` before calling anything done. It runs the types, the tests, three browsers sharing a screen and talking (`npm run meet`), whether a graphics card with the smallest limits draws everything in the house (`npm run shaders`), the build, a playthrough in a real browser, and `mutate` on the lines you changed.
 2. Every change of behaviour comes with a test that fails without it. A test that passes with and without the change is not a test of it.
 3. `npm run mutate -- <file>` breaks the code on purpose, one small change at a time, and lists each break that no test noticed. Close the ones that a player would notice.
 4. When a test fails, fix the game, not the test. Never loosen, skip or delete one, or add a wait to it, to get past something a player could meet. A test changes only when the rule itself has changed or the test was wrong about it: say which, in the same commit.
