@@ -110,6 +110,12 @@ describe('the table', () => {
     v.show({ hand: 1, look: 0, sides: [null, { ...side, won: 10, chips: 110 }, null, null], house: [c(10, 1), c(7)], hidden: false, turn: -1 }); go(v, 0.5); expect([v.settling, inRing()]).toEqual([true, 1]);
     go(v, 5); expect([v.settling, inRing(), settled]).toEqual([false, 0, 2]); expect(chipsAt(v)).toHaveLength(changeFor(110, true).length);
   });
+  it('lays the purse of every seat in stacks beside each other, on the felt', () => {
+    const v = new CardTable(mats); v.show({ hand: 1, look: 0, sides: ANGLES.map(() => ({ ...newSide(), chips: 1235 })), house: [], hidden: false, turn: -1 }); go(v, 0.1);
+    const all = chipsAt(v), feet = all.filter((a, i) => all.findIndex((b) => Math.hypot(a.x - b.x, a.z - b.z) < 0.01) === i);
+    expect(all).toHaveLength(changeFor(1235, true).length * 4); expect(feet).toHaveLength(new Set(changeFor(1235, true)).size * 4);
+    feet.forEach((a, i) => { expect(Math.hypot(a.x, Math.min(0, a.z))).toBeLessThan(JACK.r - 0.07 - 0.022); for (const b of feet.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.044); });
+  });
   it('sweeps the old hand away before the new one', () => {
     const v = new CardTable(mats), show = (hand: number, a: number): void => v.show({ hand, sides: [{ ...newSide(), cards: [a, a + 1] }, null, null, null], house: [a + 2, a + 3], hidden: true, turn: 0, look: 0 });
     show(1, 0); go(v, 3); expect(cardsOf(v)).toHaveLength(4); show(2, 10); go(v, 4); expect(cardsOf(v)).toHaveLength(4); expect(total([10]).points).toBe(10);

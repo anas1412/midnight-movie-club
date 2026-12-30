@@ -131,6 +131,12 @@ describe('the wheel', () => {
   it('knocks on brass and frets as the ball comes down, and never before', () => {
     const { v } = made(), w = { ...emptyWheel(), spin: 3, number: 8, rolling: true }, hits: string[] = []; v.onHit = (what) => { hits.push(what); }; v.show(w); const s = thrown(seedOf(3, 8, []), pocketOf(8)); go(v, s.rolls - 0.1); expect(hits).toEqual([]); go(v, s.down - s.rolls + 0.2); expect(hits).toEqual(s.hits.map((h) => h.what));
   });
+  it('stacks what somebody has by its number, side by side on the felt, with none inside another', () => {
+    const { v } = made(), c = table(20, 0); c.wheel.sides[0]!.chips = 1240; v.show(c.wheel); go(v, 0.1);
+    const all = chips(v), feet = all.filter((p) => p.y < 0.006); expect(feet).toHaveLength(new Set(payout(1240, 0, true)).size); expect(all.length).toBeGreaterThan(feet.length);
+    feet.forEach((a, i) => { expect(Math.abs(a.z)).toBeLessThan(CLOTH.d / 2 - 0.0205); for (const b of feet.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.0405); });
+    for (const a of all) for (const b of all) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 0.02) expect(Math.abs(a.y - b.y)).toBeGreaterThan(0.0043);
+  });
   it('keeps two people\u2019s chips on one number apart', () => {
     const { v } = made(), c = table(20, 0, 1); for (const w of [0, 1]) for (let i = 0; i < 3; i++) c.ask(w, 'put', on(8)); v.show(c.wheel); go(v, 1);
     const all = chips(v).filter((p) => Math.hypot(p.x - SPOTS[on(8)].x, p.z - SPOTS[on(8)].z) < 0.03), sides = [all.filter((p) => p.x > SPOTS[on(8)].x), all.filter((p) => p.x < SPOTS[on(8)].x)];

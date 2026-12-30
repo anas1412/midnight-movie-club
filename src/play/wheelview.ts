@@ -25,7 +25,6 @@ function wedge(): BufferGeometry {
   for (let i = 0; i < many; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   return new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)).setIndex(idx);
 }
-export const PURSE_Z = -0.44;
 export const payout = (worth: number, side: number, spare = false): number[] => changeFor(worth, spare).map((kind) => (kind === TEN ? ownTen(side) : kind));
 
 interface Flier { kind: number; x: number; z: number; toX: number; toZ: number; y: number; t: number; wait: number; onto: string | null }
@@ -135,7 +134,7 @@ export class WheelView {
     return { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r };
   }
   private send(kind: number, a: { x: number; z: number }, b: { x: number; z: number }, onto: string | null, wait = 0, y = 0): void { this.fliers.push({ kind, x: a.x, z: a.z, toX: b.x, toZ: b.z, y, t: 0, wait, onto }); }
-  private purse(i: number): { x: number; z: number } { const s = this.wheel?.sides[i]; return { x: clamp((s ? this.edge(s.who) : 0) - 0.11, -1.18, 0.2), z: PURSE_Z }; }
+  private purse(i: number): { x: number; z: number } { const s = this.wheel?.sides[i]; return { x: clamp((s ? this.edge(s.who) : 0) - 0.11, -1.18, 0.2), z: CLOTH.purse }; }
 
   show(w: Wheel): void {
     const was = this.wheel, settling = !!was?.rolling && !w.rolling, starting = w.rolling && w.spin !== (was?.rolling ? was.spin : -1);
