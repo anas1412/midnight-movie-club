@@ -9,7 +9,7 @@ import { chalkUp, DartsView, type Chalked } from './dartsview';
 import type { Game, GameHouse } from './game';
 import { amount, isTurn, type Pays } from './pays';
 import { CoinTable, tellTrouble, type Trouble } from './cointable';
-import { advise, agreeing, bedOf, emptyMatch, FAR, FINE, inPair, isMatch, isOn, longOf, Marker, mayOrder, mustFetch, ORDERS, seatOf, shortOf, spotOf, visit, worth, type Dart, type Match, type Order } from './legs';
+import { advise, agreeing, bedOf, emptyMatch, FAR, FINE, inPair, isMatch, isOn, Marker, mayOrder, mustFetch, ORDERS, seatOf, spotOf, visit, worth, type Dart, type Match, type Order } from './legs';
 
 export const LINE = { x: DARTS.x, z: GAMES.z1 - DARTS.throw - 0.12 }, ASIDE = { x: 2.3, z: LINE.z - 0.76 }, BEFORE = { x: DARTS.x + 0.12, z: GAMES.z1 - 0.72 };
 export const BESIDE_BOARD = 3.4;
@@ -30,21 +30,22 @@ export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number
   const settling = agreeing(m), { pays, held, trouble } = till, both = 2 * (m.bet?.staked ?? 0);
   const plan = now && !over && !settling && hint ? advise(now.left, left) : null, sum = beds.reduce((a, b) => a + worth(b), 0), may = (what: Order): boolean => mayOrder(m, who, what);
   const board: Chalked = {
-    head: `${m.from}`, about: 'Down to nothing, and the last dart in a double',
-    sides: m.sides.flatMap((s, i) => (s ? [{ name: s.who === who ? 'You' : name(s.who), left: `${s.left}`, note: `${s.legs ? `won ${s.legs}` : ''}${s.legs && s.last !== null ? ', ' : ''}${s.last !== null ? `last visit ${s.last}` : ''}`, on: settling ? s.ready : i === m.turn }] : [])),
-    visit: beds.length ? `${beds.map(shortOf).join('   ')}${beds.length > 1 ? `  =  ${sum}` : ''}` : '',
+    head: `${m.from}`, about: 'First to get down to 0 wins',
+    sides: m.sides.flatMap((s, i) => (s ? [{ name: s.who === who ? 'You' : name(s.who), left: `${s.left}`, note: `${s.legs ? `won ${s.legs}` : ''}${s.legs && s.last !== null ? ', ' : ''}${s.last !== null ? `last turn ${s.last}` : ''}`, on: settling ? s.ready : i === m.turn }] : [])),
+    visit: beds.length ? `${beds.map(worth).join('  +  ')}${beds.length > 1 ? `  =  ${sum}` : ''}` : '',
     news: '', advice: '', keys: [], foot: at >= 0 && held !== null ? `You have ${amount(held, pays)}${pays === 'chips' ? ' left today' : ''}` : m.best ? `Best three darts tonight: ${m.best.score}, ${m.best.who === who ? 'you' : name(m.best.who)}` : '',
   };
   if (trouble && at < 0) { const { head, lines, foot = '' } = tellTrouble(trouble, true, key); return { ...board, head: 'Darts', about: head, sides: [], visit: '', news: lines[0], advice: lines.slice(1).join(' '), keys: trouble === 'age' ? [{ keys: key('interact'), says: 'Yes, I am 18 or older', lit: true }] : [], foot }; }
   if (!now) return { ...board, head: 'Darts', about: '', visit: 'Stand at the brass line', news: `${key('interact')} to throw. Two play for ${pays === 'coins' ? 'coins' : 'chips'}`, foot: board.foot };
-  if (won) board.news = `${mine ? 'Finished. The leg is yours' : `${name(now.who)} takes the leg`}${m.bet && both ? `${mine ? ', and' : ' and'} ${amount(both, pays)}` : ''}`;
-  else if (m.ends === 'bust') { const rest = m.start - sum; board.news = rest < 0 ? `Bust: ${-rest} too many. Back to ${m.start}` : rest === 1 ? `Bust: 1 left has no double. Back to ${m.start}` : `Bust: the last was no double. Back to ${m.start}`; }
-  else if (over) board.news = visit(m) === 180 ? 'One hundred and eighty!' : `${visit(m)} scored`;
+  if (won) board.news = `${mine ? 'You win' : `${name(now.who)} wins`}${m.bet && both ? `${mine ? ', and' : ' and'} ${amount(both, pays)}` : ''}`;
+  else if (m.ends === 'bust') { const rest = m.start - sum; board.news = `${rest < 0 ? 'Too many points!' : rest === 1 ? 'You cannot finish from 1!' : 'The last dart must hit the outer ring!'} Back to ${m.start}`; }
+  else if (over) board.news = visit(m) === 180 ? 'One hundred and eighty!' : `${mine ? 'You' : name(now.who)} scored ${visit(m)}`;
   else if (!mine && at >= 0) board.news = `${name(now.who)} throws`;
-  if (plan) board.advice = plan.way ? `To finish:  ${plan.way.map(shortOf).join('  ')}` : `Aim for ${longOf(plan.at)}`;
+  else if (mine && !m.darts.length && now.left === m.from) board.news = 'Every point you hit comes off your number';
+  if (plan) board.advice = mine ? (plan.way?.length === 1 ? 'Hit the blue and you win!' : 'Hit the blue spot') : '';
   if (settling && at >= 0) {
     const me = m.sides[at]!, them = m.sides[1 - at]!, broke = trouble !== null && BROKE.includes(trouble) ? tellTrouble(trouble, true, key) : null;
-    board.about = `${m.from === 501 ? 'From 501' : 'From 301'} down to nothing. ${m.sides[m.turn]!.who === who ? 'You begin' : `${name(m.sides[m.turn]!.who)} begins`}`;
+    board.about = `First to get from ${m.from} to 0 wins. ${m.sides[m.turn]!.who === who ? 'You begin' : `${name(m.sides[m.turn]!.who)} begins`}`;
     board.visit = broke ? broke.head : `${amount(m.stake, pays)} each`;
     board.news = broke ? broke.lines.join('. ').replace('..', '.') : me.ready ? `You are in. ${name(them.who)} still thinks` : them.ready ? `${name(them.who)} is in. Are you?` : `The winner takes ${amount(m.stake * 2, pays)}`;
     board.advice = '';
@@ -57,13 +58,13 @@ export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number
     ].slice(0, 5);
     return board;
   }
-  if (at >= 0 && !inPair(m) && !m.thrown) board.about = `Warming up. Whoever joins you plays for ${pays === 'coins' ? 'coins' : 'chips'}`;
+  if (at >= 0 && !inPair(m) && !m.thrown) board.about = `Warming up: get from ${m.from} to 0`;
   if (isOn(m)) board.about = `${amount(both, pays)} for the winner`;
   if (at < 0) { if (may('join')) board.keys = [{ keys: key('interact'), says: 'at the brass line to play too', lit: true }]; return board; }
   board.keys = [
-    over && mine ? { keys: key('interact'), says: 'Fetch the darts', lit: true } : { keys: key('interact'), says: 'Hold to steady, let go to throw', lit: mine },
+    over && mine ? { keys: key('interact'), says: 'Get your darts back', lit: true } : { keys: key('interact'), says: 'Hold, then let go to throw', lit: mine },
     { keys: 'Mouse', says: `Aim, or ${key('forward')} ${key('left')} ${key('back')} ${key('right')}`, lit: mine && !over },
-    { keys: key('view'), says: hint ? 'Hide the advice' : 'Show the advice', lit: true },
+    { keys: key('view'), says: hint ? 'Hide the blue spot' : 'Show the blue spot', lit: true },
     m.thrown ? { keys: key('jump'), says: 'Leave', lit: true } : { keys: key('use'), says: `Play ${m.from === 501 ? 301 : 501} instead.  ${key('jump')}: leave`, lit: true },
   ];
   return board;

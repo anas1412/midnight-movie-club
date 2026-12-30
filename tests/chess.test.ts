@@ -113,25 +113,25 @@ const eye = (e: Partial<Eye> = {}): Eye => ({ me: 0, picked: -1, cursor: -1, int
 describe('the card beside the board', () => {
   const card = (a: Arbiter, e: Partial<Eye> = {}): string => { const s = tellChess(a.match, lineOf(a.match), eye(e), key); return [s.head, ...s.lines, s.foot].join(' | '); };
   it('explains the piece in hand, and why it cannot move', () => {
-    expect(tellPiece(newLine(), squareOf('b1'))).toMatchObject({ head: 'Knight on b1', lines: ['2 moves', 'Two one way and one the other. It may jump.', ''] }); expect(tellPiece(newLine(), squareOf('a1'))!.lines).toEqual(['No move', expect.any(String), 'It is blocked, or it guards your king.']); expect(tellPiece(newLine(), squareOf('e7'))).toBeNull(); expect(tellPiece(newLine(), squareOf('e4'))).toBeNull();
-    expect(tellPiece(game('e2e4 f7f6 d1h5'), squareOf('a7'))!.lines[2]).toContain('check'); expect(tellPiece(newLine(fromFen('4k3/P7/8/8/8/8/8/4K3 w - - 0 1')), squareOf('a7'))!.lines[0]).toBe('1 move');
+    expect(tellPiece(newLine(), squareOf('b1'))).toEqual({ head: 'Knight', lines: ['Pick a dot', 'Jumps in an L.'] }); expect(tellPiece(newLine(), squareOf('a1'))!.lines).toEqual(['It cannot move now', 'It is blocked, or it guards your king.']); expect(tellPiece(newLine(), squareOf('e7'))).toBeNull(); expect(tellPiece(newLine(), squareOf('e4'))).toBeNull();
+    expect(tellPiece(game('e2e4 f7f6 d1h5'), squareOf('a7'))!.lines[1]).toBe('It cannot save your king.'); expect(tellPiece(game('e2e4 d7d5'), squareOf('e4'))!.lines[0]).toBe('Pick a dot or a red ring'); expect(tellPiece(newLine(fromFen('4k3/P7/8/8/8/8/8/4K3 w - - 0 1')), squareOf('a7'))!.lines[0]).toBe('Pick a dot');
   });
   it('says whose move it is, what they played, the time, and a draw on offer', () => {
-    const a = two(); expect(card(a)).toContain('Your move | You have white'); expect(card(a, { me: 1, other: 'Fox' })).toContain('Fox thinks | White begins'); plays(a, 'e2e4'); a.move(1, 'draw'); expect(card(a)).toContain('Owl thinks | You: Pawn to e4 | You 10:00, Owl 9:13. | Owl offers a draw. R takes it.'); expect(card(a, { sure: true })).toContain('the bets go back'); plays(a, 'e7e5'); expect(card(a, { sure: true })).toContain('Owl would win both bets');
+    const a = two(); expect(card(a)).toContain('Your turn | Pick a piece that glows'); expect(card(a, { me: 1, other: 'Fox' })).toContain('Fox is thinking | Wait for your turn'); plays(a, 'e2e4'); a.move(1, 'draw'); expect(card(a)).toContain('Owl is thinking | Wait for your turn | You 10:00, Owl 9:13. | Owl offers a draw. R takes it.'); expect(card(a, { sure: true })).toContain('the bets go back'); plays(a, 'e7e5'); expect(card(a, { sure: true })).toContain('Owl would win both bets');
   });
-  it('says how it ended and what comes next', () => { const a = two(20); plays(a, FOOLS); expect(card(a)).toContain('Owl wins | Checkmate | 0 to 1 so far. | Next: 20 chips each'); expect(card(a, { me: 1, other: 'Fox' })).toContain('You win 20 chips | Checkmate'); a.move(1, 'ready'); expect(card(a)).toContain('Owl is ready | Play for 20 chips?'); });
-  it('never speaks of a game for nothing, and tells one alone that bets wait for a guest', () => { const a = new Arbiter(); a.seat([true, false]); expect(card(a, { warm: true })).toContain('Warming up | Bets begin with a second guest | You have 1000 chips. The house moves black.'); expect(card(a, { warm: true, advice: mv('e2e4') })).toContain('The blue squares: e2 to e4.'); });
+  it('says how it ended and what comes next', () => { const a = two(20); plays(a, FOOLS); expect(card(a)).toContain('Owl wins | Checkmate | 0 to 1 so far. | Next: 20 chips each'); expect(card(a, { me: 1, other: 'Fox' })).toContain('You win 20 chips | Checkmate'); a.move(1, 'ready'); expect(card(a)).toContain('Owl is ready | Press E to play for 20 chips'); });
+  it('never speaks of a game for nothing, and tells one alone that bets wait for a guest', () => { const a = new Arbiter(); a.seat([true, false]); expect(card(a, { warm: true })).toContain('Your turn | Pick a piece that glows | Bets begin when a guest sits down.'); expect(card(a, { warm: true, advice: mv('e2e4') })).toContain('Move the blue piece to the blue square'); });
   it('counts the last ten seconds in tenths', () => { expect([timeOf(600), timeOf(61), timeOf(59.2), timeOf(9.94), timeOf(0)]).toEqual(['10:00', '1:01', '1:00', '0:09.9', '0:00.0']); });
   it('lights only the plates that do something now', () => {
-    const lit = (a: Arbiter, e: Partial<Eye> = {}): (string | null)[] => chessPlates(a.match, eye(e), key).map((p) => (p?.lit ? p.says : null)), a = new Arbiter('house'); a.seat([true, true]); expect(lit(a)).toEqual(['Ready', 'Bet 10', '10 min', 'Get up']); a.move(0, 'ready'); expect(lit(a)[0]).toBeNull(); a.move(1, 'ready');
+    const lit = (a: Arbiter, e: Partial<Eye> = {}): (string | null)[] => chessPlates(a.match, eye(e), key).map((p) => (p?.lit ? p.says : null)), a = new Arbiter('house'); a.seat([true, true]); expect(lit(a)).toEqual(['Play', 'Bet 10', '10 min', 'Get up']); a.move(0, 'ready'); expect(lit(a)[0]).toBeNull(); a.move(1, 'ready');
     expect(lit(a, { picked: 12 })).toEqual(['Move here', 'Offer a draw', 'Resign', 'Get up']); expect(lit(a, { me: 1 })[0]).toBeNull(); expect(lit(a, { into: 'q' })).toEqual(['Put down', 'Other', null, 'Get up']);
   });
 });
 
-const seen = vi.hoisted(() => ({ made: null as unknown as { shown: { cursor: number; picked: number; can: number[]; advice: number; into: { kind: string } | null }; said: { head: string } | null; fell: number; folded: boolean; square: number; plate: number } }));
+const seen = vi.hoisted(() => ({ made: null as unknown as { shown: { cursor: number; picked: number; can: number[]; free: number[]; advice: number; into: { kind: string } | null }; said: { head: string } | null; fell: number; folded: boolean; square: number; plate: number } }));
 vi.mock('../src/play/chessview', async () => {
   const { Group, Vector3: V } = await import('three');
-  return { NOTHING: { cursor: -1, picked: -1, can: [], advice: -1, into: null }, ChessView: class {
+  return { NOTHING: { cursor: -1, picked: -1, can: [], free: [], advice: -1, into: null }, ChessView: class {
     group = new Group(); onPiece = null; shown = {} as never; said = null; fell = -1; folded = false; moving = false; square = -1; plate = -1;
     constructor() { seen.made = this; }
     world(x: number, z: number, y = 0): unknown { return new V(x, y, z); } at(): unknown { return new V(); } lever(): unknown { return new V(); }
@@ -158,7 +158,7 @@ describe('at the board', () => {
   beforeEach(() => { vi.stubGlobal('Worker', undefined); });
 
   it('is played by clicking a piece and then a square, one after the other', () => {
-    const r = room(); r.both(); expect(r.board.playing).toBe(true); r.act('interact'); r.board.asked(1, ASKS.indexOf('ready')); expect(r.match().on).toBe(true); r.click('e2'); expect(seen.made.shown.can.map(nameOf).sort()).toEqual(['e3', 'e4']); r.click('e4'); expect(r.match().moves.map(said)).toEqual(['e2e4']); r.click('d2'); expect(seen.made.shown.can).toEqual([]);
+    const r = room(); r.both(); expect(r.board.playing).toBe(true); r.act('interact'); r.board.asked(1, ASKS.indexOf('ready')); expect(r.match().on).toBe(true); expect(seen.made.shown.free).toHaveLength(10); r.click('e2'); expect(seen.made.shown.free).toEqual([]); expect(seen.made.shown.can.map(nameOf).sort()).toEqual(['e3', 'e4']); r.click('e4'); expect(r.match().moves.map(said)).toEqual(['e2e4']); expect(seen.made.shown.free).toEqual([]); r.click('d2'); expect(seen.made.shown.can).toEqual([]);
     r.board.asked(1, ASKS.indexOf('move'), mv('e7e5')); r.click('d2'); r.click('d2'); expect(seen.made.shown.picked).toBe(-1); r.click('d2'); r.click('g1'); expect(seen.made.shown.picked).toBe(squareOf('g1'));
   });
   it('is played by dragging too', () => { const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); seen.made.square = squareOf('g1'); r.board.point(new Ray(), true, false); seen.made.square = squareOf('f3'); r.board.point(new Ray(), false, false); r.board.press(false); expect(r.match().moves.map(said)).toEqual(['g1f3']); });

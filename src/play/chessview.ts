@@ -13,8 +13,8 @@ import { LONG, LETS_GO } from '../characters/hands';
 const S = CHESS.square, HALF = S * 4, LIFTS = LONG.place * 0.28, LANDS = LONG.place * LETS_GO, DROPPED = LANDS + 0.05, CLEARED = 0.5, ARC = 0.075, SAME = 10;
 const WOODS = [0xd9b06c, 0x2a1712], UP = new Vector3(0, 1, 0), { PI, sin, cos, abs } = Math;
 export const PLATES = [0.122, 0.124, 0.116, 0.116] as const;
-export interface Shown { cursor: number; picked: number; can: readonly number[]; advice: number; into: { from: number; to: number; kind: Kind } | null }
-export const NOTHING: Shown = { cursor: -1, picked: -1, can: [], advice: -1, into: null };
+export interface Shown { cursor: number; picked: number; can: readonly number[]; free: readonly number[]; advice: number; into: { from: number; to: number; kind: Kind } | null }
+export const NOTHING: Shown = { cursor: -1, picked: -1, can: [], free: [], advice: -1, into: null };
 export interface Hour { left: readonly [number, number]; turn: number; on: boolean; fell: number }
 
 export const placeOf = (s: number, white: number): { x: number; z: number } => { const k = white ? -1 : 1; return { x: k * (3.5 - fileOf(s)) * S, z: k * (rankOf(s) - 3.5) * S }; };
@@ -218,7 +218,7 @@ export class ChessView {
 
   update(dt: number): void {
     this.clock += dt;
-    this.move(dt); this.stack(dt); this.light(dt); this.tell(dt); this.placard.update(dt);
+    this.move(dt); this.stack(dt); this.light(dt); this.tell(dt); this.placard.update(dt); for (const p of this.plates) p.update(dt);
   }
 
   private move(dt: number): void {
@@ -266,14 +266,14 @@ export class ChessView {
   }
 
   private light(dt: number): void {
-    const { cursor, picked, can, advice, into } = this.shown, l = this.line, p = l && now(l), last = l && l.moves.length ? unpack(l.moves[l.moves.length - 1]) : null, king = p && inCheck(p) && !this.moving ? kingOf(p.board, p.turn) : -1, tip = advice >= 0 ? unpack(advice) : null, beat = 0.5 + 0.5 * sin(this.clock * 4);
+    const { cursor, picked, can, free, advice, into } = this.shown, l = this.line, p = l && now(l), last = l && l.moves.length ? unpack(l.moves[l.moves.length - 1]) : null, king = p && inCheck(p) && !this.moving ? kingOf(p.board, p.turn) : -1, tip = advice >= 0 ? unpack(advice) : null, beat = 0.5 + 0.5 * sin(this.clock * 4);
     for (let s = 0; s < 64; s++) {
-      const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.2 + 0.3 * beat : last && (last.from === s || last.to === s) ? 0.34 : 0, on = s === cursor ? Math.max(lit, 0.3) : lit;
+      const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.2 + 0.3 * beat : last && (last.from === s || last.to === s) ? 0.34 : 0, open = !lit && free.includes(s) ? 0.32 + 0.18 * beat : 0, on = s === cursor ? Math.max(lit, open, 0.3) : lit || open;
       this.glow[s] += (on - this.glow[s]) * damp(14, dt);
       const goes = can.includes(s), takes = goes && !!p && (p.board[s] !== 0 || (s === p.past && abs(p.board[picked] ?? 0) === 1)), here = s === cursor, big = (on: boolean): number => (on ? (here ? 1.25 : 1) : 0), light = (fileOf(s) + rankOf(s)) % 2 === 1;
       this.one.makeTranslation(x, 0.0009, z); this.tint.setMatrixAt(s, this.one); this.wash.setMatrixAt(s, this.one);
-      const hue = red ? 0 : tip && (tip.from === s || tip.to === s) && s !== picked ? 1 : 2;
-      this.tint.setColorAt(s, this.colour.copy([RED, BLUE, GOLD][hue]).multiplyScalar(light ? 0 : this.glow[s])); this.wash.setColorAt(s, this.colour.setScalar(1).lerp(WASHES[hue], light ? Math.min(1, this.glow[s] * 1.7) : 0));
+      const hue = red ? 0 : tip && (tip.from === s || tip.to === s) && s !== picked ? 1 : open ? 3 : 2;
+      this.tint.setColorAt(s, this.colour.copy([RED, BLUE, GOLD, GREEN][hue]).multiplyScalar(light ? 0 : this.glow[s])); this.wash.setColorAt(s, this.colour.setScalar(1).lerp(WASHES[hue], light ? Math.min(1, this.glow[s] * 1.7) : 0));
       this.dots.setMatrixAt(s, this.one.makeScale(big(goes && !takes), 1, big(goes && !takes)).setPosition(x, 0.0013, z)); this.dots.setColorAt(s, light ? INKED : GOLD);
       this.rings.setMatrixAt(s, this.one.makeScale(takes || here ? 1 : 0, 1, takes || here ? 1 : 0).setPosition(x, 0.0014, z)); this.rings.setColorAt(s, takes ? TAKEN : GOLD);
     }
@@ -290,5 +290,5 @@ export class ChessView {
     });
   }
 }
-const WASHES = [new Color(0xf0402c), new Color(0x4a86ea), new Color(0xf2b53a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
+const WASHES = [new Color(0xf0402c), new Color(0x4a86ea), new Color(0xf2b53a), new Color(0x5fbf5a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), GREEN = new Color(0x58e06a), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
 

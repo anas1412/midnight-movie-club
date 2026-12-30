@@ -22,8 +22,8 @@ export function fitted(g: CanvasRenderingContext2D, text: string, x: number, y: 
   g.fillText(text, x, y);
 }
 
-export interface Engraving { keys: readonly string[]; says: string; lit: boolean }
-export const sameEngraving = (a: Engraving | null, b: Engraving | null): boolean => a === b || (!!a && !!b && a.says === b.says && a.lit === b.lit && a.keys.join() === b.keys.join());
+export interface Engraving { keys: readonly string[]; says: string; lit: boolean; best?: boolean }
+export const sameEngraving = (a: Engraving | null, b: Engraving | null): boolean => a === b || (!!a && !!b && a.says === b.says && a.lit === b.lit && a.best === b.best && a.keys.join() === b.keys.join());
 
 export class Plate {
   readonly group = new Group();
@@ -31,6 +31,7 @@ export class Plate {
   private map: CanvasTexture;
   private look: MeshBasicMaterial;
   private says: Engraving | null = null;
+  private clock = 0;
 
   constructor(w: number, h: number) {
     this.canvas.width = Math.round(w * 3600); this.canvas.height = Math.round(h * 3600);
@@ -45,11 +46,12 @@ export class Plate {
     this.says = to;
     this.group.visible = to !== null;
     if (!to) return;
-    this.look.color.setScalar(to.lit ? 0.95 : 0.26);
+    this.look.color.setScalar(!to.lit ? 0.26 : to.best === false ? 0.6 : 0.95);
     const g = this.canvas.getContext('2d')!, W = this.canvas.width, H = this.canvas.height, shine = g.createLinearGradient(0, 0, W, H);
-    shine.addColorStop(0, '#caa04a'); shine.addColorStop(0.5, '#e6c677'); shine.addColorStop(1, '#b98a35');
+    const [edge, middle, rim, ink] = to.best && to.lit ? ['#1f7a3d', '#35a45a', '#fff1c4', '#ffffff'] : ['#caa04a', '#e6c677', '#6b4a18', '#2b1a0c'];
+    shine.addColorStop(0, edge); shine.addColorStop(0.5, middle); shine.addColorStop(1, edge);
     g.fillStyle = shine; g.fillRect(0, 0, W, H);
-    g.strokeStyle = '#6b4a18'; g.lineWidth = 4; g.strokeRect(7, 7, W - 14, H - 14);
+    g.strokeStyle = rim; g.lineWidth = to.best && to.lit ? 9 : 4; g.strokeRect(7, 7, W - 14, H - 14);
     g.textBaseline = 'middle';
     let x = H * 0.18;
     for (const key of to.keys) {
@@ -59,13 +61,19 @@ export class Plate {
       g.fillStyle = INK; g.textAlign = 'center'; g.fillText(key, x + wide / 2, H * 0.52);
       x += wide + H * 0.08;
     }
-    g.textAlign = 'left'; g.fillStyle = '#2b1a0c';
+    g.textAlign = 'left'; g.fillStyle = ink;
     fitted(g, to.says, x + H * 0.06, H * 0.52, H * 0.4, W - x - H * 0.24);
     this.map.needsUpdate = true;
   }
+
+  update(dt: number): void {
+    this.clock += dt;
+    if (this.says?.best && this.says.lit) this.look.color.setScalar(1.05 + 0.2 * Math.sin(this.clock * 4.5));
+  }
 }
 
-export interface Saying { head: string; lines: readonly string[]; foot?: string }
+export interface Saying { head: string; lines: readonly string[]; foot?: string; tone?: 'win' | 'lose' }
+const TONES = { win: '#1d6b35', lose: '#a3161f' } as const;
 
 export class Placard {
   readonly group = new Group();
@@ -90,16 +98,18 @@ export class Placard {
   }
 
   say(to: Saying): void {
-    const all = [to.head, ...to.lines, to.foot ?? ''].join('\n');
+    const all = [to.head, ...to.lines, to.foot ?? '', to.tone ?? ''].join('\n');
     if (all === this.said) return;
     this.said = all;
     const g = this.canvas.getContext('2d')!, W = this.canvas.width, H = this.canvas.height;
     g.fillStyle = CREAM; g.fillRect(0, 0, W, H);
     g.strokeStyle = WINE; g.lineWidth = 5; g.strokeRect(14, 14, W - 28, H - 28); g.lineWidth = 2; g.strokeRect(23, 23, W - 46, H - 46);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = WINE; fitted(g, to.head, W / 2, H * 0.2, H * 0.165, W * 0.88);
+    const few = to.lines.length < 3, colour = to.tone ? TONES[to.tone] : WINE;
+    if (to.tone) { g.fillStyle = colour; g.fillRect(28, 28, W - 56, H * 0.36); }
+    g.fillStyle = to.tone ? CREAM : colour; fitted(g, to.head, W / 2, H * (few ? 0.24 : 0.2), H * (few ? 0.21 : 0.165), W * 0.88);
     g.fillStyle = INK;
-    to.lines.forEach((line, i) => fitted(g, line, W / 2, H * (0.42 + i * 0.155), H * (i ? 0.1 : 0.15), W * 0.88));
+    to.lines.forEach((line, i) => fitted(g, line, W / 2, H * (few ? 0.52 + i * 0.19 : 0.42 + i * 0.155), H * (few ? (i ? 0.12 : 0.17) : i ? 0.1 : 0.15), W * 0.88));
     if (to.foot) { g.fillStyle = '#3f2f1a'; fitted(g, to.foot, W / 2, H * 0.89, H * 0.088, W * 0.9, 'italic 700'); }
     this.map.needsUpdate = true;
   }

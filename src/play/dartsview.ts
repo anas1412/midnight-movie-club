@@ -8,7 +8,7 @@ import { RINGS, SECTORS } from './board';
 import { FINE, type Bed, type Dart } from './legs';
 
 export const FLIES = 0.3, FLIGHTS = [0xb8322c, 0x2f6fb5] as const;
-const POINT = 0.03, LONG = 0.15, DEEP = 0.012, STEP = Math.PI / 10, GOLD = 0xffc861, FORWARD = new Vector3(0, 0, -1), { sin, cos, PI, hypot } = Math;
+const POINT = 0.03, LONG = 0.15, DEEP = 0.012, STEP = Math.PI / 10, BLUE = 0x1f86ff, FORWARD = new Vector3(0, 0, -1), { sin, cos, PI, hypot } = Math;
 
 export interface Chalked { head: string; about: string; sides: { name: string; left: string; note: string; on: boolean }[]; visit: string; news: string; advice: string; keys: { keys: string; says: string; lit: boolean }[]; foot: string }
 
@@ -54,8 +54,8 @@ export class DartsView {
     });
     const glow = (color: number, opacity: number): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     const onBoard = (m: Mesh, order: number): Mesh => { m.renderOrder = order; m.visible = false; this.board.add(m); return m; };
-    this.slice = onBoard(new Mesh(new RingGeometry(RINGS.outer, RINGS.double[1], 16, 1, PI / 2 - STEP / 2, STEP), glow(GOLD, 0.2)), 2);
-    this.lit = onBoard(new Mesh(new RingGeometry(0, 1), glow(GOLD, 0.8)), 3);
+    this.slice = onBoard(new Mesh(new RingGeometry(RINGS.outer, RINGS.double[1], 16, 1, PI / 2 - STEP / 2, STEP), glow(BLUE, 0.38)), 2);
+    this.lit = onBoard(new Mesh(new RingGeometry(0, 1), glow(BLUE, 0.9)), 3);
     this.circle = onBoard(new Mesh(new RingGeometry(0.62, 1.08, 48), glow(0x0b0806, 0.75)), 4);
     const bright = new Mesh(new RingGeometry(0.72, 0.98, 48), glow(0xfff0c0, 1)); bright.renderOrder = 5; bright.position.z = 0.0002; this.circle.add(bright);
     this.dot = onBoard(new Mesh(new CircleGeometry(0.0022, 16), glow(0xffffff, 1)), 6);
@@ -107,7 +107,7 @@ export class DartsView {
       const as = `${target.n}/${target.times}`;
       if (as !== this.litAs) { this.litAs = as; this.lit.geometry.dispose(); this.lit.geometry = ring(target); }
       this.lit.position.z = DARTS.face + 0.0014; this.slice.position.z = DARTS.face + 0.001; this.slice.rotation.z = -SECTORS.indexOf(target.n as 20) * STEP;
-      (this.lit.material as MeshBasicMaterial).opacity = 0.72 + 0.25 * sin(this.clock * 4);
+      (this.lit.material as MeshBasicMaterial).opacity = 0.82 + 0.18 * sin(this.clock * 4);
     }
     this.dot.visible = this.circle.visible = aim !== null;
     if (aim) {
