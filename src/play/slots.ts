@@ -4,78 +4,78 @@ import type { Action } from '../core/bindings';
 import type { Player } from '../player/controller';
 import { MACHINE } from '../world/props/bandit';
 import type { Engraving, Saying } from '../world/props/signs';
-import { BANDIT } from '../world/games';
-import { BanditView } from './banditview';
+import type { Seat } from '../player/seats';
+import { BANDIT, BANDIT_SEAT } from '../world/games';
+import { BanditView, CHEERS, type Tone } from './banditview';
 import { CoinTable, counting, tellTrouble } from './cointable';
 import type { Game, GameHouse } from './game';
 import { amount } from './pays';
 import { Bandit, emptySlots, isSlots, mayPull, PULLS, STAKES, type Pulls, type Slots } from './reels';
 
-export const AT_BANDIT = { x: BANDIT.x - MACHINE.stand - 0.42, z: BANDIT.z + 0.03 };
-export const BESIDE_BANDIT = 1.1;
-const WIDE = Math.tan((52 * Math.PI) / 360), SEEN = 0.335;
-const KNOCK = 1.5;
-const NAMES = ['Three moons', 'Three bars', 'Three bells', 'Three plums', 'Three oranges', 'Two cherries', 'A cherry'];
+export const BESIDE_BANDIT = 0.9;
+const WIDE = Math.tan((52 * Math.PI) / 360), SEEN = 0.355;
+const KNOCK = 1.5, TELLS = 3.5;
+const { sin, cos } = Math;
+const before = (out: Vector3, x: number, y: number, z: number): Vector3 => out.set(BANDIT.x + x * cos(BANDIT.yaw) + z * sin(BANDIT.yaw), y, BANDIT.z - x * sin(BANDIT.yaw) + z * cos(BANDIT.yaw));
 
-export function tellPull(m: Slots, stake: number, prize: number | null): Saying {
+export function tellPull(m: Slots, prize: number | null): Saying & { tone?: Tone } {
   const [s] = m.sides;
-  if (!s) return { head: 'One moment', lines: ['The machine is being opened'] };
-  const has = `You have ${s.chips.toLocaleString('en')} coins to bet`;
-  if (prize !== null && s.bet !== null) return s.back ? { head: `${NAMES[prize]}: ${amount(s.back)}`, lines: [has] } : { head: 'Nothing this time', lines: [has] };
-  if (s.chips < stake) return { head: 'Not enough for that', lines: [has, 'A smaller bet will do'] };
-  return { head: `${stake} coins a pull`, lines: [has, 'Every stop is as likely as the next'] };
+  if (!s) return { head: 'One moment', lines: [] };
+  const lines = [`You have ${amount(s.chips)} to bet`];
+  if (prize !== null && s.bet !== null) return s.back ? { head: `You win ${s.back.toLocaleString('en')}!`, lines, tone: 'win' } : { head: 'No win', lines, tone: 'lose' };
+  return { head: 'Pull the lever', lines };
 }
-export function pullPlates(m: Slots, who: number, at: number, busy: boolean, key: (a: Action) => string): (Engraving | null)[] {
+export function pullPlates(m: Slots, who: number, at: number, busy: boolean, again: boolean, key: (a: Action) => string): (Engraving | null)[] {
   return [
-    { keys: [key('interact')], says: 'Pull the lever', lit: !busy && mayPull(m, who, 'pull', at) },
-    { keys: [key('left'), key('right')], says: `Bet ${STAKES[at]}`, lit: !busy },
-    null,
-    { keys: [key('jump')], says: 'Leave', lit: true },
+    { keys: [key('interact')], says: again ? 'Pull again' : 'Pull', lit: !busy && mayPull(m, who, 'pull', at), best: true },
+    { keys: [key('left'), key('right')], says: `Bet ${STAKES[at]}`, lit: !busy, best: false },
+    { keys: [key('jump')], says: 'Get up', lit: true, best: false },
   ];
 }
 
 export class SlotMachine implements Game {
   readonly view: BanditView;
   readonly mouse = true;
-  readonly facing = Math.PI / 2;
   private bandit = new Bandit();
   private base: Slots = emptySlots();
   private machine: Slots = emptySlots();
   private coins: CoinTable<Slots>;
-  private standing = false;
   private there = false;
   private knock = 0;
   private bet = 0;
   private late = 0;
   private prize: number | null = null;
+  private told = 0;
+  private seat: Seat;
   private hands = new Map<Player, PullingHands>();
   private knob = new Vector3();
 
   constructor(private h: GameHouse, private keeping: () => boolean) {
+    this.seat = h.seats.reduce((a, b) => (Math.hypot(b.x - BANDIT_SEAT.x, b.z - BANDIT_SEAT.z) < Math.hypot(a.x - BANDIT_SEAT.x, a.z - BANDIT_SEAT.z) ? b : a));
     this.view = new BanditView(h.mats, BANDIT, this.base.stops);
     this.coins = new CoinTable({ game: 'slots', bank: h.bank, is: isSlots, show: () => this.refresh(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.ask('stir'); } });
-    const at = { x: BANDIT.x - 0.3, y: MACHINE.base + 0.3, z: BANDIT.z };
+    const at = before(new Vector3(), 0, MACHINE.base + 0.3, 0.3), cup = before(new Vector3(), 0, MACHINE.base, MACHINE.cup.z);
+    this.view.onPull = () => h.sounds.noise('lever', at, 0.4);
+    this.view.onFeed = () => h.sounds.noise('coin', at, 0.3);
+    this.view.onRing = () => h.sounds.noise('bell', at, 0.45);
     this.view.onLatch = () => h.sounds.noise('latch', at, 0.5);
     this.view.onTurn = () => h.sounds.noise('reels', at, 0.35);
     this.view.onStop = () => h.sounds.noise('thud', at, 0.35);
-    this.view.onCoins = () => h.sounds.noise('chips', at, 0.4);
-    this.view.onDone = (prize, back) => { this.prize = prize; if (back && prize < 4) h.sounds.noise('bell', at, prize < 2 ? 0.6 : 0.35); this.say(); };
+    this.view.onCoins = () => h.sounds.noise('coins', cup, 0.4);
+    this.view.onDone = (prize, back) => { this.prize = back ? prize : -1; this.told = back ? Math.max(TELLS, CHEERS[prize]) : TELLS; this.say(); };
   }
 
   private get who(): number { return this.h.players.indexOf(this.h.me()); }
-  get playing(): boolean { return this.standing; }
-  get still(): boolean { return this.standing; }
-  get free(): boolean { const [s] = this.base.sides; return (!s || !this.near(s.who)) && !this.h.players.some((p) => p !== this.h.me() && p.present && !p.seat && p.floor < 1 && Math.hypot(p.x - AT_BANDIT.x, p.z - AT_BANDIT.z) < 0.4); }
-  private near(i: number): boolean { const p = this.h.players[i]; return !!p && (p === this.h.me() || p.present) && !p.seat && p.floor < 1 && Math.hypot(p.x - AT_BANDIT.x, p.z - AT_BANDIT.z) < BESIDE_BANDIT; }
+  get playing(): boolean { return this.h.me().seat === this.seat; }
+  at(seat: Seat): boolean { return seat === this.seat; }
+  private near(i: number): boolean { const p = this.h.players[i]; return !!p && (p === this.h.me() || p.present) && p.floor < 1 && Math.hypot(p.x - BANDIT_SEAT.x, p.z - BANDIT_SEAT.z) < BESIDE_BANDIT; }
   private get mine(): boolean { return this.base.sides[0]?.who === this.who; }
 
-  stand(): void { this.standing = true; this.h.me().stepTo({ ...AT_BANDIT, yaw: this.facing }); }
   sit(): void { this.there = true; this.knock = 0; this.prize = null; this.view.lists(STAKES[this.bet]); this.say(); }
   leave(): void {
     this.coins.leave();
-    if (this.there) this.ask('leave');
-    if (this.standing) this.view.letGo();
-    this.there = this.standing = false; this.view.say(null, []);
+    if (this.there) { this.ask('leave'); this.view.letGo(); }
+    this.there = this.view.beckons = false; this.view.say(null, []);
   }
   takeOver(): void { this.bandit.load(structuredClone(this.base)); }
   arrived(i: number): void { if (this.base.pull || this.base.sides[0]) this.h.session.showSlots(this.base, i); }
@@ -87,7 +87,7 @@ export class SlotMachine implements Game {
   asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && PULLS[what] !== 'pull' && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
 
   act(action: Action): boolean {
-    if (action === 'jump' || action === 'back') { this.leave(); return true; }
+    if (action === 'jump' || action === 'back') { this.leave(); this.h.me().interact(); return true; }
     if (action === 'left' || action === 'right') { if (!this.view.busy) { this.bet = (this.bet + (action === 'left' ? STAKES.length - 1 : 1)) % STAKES.length; this.prize = null; this.view.lists(STAKES[this.bet]); this.say(); } return true; }
     if (action !== 'interact') return false;
     if (this.coins.trouble(this.who) === 'age') void this.coins.ask('grown', this.who); else this.pull();
@@ -96,21 +96,18 @@ export class SlotMachine implements Game {
   private pull(): void {
     if (this.view.busy || this.coins.waits || this.h.me().underWay || !this.mine || this.coins.mine < 0) return;
     if (!mayPull(this.machine, this.who, 'pull', this.bet)) { this.prize = null; this.say(); return; }
-    this.prize = null; this.late = 0; this.view.start(); this.say();
+    this.prize = null; this.late = 0; this.view.start(STAKES[this.bet]); this.say();
     this.ask('pull', this.bet);
   }
   point(ray: Ray, pressed: boolean): boolean {
     const on = this.view.pick(ray.origin, ray.direction);
     if (on === null) return false;
-    if (pressed) this.act(on === 'lever' ? 'interact' : (['interact', 'right', 'right', 'jump'] as const)[on]);
+    if (pressed) this.act(on === 'lever' ? 'interact' : (['interact', 'right', 'jump'] as const)[on]);
     return true;
   }
-  private get back(): number { return Math.min(0.95, BANDIT.x - MACHINE.d - AT_BANDIT.x - this.h.me().character.brow - 0.03); }
+  private get back(): number { return Math.min(0.95, MACHINE.seat.z - MACHINE.d - this.h.me().character.brow - 0.03); }
   get zoom(): number { return Math.min(1, (this.back * WIDE) / SEEN); }
-  shot(from: Vector3, at: Vector3): void {
-    from.set(BANDIT.x - MACHINE.d - this.back, MACHINE.base + 0.4, BANDIT.z + 0.02);
-    at.set(BANDIT.x - MACHINE.d, MACHINE.base + 0.29, BANDIT.z + 0.02);
-  }
+  shot(from: Vector3, at: Vector3): void { before(from, 0, MACHINE.base + 0.42, MACHINE.d + this.back); before(at, 0, MACHINE.base + 0.305, MACHINE.d); }
 
   private tell(): void { this.hear(structuredClone(this.bandit.state)); this.h.session.showSlots(this.base); }
   hear(m: Slots): void {
@@ -118,24 +115,29 @@ export class SlotMachine implements Game {
     this.coins.hint(m.look);
     this.refresh();
   }
+  private afford(): void { const [s] = this.machine.sides; if (s?.who === this.who && !this.view.busy) while (this.bet > 0 && s.chips < STAKES[this.bet]) { this.bet--; this.view.lists(STAKES[this.bet]); } }
   private refresh(): void {
     this.machine = this.coins.state ?? { ...emptySlots(), stops: this.machine.stops };
-    if (this.coins.state) this.view.show(this.machine, true);
+    if (this.coins.state) this.view.show(this.machine);
     this.say();
   }
   private say(): void {
     if (!this.there) return;
-    const { key } = this.h, { who } = this, trouble = this.coins.trouble(who), { busy } = this.view, plates = (m: Slots): (Engraving | null)[] => pullPlates(m, who, this.bet, busy, key);
-    if (busy) return this.view.say({ head: `${amount(STAKES[this.bet])} in`, lines: ['The reels decide'] }, plates(this.machine));
-    if (trouble && this.prize === null) { const [, bet, , away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true } : null, trouble === 'enough' ? bet : null, null, away]); }
+    if (this.prize === null) this.afford();
+    const { key } = this.h, { who } = this, trouble = this.coins.trouble(who), { busy } = this.view, plates = (m: Slots): (Engraving | null)[] => pullPlates(m, who, this.bet, busy, this.prize !== null, key);
+    this.view.beckons = !busy && !trouble && this.mine;
+    if (busy) return this.view.say({ head: 'Good luck!', lines: [`${amount(STAKES[this.bet])} in`] }, plates(this.machine));
+    if (trouble && this.prize === null) { const [, bet, away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true, best: true } : null, trouble === 'enough' ? bet : null, away]); }
     if (this.coins.mine < 0) return this.view.say(counting, plates(this.machine));
-    this.view.say(tellPull(this.machine, STAKES[this.bet], this.prize), plates(this.machine));
+    const said = tellPull(this.machine, this.prize);
+    this.view.say(said, plates(this.machine), said.tone);
   }
 
   update(dt: number, keeper: boolean): void {
     if (keeper && this.bandit.keep((who) => this.near(who))) this.tell();
     const me = this.h.me();
     if (this.there && !this.mine && !me.underWay && (this.knock -= dt) <= 0) { this.knock = KNOCK; this.ask('join'); }
+    if (this.prize !== null && (this.told -= dt) <= 0) { this.prize = null; this.say(); }
     if (this.view.stuck && !this.coins.waits && (this.late += dt) > 0.3) { this.view.letGo(); this.late = 0; this.say(); }
     this.coins.update(dt, this.base.sides[0] !== null && me.floor < 1 && Math.hypot(me.x - BANDIT.x, me.z - BANDIT.z) < 7, this.there && this.mine ? this.who : -1, this.view.busy);
     this.view.update(dt);
@@ -143,8 +145,8 @@ export class SlotMachine implements Game {
     for (const p of [...this.hands.keys()]) if (p !== puller) { p.hands = null; this.hands.delete(p); }
     if (!puller) return;
     let hands = this.hands.get(puller);
-    if (!hands) this.hands.set(puller, (hands = new PullingHands(BANDIT.yaw + Math.PI, [new Vector3(BANDIT.x - MACHINE.stand + 0.04, MACHINE.base, BANDIT.z - 0.27), new Vector3(BANDIT.x - MACHINE.stand + 0.04, MACHINE.base, BANDIT.z + 0.27)])));
+    if (!hands) this.hands.set(puller, (hands = new PullingHands(BANDIT.yaw + Math.PI, [-0.34, 0.34].map((x) => before(new Vector3(), x, MACHINE.base, MACHINE.stand - 0.05)) as [Vector3, Vector3])));
     hands.update(dt, this.view.hand(this.knob), this.view.gripping);
-    puller.hands = hands.busy ? hands : null;
+    puller.hands = hands;
   }
 }

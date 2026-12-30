@@ -5,7 +5,7 @@ import { PALETTE, type Prop } from '../prop';
 import { drawn, SERIF } from './signs';
 
 const { PI, sin, cos, sqrt } = Math;
-export const MACHINE = { w: 0.44, d: 0.36, base: 0.74, shoulder: 0.585, h: 0.79, stand: 0.52, reel: { r: 0.14, wide: 0.074, apart: 0.084, y: 0.308, tall: 0.125 }, card: { y: 0.178, w: 0.31, h: 0.09 }, awards: { y: 0.482, w: 0.352, h: 0.178 }, cup: { y: 0.03, z: 0.405 }, lever: { x: 0.262, y: 0.35, z: 0.25, long: 0.27 }, moon: 0.692 } as const;
+export const MACHINE = { w: 0.44, d: 0.36, base: 0.8, shoulder: 0.585, h: 0.79, stand: 0.5, wide: 0.72, seat: { z: 0.84, h: 0.5 }, reel: { r: 0.14, wide: 0.074, apart: 0.084, y: 0.308, tall: 0.125 }, card: { y: 0.178, w: 0.31, h: 0.09 }, awards: { y: 0.482, w: 0.352, h: 0.178 }, cup: { y: 0.03, z: 0.405 }, lever: { x: 0.288, y: 0.28, z: 0.3, long: 0.23 }, moon: 0.692, tube: { x: 0.186, w: 0.044, h: 0.126 } } as const;
 const HALF = MACHINE.w / 2, F = MACHINE.d;
 
 const nameplate = () => drawn(1200, 170, (g, W, H) => {
@@ -30,22 +30,21 @@ const casting = () => {
 };
 
 export function bandit(mats: Materials): Prop {
-  const g = new Group(), { brass, iron } = mats, oak = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.8), { base, reel, shoulder, h: H } = MACHINE;
+  const g = new Group(), { brass, iron } = mats, oak = mats.wood(PALETTE.mahogany, 0.9), { base, reel, shoulder, h: H, tube } = MACHINE;
   const put = (geometry: BufferGeometry, material: Parameters<typeof add>[2], at: Place = {}, on = g): void => { add(on, geometry, material, { cast: false, ...at }); };
-  const nickel = new MeshStandardMaterial({ color: 0xd6cfc0, metalness: 0.72, roughness: 0.34, envMapIntensity: 3 }), cast = new MeshStandardMaterial({ map: casting(), color: 0xe4ddcd, metalness: 0.62, roughness: 0.4, envMapIntensity: 3 }), enamel = new MeshPhysicalMaterial({ color: 0x12264e, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 }), wine = new MeshPhysicalMaterial({ color: 0x5c1020, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
-  const relief: [number, number][] = [[0.012, 0], [0.012, 0.014], [0.004, 0.016], [0, 0.008], [-0.008, 0.006], [-0.014, 0.002], [-0.014, 0]];
+  const relief = casting(), nickel = new MeshStandardMaterial({ color: 0xd6cfc0, metalness: 0.72, roughness: 0.34, envMapIntensity: 3 }), cast = new MeshStandardMaterial({ map: relief, bumpMap: relief, bumpScale: 2.2, color: 0xe4ddcd, metalness: 0.62, roughness: 0.4, envMapIntensity: 3 }), enamel = new MeshPhysicalMaterial({ color: 0x12264e, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 }), wine = new MeshPhysicalMaterial({ color: 0x5c1020, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
 
-  const S = MACHINE.stand, W = 0.52, top = base - 0.03;
-  put(rbox(W, top - 0.06, S - 0.06, 0.005), oak, { y: 0.03 + top / 2, z: (S - 0.06) / 2, cast: true });
-  put(mould(W, S - 0.06, [[0.024, 0], [0.024, 0.08], [0.017, 0.09], [0.015, 0.1], [0.004, 0.115], [0, 0.12]]), oak, { z: (S - 0.06) / 2 });
-  put(mould(W, S - 0.06, [[0, 0], [0.008, 0.01], [0.012, 0.024], [0.026, 0.042], [0.03, 0.055]]), oak, { y: top - 0.055, z: (S - 0.06) / 2 });
-  put(rbox(W + 0.07, 0.03, S, 0.008), oak, { y: base - 0.015, z: S / 2, cast: true });
-  const door = new Group(); door.position.set(0, 0.4, S - 0.06); g.add(door);
-  put(new PlaneGeometry(0.4, 0.44), dark, { z: 0.001 }, door); put(frame(0.4, 0.44, relief), oak, {}, door); put(frame(0.28, 0.32, [[0.02, 0.001], [0, 0.011], [-0.002, 0.011]]), dark, {}, door); put(worldUV(new PlaneGeometry(0.28, 0.32)), dark, { z: 0.011 }, door);
-  put(turned([[0, 0], [0.022, 0], [0.022, 0.003], [0.009, 0.006], [0.008, 0.014], [0, 0.015]], 20).rotateX(PI / 2), brass, { x: 0.165, z: 0.012 }, door);
-  put(rbox(0.004, 0.011, 0.002, 0.0008), iron, { x: 0.165, y: -0.002, z: 0.0265 }, door);
-  for (const s of [-1, 1]) { const side = new Group(); side.position.set((s * W) / 2, 0.4, (S - 0.06) / 2); side.rotation.y = (s * PI) / 2; g.add(side); put(new PlaneGeometry(0.34, 0.44), dark, { z: 0.001 }, side); put(frame(0.34, 0.44, relief), oak, {}, side); }
-  put(rbox(W + 0.03, 0.045, 0.004, 0.001), brass, { y: 0.042, z: S - 0.034 });
+  const S = MACHINE.stand, W = MACHINE.wide, top = base - 0.03, leg = (y: number): [number, number][] => [[0, 0], [0.013, 0], [0.019, 0.012], [0.014, 0.03], [0.012, 0.05], [0.017, y * 0.35], [0.022, y * 0.62], [0.02, y * 0.7], [0.028, y * 0.715], [0.02, y * 0.735], [0.027, y * 0.76], [0.027, y], [0, y]];
+  put(rbox(W, 0.03, S, 0.008), oak, { y: base - 0.015, z: S / 2, cast: true });
+  put(mould(W - 0.05, S - 0.05, [[0, 0], [0.006, 0.006], [0.01, 0.014], [0.018, 0.02]]), oak, { y: top - 0.02, z: S / 2 });
+  for (const s of [-1, 1]) {
+    for (const z of [0.05, S - 0.05]) { put(turned(leg(top), 24), oak, { x: s * (W / 2 - 0.05), z, cast: true }); put(rbox(0.056, 0.1, 0.056, 0.004), oak, { x: s * (W / 2 - 0.05), y: top - 0.05, z, cast: true }); put(turned([[0, 0], [0.022, 0], [0.023, 0.02], [0.0165, 0.032], [0, 0.032]], 20), brass, { x: s * (W / 2 - 0.05), z }); }
+    put(rbox(0.018, 0.085, S - 0.12, 0.003), oak, { x: s * (W / 2 - 0.045), y: top - 0.045, z: S / 2, cast: true });
+    put(rbox(0.014, 0.02, S - 0.12, 0.004), oak, { x: s * (W / 2 - 0.05), y: 0.2, z: S / 2, cast: true });
+  }
+  put(rbox(W - 0.12, 0.085, 0.018, 0.003), oak, { y: top - 0.045, z: 0.045, cast: true });
+  put(rbox(W - 0.12, 0.034, 0.016, 0.003), oak, { y: top - 0.018, z: S - 0.045, cast: true });
+  put(new CylinderGeometry(0.011, 0.011, W - 0.1, 16).rotateZ(PI / 2), brass, { y: 0.2, z: 0.17, cast: true });
 
   const m = new Group(); m.position.y = base; g.add(m);
   for (const s of [-1, 1]) {
@@ -63,6 +62,7 @@ export function bandit(mats: Materials): Prop {
   face.lineTo(-HALF, 0.02);
   const hole = (x: number, y: number, w: number, h: number): void => { const p = new Path(); p.moveTo(x - w / 2, y - h / 2); p.lineTo(x - w / 2, y + h / 2); p.lineTo(x + w / 2, y + h / 2); p.lineTo(x + w / 2, y - h / 2); p.closePath(); face.holes.push(p); };
   for (const i of [-1, 0, 1]) hole(i * reel.apart, reel.y, reel.wide - 0.002, reel.tall);
+  for (const s of [-1, 1]) hole(s * tube.x, reel.y, tube.w - 0.001, tube.h - 0.001);
   hole(0, 0.072, 0.13, 0.062);
   put(worldUV(new ExtrudeGeometry(face, { depth: 0.014, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2 }), 0.11), cast, { z: F - 0.018, cast: true }, m);
   put(new BoxGeometry(0.15, 0.08, 0.004), iron, { y: 0.075, z: F - 0.045 }, m);
@@ -71,8 +71,7 @@ export function bandit(mats: Materials): Prop {
   for (const i of [-1.5, -0.5, 0.5, 1.5]) put(new BoxGeometry(0.006, reel.r * 2 + 0.02, reel.r * 2), iron, { x: i * reel.apart, y: reel.y, z: F - 0.02 - reel.r }, m);
   for (const s of [-1, 1]) {
     put(new CylinderGeometry(0.0001, 0.011, 0.024, 3).rotateX(PI / 2).rotateZ((s * PI) / 2).scale(1, 1, 0.4), brass, { x: s * 0.142, y: reel.y, z: F + 0.002 }, m);
-    put(new PlaneGeometry(0.044, 0.126), enamel, { x: s * 0.186, y: reel.y, z: F + 0.0006 }, m); put(frame(0.044, 0.126, [[0.003, 0], [0.003, 0.003], [0, 0.003], [0, 0]]), brass, { x: s * 0.186, y: reel.y, z: F }, m);
-    for (let k = 0; k < 5; k++) { const y = reel.y + (k - 2) * 0.023, r = k === 2 ? 0.0085 : 0.005; for (let j = 0; j < 2; j++) put(new CylinderGeometry(0.0001, r, 0.003, 4).rotateX(PI / 2).rotateZ((j * PI) / 4).scale(j ? 0.55 : 1, j ? 0.55 : 1, 1), brass, { x: s * 0.186, y, z: F + 0.0018 }, m); }
+    put(new PlaneGeometry(tube.w, tube.h), iron, { x: s * tube.x, y: reel.y, z: F - 0.034 }, m); put(frame(tube.w, tube.h, [[0.004, 0], [0.004, 0.004], [0, 0.005], [-0.001, 0.001], [-0.001, -0.012]]), brass, { x: s * tube.x, y: reel.y, z: F }, m);
   }
   for (const [{ w, h, y }] of [[MACHINE.awards], [MACHINE.card]]) put(frame(w, h, [[0.009, 0], [0.009, 0.005], [0.004, 0.008], [0, 0.005], [0, 0.001]]), brass, { y, z: F - 0.001 }, m);
   for (const s of [-1, 1]) for (const y of [0.05, shoulder - 0.012]) put(new SphereGeometry(0.006, 10, 8).scale(1, 1, 0.6), brass, { x: s * 0.203, y, z: F }, m);
@@ -88,9 +87,25 @@ export function bandit(mats: Materials): Prop {
   put(new PlaneGeometry(0.33, 0.0468), new MeshPhysicalMaterial({ map: nameplate(), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 }), { y: 0.607, z: F + 0.0045 }, m); put(rbox(0.34, 0.056, 0.004, 0.002), brass, { y: 0.607, z: F + 0.002 }, m);
 
   put(turned([[0, 0], [0.05, 0], [0.07, 0.008], [0.082, 0.026], [0.085, 0.04], [0.081, 0.04], [0.077, 0.027], [0.066, 0.012], [0, 0.008]], 40).scale(1, 1, 0.62), nickel, { y: 0.0225, z: MACHINE.cup.z, cast: true }, m);
-  put(rbox(0.05, 0.028, 0.02, 0.005), brass, { x: 0.13, y: shoulder + 0.012, z: 0.25 }, m); put(rbox(0.004, 0.003, 0.024, 0.001), iron, { x: 0.13, y: shoulder + 0.0255, z: 0.25 }, m);
   const { lever } = MACHINE;
-  put(turned([[0, 0], [0.05, 0], [0.05, 0.006], [0.036, 0.014], [0.03, 0.034], [0, 0.036]], 28).rotateZ(-PI / 2), nickel, { x: HALF - 0.004, y: lever.y, z: lever.z, cast: true }, m);
+  put(turned([[0, 0], [0.05, 0], [0.05, 0.006], [0.036, 0.014], [0.029, 0.034], [0.026, 0.056], [0.031, 0.06], [0.031, 0.066], [0, 0.066]], 28).rotateZ(-PI / 2), nickel, { x: HALF - 0.004, y: lever.y, z: lever.z, cast: true }, m);
 
-  return { object: g, boxes: [{ x: 0, z: S / 2, w: W + 0.07, d: S, h: 1.55 }], seats: [] };
+  return { object: g, boxes: [{ x: 0, z: S / 2, w: W, d: S, h: 1.6 }], seats: [] };
+}
+
+
+export function banditSeat(mats: Materials): Prop {
+  const g = new Group(), { brass } = mats, oak = mats.wood(PALETTE.mahogany, 0.9), hide = mats.leather(PALETTE.oxblood), H = MACHINE.seat.h;
+  add(g, turned([[0, 0], [0.185, 0], [0.19, 0.008], [0.182, 0.018], [0.11, 0.034], [0.05, 0.05], [0.034, 0.085], [0.026, 0.12], [0.03, 0.2], [0.042, 0.235], [0.03, 0.255], [0.024, 0.3], [0.024, H - 0.1], [0.06, H - 0.085], [0.14, H - 0.08], [0.15, H - 0.07], [0, H - 0.07]], 40), oak);
+  add(g, turned([[0.186, 0.002], [0.194, 0.004], [0.194, 0.014], [0.186, 0.016]], 40), brass, { cast: false });
+  add(g, turned([[0.031, 0.203], [0.046, 0.228], [0.046, 0.242], [0.031, 0.258]], 28), brass, { cast: false });
+  add(g, turned([[0, H - 0.075], [0.17, H - 0.075], [0.184, H - 0.062], [0.19, H - 0.04], [0.184, H - 0.016], [0.16, H - 0.002], [0.1, H + 0.008], [0.03, H + 0.004], [0, H + 0.001]], 48), hide);
+  for (let i = 0; i < 40; i++) { const a = (i / 40) * PI * 2; add(g, new SphereGeometry(0.0042, 8, 6), brass, { x: cos(a) * 0.183, y: H - 0.064, z: sin(a) * 0.183, cast: false }); }
+  add(g, new SphereGeometry(0.011, 12, 8).scale(1, 0.45, 1), hide, { y: H + 0.004, cast: false });
+  for (const s of [-1, 1]) add(g, turned([[0, 0], [0.01, 0], [0.008, 0.02], [0.011, 0.1], [0.008, 0.2], [0, 0.2]], 14), oak, { x: s * 0.13, y: H - 0.02, z: -0.145, rx: -0.16 });
+  const back = new Shape(), r = 0.2, wide = 0.95;
+  back.absarc(0, 0, r, -PI / 2 - wide, -PI / 2 + wide, false); back.absarc(0, 0, r - 0.022, -PI / 2 + wide, -PI / 2 - wide, true); back.closePath();
+  const rail = new ExtrudeGeometry(back, { depth: 0.085, bevelEnabled: true, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 3, curveSegments: 30 }).rotateX(-PI / 2).scale(1, 1, -1);
+  add(g, worldUV(rail), hide, { y: H + 0.16, z: 0.012 });
+  return { object: g, boxes: [{ x: 0, z: -0.01, w: 0.38, d: 0.4, h: H + 0.24 }], seats: [{ x: 0, y: H, z: 0.01, tail: 1, width: 0.24, front: 0.18, arm: 0, open: 0.19, from: [0.62, -0.25] }] };
 }

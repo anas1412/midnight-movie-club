@@ -6,7 +6,7 @@ import type { Rig } from './rig';
 
 export type Feat = 'place' | 'tap' | 'wave' | 'rake';
 export interface Held { fingers: Vector3; palm: Vector3; elbow: Vector3 }
-export interface Hands { at: [Vector3, Vector3]; grip: [number, number]; point: number; ways?: readonly [Held, Held] }
+export interface Hands { at: [Vector3, Vector3]; grip: [number, number]; point: number; leans?: boolean; ways?: readonly [Held, Held] }
 interface Doing { what: Feat; from: Vector3; to: Vector3; t: number }
 
 export const LONG: Record<Feat, number> = { place: 1.15, tap: 1, wave: 1.1, rake: 1.2 }, LETS_GO = 0.62;
@@ -87,6 +87,7 @@ export class ThrowingHands implements Hands {
 }
 
 export class PullingHands implements Hands {
+  readonly leans = true;
   at: [Vector3, Vector3];
   grip: [number, number] = [0.25, 0.25];
   point = 0;
@@ -140,6 +141,7 @@ export class HandsOn {
       to.copy(h.at[i]); if (!way) to.y += r.thick + FLAT + h.grip[i] * 0.02;
       chest.worldToLocal(to);
       if (way) {
+        if (h.leans) far = max(far, to.distanceTo(pole.copy(r.shoulder).setX(r.shoulder.x * side)) / (r.upper + r.fore + r.palm * 0.8));
         a.fingers.copy(way.fingers).applyQuaternion(turn).normalize();
         a.palm.copy(way.palm).applyQuaternion(turn); a.palm.addScaledVector(a.fingers, -a.palm.dot(a.fingers)).normalize();
         c.fingers = 0.05 + h.grip[i] * 0.8; c.tips = 0.25 + h.grip[i] * 0.75; a.grasp = c;
