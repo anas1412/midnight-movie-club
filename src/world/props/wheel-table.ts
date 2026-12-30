@@ -70,7 +70,7 @@ export function wheelTable(mats: Materials): Prop {
   add(g, rbox(W - 0.2, 0.16, 0.7, 0.01), dark, { y: TOP - 0.16, z: 0.125 });
   for (const x of [-W / 2 + 0.25, W / 2 - 0.45]) for (const z of [-0.16, 0.4]) add(g, turned([[0, 0], [0.05, 0], [0.055, 0.03], [0.035, 0.07], [0.05, 0.3], [0.065, 0.55], [0.05, 0.68], [0.075, 0.74], [0.075, TOP - 0.09], [0, TOP - 0.09]], 18), wood, { x, z });
   add(g, new PlaneGeometry(CLOTH.w, CLOTH.d).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: cloth(), color: 0xa8a8a8, roughness: 0.95 }), { x: CLOTH.x, y: TOP - 0.002, cast: false });
-  const at = { x: bowl.x, y: TOP }, polish = new MeshStandardMaterial({ map: apron(), roughness: 0.22, envMapIntensity: 2.2 });
+  const at = { x: bowl.x, y: TOP }, polish = new MeshStandardMaterial({ map: apron(), color: 0x7c6a60, roughness: 0.22, envMapIntensity: 2.2 });
   add(g, turned([[R - 0.05, 0], [R + 0.022, 0], [R + 0.026, 0.008], [R + 0.038, 0.014], [R + 0.05, 0.034], [R + 0.049, 0.062], [R + 0.036, 0.086], [R + 0.024, 0.093], [R + 0.018, 0.1], [R + 0.002, BOWL.rim + 0.002], [BOWL.wall + 0.007, BOWL.rim], [BOWL.wall + 0.002, BOWL.rim - 0.005], [BOWL.wall, BOWL.rim - 0.012], [BOWL.wall, BOWL.track]], 96), wood, at);
   add(g, crisp([[BOWL.wall, BOWL.track], [BOWL.lip, BOWL.lipHigh]], 0.39), polish, at);
   add(g, turned([[BOWL.lip, BOWL.lipHigh], [BOWL.lip, 0.004], [0, 0.004]], 64), dark, { ...at, cast: false });

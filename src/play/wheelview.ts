@@ -3,7 +3,7 @@ import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
-import { cellOf, CLOTH, ORDER, WHEEL } from '../world/props/wheel-table';
+import { cellOf, CLOTH, isRed, ORDER, WHEEL } from '../world/props/wheel-table';
 import { BALL, BOWL, handed, seedOf, STEP, thrown, type Knock, type Place, type Throw } from './spin';
 import { CHIP, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './wheel';
 import { gilded } from './table';
@@ -13,7 +13,7 @@ const COASTS = 0.12, OPEN = 0.02, TRAIL = 14, ROUND = 6, TALL = 0.0045, MOST = 7
 export const COLOURS = [0xb8322c, 0x2f6fb5, 0xd9a92b, 0x7a4aa5, 0x2f9a63, 0xd9713a] as const;
 const FIFTY = 6, HUNDRED = 7;
 const HOUSE = { x: 0.2, z: 0.4 };
-const SHOWN = [...COLOURS, 0xe9dcc0, 0x18161a].map((c) => new Color(c)), GOLD = new Color(0xffc861);
+const SHOWN = [...COLOURS, 0xe9dcc0, 0x18161a].map((c) => new Color(c)), GOLD = new Color(0xffc861), GLOWS = Array.from({ length: 37 }, (_, n) => (n === 0 ? new Color(0x3dff8a) : isRed(n) ? new Color(0xff3a2c) : GOLD));
 
 const place = ({ a, r, y }: Place, to: Vector3): Vector3 => to.set(WHEEL.bowl.x + Math.sin(a) * r, y, -Math.cos(a) * r);
 function tail(): BufferGeometry {
@@ -221,7 +221,7 @@ export class WheelView {
     if (this.t >= 0) this.t += dt;
     if (spin && before < spin.down) { this.rotor.rotation.y = -handed(this.t, this.from, this.pushed, spin); this.speed = -spin.turning(this.t); }
     else { this.speed += ((busy ? 0.5 : 0) - this.speed) * damp(COASTS, dt); this.rotor.rotation.y += this.speed * dt; }
-    if (spin && before < spin.down) this.runs(spin);
+    if (spin && before < spin.down) this.runs(spin); else this.streak.visible = false;
     if (this.t >= 0) {
       const b = spin && this.t < spin.down ? spin.ball(this.t) : { ...this.rest, a: this.rest.a - this.rotor.rotation.y };
       this.ball.visible = true;
@@ -236,15 +236,15 @@ export class WheelView {
     if (choosing) this.ring.position.set(spot.x, 0.004 + staked(w!.sides[mine]!.bets.filter(([b]) => b === this.cursor)) / CHIP * TALL, spot.z);
     for (let n = 0; n < 37; n++) {
       const held = mine >= 0 && w!.rolling && w!.sides[mine]!.bets.some(([b]) => SPOTS[b].covers.includes(n)), won = this.marker.visible && this.marks === n;
-      const to = won ? (this.t < this.down + 9 ? 0.42 + 0.22 * Math.sin(this.clock * 5) : 0.1) : choosing && spot.covers.includes(n) ? 0.3 + 0.05 * Math.sin(this.clock * 3) : held ? 0.12 : 0;
+      const to = won ? (this.t < this.down + 9 ? 0.42 + 0.22 * Math.sin(this.clock * 5) : 0.1) : choosing && spot.covers.includes(n) ? 0.3 + 0.05 * Math.sin(this.clock * 3) : held ? 0.3 : 0;
       this.glow[n] += (to - this.glow[n]) * damp(12, dt);
-      this.lit.setColorAt(n, this.tint.copy(GOLD).multiplyScalar(this.glow[n]));
+      this.lit.setColorAt(n, this.tint.copy(GLOWS[n]).multiplyScalar(this.glow[n] * (isRed(n) ? 1.2 : 1)));
       this.rays.setColorAt(n, this.tint.multiplyScalar(0.9));
     }
     if (this.rays.instanceColor) this.rays.instanceColor.needsUpdate = true;
     if (this.lit.instanceColor) this.lit.instanceColor.needsUpdate = true;
     this.stack(dt);
-    this.glass.update(dt); this.placard.update(dt);
+    this.glass.update(dt); this.placard.update(dt); for (const p of this.plates) p.update(dt);
   }
 
   private runs(spin: Throw): void {

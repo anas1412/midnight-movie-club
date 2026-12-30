@@ -30,8 +30,8 @@ vi.mock('../src/play/reader', async () => {
   const { Group } = await import('three');
   return { Reader: class { group = new Group(); at = { page: 1, of: 3 }; open(): void { this.at.page = 1; } turn(by: number): boolean { const to = this.at.page + by; if (to < 1 || to > 3) return false; this.at.page = to; return true; } place(): void {} } };
 });
-const view = vi.hoisted(() => ({ made: null as unknown as { settling: boolean; folded: number; minted: boolean; said: { head: string; lines: string[]; foot?: string } | null; plates: ({ keys: string[]; says: string; lit: boolean } | null)[] } }));
-vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); mine = -1; settling = false; folded = 0; said: { head: string; lines: string[] } | null = null; plates: ({ keys: string[]; says: string; lit: boolean } | null)[] = []; constructor() { view.made = this; } minted = false; mint(on: boolean): void { this.minted = on; } fold(): void { this.folded++; } say(said: never, plates: never): void { this.said = said; this.plates = plates; } show(): void {} update(): void {} } }; });
+const view = vi.hoisted(() => ({ made: null as unknown as { settling: boolean; folded: number; minted: boolean; plate: number; said: { head: string; lines: string[]; foot?: string } | null; plates: ({ keys: string[]; says: string; lit: boolean; best?: boolean } | null)[] } }));
+vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); mine = -1; settling = false; folded = 0; plate = -1; plateAt(): number { return this.plate; } said: { head: string; lines: string[] } | null = null; plates: ({ keys: string[]; says: string; lit: boolean } | null)[] = []; constructor() { view.made = this; } minted = false; mint(on: boolean): void { this.minted = on; } fold(): void { this.folded++; } say(said: never, plates: never): void { this.said = said; this.plates = plates; } show(): void {} update(): void {} } }; });
 const rim = vi.hoisted(() => ({ made: null as unknown as { cursor: number; falling: boolean; folded: number; minted: boolean; who: number; said: { head: string; lines: string[] } | null; plate: number } }));
 vi.mock('../src/play/wheelview', async () => { const { Group } = await import('three'); return { WheelView: class { group = new Group(); who = -1; cursor = 0; folded = 0; landed = false; falling = false; plate = -1; said: { head: string; lines: string[] } | null = null; constructor() { rim.made = this; } show(): void {} update(): void {} minted = false; mint(on: boolean): void { this.minted = on; } fold(): void { this.folded++; } plateAt(): number { return this.plate; } say(s: { head: string; lines: string[] } | null): void { this.said = s; } } }; });
 const slip = vi.hoisted(() => ({ made: null as unknown as { plates: ({ says: string } | null)[] } }));
@@ -296,16 +296,21 @@ describe('the blackjack table', () => {
   const last = (x: House): Table => x.tables.at(-1)![0];
   it('deals to whoever sits down alone, and is played by the keys on its plates', () => {
     sit(h); expect([h.p.eyes, h.p.atCards, h.gaming, h.chooser]).toEqual([true, true, true, null]);
-    expect(view.made.said!.head).toBe('Blackjack'); expect(view.made.plates.map((p) => [p!.keys.join(), p!.says, p!.lit])).toEqual([['E', 'Deal', true], ['A,D', '10', true], ['S', 'Get up', true]]);
+    expect(view.made.said!.head).toBe('Press E to play'); expect(view.made.plates.map((p) => [p!.keys.join(), p!.says, p!.lit])).toEqual([['E', 'Play', true], ['A,D', 'Bet 10', true], ['S', 'Get up', true]]);
     h.act('interact'); expect(last(h).hand).toBe(1); expect(last(h).sides[2]!.cards).toHaveLength(2); expect(last(h).sides.filter(Boolean)).toHaveLength(1);
-    for (let i = 0; i < 9 && last(h).turn === 2; i++) { expect(view.made.said!.head).toContain(' against '); expect(view.made.plates[1]).toEqual({ keys: ['R'], says: 'Stay', lit: true }); h.act('use'); }
+    for (let i = 0; i < 9 && last(h).turn === 2; i++) { expect(view.made.said!.lines[0]).toMatch(/^Press [ERX]$/); expect(view.made.plates[1]).toMatchObject({ keys: ['R'], says: 'Stop', lit: true }); expect(view.made.plates.filter((p) => p?.best).map((p) => `Press ${p!.keys[0]}`)).toEqual([view.made.said!.lines[0]]); h.act('use'); }
     expect(last(h).sides[2]!.won).not.toBeNull(); h.act('back'); expect(h.me.got).toBe(1); h.go(0.05); expect([h.p.busy, h.gaming, view.made.said]).toEqual([false, false, null]);
   });
   it('changes the bet with left and right, but not below ten or above what they have', () => {
-    sit(h); h.act('left'); expect(last(h).sides[2]!.stake).toBe(10); h.act('right', 'right', 'right'); expect(last(h).sides[2]!.stake).toBe(50); expect(view.made.plates[1]!.says).toBe('50'); h.act('interact'); expect(last(h).sides[2]!.bet).toBe(50);
+    sit(h); h.act('left'); expect(last(h).sides[2]!.stake).toBe(10); h.act('right', 'right', 'right'); expect(last(h).sides[2]!.stake).toBe(50); expect(view.made.plates[1]!.says).toBe('Bet 50'); h.act('interact'); expect(last(h).sides[2]!.bet).toBe(50);
   });
   it('turns the hint card over with the way forward, and does nothing while the cards are still flying', () => {
     sit(h); h.act('forward'); expect(view.made.folded).toBe(1); view.made.settling = true; h.act('interact'); expect(last(h).hand).toBe(0); view.made.settling = false; h.act('interact'); expect(last(h).hand).toBe(1);
+  });
+  it('does with a click what the plate says, and frees the mouse for it', () => {
+    const click = (plate: number, button = 0): void => { view.made.plate = plate; const c = (h.p as unknown as { h: { canvas: unknown } }).h.canvas; h.p.place3d(new PerspectiveCamera(), 0.05); for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'mouse', button, clientX: 0, clientY: 0 }); };
+    sit(h); expect(h.p.mouse).toBe(true); click(-1); expect(last(h).hand).toBe(0); click(1); expect(last(h).sides[2]!.stake).toBe(20); click(1, 2); expect(last(h).sides[2]!.stake).toBe(10); click(1); click(1); expect(last(h).sides[2]!.stake).toBe(50); click(1); expect(last(h).sides[2]!.stake).toBe(20); click(0); expect(last(h).hand).toBe(1);
+    while (last(h).turn === 2) click(1); expect(last(h).sides[2]!.won).not.toBeNull(); click(2); expect(h.me.got).toBe(1);
   });
   it('is asked of the host by a guest, and only what may be played', () => {
     const g = house(true, false); g.me.seat = chairs[1]; g.go(0.05); g.p.hearTable({ ...emptyTable('house'), sides: [null, newSide(), null, null] });
@@ -341,9 +346,9 @@ describe('the roulette table', () => {
   const sit = (x: House, i = 0): void => { x.me.x = STOOLS[i].x; x.me.z = STOOLS[i].z; x.me.seat = stools[i]; x.go(0.05); };
   const last = (x: House): Wheel => x.wheels.at(-1)![0];
   it('takes its place at the wheel by itself, frees the mouse, and bets with the keys', () => {
-    sit(h); expect([h.p.atCards, h.p.mouse, h.p.still, h.unlocks]).toEqual([true, true, false, 1]); expect(last(h).sides[0]!.who).toBe(0); const was = rim.made.cursor; expect(SPOTS[was].covers).toEqual([17]);
+    sit(h); expect([h.p.atCards, h.p.mouse, h.p.still, h.unlocks]).toEqual([true, true, false, 1]); expect(last(h).sides[0]!.who).toBe(0); expect(SPOTS[rim.made.cursor].says).toBe('Red'); rim.made.cursor = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17);
     h.act('interact', 'right', 'interact', 'drop'); expect(staked(last(h).sides[0]!.bets)).toBe(10); expect(SPOTS[rim.made.cursor].covers).toEqual([17, 20]); expect(rim.made.said!.head).toBe('17 or 20'); h.act('view'); expect(rim.made.folded).toBe(1);
-    h.act('use'); expect(last(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.go(10); expect(last(h).rolling).toBe(false); expect(last(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.head).toMatch(/red|black|Zero/);
+    h.act('use'); expect(last(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); h.go(10); expect(last(h).rolling).toBe(false); expect(last(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.lines[0]).toMatch(/red|black|Zero/);
     h.act('left'); expect(rim.made.said!.head).toBe('17, black'); h.act('use'); expect(staked(last(h).sides[0]!.bets)).toBe(10); h.act('jump'); h.go(0.05); expect([h.me.seat, h.p.busy, h.p.mouse, h.locks]).toEqual([null, false, false, 1]); expect(last(h).sides[0]).toBeNull();
   });
   it('lets go of the cards for whoever goes from one table to the other', () => { h.me.seat = chairs[1]; h.go(0.05); expect(view.made.said).not.toBeNull(); sit(h); expect(view.made.said).toBeNull(); expect(rim.made.said).not.toBeNull(); expect(h.p.mouse).toBe(true); });
@@ -360,6 +365,11 @@ describe('the roulette table', () => {
   it('has room for three more behind the stools once those are taken', () => {
     h = house(true, true); h.me.x = WHEEL.x; h.me.z = WHEEL.z - 1.3; expect(h.p.prompt(null)).toBeNull(); stools.forEach((s, i) => { s.occupant = `${i}`; }); expect(h.p.prompt(null)!.text).toBe('Bet standing up');
     h.act('interact'); h.go(0.05); expect([h.p.atCards, h.p.still]).toEqual([true, true]); expect(h.me.steps).toHaveLength(1); expect(last(h).sides[0]!.who).toBe(0); h.act('jump'); expect(h.p.still).toBe(false); expect(h.me.got).toBe(0); stools.forEach((s) => { s.occupant = null; });
+  });
+  it('keeps the number, the win and the purse back until the ball is down on the screen, however early the cashier pays', () => {
+    h = house(); sit(h); h.act('interact', 'use'); rim.made.falling = true; const wheel = (): Wheel => (h.p as unknown as { roulette: { wheel: Wheel } }).roulette.wheel;
+    h.go(12); expect(last(h).rolling).toBe(false); expect(wheel().rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); const asked = h.wheels.length; h.act('use'); h.go(1); expect(h.wheels).toHaveLength(asked);
+    rim.made.falling = false; h.go(0.1); expect(wheel().rolling).toBe(false); expect(rim.made.said!.lines[0]).toMatch(/red|black|Zero/);
   });
   it('has its own rules lying on it', () => { h.me.x = WHEEL_BOOK.x - 0.3; h.me.z = WHEEL_BOOK.z + 0.4; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Roulette') }); });
 });
@@ -414,13 +424,13 @@ describe('playing for coins', () => {
     await does(h, 'subtitles'); expect(base(h).pays).toBe('chips'); expect(asked(h).slice(-2)).toEqual(['leave', 'join']); expect(view.made.minted).toBe(false); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]!.cards).toHaveLength(2);
   });
   it('asks once whether they are grown up, and lets nobody play before', async () => {
-    h.bank.grown = false; await sit(h); await does(h, 'subtitles'); expect(view.made.said!.head).toBe('Are you 18 or older?'); expect(view.made.plates[0]).toEqual({ keys: ['E'], says: 'Yes, I am', lit: true }); await does(h, 'use', 'right'); expect(asked(h)).toEqual(['join', 'leave', 'join']); await does(h, 'interact'); expect(asked(h).at(3)).toBe('grown'); expect(view.made.said!.head).toBe('Blackjack');
+    h.bank.grown = false; await sit(h); await does(h, 'subtitles'); expect(view.made.said!.head).toBe('Are you 18 or older?'); expect(view.made.plates[0]).toEqual({ keys: ['E'], says: 'Yes, I am', lit: true }); await does(h, 'use', 'right'); expect(asked(h)).toEqual(['join', 'leave', 'join']); await does(h, 'interact'); expect(asked(h).at(3)).toBe('grown'); expect(view.made.said!.head).toBe('Press E to play');
   });
   it('says what is in the way: no name, no coins, enough lost, or nobody at the desk', async () => {
     const says = async (change: Partial<Cashier>): Promise<string> => { h = house(false, true, 'chips'); Object.assign(h.bank, change); await sit(h); await does(h, 'subtitles'); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]?.cards ?? []).toEqual([]); return view.made.said!.head; };
     expect(await says({ signedIn: false })).toBe('Whose coins are these?'); expect(h.bank.plays_.filter((p) => p.pays === 'coins' && p.what === 'join')).toEqual([]);  expect(await says({ coins: 5, may: 5 })).toBe('The purse is empty'); expect(await says({ may: 0 })).toBe('Enough for today');
   });
-  it('comes back by itself once the cashier answers again, without asking all the time', async () => { await sit(h); await does(h, 'subtitles'); h.bank.away = true; const n = asked(h).length; await does(h, 'right'); expect(view.made.said!.head).toBe('One moment'); await soon(h, 3); expect(asked(h)).toHaveLength(n + 1); h.bank.away = false; await soon(h, 3); expect(view.made.said!.head).toBe('Blackjack'); expect(base(h).pays).toBe('coins'); });
+  it('comes back by itself once the cashier answers again, without asking all the time', async () => { await sit(h); await does(h, 'subtitles'); h.bank.away = true; const n = asked(h).length; await does(h, 'right'); expect(view.made.said!.head).toBe('One moment'); await soon(h, 3); expect(asked(h)).toHaveLength(n + 1); h.bank.away = false; await soon(h, 3); expect(view.made.said!.head).toBe('Press E to play'); expect(base(h).pays).toBe('coins'); });
   it('goes on with chips lent by the house when the cashier stays away, and back to their own when there is an answer', async () => {
     h.bank.away = true; await sit(h); await soon(h, 0.3); expect(base(h).pays).toBe('house'); expect(view.made.said!.lines.at(-1)).toBe('The house lends you 100 chips.'); await does(h, 'interact'); expect(base(h).sides[2]!.cards).toHaveLength(2); while (base(h).turn >= 0) await does(h, 'use');
     await soon(h, 70); expect(base(h).pays).toBe('house'); h.bank.away = false; await soon(h, 80); expect(base(h).pays).toBe('chips'); await soon(h, 1); expect(view.made.said!.lines.at(-1)).toBe('You have 1000 chips left today.');
@@ -440,14 +450,9 @@ describe('playing for coins', () => {
   });
   it('believes nothing odd', async () => { h.bank.plays = async () => ({ coins: 5, table: { v: 1, rest: null, mine: 2, grown: true, may: 9, state: { hand: 'x' } } }); await sit(h); await soon(h, 0.3); expect(base(h).pays).toBe('house'); expect(view.made.said!.lines.at(-1)).toBe('The house lends you 100 chips.'); expect(h.bank.counted).toEqual([]); });
   it('is dealt one card for one press, however fast they press', async () => { await sit(h); await does(h, 'subtitles'); h.act('interact', 'interact', 'interact'); await soon(h); expect(asked(h).filter((w) => w === 'deal')).toHaveLength(1); expect(asked(h)).not.toContain('hit'); });
-  it('keeps the number, the win and the purse back until the ball is down on the screen, however early the cashier pays', () => {
-    h = house(); sit(h); h.act('interact', 'use'); rim.made.falling = true; const last = (x: House): Wheel => x.wheels.at(-1)![0], wheel = (): Wheel => (h.p as unknown as { roulette: { wheel: Wheel } }).roulette.wheel;
-    h.go(12); expect(last(h).rolling).toBe(false); expect(wheel().rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); const asked = h.wheels.length; h.act('use'); h.go(1); expect(h.wheels).toHaveLength(asked);
-    rim.made.falling = false; h.go(0.1); expect(wheel().rolling).toBe(false); expect(rim.made.said!.head).toMatch(/red|black|Zero/);
-  });
   it('works the same way at the wheel', async () => {
     await stool0(h); await does(h, 'interact', 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('chips'); await does(h, 'drop', 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('coins'); expect(rim.made.minted).toBe(true); await does(h, 'interact', 'interact'); expect(staked(h.bank.croupier.wheel.sides[0]!.bets)).toBe(20); expect(h.wheels.at(-1)![0].sides[0]!.bets).toEqual([]);
-    await does(h, 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('coins'); await does(h, 'use'); expect(h.bank.croupier.wheel.rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.act('jump'); await soon(h); expect(asked(h).at(-1)).toBe('leave'); expect(h.wheels.at(-1)![0].pays).toBe('chips');
+    await does(h, 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('coins'); await does(h, 'use'); expect(h.bank.croupier.wheel.rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); h.act('jump'); await soon(h); expect(asked(h).at(-1)).toBe('leave'); expect(h.wheels.at(-1)![0].pays).toBe('chips');
   });
   it('asks for the age at the wheel too', async () => { h.bank.grown = false; await stool0(h); await does(h, 'subtitles'); expect(rim.made.said!.head).toBe('Are you 18 or older?'); await does(h, 'interact'); expect(h.bank.grown).toBe(true); expect(staked(h.bank.croupier.wheel.sides[0]!.bets)).toBe(0); });
 });
