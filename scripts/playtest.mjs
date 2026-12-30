@@ -49,6 +49,11 @@ const step = async (what, act, wanted, seconds = 12) => {
   if (!ok) { mkdirSync('playtest', { recursive: true }); const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); writeFileSync(`playtest/${what.replace(/\W+/g, '-')}.jpg`, Buffer.from(shot.data, 'base64')); }
   return ok;
 };
+const drawOneIn = (many) => ask(`(() => { const post = g.post; delete post.render; if (${many} === 1) return true; const draw = post.render; let n = 0; post.render = function (...how) { if (n++ % ${many} === 0) draw.apply(this, how); }; return true; })()`);
+const longStep = async (...of) => {
+  if (soft) await drawOneIn(5);
+  try { return await step(...of); } finally { if (soft) await drawOneIn(1); }
+};
 const stand = (x, z, yaw) => ask(`(g.player.standAt(${x}, ${z}, ${yaw}), g.view.yaw = ${yaw} + Math.PI, true)`);
 const nothing = async () => {};
 const HOW = "JSON.stringify({ state: g?.state.current, walk: Boolean(g?.walk), level: g?.level, name: document.querySelector('.arrival-field')?.value, focus: document.activeElement?.className || document.activeElement?.tagName, mouse: Boolean(document.pointerLockElement), at: g && [g.player.x, g.player.z].map((n) => Math.round(n * 10) / 10), frame: g?.engine.time })";
@@ -58,7 +63,7 @@ const arrive = async () => {
   await step('a name is typed without the keys doing anything', async () => { for (const c of 'EDNA') await press(`Key${c}`); await press('Enter'); }, "g.state.current === 'title' && document.querySelector('.arrival-field').value === 'edna'");
   const was = await ask('g.player.character.name');
   await step('another guest is chosen', () => press('ArrowRight'), `g.player.character.name !== ${JSON.stringify(was)}`);
-  return step('E opens the door and walks in', () => press('KeyE'), "g.state.current === 'room' && !g.walk", 30);
+  return longStep('E opens the door and walks in', () => press('KeyE'), "g.state.current === 'room' && !g.walk", 30);
 };
 
 await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable');
@@ -80,7 +85,7 @@ if (doors && await arrive()) {
   await step('and lands', nothing, '!g.player.aloft');
   await stand(2.55, -3.1, Math.PI);
   await step('E at the bar opens its list', () => press('KeyE'), 'g.pastimes.still');
-  await step('E again mixes a drink', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
+  await longStep('E again mixes a drink', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
   await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
   await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
   await step('E sits down at the blackjack table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 1.8, b.z + 9.7) < Math.hypot(a.x + 1.8, a.z + 9.7) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay');
@@ -89,7 +94,7 @@ if (doors && await arrive()) {
   await step('S gets up from it', () => press('KeyS'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
   await step('E sits down at the roulette table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x - 1.68, b.z + 9.84) < Math.hypot(a.x - 1.68, a.z + 9.84) ? b : a)); g.player.standAt(s.stand.x, s.stand.z, 0); g.view.yaw = Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay && g.pastimes.roulette.wheel.sides[0] !== null && g.pastimes.roulette.wheel.pays === \'house\'');
   await step('E puts a chip on seventeen and R turns the wheel', async () => { await press('KeyE'); await press('KeyR'); }, 'g.pastimes.roulette.wheel.spin === 1');
-  await step('the ball falls and the board on the wall keeps the number', () => {}, 'g.pastimes.roulette.wheel.last.length === 1 && !g.pastimes.roulette.wheel.rolling', 60);
+  await longStep('the ball falls and the board on the wall keeps the number', () => {}, 'g.pastimes.roulette.wheel.last.length === 1 && !g.pastimes.roulette.wheel.rolling', 60);
   await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
   await stand(3.5, -7, Math.PI);
   await step('E steps up to the dartboard', () => press('KeyE'), 'g.pastimes.darts.view.aim !== null && !g.player.underWay', 20);
@@ -99,7 +104,7 @@ if (doors && await arrive()) {
   await step('the keys move a pawn, and the house answers', async () => { for (const k of ['KeyW', 'KeyE', 'KeyW', 'KeyW', 'KeyE']) await press(k); }, 'g.pastimes.chess.match.moves.length === 2 && !g.pastimes.chess.view.moving', 30);
   await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
   await stand(2.55, -3.1, Math.PI);
-  await step('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
+  await longStep('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
   await ask("(g.player.hold = { what: 'glass', which: 0, left: 0.8, sip: null, toast: null }, true)"); await stand(0, -0.05, Math.PI);
   await step('E puts a drink on the table before the screen', () => press('KeyE'), 'g.player.hold === null');
   await step('E there again shows what lies on it', () => press('KeyE'), 'g.pastimes.still');
