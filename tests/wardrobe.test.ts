@@ -84,7 +84,7 @@ describe.each(names.map((name, i) => [name, i] as const))('women\u2019s clothes 
 
   it(she ? 'come with their shoes' : 'leave him in his own shoes, even from a look kept from before', () => {
     const shoes = rail(3);
-    expect(shoes.includes('Plum heels')).toBe(name === 'Rabbit'); expect(shoes.includes('Brown strap shoes')).toBe(name === 'Cat');
+    for (const pair of ['Plum heels', 'Brown strap shoes']) expect(shoes.includes(pair), pair).toBe(she);
     if (!she) for (const n of [4, 6]) { expect(dressed(i, [0, 0, 0, n, 0]).wear.shoes).toEqual(dressed(i).wear.shoes); expect(nameOf(i, 3, n)).toBe('As you came'); }
   });
 });
