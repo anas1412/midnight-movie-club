@@ -5,6 +5,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 ## 2026-12-30
 
 ### Changed
+- The hall wall has room to breathe: the clock now stands under the stairs, a lamp hangs on each side of the board of open rooms, and the telephone and the guest book stand well clear of it.
 - The television is off while a video or a shared screen is on the big screen: E no longer turns its channels in the dark, and it comes back by itself when the big screen is free.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 

@@ -43,7 +43,6 @@ export const HALL = { x0: -2.6, x1: 4.5, z0: -1, z1: 4.0, height: 3.1 };
 export const GROUND_FLOOR = { x0: -4.5, x1: 4.5, z0: -4, z1: 4 };
 export const PARTITION = 0.16;
 export const ARCH = { x: 2.55, w: 1.3, h: 2.42 };
-export const CLOCK = { x: 1.4, z: HALL.z0 };
 
 export const STAIRS = {
   foot: { x: 4.0, z: -0.25 },
@@ -52,6 +51,8 @@ export const STAIRS = {
   second: { x0: 3.5, x1: 0.9, z0: 3.0, z1: 4.0 },
   steps: 10,
 };
+
+export const CLOCK = { x: 1.75, z: STAIRS.second.z0 - 0.045, yaw: Math.PI };
 
 export const STAIR_PATH = [
   { x: STAIRS.foot.x, z: STAIRS.foot.z, y: 0 },

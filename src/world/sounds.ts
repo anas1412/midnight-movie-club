@@ -60,7 +60,7 @@ export interface Listener { at: Spot; right: { x: number; z: number }; door: num
 
 interface Way { into: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode }
 
-export const CLOCK_AT: Spot = { x: CLOCK.x, y: 0, z: CLOCK.z + 0.2 };
+export const CLOCK_AT: Spot = { x: CLOCK.x, y: 0, z: CLOCK.z - 0.2 };
 const DOOR_AT: Spot = { x: 0, y: 0, z: GROUND_FLOOR.z1 - 0.05 };
 
 export class HouseSounds {

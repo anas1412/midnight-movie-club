@@ -33,11 +33,11 @@ export const GROUND_BOUNDS: Bounds = {
   x: (GROUND_FLOOR.x0 + GROUND_FLOOR.x1) / 2, z: (GROUND_FLOOR.z0 + GROUND_FLOOR.z1) / 2, floor: 0,
 };
 
-export const PHONE = { x: HALL.x0 + 0.45, z: HALL.z0 + 0.5, yaw: Math.PI / 4 };
+export const PHONE = { x: -1.9, z: HALL.z0 + 0.36, yaw: Math.PI / 4 };
 
 export const PROPS = {
-  book: { x: 0.55, z: HALL.z0 + 0.45, stand: { x: 0.55, z: HALL.z0 + 1.35, yaw: Math.PI } },
-  phone: { x: HALL.x0 + 0.75, z: HALL.z0, stand: { x: HALL.x0 + 0.95, z: HALL.z0 + 1.2, yaw: Math.PI } },
+  book: { x: 1.08, z: HALL.z0 + 0.45, stand: { x: 1.08, z: HALL.z0 + 1.35, yaw: Math.PI } },
+  phone: { x: PHONE.x, z: HALL.z0, stand: { x: PHONE.x, z: HALL.z0 + 1.2, yaw: Math.PI } },
   board: { x: -0.42, z: HALL.z0, stand: { x: -0.42, z: HALL.z0 + 1.45, yaw: Math.PI } },
 } as const;
 export type PropName = keyof typeof PROPS;
@@ -95,7 +95,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   phone.object.position.set(PHONE.x, 0, PHONE.z);
   phone.object.rotation.y = PHONE.yaw;
   group.add(phone.object);
-  boxes.push({ minX: x0, maxX: PHONE.x + 0.31, minZ: z0, maxZ: PHONE.z + 0.31, height: phone.boxes[0].h });
+  boxes.push({ minX: PHONE.x - 0.31, maxX: PHONE.x + 0.31, minZ: z0, maxZ: PHONE.z + 0.31, height: phone.boxes[0].h });
 
   const { book, phone: card, board } = PROPS;
   lectern(mats, group, book.x, book.z);
@@ -109,7 +109,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   const houses = houseBoard(mats);
   houses.position.set(board.x, 1.62, board.z);
   const tall = clock(mats);
-  place(tall, CLOCK.x, CLOCK.z, 0, { group, boxes, seats });
+  place(tall, CLOCK.x, CLOCK.z, CLOCK.yaw, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
   const parlour = buildParlour(mats, group, boxes, seats, carpets);
 
@@ -127,7 +127,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   });
 
   const lit = fittings(mats, group, {
-    sconces: [[-1.2, z0, 0], [3.92, z0, 0], ...parlour.sconces],
+    sconces: [[board.x - 0.88, z0, 0], [board.x + 0.88, z0, 0], [3.92, z0, 0], ...parlour.sconces],
     paintings: hangs.map(([which, x, y, z, yaw]) => ({ x, y, z, yaw, ...framed(which) })),
   }, float(1));
 

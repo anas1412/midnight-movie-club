@@ -9,6 +9,7 @@ import { quality } from '../src/render/quality';
 import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders';
 import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/world/hall';
 import { ARCH, CLOCK, COFFEE_BAR, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
+import { HOUSEBOARD } from '../src/world/props/houseboard';
 import { BOOKTABLE, HEARTH, SHELVES } from '../src/world/parlour';
 import { buildRoom, ROOM } from '../src/world/room';
 
@@ -79,5 +80,13 @@ describe.each(guests)('the %s', (_name, r) => {
 
 it('has no furniture standing inside other furniture downstairs', () => {
   expect(overlaps(below.boxes.filter((b) => !b.wall)).map(([a, b]) => [below.boxes[a], below.boxes[b]])).toEqual([]);
-  expect(CLOCK.z).toBe(HALL.z0);
+  expect(STAIRS.second.z0 - CLOCK.z).toBeGreaterThan(0); expect(STAIRS.second.z0 - CLOCK.z).toBeLessThan(0.06);
+  expect(CLOCK.x).toBeGreaterThan(STAIRS.second.x1 + 0.3); expect(CLOCK.x).toBeLessThan(STAIRS.second.x0 - 0.3);
+});
+
+it('leaves half a metre free on both sides of the board, before the telephone and the guest book', () => {
+  const { book, phone, board } = PROPS, half = HOUSEBOARD.w / 2 + 0.07;
+  expect(board.x - half - (phone.x + 0.31)).toBeGreaterThan(0.5);
+  expect(book.x - 0.31 - (board.x + half)).toBeGreaterThan(0.5);
+  expect(ARCH.x - ARCH.w / 2 - (book.x + 0.31)).toBeGreaterThan(0.4);
 });
