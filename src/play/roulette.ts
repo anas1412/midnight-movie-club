@@ -1,0 +1,158 @@
+import type { Ray, Vector3 } from 'three';
+import type { Action } from '../core/bindings';
+import { clamp, damp, lerp } from '../core/math';
+import type { Seat } from '../player/seats';
+import type { Engraving, Saying } from '../world/props/signs';
+import { STOOLS } from '../world/games';
+import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
+import type { Game, GameHouse } from './game';
+import { ASKS, CHIP, Croupier, emptyWheel, mayAsk, MOST, nearestSpot, paysOn, sideOf, SPOTS, staked, stepSpot, type Asked, type Wheel } from './wheel';
+import { WheelView } from './wheelview';
+
+export const STANDS = [-0.635, 0, 0.62].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 1.42 }));
+export const BESIDE_WHEEL = 2;
+const FIRST = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17), HOLD = 0.38, AGAIN = 0.1, KNOCK = 1.5, READS = 9;
+const WAYS = { left: [1, 0], right: [-1, 0], forward: [0, 1], back: [0, -1] } as const;
+const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
+export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRed(n) ? 'red' : 'black'}`);
+
+export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string): Saying {
+  const s = w.sides[sideOf(w, who)], foot = `${key('view')} turns this card over`;
+  if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
+  const on = staked(s.bets), purse = `You have ${s.chips} in chips. ${foot}`;
+  if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: ['The ball is down'] } : { head: 'No more bets', foot, lines: on ? [`${on} on the table`, 'The ball decides.'] : ['You sit this one out'] };
+  if (reading && w.number !== null && s.won !== null) return { head: colourOf(w.number), foot: purse, lines: [s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You are even' : 'The house wins', s.won < 0 ? `It keeps your ${-s.won}.` : 'It is on its way to you.'] };
+  if (s.ready) return { head: 'You are in', foot: purse, lines: [`${on} on the table`, 'Waiting for the others.', 'The sand will not wait long.'] };
+  const spot = SPOTS[cursor], n = spot.covers.length, pays = paysOn(spot), here = staked(s.bets.filter(([b]) => b === cursor));
+  return { head: spot.says, foot: purse, lines: [`Pays ${pays} to 1`, `${n} of the 37 numbers ${n === 1 ? 'wins' : 'win'}.${n >= 12 ? ' Zero loses.' : ''}`, here ? `Your ${here} here would win ${here * pays}.` : on >= MOST ? `${MOST} is the most for one spin.` : `${CHIP} here would win ${CHIP * pays}.`] };
+}
+export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string): Engraving[] {
+  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0;
+  return [
+    { keys: [key('forward'), key('left'), key('back'), key('right')], says: 'Move', lit: !w.rolling && !!s && !s.ready },
+    { keys: [key('interact')], says: `Bet ${CHIP}`, lit: may('put') },
+    { keys: [key('drop')], says: 'Take back', lit: may('take') },
+    { keys: [key('use')], says: again ? 'Same again' : others ? 'Ready' : 'Spin', lit: may(again ? 'again' : 'ready') },
+    { keys: [key('jump')], says: 'Leave', lit: true },
+  ];
+}
+
+export class Roulette implements Game {
+  readonly view: WheelView;
+  readonly mouse = true;
+  private croupier = new Croupier();
+  private wheel: Wheel = emptyWheel();
+  private stools: Seat[];
+  private standing = false;
+  private there = false;
+  private knock = 0;
+  private read = 0;
+  private holding = 0;
+  private lean = 0;
+
+  constructor(private h: GameHouse, private keeping: () => boolean) {
+    this.stools = h.seats.filter((s) => STOOLS.some(({ x, z }) => Math.hypot(s.x - x, s.z - z) < 0.1));
+    this.view = new WheelView(h.mats, h.room.rotor, h.room.spins);
+    this.view.cursor = FIRST;
+    const at = { x: WHEEL.x, y: WHEEL.top, z: WHEEL.z }, bowl = { ...at, x: WHEEL.x + WHEEL.bowl.x };
+    this.view.edge = (who) => (h.players[who]?.x ?? WHEEL.x) - WHEEL.x;
+    this.view.onChips = () => h.sounds.noise('chips', at, 0.35);
+    this.view.onBall = (what) => { if (what === 'roll') { h.sounds.noise('bell', at, 0.25); h.sounds.noise('roll', bowl, 0.6); } else h.sounds.noise('clink', bowl, 0.12); };
+    this.view.onSettled = () => this.say();
+  }
+
+  private get who(): number { return this.h.players.indexOf(this.h.me()); }
+  get playing(): boolean { const { seat } = this.h.me(); return this.standing || (!!seat && this.stools.includes(seat)); }
+  get still(): boolean { return this.standing; }
+  get full(): boolean { return this.stools.every((s) => !!s.occupant || this.h.players.some((p) => p.seat === s && (p === this.h.me() || p.present))); }
+
+  freeStand(): { x: number; z: number } | null {
+    const me = this.h.me();
+    return STANDS.filter((s) => !this.h.players.some((p) => p !== me && p.present && !p.seat && p.floor < 1 && Math.hypot(p.x - s.x, p.z - s.z) < 0.45)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0] ?? null;
+  }
+  stand(): void { const to = this.freeStand(); if (to) { this.standing = true; this.h.me().stepTo({ ...to, yaw: 0 }); } }
+
+  private ask(what: Asked, spot = 0): void {
+    if (this.keeping()) { if (this.croupier.ask(this.who, what, spot)) this.tell(); } else this.h.session.askBet(ASKS.indexOf(what), spot);
+  }
+  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && this.croupier.ask(by, ASKS[what], spot)) this.tell(); }
+  private near(i: number): boolean { const p = this.h.players[i]; return !!p && (p === this.h.me() || p.present) && p.floor < 1 && Math.hypot(p.x - WHEEL.x, p.z - WHEEL.z) < BESIDE_WHEEL; }
+
+  act(action: Action): boolean {
+    if (action === 'jump') {
+      const { seat } = this.h.me();
+      this.standing = false; this.leave();
+      if (seat) this.h.me().interact();
+      return true;
+    }
+    if (action === 'view') { this.view.fold(); return true; }
+    if (isWay(action)) { this.move(action); this.holding = HOLD; return true; }
+    const s = this.wheel.sides[sideOf(this.wheel, this.who)];
+    const want: Asked | null = action === 'interact' ? 'put' : action === 'drop' ? 'take' : action === 'use' ? (s && !s.bets.length && s.before.length ? 'again' : 'ready') : null;
+    if (!want) return false;
+    this.want(want);
+    return true;
+  }
+  private want(what: Asked): void { if (mayAsk(this.wheel, this.who, what, this.view.cursor)) { this.read = 0; this.ask(what, this.view.cursor); } }
+  private move(way: keyof typeof WAYS): void { this.aim(stepSpot(this.view.cursor, WAYS[way][0], WAYS[way][1])); }
+  private aim(spot: number): void {
+    if (spot < 0 || (spot === this.view.cursor && !this.read)) return;
+    this.view.cursor = spot; this.read = 0; this.say();
+  }
+
+  point(ray: Ray, pressed: boolean, other: boolean): boolean {
+    const k = (WHEEL.top - ray.origin.y) / ray.direction.y, x = ray.origin.x + ray.direction.x * k - WHEEL.x, z = ray.origin.z + ray.direction.z * k - WHEEL.z;
+    if (k <= 0) return false;
+    const plate = this.view.plateAt(x, z);
+    if (plate > 0) { if (pressed) this.act((['interact', 'drop', 'use', 'jump'] as const)[plate - 1]); return true; }
+    const spot = nearestSpot(x, z);
+    if (spot < 0 || this.wheel.rolling) return false;
+    this.aim(spot);
+    if (pressed) this.want(other ? 'take' : 'put');
+    return true;
+  }
+
+  shot(from: Vector3, at: Vector3): void {
+    const k = this.lean, x = WHEEL.x + CLOTH.zero - CLOTH.column * 6, wheel = WHEEL.x + WHEEL.bowl.x;
+    from.set(lerp(x, wheel - 0.12, k), WHEEL.top + lerp(0.94, 0.72, k), WHEEL.z + lerp(-0.8, -0.62, k));
+    at.set(lerp(x, wheel - 0.02, k), WHEEL.top, WHEEL.z + lerp(0.05, -0.02, k));
+  }
+
+  sit(): void { this.there = true; this.knock = 0; this.view.who = this.who; this.say(); }
+  leave(): void {
+    if (this.there) this.ask('leave');
+    this.there = this.standing = false; this.read = 0; this.view.who = -1; this.view.say(null, []);
+  }
+  takeOver(): void { this.croupier.adopt(this.wheel); }
+  arrived(i: number): void { if (this.wheel.spin || this.wheel.sides.some((s) => s)) this.h.session.showWheel(this.wheel, i); }
+
+  private tell(): void { this.hear(structuredClone(this.croupier.wheel)); this.h.session.showWheel(this.wheel); }
+  hear(w: Wheel): void {
+    if (this.wheel.rolling && !w.rolling) this.read = READS;
+    this.wheel = w;
+    this.view.show(w);
+    this.say();
+  }
+  private say(): void {
+    if (!this.there) return;
+    const { key } = this.h;
+    this.view.say(tellBet(this.wheel, this.who, this.view.cursor, this.view.landed, this.read > 0, key), wheelPlates(this.wheel, this.who, this.view.cursor, key));
+  }
+
+  update(dt: number, keeper: boolean): void {
+    if (keeper) {
+      const gone = this.croupier.keep((who) => this.near(who)), moved = this.croupier.tick(dt);
+      if (gone || moved) this.tell();
+    }
+    if (this.there) {
+      this.view.who = this.who;
+      if (sideOf(this.wheel, this.who) < 0 && !this.h.me().underWay && (this.knock -= dt) <= 0) { this.knock = KNOCK; this.ask('join'); }
+      const way = (Object.keys(WAYS) as (keyof typeof WAYS)[]).find((a) => this.h.held(a));
+      if (!way) this.holding = 0; else if (this.holding > 0 && (this.holding -= dt) <= 0) { this.move(way); this.holding = AGAIN; }
+      if (this.read > 0 && (this.read -= dt) <= 0) this.say();
+    }
+    this.lean += ((this.wheel.rolling ? 1 : 0) - this.lean) * damp(3, dt);
+    this.lean = clamp(this.lean, 0, 1);
+    this.view.update(dt);
+  }
+}

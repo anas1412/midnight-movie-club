@@ -1,4 +1,4 @@
-import { Raycaster, Vector2, Vector3, type Camera, type Scene } from 'three';
+import { Raycaster, Vector2, Vector3, type Camera, type Ray, type Scene } from 'three';
 import { clamp, damp, lerp } from '../core/math';
 import type { Action } from '../core/bindings';
 import type { Input } from '../core/input';
@@ -10,13 +10,14 @@ import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
-import { BOOKLET } from '../world/games';
+import { BOOKLET, WHEEL_BOOK, type GamesRoom } from '../world/games';
+import { WHEEL } from '../world/props/wheel-table';
 import { BOOKTABLE, NOOK, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
 import { BAR } from '../world/props/bar';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
 import type { HouseSounds, Spot } from '../world/sounds';
 import { Blackjack } from './blackjack';
-import { BLACKJACK, BOOKS } from './books';
+import { BLACKJACK, BOOKS, ROULETTE } from './books';
 import type { Table } from './cards';
 import { DRINKS, SIPS } from './drinks';
 import { Giving, NEAR } from './giving';
@@ -24,10 +25,12 @@ import { Grand } from './grand';
 import { Laid } from './laid';
 import { HIGHEST, keyAt, LOWEST, NOTE_OF, OCTAVES } from './piano';
 import { Reader } from './reader';
+import { BESIDE_WHEEL, Roulette } from './roulette';
 import { TREATS } from './snacks';
 import { fetchSong, SONGS, type Stroke } from './songs';
+import type { Wheel } from './wheel';
 import { emptySpread, lying, Waiter, type Dish as Laying, type Spread, type Thing } from './spread';
-import type { Game } from './game';
+import type { Game, GameHouse } from './game';
 
 export function tellHold(h: Hold | null): number[] | undefined {
   if (!h) return undefined;
@@ -73,6 +76,7 @@ export interface House {
   lookYaw(): number;
   near(p: Player): boolean;
   coffee: CoffeeBar;
+  games: GamesRoom;
   nameOf(i: number): string;
 }
 
@@ -93,6 +97,7 @@ export class Pastimes {
   private camera: Camera | null = null;
   private finger: number | null = null;
   private jack: Blackjack;
+  private roulette: Roulette;
   private games: readonly Game[];
   private kept = true;
   private who: Player;
@@ -116,15 +121,18 @@ export class Pastimes {
     const at = (x: number, z: number): Seat => h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     this.stool = at(STOOL.x, STOOL.z);
     this.readers = [at(WING.x, WING.z), at(NOOK.x, NOOK.z)];
-    this.jack = new Blackjack({ mats: h.mats, session: h.session, sounds: h.sounds, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout) }, () => this.keeper);
-    this.games = [this.jack];
+    const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), room: h.games };
+    this.jack = new Blackjack(gaming, () => this.keeper);
+    this.roulette = new Roulette(gaming, () => this.keeper);
+    this.games = [this.jack, this.roulette];
     this.laid = new Laid(h.mats);
     this.laid.group.position.set(COCKTAIL.x, UP + COCKTAIL.h + 0.001, COCKTAIL.z); this.laid.group.userData.dynamic = true;
-    h.scene.add(this.jack.view.group, this.laid.group, this.reader.group);
+    h.scene.add(this.jack.view.group, this.roulette.view.group, this.laid.group, this.reader.group);
     this.keys = new Grand(h.mats);
     this.keys.group.position.set(PIANO.x, 0, GROUND_FLOOR.z0);
     h.scene.add(this.keys.group);
     h.canvas.addEventListener('pointerdown', (e) => this.pointed(e, true));
+    h.canvas.addEventListener('contextmenu', (e) => { if (this.mouse) e.preventDefault(); });
     addEventListener('pointermove', (e) => this.pointed(e, false));
     for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, () => this.letGo());
     addEventListener('blur', () => { this.letGo(); if (!this.tune) this.quiet(); });
@@ -132,8 +140,8 @@ export class Pastimes {
   }
 
   get busy(): boolean { return this.mode !== null || this.making !== null; }
-  get still(): boolean { return isMenu(this.mode) || this.mode === 'tray' || this.mode === 'shelf' || this.mode === 'read' || this.making !== null; }
-  get mouse(): boolean { return this.mode === 'piano'; }
+  get still(): boolean { return isMenu(this.mode) || this.mode === 'tray' || this.mode === 'shelf' || this.mode === 'read' || (this.mode === 'cards' && this.game?.still === true) || this.making !== null; }
+  get mouse(): boolean { return this.mode === 'piano' || (this.mode === 'cards' && this.game?.mouse === true); }
   get atCards(): boolean { return this.mode === 'cards'; }
   get eyes(): boolean { return this.mode === 'read' || this.mode === 'piano' || this.mode === 'cards' || this.mode === 'tray'; }
 
@@ -189,13 +197,15 @@ export class Pastimes {
       : p === 'bar' ? { text: 'Order a drink', at: this.beside(0.42) }
       : p === 'coffee' ? { text: 'Coffee and cakes', at: this.spot.set(COFFEE_BAR.x, this.h.me().floor + 1.3, COFFEE_BAR.z - 0.4) }
       : p === 'cart' ? { text: 'Popcorn and sweets', at: this.spot.set(POPCORN.x, this.h.me().floor + 1.24, POPCORN.z - 0.56) }
+      : p === 'wheel' ? { text: 'Bet standing up', at: this.spot.set(clamp(this.h.me().x, WHEEL.x - 1, WHEEL.x + 0.4), WHEEL.top + 0.2, WHEEL.z - 0.3) }
+      : p === 'wheelrules' ? { text: 'Read how to play', at: this.spot.set(WHEEL_BOOK.x, WHEEL_BOOK.y + 0.14, WHEEL_BOOK.z) }
       : p === 'rules' ? { text: 'Read how to play', at: this.spot.set(BOOKLET.x, BOOKLET.y + 0.14, BOOKLET.z) }
       : p === 'shelves' ? { text: 'Take a book', at: this.spot.set(SHELVES.x + 0.2, 1.35, SHELVES.z) } : { text: 'Take a book', at: this.spot.set(BOOKTABLE.x, 0.85, BOOKTABLE.z) };
   }
 
   private beside(out: number): Vector3 { const { x, z } = this.along(this.counter, out); return this.spot.set(x, this.h.me().floor + 1.24, z); }
 
-  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | null {
+  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | null {
     const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs(), bar = up ? COUNTERS.above : COUNTERS.below;
     if (this.busy || p.seat || !(up || downstairs())) return null;
     const counter = { is: 'bar' as const, ...this.along(bar, 0.4), reach: bar.reach };
@@ -209,6 +219,8 @@ export class Pastimes {
       { is: 'shelves' as const, x: SHELVES.x, z: clamp(p.z, SHELVES.z - 0.7, SHELVES.z + 0.7), reach: 1.25 },
       { is: 'pile' as const, x: BOOKTABLE.x, z: BOOKTABLE.z, reach: 0.85 },
       { is: 'rules' as const, x: BOOKLET.x, z: BOOKLET.z, reach: 0.85 },
+      { is: 'wheelrules' as const, x: WHEEL_BOOK.x, z: WHEEL_BOOK.z, reach: 0.85 },
+      ...(p.z < WHEEL.z && Math.hypot(p.x - WHEEL.x, p.z - WHEEL.z) < BESIDE_WHEEL && this.roulette.full && this.roulette.freeStand() ? [{ is: 'wheel' as const, x: clamp(p.x, WHEEL.x - 1.1, WHEEL.x + 0.7), z: WHEEL.z - 0.5, reach: 1.4 }] : []),
     ]).filter((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.reach);
     const best = spots.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     if (!best || (seat && !looksAt(p, lookYaw(), best, seat))) return null;
@@ -255,12 +267,13 @@ export class Pastimes {
       else return !['mic', 'chat'].includes(action);
       return true;
     }
-    if (this.mode === 'cards') return this.game?.act(action) ?? false;
+    if (this.mode === 'cards') { const free = this.mouse, done = this.game?.act(action) ?? false; if (free && !this.game) this.h.input.lock(); return done; }
     if (action === 'interact') {
       const at = this.place(seat);
       if (!at) return false;
       if (at === 'tray' && this.dish()) { this.lay(); return true; }
-      if (at === 'rules') { p.hold = { what: 'book', which: BLACKJACK }; this.read(); return true; }
+      if (at === 'rules' || at === 'wheelrules') { p.hold = { what: 'book', which: at === 'rules' ? BLACKJACK : ROULETTE }; this.read(); return true; }
+      if (at === 'wheel') { this.roulette.stand(); return true; }
       this.begin(at === 'tray' ? at : at === 'bar' ? 'order' : at === 'coffee' || at === 'cart' ? at : 'shelf');
       return true;
     }
@@ -320,7 +333,7 @@ export class Pastimes {
 
   close(): void {
     if (this.mode === 'piano') { this.endTune(); this.quiet(); this.openBook(false); this.h.input.alone = false; this.keys.show(false); this.h.canvas.style.cursor = ''; this.h.hud.setPlaying(false); }
-    else if (this.mode === 'cards') { for (const g of this.games) g.leave(); this.h.hud.setGaming(false); }
+    else if (this.mode === 'cards') { for (const g of this.games) g.leave(); this.h.canvas.style.cursor = ''; this.h.hud.setGaming(false); }
     else if (this.mode) this.h.hud.setChooser(null);
     this.mode = null; this.laid.chosen = null;
   }
@@ -400,11 +413,15 @@ export class Pastimes {
   }
   private touched(e: PointerEvent): ReturnType<Grand['under']> {
     if (this.mode !== 'piano' || !this.camera || (e.target !== this.h.canvas && this.finger === null)) return null;
+    return this.keys.under(this.rayAt(e, this.camera));
+  }
+  private rayAt(e: PointerEvent, camera: Camera): Ray {
     const { left, top, width, height } = this.h.canvas.getBoundingClientRect(), ray = new Raycaster();
-    ray.setFromCamera(new Vector2(((e.clientX - left) / width) * 2 - 1, 1 - ((e.clientY - top) / height) * 2), this.camera);
-    return this.keys.under(ray.ray);
+    ray.setFromCamera(new Vector2(((e.clientX - left) / width) * 2 - 1, 1 - ((e.clientY - top) / height) * 2), camera);
+    return ray.ray;
   }
   private pointed(e: PointerEvent, pressed: boolean): void {
+    if (this.mode === 'cards' && this.camera && this.game?.point && e.target === this.h.canvas) { this.h.canvas.style.cursor = this.game.point(this.rayAt(e, this.camera), pressed, e.button === 2) ? 'pointer' : ''; return; }
     if (this.mode !== 'piano') return;
     const on = this.touched(e);
     this.h.canvas.style.cursor = on ? 'pointer' : '';
@@ -508,6 +525,7 @@ export class Pastimes {
 
   private get keeper(): boolean { return !this.h.session.online || this.h.session.isHost; }
   asked(by: number, move: number): void { this.jack.asked(by, move); }
+  askedBet(by: number, what: number, spot: number): void { this.roulette.asked(by, what, spot); }
   arrived(i: number): void { for (const g of this.games) g.arrived(i); this.h.session.showSpread({ ...this.waiter.spread, by: -1, did: null }, i); }
 
   private dish(): Laying | null {
@@ -561,6 +579,7 @@ export class Pastimes {
     if (this.mode === 'tray') { const at = lying(this.spread).findIndex((t) => t.id === this.laid.chosen); if (at >= 0) this.pick.tray = at; this.choose(); }
   }
   hearTable(t: Table): void { this.jack.hear(t); }
+  hearWheel(w: Wheel): void { this.roulette.hear(w); }
 
   update(dt: number): void {
     const { me, hud, sounds } = this.h, p = me();
@@ -615,7 +634,7 @@ export class Pastimes {
     if (p.seat === this.stool && this.h.downstairs()) {
       if (this.mode !== 'piano') { this.close(); this.mode = 'piano'; p.hold = { what: 'piano', at: [0.22, -0.22], down: [0, 0] }; this.h.input.alone = true; this.keys.label(hud.currentLayout); this.keys.show(true); hud.setPlaying(true); this.h.input.unlock(); }
     } else if (this.mode === 'piano' || (h?.what === 'piano')) { this.close(); p.hold = null; }
-    if (this.game && this.h.downstairs()) { if (this.mode !== 'cards') { this.close(); this.mode = 'cards'; hud.setGaming(true); this.game.sit(); } } else if (this.mode === 'cards') this.close();
+    if (this.game && this.h.downstairs()) { if (this.mode !== 'cards') { this.close(); this.mode = 'cards'; hud.setGaming(true); this.game.sit(); if (this.game.mouse) this.h.input.unlock(); } } else if (this.mode === 'cards') this.close();
 
     this.tuneOn(dt);
     if (this.mode === 'piano') this.keys.label(hud.currentLayout);

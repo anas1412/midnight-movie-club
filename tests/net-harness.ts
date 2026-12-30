@@ -30,7 +30,7 @@ const session = new Session(CAST, {
   unshare: (by) => { note(`unshare ${by}`); if (share.own) share.stop(); }, arrived: () => {}, reel: () => {}, ask: () => {}, cue: () => {}, ownTime: () => {},
   changed: () => note(`changed host=${session.hostIndex} isHost=${session.isHost} broker=${session.brokerName}`),
   note: (t) => { if (t) note(`note ${t}`); },
-  opened: () => {}, unlisted: () => {}, notes: () => {}, play: () => {}, table: () => {}, lay: () => {}, lift: () => {}, spread: () => {}, closed: (why) => { note(`closed ${why}`); if (!share.own) share.stop(); voice.detachAll(); },
+  opened: () => {}, unlisted: () => {}, notes: () => {}, play: () => {}, table: () => {}, bet: () => {}, wheel: () => {}, lay: () => {}, lift: () => {}, spread: () => {}, closed: (why) => { note(`closed ${why}`); if (!share.own) share.stop(); voice.detachAll(); },
 });
 share.onChange = (active) => {
   if (share.own && share.source) session.startShare(share.source);

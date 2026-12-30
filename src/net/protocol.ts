@@ -1,4 +1,5 @@
 import { isTable, MOVES, type Table } from '../play/cards';
+import { ASKS, isWheel, SPOTS, type Wheel } from '../play/wheel';
 import { isDish, isId, isSpread, type Dish, type Spread } from '../play/spread';
 export interface GuestState {
   i: number;
@@ -16,7 +17,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 31;
+export const PROTOCOL = 32;
 
 export const NAME_LIMIT = 14;
 
@@ -80,6 +81,8 @@ export type Message =
   | { t: 'notes'; by: number; n: [number, number, number][] }
   | { t: 'play'; move: number }
   | { t: 'table'; table: Table }
+  | { t: 'bet'; what: number; spot: number }
+  | { t: 'wheel'; wheel: Wheel }
   | { t: 'lay'; dish: Dish }
   | { t: 'lift'; id: number }
   | { t: 'spread'; spread: Spread }
@@ -156,6 +159,8 @@ export function isMessage(v: unknown): v is Message {
       && m.n.every((p) => Array.isArray(p) && p.length === 3 && num(p[0]) && Number.isInteger(p[0]) && p[0] >= 21 && p[0] <= 108 && some(p[1], 1) && some(p[2], 1000));
     case 'play': return index(m.move) && m.move >= 0 && m.move < MOVES.length;
     case 'table': return isTable(m.table);
+    case 'bet': return index(m.what) && m.what >= 0 && m.what < ASKS.length && some(m.spot, SPOTS.length - 1) && Number.isInteger(m.spot);
+    case 'wheel': return isWheel(m.wheel);
     case 'lay': return isDish(m.dish);
     case 'lift': return isId(m.id);
     case 'spread': return isSpread(m.spread);

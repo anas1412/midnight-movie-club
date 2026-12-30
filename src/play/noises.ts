@@ -1,11 +1,11 @@
 import { seeded } from '../core/math';
 
-export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop' | 'chips';
-export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop', 'chips'];
+export type Noise = 'ice' | 'pour' | 'clink' | 'page' | 'card' | 'steam' | 'crunch' | 'pop' | 'chips' | 'roll' | 'bell';
+export const NOISES: readonly Noise[] = ['ice', 'pour', 'clink', 'page', 'card', 'steam', 'crunch', 'pop', 'chips', 'roll', 'bell'];
 
 const { sin, exp, PI, max, abs } = Math;
 export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
-  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09, steam: 1.6, crunch: 0.4, pop: 1.3, chips: 0.5 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
+  const long = { ice: 1.5, pour: 1, clink: 1.1, page: 0.32, card: 0.09, steam: 1.6, crunch: 0.4, pop: 1.3, chips: 0.5, roll: 8.3, bell: 1.8 }[kind], n = Math.floor(long * rate), out = new Float32Array(n), r = seeded(kind.length * 977 + kind.charCodeAt(0));
   const ring = (from: number, f: number, loud: number, dies: number): void => {
     for (let i = Math.floor(from * rate); i < n; i++) { const t = i / rate - from, a = loud * exp(-dies * t); if (a < 0.0004) break; out[i] += a * sin(2 * PI * f * t); }
   };
@@ -26,6 +26,11 @@ export function noise(kind: Noise, rate: number): Float32Array<ArrayBuffer> {
   else if (kind === 'crunch') { const at = [0.01, 0.05, 0.085, 0.15, 0.24, 0.29]; rush(500, 3800, (t) => at.reduce((s, a, i) => s + (t < a ? 0 : exp(-(t - a) * (90 + i * 12)) * (1 - i * 0.12)), 0)); }
   else if (kind === 'pop') for (let k = 0; k < 11; k++) { const t = 0.02 + (k / 11) * 1.1 + r() * 0.07, f = 300 + r() * 420; ring(t, f, 0.5 + r() * 0.4, 75); ring(t, f * 2.7, 0.2, 130); }
   else if (kind === 'chips') for (const [t, l] of [[0, 1], [0.05, 0.6], [0.085, 0.75], [0.15, 0.4], [0.19, 0.3]]) for (const f of [2150, 3420, 5230]) ring(t, f * (0.97 + r() * 0.06), l * (2400 / f), 95);
+  else if (kind === 'bell') for (const [f, l, d] of [[2090, 0.5, 3], [2096, 0.35, 3.4], [4310, 0.22, 6], [6890, 0.12, 9], [5230, 0.1, 8]]) ring(0, f, l, d);
+  else if (kind === 'roll') {
+    rush(260, 1500, (t) => 0.42 * Math.min(1, t * 5) * max(0, 1 - t / 6.6) ** 0.6 * (0.75 + 0.25 * sin(2 * PI * 2.4 * t * (1 - t / 18))));
+    for (let t = 5.75, gap = 0.3, l = 0.5; t < 8.1 && gap > 0.03; t += gap, gap *= 0.86, l *= 0.9) { ring(t, 1500 + r() * 900, l, 60); ring(t, 3900 + r() * 700, l * 0.5, 90); }
+  }
   else rush(700, 4200, (t) => exp(-t * 60));
   let most = 1e-6;
   for (let i = 0; i < n; i++) { out[i] *= Math.min(1, (n - i) / (rate * 0.02)); most = max(most, abs(out[i])); }

@@ -29,6 +29,7 @@ export interface GamesRoom {
 }
 
 export const STOOLS = [-0.95, -0.32, 0.31].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 0.84 }));
+export const WHEEL_BOOK = { x: WHEEL.x - 1.1, y: WHEEL.top, z: WHEEL.z + 0.36 };
 export const BOOKLET = { ...inRoom(RULES), y: JACK.top };
 export const CASHIER = { x: GAMES.x0, z: -5.5 }, TANK = { x: GAMES.x0, z: -10.05 }, SOFA = { x: GAMES.x0 + 0.52, z: -7.36 };
 
@@ -73,6 +74,8 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   ANGLES.forEach((_, i) => { const c = chairAt(i), side = i < 2 ? 1 : -1; place(comeRound(bentwood(mats, side), [side * BESIDE.x, BESIDE.z]), c.x, c.z, c.yaw, into); });
   const how = booklet(mats, 'Blackjack');
   how.position.set(BOOKLET.x, JACK.top, BOOKLET.z); how.rotation.y = JACK.yaw + Math.PI - 0.3; group.add(how);
+  const other = booklet(mats, 'Roulette');
+  other.position.set(WHEEL_BOOK.x, WHEEL_BOOK.y, WHEEL_BOOK.z); other.rotation.y = 0.25; other.userData.dynamic = true; group.add(other);
   place(wheelTable(mats), WHEEL.x, WHEEL.z, 0, into);
   for (const s of STOOLS) place(comeRound(stool(mats), [0, -0.6]), s.x, s.z, 0, into);
   const wheel = rotor(mats);

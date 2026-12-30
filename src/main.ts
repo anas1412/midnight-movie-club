@@ -1053,6 +1053,8 @@ const session = new Session(players.length, {
   notes: (by, n) => pastimes.hearNotes(by, n),
   play: (by, move) => pastimes.asked(by, move),
   table: (t) => pastimes.hearTable(t),
+  bet: (by, what, spot) => pastimes.askedBet(by, what, spot),
+  wheel: (w) => pastimes.hearWheel(w),
   lay: (by, dish) => pastimes.askedLay(by, dish),
   lift: (by, id) => pastimes.askedLift(by, id),
   spread: (s) => pastimes.hearSpread(s),
@@ -1329,7 +1331,7 @@ function heed(p: Player): void {
 players.forEach(heed);
 const pastimes: Pastimes = new Pastimes({
   canvas, scene, mats, hud, input, session, sounds, players, me: () => player, seats: hall.seats, near,
-  downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, nameOf,
+  downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, games: hall.games, nameOf,
 });
 state.on(() => { if (state.current !== 'room') pastimes.close(); });
 const right = new Vector3();

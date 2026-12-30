@@ -144,5 +144,29 @@ export const BOOKS: readonly Book[] = [
       'They belong to the house and cost nothing. Everybody sits down with 100, and whoever runs out is given another 100.',
     ],
   },
+  {
+    title: 'How to Play Roulette', about: 'Every bet on the cloth, and what the wheel does not know', color: 0x173d2b,
+    text: [
+      '# The idea',
+      'A ball falls into one of 37 pockets, numbered 0 to 36. Before it does, put your chips on the numbers you think it will find.',
+      '# A spin',
+      'Sit on a stool, or stand behind them if they are taken. [KeyW], [KeyA], [KeyS] and [KeyD] move the gold ring over the cloth, and the numbers it covers light up. [KeyE] puts down 10. [KeyX] takes 10 back. You can use the mouse too: click to bet, right click to take back.',
+      '[KeyR] says you are ready. When everybody is, the wheel turns. In company the sand runs for 25 seconds after the first chip, and then it turns anyway.',
+      'You can put up to 50 on one spin, all in one place or here and there. After a spin, [KeyR] puts the same bets down again. The space bar takes you away from the table.',
+      '# Inside bets',
+      'On a number: 35 to 1. On the line between two: 17 to 1. On the edge of a row of three: 11 to 1. Where four meet: 8 to 1. On the edge between two rows: 5 to 1, for six numbers.',
+      'Zero can be shared as well. With one neighbour it pays 17 to 1, with two of them 11 to 1, and on its corner with 1, 2 and 3 it pays 8 to 1.',
+      '# Outside bets',
+      'A dozen, or one of the long rows marked 2 to 1, pays 2 to 1. Red or black, odd or even, low or high pays the same as you bet. Zero is none of these, so then they all lose.',
+      '# What the house keeps',
+      'Every bet on this cloth costs the same in the long run: 27 in every 1,000. A number pays 35 to 1 although it comes up once in 37, and that small difference is the house.',
+      'So there is no best bet, only a mood. Red wins often and little. A number wins rarely and a lot.',
+      '# The last ten',
+      'The board on the wall shows the last ten numbers. They are good to talk about and good for nothing else. The ball does not remember: after ten reds, red is exactly as likely as before.',
+      '# The chips',
+      'They belong to the house and cost nothing. You start with 100, and get another 100 when you run out.',
+    ],
+  },
 ];
+export const ROULETTE = BOOKS.findIndex((b) => b.title === 'How to Play Roulette');
 export const BLACKJACK = BOOKS.findIndex((b) => b.title === 'How to Play Blackjack');

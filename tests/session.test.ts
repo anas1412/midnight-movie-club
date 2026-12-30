@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeNet, FakeStudios } from './fake-net';
 import { CAST, house, run, type House, type Player } from './fake-room';
 import { emptyTable } from '../src/play/cards';
+import { emptyWheel } from '../src/play/wheel';
 import { emptySpread } from '../src/play/spread';
 import { PROTOCOL, type Reel } from '../src/net/protocol';
 
@@ -489,6 +490,11 @@ describe('what is said in a room', () => {
     expect(news(a, 0, /^move/)).toEqual(['move 1 2']); expect(news(c, 0, /^(move|table)/)).toEqual([]);
     a.s.showTable(table, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^table/))).toEqual([['table 4'], []]);
     a.s.showTable(table); await run(100); expect(news(c, 0, /^table/)).toEqual(['table 4']);
+  });
+  it('about the wheel goes to the host, and the wheel from the host alone', async () => {
+    const [a, b, c] = await room(), wheel = { ...emptyWheel(), spin: 4 };
+    b.s.askBet(1, 30); a.s.askBet(1, 2); b.s.showWheel({ ...wheel, spin: 9 }); await run(100); expect(news(a, 0, /^bet/)).toEqual(['bet 1 1 30']); expect(news(c, 0, /^(bet|wheel)/)).toEqual([]);
+    a.s.showWheel(wheel, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^wheel/))).toEqual([['wheel 4'], []]); a.s.showWheel(wheel); await run(100); expect(news(c, 0, /^wheel/)).toEqual(['wheel 4']);
   });
   it('about the drinks table goes to the host, and what lies there from the host alone', async () => {
     const [a, b, c] = await room(), spread = { ...emptySpread(), last: 4 };
