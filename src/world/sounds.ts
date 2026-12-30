@@ -1,5 +1,5 @@
 import { smoothstep } from '../core/math';
-import { NOISES, noise, type Noise } from '../play/noises';
+import { endless, NOISES, noise, type Noise } from '../play/noises';
 import { madeFrom, string } from '../play/piano';
 import { ARCH, CLOCK, GROUND_FLOOR, HALL, UP } from './layout';
 
@@ -173,6 +173,26 @@ export class HouseSounds {
   noise(kind: Noise, spot: Spot, level: number): void {
     this.give(kind, (rate) => noise(kind, rate));
     this.at(kind, spot, LEVEL.small * level, DURING.small, 0.95 + Math.random() * 0.1);
+  }
+  private running = new Map<Noise, { source: AudioBufferSourceNode; way: Way }>();
+  run(kind: Noise, spot: Spot, level: number, rate: number, on: boolean): void {
+    const now = this.running.get(kind), t = this.ctx?.currentTime ?? 0;
+    if (!on) {
+      if (!now) return;
+      this.running.delete(kind);
+      now.way.gain.gain.setTargetAtTime(0, t, 0.05); now.source.stop(t + 0.4);
+      return;
+    }
+    if (!this.awake) return;
+    const h = this.heard(spot, mostly(whereabouts(spot))), gain = h.gain * LEVEL.small * level * (1 - this.ear.film * (1 - DURING.small));
+    let it = now;
+    if (!it) {
+      this.give(`${kind}~`, (r) => endless(noise(kind, r), Math.floor(r * 0.2)));
+      const way = this.way(), source = new AudioBufferSourceNode(this.ctx!, { buffer: this.buffers.get(`${kind}~`)!, loop: true });
+      source.connect(way.into); source.onended = () => way.pan.disconnect(); source.start();
+      this.running.set(kind, (it = { source, way }));
+    }
+    it.way.gain.gain.setTargetAtTime(gain, t, 0.03); it.way.into.frequency.value = h.pitch; it.way.pan.pan.value = h.pan; it.source.playbackRate.value = rate;
   }
   static readonly noises = NOISES;
 

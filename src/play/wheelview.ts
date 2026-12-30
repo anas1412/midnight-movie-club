@@ -1,21 +1,29 @@
-import { AdditiveBlending, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
 import { askew, changeFor, Chips, KINDS, nudged, ownTen } from '../world/props/chips';
-import { cellOf, CLOTH, WHEEL } from '../world/props/wheel-table';
+import { cellOf, CLOTH, isRed, ORDER, WHEEL } from '../world/props/wheel-table';
+import { BALL, BOWL, handed, seedOf, STEP, thrown, type Knock, type Place, type Throw } from './spin';
 import { CHIP, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './wheel';
 
-export const LANDS = 8.2;
-const TURNS = 11, TRACK = 0.372, POCKET = 0.206, TALL = 0.0045, MOST = 700, FLIES = 0.45, PAYS = 1.1, KEEPS = 1.4;
+export const LINGERS = 1.6;
+const COASTS = 0.12, OPEN = 0.02, TRAIL = 14, ROUND = 6, TALL = 0.0045, MOST = 700, FLIES = 0.45, PAYS = 1.1, KEEPS = 1.4;
 const HOUSE = { x: 0.2, z: 0.4 };
-const TEN = KINDS.findIndex((k) => k.worth === 10), GOLD = new Color(0xffc861);
+const TEN = KINDS.findIndex((k) => k.worth === 10), GOLD = new Color(0xffc861), GLOWS = Array.from({ length: 37 }, (_, n) => (n === 0 ? new Color(0x3dff8a) : isRed(n) ? new Color(0xff3a2c) : GOLD));
 
-export function ballAt(t: number, pocket: number, rotor: number): { x: number; y: number; z: number } {
-  const u = clamp(t / LANDS, 0, 1), rest = (pocket / 37) * Math.PI * 2 - rotor, angle = rest + TURNS * Math.PI * 2 * (1 - u) ** 1.8;
-  const fall = smoothstep(0.7, 0.88, u), r = lerp(TRACK, POCKET, fall), hop = u > 0.76 ? Math.abs(Math.sin((u - 0.76) * 46)) * 0.034 * (1 - u) / 0.24 : 0;
-  return { x: WHEEL.bowl.x + Math.sin(angle) * r, y: lerp(0.066, 0.0145, fall) + hop, z: -Math.cos(angle) * r };
+const place = ({ a, r, y }: Place, to: Vector3): Vector3 => to.set(WHEEL.bowl.x + Math.sin(a) * r, y, -Math.cos(a) * r);
+function tail(): BufferGeometry {
+  const g = new BufferGeometry(), many = (TRAIL + 1) * (ROUND + 1), idx: number[] = [];
+  for (let i = 0; i < TRAIL; i++) for (let j = 0; j < ROUND; j++) { const a = i * (ROUND + 1) + j, b = a + ROUND + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  return g.setAttribute('position', new BufferAttribute(new Float32Array(many * 3), 3)).setAttribute('color', new BufferAttribute(new Float32Array(many * 3), 3)).setIndex(idx);
+}
+function wedge(): BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], many = 4;
+  for (let i = 0; i <= many; i++) { const a = (i / many - 0.5) * STEP * 0.96; for (const [r, y] of [[BOWL.mouth + 0.001, BOWL.mouthHigh], [BOWL.ring - 0.001, BOWL.ringHigh]]) pos.push(Math.sin(a) * r, y + 0.0009, -Math.cos(a) * r); }
+  for (let i = 0; i < many; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  return new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)).setIndex(idx);
 }
 export const PURSE_Z = -0.44;
 export const payout = (worth: number, side: number, spare = false): number[] => changeFor(worth, spare).map((kind) => (kind === TEN ? ownTen(side) : kind));
@@ -29,11 +37,20 @@ export class WheelView {
   cursor = 0;
   onChips: (() => void) | null = null;
   onBall: ((what: 'roll' | 'land') => void) | null = null;
+  onHit: ((what: Knock, hard: number) => void) | null = null;
+  onRun: ((pace: number, at: { x: number; z: number }) => void) | null = null;
   onSettled: (() => void) | null = null;
   onGather: (() => void) | null = null;
   edge: (who: number) => number = () => 0;
   private wheel: Wheel | null = null;
   private t = -1;
+  private spin: Throw | null = null;
+  private from = 0;
+  private pushed = 0;
+  private lies = -1;
+  private rest: Place = { a: 0, r: 0.22, y: BOWL.floor + BALL };
+  private heard = 0;
+  private drops = 0;
   private speed = 0;
   private piles = new Map<string, Pile>();
   private fliers: Flier[] = [];
@@ -42,6 +59,8 @@ export class WheelView {
   private lit: InstancedMesh;
   private glow: number[] = Array.from({ length: 37 }, () => 0);
   private ball: Mesh;
+  private streak: Mesh;
+  private rays: InstancedMesh;
   private marker: Mesh;
   private ring: Mesh;
   private kit = new Group();
@@ -51,6 +70,7 @@ export class WheelView {
   private running = 0;
   private clock = 0;
   private one = new Object3D();
+  private at = new Vector3();
   private tint = new Color();
 
   constructor(mats: Materials, private rotor: Object3D, private rack: { show(numbers: readonly number[]): void }) {
@@ -60,8 +80,15 @@ export class WheelView {
     this.lit.frustumCulled = false; this.lit.renderOrder = 2;
     for (let n = 0; n < 37; n++) { const c = cellOf(n); this.one.position.set(c.x, 0.0012, c.z); this.one.scale.set(c.w - 0.006, 1, c.d - 0.006); this.one.updateMatrix(); this.lit.setMatrixAt(n, this.one.matrix); this.lit.setColorAt(n, this.tint.setScalar(0)); }
     this.one.scale.setScalar(1);
-    this.ball = new Mesh(new SphereGeometry(0.0095, 20, 14), new MeshStandardMaterial({ color: 0xf6f0e2, roughness: 0.18 }));
+    this.ball = new Mesh(new SphereGeometry(BALL, 28, 20), new MeshPhysicalMaterial({ color: 0xf3e9d2, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.1 }));
     this.ball.castShadow = true;
+    this.streak = new Mesh(tail(), new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+    this.streak.frustumCulled = false; this.streak.visible = false;
+    this.rays = new InstancedMesh(wedge(), new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }), 37);
+    this.rays.frustumCulled = false; this.rays.renderOrder = 2;
+    ORDER.forEach((n, i) => { this.one.position.set(0, 0, 0); this.one.rotation.y = -i * STEP; this.one.updateMatrix(); this.rays.setMatrixAt(n, this.one.matrix); this.rays.setColorAt(n, this.tint.setScalar(0)); });
+    this.one.rotation.y = 0;
+    rotor.add(this.rays);
     this.marker = new Mesh(turned([[0, 0], [0.017, 0], [0.018, 0.006], [0.007, 0.016], [0.006, 0.042], [0.011, 0.05], [0.009, 0.06], [0, 0.066]], 24), mats.brass);
     this.marker.castShadow = true; this.marker.visible = false;
     this.ring = new Mesh(new TorusGeometry(0.0255, 0.0026, 8, 36).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: GOLD }));
@@ -74,14 +101,17 @@ export class WheelView {
     this.kit.position.x = CLOTH.zero - CLOTH.column * 6; this.kit.rotation.y = Math.PI; this.kit.visible = false;
     this.kit.add(this.placard.group);
     this.glass = new Sandglass(mats); this.glass.group.position.set(0.13, 0, 0.385); this.glass.group.scale.setScalar(1.25);
-    this.group.add(this.chips.mesh, this.lit, this.ball, this.marker, this.ring, this.kit, this.glass.group);
+    this.group.add(this.chips.mesh, this.lit, this.ball, this.streak, this.marker, this.ring, this.kit, this.glass.group);
     this.ball.visible = false; this.ring.visible = false;
   }
   private wide: number[];
 
-  get rolling(): boolean { return this.t >= 0 && this.t < LANDS; }
+  private get down(): number { return this.spin?.down ?? 0; }
+  get rolling(): boolean { return this.t >= 0 && this.t < this.down; }
+  get falling(): boolean { return !!this.spin && this.t < this.down + LINGERS; }
+  get closing(): boolean { return this.falling && this.t > this.spin!.rolls - 0.8; }
   get spinning(): boolean { return this.t >= 0 && !!this.wheel?.rolling; }
-  get landed(): boolean { return this.t >= LANDS; }
+  get landed(): boolean { return this.t >= this.down; }
   fold(): void { this.placard.shut = !this.placard.shut; }
 
   plateAt(x: number, z: number): number {
@@ -112,8 +142,8 @@ export class WheelView {
     const was = this.wheel, settling = !!was?.rolling && !w.rolling, starting = w.rolling && w.spin !== (was?.rolling ? was.spin : -1);
     if (settling) this.settle(was, w);
     this.wheel = w;
-    if (!was && !w.rolling && w.number !== null) { this.t = LANDS * 3; this.mark(w.number); }
-    if (starting) { this.t = 0; this.marker.visible = false; this.onBall?.('roll'); }
+    if (!settling && !w.rolling && w.number !== null && w.number !== this.lies) this.lay(w.number);
+    if (starting) this.launch(w);
     if (!settling) {
       const wanted = new Map(w.sides.flatMap((s, i) => (s?.bets ?? []).map(([spot, worth]) => [`${i}:${spot}` as string, { i, spot, n: worth / CHIP }] as const)));
       for (const [key, pile] of this.piles) if (!wanted.has(key)) { const i = Number(key.split(':')[0]); if (!key.startsWith('+')) { for (const kind of pile.kinds) this.send(kind, pile, this.purse(i), null); this.piles.delete(key); } }
@@ -133,7 +163,7 @@ export class WheelView {
   }
 
   private settle(was: Wheel, w: Wheel): void {
-    if (this.t >= 0 && this.t < LANDS) this.t = LANDS;
+    if (this.spin && this.t < this.down) { this.t = this.down; this.stops(); }
     this.mark(w.last[0]);
     let moved = false;
     was.sides.forEach((s, i) => {
@@ -157,22 +187,38 @@ export class WheelView {
     for (const [key, pile] of this.piles) if (key.startsWith('+')) { const i = Number(key.slice(1).split(':')[0]); for (const kind of pile.kinds) this.send(kind, pile, this.purse(i), null); this.piles.delete(key); }
     this.onChips?.(); this.onSettled?.();
   }
-  private mark(n: number): void { const c = cellOf(n); this.marker.position.set(c.x + (n ? c.w * 0.3 : 0), 0.001, c.z - c.d * (n ? 0.3 : 0.1)); this.marker.visible = true; this.marks = n; }
+  private stops(): void { this.streak.visible = false; this.onRun?.(0, { x: WHEEL.bowl.x, z: 0 }); }
+  private lay(n: number): void {
+    this.stops();
+    this.spin = null; this.t = 99; this.lies = n;
+    this.rest = { a: pocketOf(n) * STEP, r: 0.22, y: BOWL.floor + BALL };
+    this.mark(n);
+  }
+  private launch(w: Wheel): void {
+    this.spin = thrown(seedOf(w.spin, w.number!, w.last), pocketOf(w.number!));
+    this.rest = this.spin.rest; this.lies = w.number!;
+    this.t = this.heard = 0; this.from = -this.rotor.rotation.y; this.pushed = -this.speed;
+    this.marker.visible = false;
+    this.onBall?.('roll');
+  }
+  private mark(n: number): void { if (this.marker.visible && this.marks === n) return; this.drops = 1; const c = cellOf(n); this.marker.position.set(c.x + (n ? c.w * 0.3 : 0), 0.001, c.z - c.d * (n ? 0.3 : 0.1)); this.marker.visible = true; this.marks = n; }
   private marks = -1;
 
   update(dt: number): void {
     this.clock += dt;
     const w = this.wheel, busy = !!w?.sides.some((s) => s);
-    this.speed += ((this.rolling ? 1.5 : busy ? 0.5 : 0) - this.speed) * damp(this.rolling ? 2.5 : 0.7, dt);
-    this.rotor.rotation.y = (this.rotor.rotation.y + this.speed * dt) % (Math.PI * 2);
-    if (this.t >= 0 && w?.number != null) {
-      const before = this.t;
-      this.t += dt;
-      if (before < LANDS && this.t >= LANDS) { this.onBall?.('land'); this.mark(w.number); this.onSettled?.(); }
+    const { spin } = this, before = this.t;
+    if (this.t >= 0) this.t += dt;
+    if (spin && before < spin.down) { this.rotor.rotation.y = -handed(this.t, this.from, this.pushed, spin); this.speed = -spin.turning(this.t); }
+    else { this.speed += ((busy ? 0.5 : 0) - this.speed) * damp(COASTS, dt); this.rotor.rotation.y += this.speed * dt; }
+    if (spin && before < spin.down) this.runs(spin); else this.streak.visible = false;
+    if (this.t >= 0) {
+      const b = spin && this.t < spin.down ? spin.ball(this.t) : { ...this.rest, a: this.rest.a - this.rotor.rotation.y };
       this.ball.visible = true;
-      const b = ballAt(this.t, pocketOf(w.number), this.rotor.rotation.y);
-      this.ball.position.set(b.x, b.y, b.z);
+      this.ball.position.copy(place(b, this.at));
     }
+    if (spin && before < spin.down && this.t >= spin.down) { this.onBall?.('land'); this.mark(this.lies); this.onSettled?.(); }
+    if (this.drops > 0) { this.drops = Math.max(0, this.drops - dt * 3.2); this.marker.position.y = 0.001 + 0.16 * this.drops ** 2; }
     if (this.keeps > 0) { this.keeps -= dt; if (this.keeps <= 0) this.gather(); }
 
     const mine = w ? sideOf(w, this.who) : -1, choosing = mine >= 0 && !w!.rolling && !w!.sides[mine]!.ready, spot = SPOTS[this.cursor];
@@ -180,13 +226,32 @@ export class WheelView {
     if (choosing) { const own = staked(w!.sides[mine]!.bets.filter(([b]) => b === this.cursor)), at = own ? this.spread(mine, this.cursor) : spot; this.ring.position.set(at.x, 0.004 + (own / CHIP) * TALL, at.z); }
     for (let n = 0; n < 37; n++) {
       const held = mine >= 0 && w!.rolling && w!.sides[mine]!.bets.some(([b]) => SPOTS[b].covers.includes(n)), won = this.marker.visible && this.marks === n;
-      const to = won ? (this.t < LANDS + 9 ? 0.42 + 0.22 * Math.sin(this.clock * 5) : 0.1) : choosing && spot.covers.includes(n) ? 0.3 + 0.05 * Math.sin(this.clock * 3) : held ? 0.12 : 0;
+      const to = won ? (this.t < this.down + 9 ? 0.42 + 0.22 * Math.sin(this.clock * 5) : 0.1) : choosing && spot.covers.includes(n) ? 0.3 + 0.05 * Math.sin(this.clock * 3) : held ? 0.3 : 0;
       this.glow[n] += (to - this.glow[n]) * damp(12, dt);
-      this.lit.setColorAt(n, this.tint.copy(GOLD).multiplyScalar(this.glow[n]));
+      this.lit.setColorAt(n, this.tint.copy(GLOWS[n]).multiplyScalar(this.glow[n] * (isRed(n) ? 1.2 : 1)));
+      this.rays.setColorAt(n, this.tint.multiplyScalar(0.9));
     }
+    if (this.rays.instanceColor) this.rays.instanceColor.needsUpdate = true;
     if (this.lit.instanceColor) this.lit.instanceColor.needsUpdate = true;
     this.stack(dt);
-    this.glass.update(dt); this.placard.update(dt);
+    this.glass.update(dt); this.placard.update(dt); for (const p of this.plates) p.update(dt);
+  }
+
+  private runs(spin: Throw): void {
+    const { t } = this, pace = spin.pace(t), now = spin.ball(t), last = spin.ball(t - OPEN), quick = clamp((Math.abs(now.a - last.a) * now.r) / OPEN - 0.9, 0, 1);
+    this.onRun?.(pace, place(now, this.at));
+    for (; this.heard < spin.hits.length && spin.hits[this.heard].t <= t; this.heard++) if (t - spin.hits[this.heard].t < 0.2) this.onHit?.(spin.hits[this.heard].what, spin.hits[this.heard].hard);
+    this.streak.visible = quick > 0;
+    if (!quick) return;
+    const pos = this.streak.geometry.getAttribute('position') as BufferAttribute, ink = this.streak.geometry.getAttribute('color') as BufferAttribute;
+    for (let i = 0; i <= TRAIL; i++) {
+      const u = i / TRAIL, p = spin.ball(t - OPEN * u), thin = BALL * (1 - 0.25 * u), shine = 0.4 * quick * (1 - u) ** 1.5;
+      for (let j = 0; j <= ROUND; j++) {
+        const b = (j / ROUND) * Math.PI * 2, r = p.r + Math.cos(b) * thin, k = i * (ROUND + 1) + j;
+        pos.setXYZ(k, WHEEL.bowl.x + Math.sin(p.a) * r, p.y + Math.sin(b) * thin, -Math.cos(p.a) * r); ink.setXYZ(k, shine, shine * 0.93, shine * 0.8);
+      }
+    }
+    pos.needsUpdate = ink.needsUpdate = true;
   }
 
   private stack(dt: number): void {

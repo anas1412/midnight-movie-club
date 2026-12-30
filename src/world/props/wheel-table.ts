@@ -1,7 +1,10 @@
-import { CircleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { BufferAttribute, type BufferGeometry, Group, LatheGeometry, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { cellOf, CLOTH, isRed, ORDER, paintOf, WHEEL } from '../../play/cloth';
+import { BOWL, DIAMONDS, STEP } from '../../play/spin';
+import { seeded } from '../../core/math';
 import { PALETTE, type Prop } from '../prop';
 import { drawn, FELT, GOLD, SERIF } from './signs';
 
@@ -25,37 +28,98 @@ function cloth(): ReturnType<typeof drawn> {
   });
 }
 
+const flip = (g: BufferGeometry): void => { const p = g.getAttribute('position').array; for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]]; };
+type Profile = [r: number, y: number][];
+const flat = (g: BufferGeometry, reach: number): BufferGeometry => {
+  const p = g.getAttribute('position'), uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = 0.5 + p.getX(i) / reach / 2; uv[i * 2 + 1] = 0.5 - p.getZ(i) / reach / 2; }
+  return g.setAttribute('uv', new BufferAttribute(uv, 2));
+};
+const crisp = (profile: Profile, reach: number, around = 148): BufferGeometry =>
+  flat(mergeGeometries(profile.slice(1).map((p, i) => new LatheGeometry([profile[i], p].map(([r, y]) => new Vector2(r, y)), around).toNonIndexed())), reach);
+
+const veneer = (c: CanvasRenderingContext2D, from: number, to: number, leaves: number, tones: readonly string[], seed: number): void => {
+  const dice = seeded(seed), part = (Math.PI * 2) / leaves;
+  for (let i = 0; i < leaves; i++) {
+    const a = i * part;
+    c.save(); c.beginPath(); c.arc(0, 0, to, a, a + part + 0.004); c.arc(0, 0, from, a + part + 0.004, a, true); c.closePath(); c.fillStyle = tones[i % tones.length]; c.fill(); c.clip();
+    c.rotate(a + part / 2);
+    for (let k = 0; k < 90; k++) {
+      const y = (dice() - 0.5) * to * part * 1.1, bend = (dice() - 0.5) * 26 * (i % 2 ? 1 : -1);
+      c.strokeStyle = dice() < 0.6 ? `rgba(20,6,2,${0.05 + dice() * 0.16})` : `rgba(255,190,120,${0.03 + dice() * 0.07})`; c.lineWidth = 0.8 + dice() * 3.2;
+      c.beginPath(); c.moveTo(from * 0.98, y); c.quadraticCurveTo((from + to) / 2, y + bend, to * 1.02, y + bend * 0.3); c.stroke();
+    }
+    c.restore();
+  }
+};
+const string = (c: CanvasRenderingContext2D, r: number, wide: number, paint: string): void => { c.strokeStyle = paint; c.lineWidth = wide; c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); };
+
+function apron(): ReturnType<typeof drawn> {
+  return drawn(2048, 2048, (c) => {
+    const S = 1024 / 0.39;
+    c.translate(1024, 1024);
+    veneer(c, 0.27 * S, 0.352 * S, 32, ['#6b2f16', '#7a3a1c'], 5);
+    veneer(c, 0.352 * S, 0.39 * S, 16, ['#8a5228', '#8f572c'], 9);
+    string(c, 0.352 * S, 7, '#1a0d07'); string(c, 0.3525 * S, 2.5, '#d8b98a'); string(c, 0.298 * S, 5, '#1a0d07'); string(c, 0.2985 * S, 2, '#d8b98a');
+  });
+}
+
 export function wheelTable(mats: Materials): Prop {
   const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), { w: W, d: D, top: TOP, bowl } = WHEEL, R = bowl.r;
   add(g, rbox(W, 0.09, D, 0.03), wood, { y: TOP - 0.05 });
   add(g, rbox(W - 0.2, 0.16, 0.7, 0.01), dark, { y: TOP - 0.16, z: 0.125 });
   for (const x of [-W / 2 + 0.25, W / 2 - 0.45]) for (const z of [-0.16, 0.4]) add(g, turned([[0, 0], [0.05, 0], [0.055, 0.03], [0.035, 0.07], [0.05, 0.3], [0.065, 0.55], [0.05, 0.68], [0.075, 0.74], [0.075, TOP - 0.09], [0, TOP - 0.09]], 18), wood, { x, z });
   add(g, new PlaneGeometry(CLOTH.w, CLOTH.d).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: cloth(), color: 0xa8a8a8, roughness: 0.95 }), { x: CLOTH.x, y: TOP - 0.002, cast: false });
-  add(g, turned([[0, 0], [R + 0.05, 0], [R + 0.055, 0.03], [R + 0.04, 0.085], [R, 0.09], [R - 0.03, 0.07], [0.305, 0.03], [0.3, 0.012], [0, 0.012]], 64), wood, { x: bowl.x, y: TOP - 0.01 });
-  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; add(g, rbox(i % 2 ? 0.05 : 0.016, 0.006, i % 2 ? 0.012 : 0.04, 0.003), mats.brass, { x: bowl.x + Math.sin(a) * 0.352, y: TOP + 0.0445, z: Math.cos(a) * 0.352, ry: a, rx: 0, cast: false }); }
+  const at = { x: bowl.x, y: TOP }, polish = new MeshStandardMaterial({ map: apron(), color: 0x7c6a60, roughness: 0.22, envMapIntensity: 2.2 });
+  add(g, turned([[R - 0.05, 0], [R + 0.022, 0], [R + 0.026, 0.008], [R + 0.038, 0.014], [R + 0.05, 0.034], [R + 0.049, 0.062], [R + 0.036, 0.086], [R + 0.024, 0.093], [R + 0.018, 0.1], [R + 0.002, BOWL.rim + 0.002], [BOWL.wall + 0.007, BOWL.rim], [BOWL.wall + 0.002, BOWL.rim - 0.005], [BOWL.wall, BOWL.rim - 0.012], [BOWL.wall, BOWL.track]], 96), wood, at);
+  add(g, crisp([[BOWL.wall, BOWL.track], [BOWL.lip, BOWL.lipHigh]], 0.39), polish, at);
+  add(g, turned([[BOWL.lip, BOWL.lipHigh], [BOWL.lip, 0.004], [0, 0.004]], 64), dark, { ...at, cast: false });
+  for (const [r, y, thick] of [[R + 0.0105, BOWL.rim - 0.0012, 0.0022], [BOWL.lip + 0.0008, BOWL.lipHigh - 0.0002, 0.0011], [R + 0.051, 0.048, 0.0024]]) add(g, new TorusGeometry(r, thick, 8, 128).rotateX(Math.PI / 2), mats.brass, { ...at, y: TOP + y, cast: false });
+  const tilt = (BOWL.track - BOWL.lipHigh) / (BOWL.wall - BOWL.lip), high = BOWL.lipHigh + (DIAMONDS.r - BOWL.lip) * tilt;
+  for (let i = 0; i < DIAMONDS.many; i++) {
+    const a = (i / DIAMONDS.many) * Math.PI * 2, out = new Vector3(Math.sin(a), tilt, -Math.cos(a)).normalize(), side = new Vector3(Math.cos(a), 0, Math.sin(a)), up = new Vector3().crossVectors(side, out), [long, wide] = i % 2 ? [side, out] : [out, side];
+    const lozenge = new OctahedronGeometry(1).applyMatrix4(new Matrix4().makeBasis(long.multiplyScalar(DIAMONDS.long + 0.003), up.multiplyScalar(DIAMONDS.thick + 0.0045), wide.multiplyScalar(0.0088)));
+    if (new Matrix4().makeBasis(long, up, wide).determinant() < 0) flip(lozenge);
+    lozenge.computeVertexNormals();
+    add(g, lozenge, mats.brass, { x: bowl.x + Math.sin(a) * DIAMONDS.r, y: TOP + high, z: -Math.cos(a) * DIAMONDS.r });
+  }
   return { object: g, boxes: [{ x: 0, z: 0, w: W, d: D, h: TOP }], seats: [] };
+}
+
+const FACE = 0.29;
+function face(): ReturnType<typeof drawn> {
+  return drawn(2048, 2048, (c) => {
+    const S = 1024 / FACE, wedge = (a: number, r0: number, r1: number): void => { c.beginPath(); c.arc(0, 0, r1 * S, a - STEP / 2, a + STEP / 2); c.arc(0, 0, r0 * S, a + STEP / 2, a - STEP / 2, true); c.closePath(); };
+    c.translate(1024, 1024); c.fillStyle = '#2a140a'; c.fillRect(-1024, -1024, 2048, 2048);
+    veneer(c, 0.02 * S, 0.128 * S, 16, ['#5e2812', '#74381b'], 3);
+    veneer(c, 0.128 * S, BOWL.hub * S, 37, ['#3f1a0c', '#4a2010'], 7);
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; c.save(); c.rotate(a); c.fillStyle = i % 2 ? '#c9a05a' : '#1b0e08'; c.beginPath(); c.moveTo(0.078 * S, 0); c.lineTo(0.1 * S, -0.0075 * S); c.lineTo(0.125 * S, 0); c.lineTo(0.1 * S, 0.0075 * S); c.closePath(); c.fill(); c.restore(); }
+    string(c, 0.128 * S, 9, '#1b0e08'); string(c, 0.128 * S, 3.5, GOLD);
+    ORDER.forEach((n, i) => {
+      const a = i * STEP - Math.PI / 2, ink = paintOf(n);
+      c.fillStyle = ink; wedge(a, BOWL.hub, FACE); c.fill();
+      const deep = c.createRadialGradient(0, 0, BOWL.hub * S, 0, 0, BOWL.mouth * S);
+      deep.addColorStop(0, 'rgba(0,0,0,.55)'); deep.addColorStop(0.3, 'rgba(0,0,0,.2)'); deep.addColorStop(0.75, 'rgba(0,0,0,.25)'); deep.addColorStop(1, 'rgba(0,0,0,.6)');
+      c.fillStyle = deep; wedge(a, BOWL.hub, BOWL.mouth); c.fill();
+      c.strokeStyle = GOLD; c.lineWidth = 3; wedge(a, BOWL.mouth, BOWL.ring); c.stroke();
+      c.save(); c.rotate(a + Math.PI / 2); c.translate(0, -0.2595 * S); c.fillStyle = '#f4e8c8'; c.font = `700 112px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 0, 6); c.restore();
+    });
+  });
 }
 
 export function rotor(mats: Materials): Group {
   const g = new Group();
   g.userData.dynamic = true;
-  const map = drawn(1024, 1024, (c) => {
-    const step = (Math.PI * 2) / 37;
-    c.translate(512, 512); c.fillStyle = '#4a2413'; c.beginPath(); c.arc(0, 0, 512, 0, 7); c.fill();
-    ORDER.forEach((n, i) => {
-      const a = i * step - Math.PI / 2;
-      c.fillStyle = paintOf(n); c.beginPath(); c.arc(0, 0, 508, a - step / 2, a + step / 2); c.arc(0, 0, 300, a + step / 2, a - step / 2, true); c.fill();
-      c.fillStyle = 'rgba(0,0,0,.32)'; c.beginPath(); c.arc(0, 0, 405, a - step / 2, a + step / 2); c.arc(0, 0, 300, a + step / 2, a - step / 2, true); c.fill();
-      c.save(); c.rotate(a + Math.PI / 2); c.translate(0, -457); c.fillStyle = '#efe0b8'; c.font = `700 50px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 0, 0); c.restore();
-    });
-    c.strokeStyle = GOLD; c.lineWidth = 6;
-    for (const r of [506, 405, 300]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
-  });
-  add(g, new CircleGeometry(WHEEL.ring, 74).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map, roughness: 0.35 }), { y: 0.004, cast: false });
-  const rib = rbox(0.0025, 0.008, 0.062, 0.001);
-  for (let i = 0; i < 37; i++) { const a = ((i + 0.5) / 37) * Math.PI * 2, m = new Mesh(rib, mats.brass); m.position.set(Math.sin(a) * 0.206, 0.007, -Math.cos(a) * 0.206); m.rotation.y = -a; g.add(m); }
-  add(g, turned([[0, 0], [0.172, 0], [0.12, 0.022], [0.03, 0.036], [0.02, 0.07], [0.03, 0.085], [0.015, 0.1], [0.02, 0.115], [0, 0.125]], 32), mats.brass, { y: 0.004 });
-  for (let i = 0; i < 4; i++) add(g, new CylinderGeometry(0.006, 0.006, 0.09, 8).rotateZ(Math.PI / 2).translate(0.05, 0, 0), mats.brass, { y: 0.09, ry: (i * Math.PI) / 2 + 0.4, cast: false });
+  add(g, crisp([[BOWL.ring, 0.012], [BOWL.ring, BOWL.ringHigh], [BOWL.mouth, BOWL.mouthHigh], [BOWL.mouth, BOWL.floor], [BOWL.hub, BOWL.floor], [BOWL.cone, BOWL.coneHigh]], FACE), new MeshPhysicalMaterial({ map: face(), roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 1.6 }));
+  const high = BOWL.fretHigh - BOWL.floor, long = BOWL.mouth - BOWL.hub;
+  add(g, mergeGeometries(Array.from({ length: 37 }, (_, i) => rbox(BOWL.fret * 2, high, long, 0.0009).translate(0, BOWL.floor + high / 2, -(BOWL.hub + long / 2)).rotateY(-(i + 0.5) * STEP))), mats.brass);
+  for (const [r, y, thick] of [[BOWL.ring - 0.0006, BOWL.ringHigh, 0.0011], [BOWL.mouth, BOWL.mouthHigh, 0.0009], [BOWL.hub, BOWL.floor + 0.0008, 0.001], [BOWL.cone + 0.001, BOWL.coneHigh + 0.0006, 0.0016]]) add(g, new TorusGeometry(r, thick, 8, 148).rotateX(Math.PI / 2), mats.brass, { y, cast: false });
+  add(g, turned([[0, 0.04], [BOWL.cone, 0.04], [BOWL.cone, BOWL.coneHigh], [0.066, 0.058], [0.05, 0.061], [0.036, 0.068], [0.026, 0.08], [0.021, 0.094], [0.022, 0.1], [0.031, 0.105], [0.033, 0.115], [0.03, 0.124], [0.019, 0.13], [0.013, 0.138], [0.012, 0.146], [0.018, 0.153], [0.019, 0.162], [0.013, 0.171], [0.004, 0.176], [0, 0.182]], 48), mats.brass);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + 0.4;
+    add(g, turned([[0, 0], [0.0052, 0], [0.0045, 0.02], [0.0036, 0.034], [0.0062, 0.038], [0.0036, 0.042], [0, 0.043]], 14).rotateZ(-Math.PI / 2).translate(0.028, 0, 0), mats.brass, { y: 0.115, ry: a });
+    add(g, new SphereGeometry(0.0082, 18, 14).translate(0.077, 0, 0), mats.brass, { y: 0.115, ry: a });
+  }
   return g;
 }
 
