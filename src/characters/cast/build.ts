@@ -1,5 +1,6 @@
 import { CylinderGeometry, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry } from 'three';
 import { add } from '../../render/geometry';
+import { capeBones, capeHem } from '../cape';
 import type { Rig } from '../rig';
 import { capsule, type Prim, type V3 } from '../sdf';
 import type { BoneSpec } from '../spec';
@@ -26,11 +27,6 @@ export function skirtBones(x: number, hip: number, knee: number): BoneSpec[] {
   ])];
 }
 
-export const CAPE = ['', 'L', 'R'] as const;
-export function capeBones(hip: number, [x, y, z]: V3): BoneSpec[] {
-  return CAPE.flatMap((s): BoneSpec[] => { const at = s ? (s === 'L' ? x : -x) : 0; return [{ name: `flap${s}`, parent: 'chest', pos: [at, y, z] }, { name: `cape${s}`, parent: `flap${s}`, pos: [at, hip, z] }]; });
-}
-
 export function bipedBones(b: Build): BoneSpec[] {
   const list: BoneSpec[] = [
     { name: 'root', parent: null, pos: [0, 0, 0] },
@@ -53,7 +49,7 @@ export function bipedBones(b: Build): BoneSpec[] {
     );
   }
   if (b.skirt) list.push(...skirtBones(b.hipX, b.hipY, b.kneeY));
-  if (b.cape) list.push(...capeBones(b.hipY, b.shoulder));
+  if (b.cape) list.push(...capeBones(b.shoulder, capeHem(b.ankleY, b.kneeY - b.ankleY)));
   for (let i = 0; i < b.tail.length - 1; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: b.tail[i] });
   return list;
 }

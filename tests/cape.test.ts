@@ -18,19 +18,26 @@ function caped(i: number) {
   const spec = dressed(i, i === OFFICER ? CAME_AS : SUIT), rig = new Rig(spec.bones), a = new Animator(rig, spec, new Proxy({}, { get: () => () => 0 }) as Face);
   const outfit = dressUp(measure(spec, rig), spec.wear, 0.02), cloth = JSON.stringify(spec.wear.cape!.cloth), g = outfit.meshes.find((m) => JSON.stringify(m.fabric) === cloth)!.geometry;
   const p = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
-  const step = (more: object): void => a.update(1 / 60, { speed: 0, turn: 0, gazeYaw: 0, gazePitch: 0, seated: false, seat: null, talking: 0, ...more } as never);
+  const place = { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } };
+  const step = (more: { speed?: number; turn?: number }): void => {
+    const { speed = 0, turn = 0 } = more;
+    place.rotation.y += turn / 60; place.position.x += Math.sin(place.rotation.y) * speed / 60; place.position.z += Math.cos(place.rotation.y) * speed / 60;
+    a.update(1 / 60, { speed, turn, gazeYaw: 0, gazePitch: 0, seated: false, seat: null, talking: 0, ...more } as never, place);
+  };
   const pose = (more: object, frames = 200): Vector3[] => {
     for (let k = 0; k < frames; k++) step(more);
     rig.root.updateMatrixWorld(true);
     const move = rig.skeleton.bones.map((o, k) => new Matrix4().multiplyMatrices(o.matrixWorld, rig.skeleton.boneInverses[k])), v = new Vector3();
     return Array.from({ length: p.count }, (_, n) => { const at = new Vector3(); for (let k = 0; k < 4; k++) at.addScaledVector(v.fromBufferAttribute(p, n).applyMatrix4(move[si.getComponent(n, k)]), sw.getComponent(n, k)); return at; });
   };
-  return { spec, rig, outfit, step, pose };
+  return { spec, rig, outfit, step, pose, place, far: (on: boolean): void => { a.plainCape = on; } };
 }
+const behind = (l: Vector3[]): number => Math.max(...l.map((v) => -v.z)), aside = (l: Vector3[]): number => Math.max(...l.map((v) => Math.abs(v.x)));
+const apart = (a: Vector3[], b: Vector3[]): number => Math.max(...a.map((v, n) => v.distanceTo(b[n])));
 const lowest = (l: Vector3[]): number => Math.min(...l.map((v) => v.y));
 
 describe.each(names.map((name, i) => [name, i] as const))("the officer's cape on the %s", (_name, i) => {
-  const { spec, rig, outfit, step, pose } = caped(i), { ankle, shin, thigh } = spec.legs;
+  const { spec, rig, outfit, step, pose, place, far } = caped(i), { ankle, shin, thigh } = spec.legs;
 
   it('hangs to the shins, clear of the floor, and lies on the seat and not through it once they sit', () => {
     const low = lowest(pose({}));
@@ -40,9 +47,34 @@ describe.each(names.map((name, i) => [name, i] as const))("the officer's cape on
     expect(lowest(pose({}))).toBeCloseTo(low, 2);
   });
 
-  it('hangs still below while they wave', () => {
+  it('only sways with the shoulders below while they wave', () => {
     const still = pose({}), wave = pose({ emote: { what: 'wave', t: 0.9 } }, 90), moved = still.map((v, n) => wave[n].distanceTo(v));
-    expect(Math.max(...moved.filter((_, n) => still[n].y < ankle + shin + thigh))).toBeLessThan(0.02);
+    expect(Math.max(...moved.filter((_, n) => still[n].y < ankle + shin + thigh))).toBeLessThan(0.04);
+  });
+
+  it.each([['near', false], ['far away', true]] as const)('streams out behind them on a run and hangs as it did three seconds after they stop, seen from %s', (_from, plain) => {
+    far(plain);
+    const still = pose({}, 400), run = pose({ speed: 3 }, 120), rest = pose({}, 180);
+    expect(behind(run)).toBeGreaterThan(behind(still) + 0.12); expect(lowest(run)).toBeGreaterThan(lowest(still) + 0.03);
+    expect(apart(rest, still)).toBeLessThan(0.05);
+    far(false);
+  });
+
+  it('swings on for a moment after they stop, and does not stop dead with them', () => {
+    const still = pose({}, 400);
+    pose({ speed: 3 }, 120);
+    expect(behind(pose({}, 6))).toBeGreaterThan(behind(still) + 0.08);
+  });
+
+  it('flares when they turn on the spot', () => {
+    const still = pose({}, 400);
+    expect(aside(pose({ turn: 6 }, 60))).toBeGreaterThan(aside(still) + 0.1);
+  });
+
+  it('does not fly up when they are set down somewhere else', () => {
+    const still = pose({}, 400);
+    place.position.x += 6;
+    expect(apart(pose({}, 1), still)).toBeLessThan(0.03);
   });
 
   it('is never cut by an arm or a hand, whatever they dance, wave, clap, laugh, walk or run', () => {
