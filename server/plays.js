@@ -1,5 +1,6 @@
 export const PLAYS = {
   blackjack: { asks: ['deal', 'hit', 'stand', 'double', 'more', 'less'], spots: 0 },
+  darts: { asks: ['throw', 'fetch', 'swap', 'more', 'less', 'ready'], spots: 5801 * 6601 - 1 },
   roulette: { asks: ['put', 'take', 'ready', 'again'], spots: 156 },
   chess: { asks: ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw'], spots: 32767 },
 };

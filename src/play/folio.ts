@@ -41,7 +41,7 @@ export abstract class Folio<Stock> {
   private drawn = ['', '', ''];
   private shown = 0;
   private ray = new Raycaster();
-  private turnedAt = 0;
+  private turnedAt = -Infinity;
   over = false;
 
   protected abstract lay(stock: Stock, place: Place, width: (text: string) => number): Laid;

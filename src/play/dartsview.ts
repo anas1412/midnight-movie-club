@@ -3,7 +3,8 @@ import { clamp, damp, lerp } from '../core/math';
 import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { GAMES } from '../world/layout';
-import { chalk, DARTS, RINGS, SECTORS, type Slate } from '../world/props/dartboard';
+import { chalk, DARTS, type Slate } from '../world/props/dartboard';
+import { RINGS, SECTORS } from './board';
 import { FINE, type Bed, type Dart } from './legs';
 
 export const FLIES = 0.3, FLIGHTS = [0xb8322c, 0x2f6fb5] as const;

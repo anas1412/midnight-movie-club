@@ -41,8 +41,8 @@ const terms = () => drawn(620, 860, (g, W) => {
   g.strokeStyle = WINE; g.lineWidth = 6; g.strokeRect(26, 26, W - 52, 808); g.lineWidth = 2; g.strokeRect(38, 38, W - 76, 784);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = WINE; fitted(g, 'RULES OF THE HOUSE', W / 2, 105, 50, W - 120);
   g.fillStyle = INK; g.fillRect(W / 2 - 90, 145, 180, 3);
-  const rule = (y: number, big: string, small: string): void => { fitted(g, big, W / 2, y, 62, W - 120); fitted(g, small, W / 2, y + 52, 33, W - 110, 'italic'); };
-  rule(218, '10 to 50 coins', 'on a hand or a spin'); rule(376, '200 a day', 'is the most you can lose'); rule(534, '18 or older', 'to play for coins'); rule(692, 'One a minute', 'is paid for your company');
+  const rule = (y: number, big: string, small: string): void => { fitted(g, big, W / 2, y, 54, W - 120); fitted(g, small, W / 2, y + 45, 31, W - 110, 'italic'); };
+  rule(205, '1,000 chips a day', 'for everybody, new at midnight'); rule(330, '10 to 50 a game', 'chips or coins, never one against the other'); rule(455, '200 coins a day', 'is the most you can lose'); rule(580, '100 coins a day', 'is the most you win from one guest'); rule(705, '18 or older', 'to play for coins');
 });
 const register = () => drawn(512, 512, (g, W, H) => {
   g.fillStyle = '#9a7430'; g.fillRect(0, 0, W, H);

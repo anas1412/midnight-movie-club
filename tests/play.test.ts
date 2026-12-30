@@ -104,7 +104,7 @@ function house(online = false, isHost = true, pays: Pays = 'house') {
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
     sounds: { noise: (n: string) => { it.noises.push(n); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
-  if (pays === 'house') { const { jack, roulette } = it.p as unknown as { jack: Game; roulette: Game }; it.p.hearTable(emptyTable('house')); it.p.hearWheel(emptyWheel('house')); jack.takeOver(); roulette.takeOver(); }
+  if (pays === 'house') { const { jack, roulette, darts } = it.p as unknown as Record<string, Game>; it.p.hearTable(emptyTable('house')); it.p.hearWheel(emptyWheel('house')); it.p.hearDarts(emptyMatch('house')); jack.takeOver(); roulette.takeOver(); darts.takeOver(); }
   it.keys = grand.made;
   return it;
 }
@@ -412,7 +412,7 @@ describe('the cashier', () => {
     const key = (): string => 'E', coins = (n: number, may: number, grown = true): string[] => { const { big, lines } = tellCoins({ coins: n, may, grown }, key); return [big, lines[0]]; };
     expect(coins(480, 180)).toEqual(['480 coins', 'You may lose 180 of them today.']); expect(coins(1, 1)).toEqual(['1 coin', 'Too few to bet. A bet takes ten.']); expect(coins(480, 0)).toEqual(['480 coins', 'You have lost 200. Enough for today.']); expect(coins(480, 180, false)).toEqual(['480 coins', 'To bet them you must be 18.']);
     expect((['closed', 'sign', 'asking', 'away'] as const).map((s) => tellCoins(s, key).big)).toEqual(['1 a minute', 'No name yet', '...', 'One moment']);
-    expect([tellChips(950, 'Fox'), tellChips(0, ''), tellChips('away', '')].map((p) => [p.head, p.big, p.lines[0]])).toEqual([['Fox', '950 chips', 'Free, for every game in this room.'], ['Your chips', '0 chips', 'All gone for today.'], ['Your chips', 'One moment', 'The cashier has stepped out.']]);
+    expect([tellChips(950, 'Fox'), tellChips(0, ''), tellChips('away', '')].map((p) => [p.head, p.big, p.lines[0]])).toEqual([['Fox', '950 chips', 'Free, for every game here.'], ['Your chips', '0 chips', 'All gone for today.'], ['Your chips', 'One moment', 'The cashier has stepped out.']]);
   });
 });
 
@@ -443,7 +443,7 @@ describe('the dartboard', () => {
     step(h); expect(h.me.hands).not.toBeNull(); expect(oche.made.held).toBeGreaterThan(0); h.act('use'); expect(last(h).from).toBe(301); expect(oche.slate.head).toBe('301'); h.act('view'); h.go(0.05); expect([oche.made.target, oche.slate.advice]).toEqual([null, '']); h.act('jump'); h.go(0.05); expect([h.p.busy, h.p.still, h.p.zoom, h.me.hands, h.gaming]).toEqual([false, false, 1, null, false]); expect(last(h).sides).toEqual([null, null]); expect(oche.made.aim).toBeNull(); expect(oche.slate.head).toBe('Darts');
   });
   it('is for two, who take turns at the line, and has no place for a third', () => {
-    h = house(true, true); h.players[1].x = LINE.x - 1; h.players[1].z = LINE.z; step(h); h.p.askedDart(1, ORDERS.indexOf('join'), 0, 0); expect(last(h).sides.map((s) => s!.who)).toEqual([0, 1]); for (let i = 0; i < 4; i++) throwIt(h); h.go(1.5); expect(last(h).turn).toBe(1); expect(h.me.steps.at(-1)).toMatchObject({ x: ASIDE.x, z: ASIDE.z }); throwIt(h); expect(beds(h)).toBe(0); h.go(2); expect(h.p.zoom).toBeLessThan(CALM.far);
+    h = house(true, true); h.players[1].x = LINE.x - 1; h.players[1].z = LINE.z; step(h); h.p.askedDart(1, ORDERS.indexOf('join'), 0, 0); expect(last(h).sides.map((s) => s!.who)).toEqual([0, 1]); h.act('right', 'interact'); expect([last(h).stake, last(h).bet]).toEqual([20, null]); h.p.askedDart(1, ORDERS.indexOf('ready'), 0, 0); expect(last(h).bet).toMatchObject({ staked: 20 }); for (let i = 0; i < 4; i++) throwIt(h); h.go(1.5); expect(last(h).turn).toBe(1); expect(h.me.steps.at(-1)).toMatchObject({ x: ASIDE.x, z: ASIDE.z }); throwIt(h); expect(beds(h)).toBe(0); h.go(2); expect(h.p.zoom).toBeLessThan(CALM.far);
     oche.made.flew = []; h.p.askedDart(1, ORDERS.indexOf('throw'), 0, 1030); expect(last(h).sides[1]!.left).toBe(441); expect(oche.made.flew).toEqual([[1, 0, 1030]]); expect(h.players[1].hands).not.toBeNull(); expect(oche.slate.news).toBe('Owl throws');
     const g = house(true, false); g.p.hearDarts(last(h)); g.players[1].x = g.players[0].x = LINE.x; g.players[1].z = g.players[0].z = LINE.z; expect(g.p.prompt(null)).toBeNull();
   });
@@ -451,10 +451,10 @@ describe('the dartboard', () => {
     h = house(true, true); h.p.askedDart(1, 0, 0, 0); expect(h.matches).toEqual([]); h.players[1].x = LINE.x; h.players[1].z = LINE.z; h.p.askedDart(1, 0, 0, 0); expect(last(h).sides[0]!.who).toBe(1); h.p.arrived(2); expect(h.matches.at(-1)![1]).toBe(2); h.players[1].x = 50; h.go(0.05); expect(last(h).sides).toEqual([null, null]);
   });
   it('is asked of the host by a guest, whose dart flies once and at once', () => {
-    h = house(true, false); step(h); expect(h.orders).toEqual([[0, 0, 0]]); expect(h.matches).toEqual([]); const m: Match = { ...emptyMatch(), sides: [{ who: 0, left: 501, legs: 0, last: null }, null] }; h.p.hearDarts(m); h.go(0.1); throwIt(h); const [what, x, y] = h.orders.at(-1)!; expect(ORDERS[what]).toBe('throw'); expect(oche.made.flew).toHaveLength(1);
+    h = house(true, false); step(h); expect(h.orders).toEqual([[0, 0, 0]]); expect(h.matches).toEqual([]); const m: Match = { ...emptyMatch('house'), sides: [{ who: 0, left: 501, legs: 0, last: null, chips: 100, ready: false }, null] }; h.p.hearDarts(m); h.go(0.1); throwIt(h); const [what, x, y] = h.orders.at(-1)!; expect(ORDERS[what]).toBe('throw'); expect(oche.made.flew).toHaveLength(1);
     h.p.hearDarts({ ...m, serial: 1, thrown: 1, darts: [{ x, y }] }); expect(oche.made.flew).toHaveLength(1);
   });
-  it('goes on when the host changes', () => { h = house(true, false); h.players[1].x = LINE.x; h.players[1].z = LINE.z; h.go(0.05); h.p.hearDarts({ ...emptyMatch(), sides: [{ who: 1, left: 200, legs: 2, last: 60 }, null], start: 200, thrown: 9 }); h.session.isHost = true; h.go(0.05); h.p.askedDart(1, ORDERS.indexOf('throw'), 0, 0); expect(last(h).sides[0]).toMatchObject({ left: 150, legs: 2 }); });
+  it('goes on when the host changes', () => { h = house(true, false); h.players[1].x = LINE.x; h.players[1].z = LINE.z; h.go(0.05); h.p.hearDarts({ ...emptyMatch('house'), sides: [{ who: 1, left: 200, legs: 2, last: 60, chips: 100, ready: false }, null], start: 200, thrown: 9 }); h.session.isHost = true; h.go(0.05); h.p.askedDart(1, ORDERS.indexOf('throw'), 0, 0); expect(last(h).sides[0]).toMatchObject({ left: 150, legs: 2 }); });
   it('is watched from beside the line with the thrower in the picture', () => { const from = new Vector3(), at = new Vector3(); step(h); h.p.shot(from, at); expect(at.z).toBeCloseTo(-4.5); expect(Math.abs(at.x - 3.2)).toBeLessThan(0.2); });
   it('has its own rules under the slate', () => { h.me.x = DARTS_BOOK.x; h.me.z = DARTS_BOOK.z - 0.7; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Darts') }); });
 });

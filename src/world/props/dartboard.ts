@@ -1,12 +1,11 @@
 import { CircleGeometry, CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, TorusGeometry, type CanvasTexture } from 'three';
+import { RINGS, SECTORS } from '../../play/board';
 import { add, rbox } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
 import { drawn, SERIF } from './signs';
 
 export const DARTS = { x: 3.5, y: 1.73, throw: 2.37, face: 0.0855 };
-export const RINGS = { bull: 0.00635, outer: 0.016, treble: [0.099, 0.107], double: [0.162, 0.17], edge: 0.2255 } as const;
-export const SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5] as const;
 
 export function dartboard(mats: Materials): Group {
   const g = new Group(), wood = mats.wood(PALETTE.walnut, 0.9), R = RINGS.edge;

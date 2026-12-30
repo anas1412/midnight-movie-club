@@ -128,7 +128,7 @@ export class Tables extends DurableObject {
   async lets(i, both = false) {
     const { at, rules } = this;
     at.seen[i] = 0;
-    if (this.inPlay(i)) await this.turn((h) => (both ? rules.callOff(h) : rules.giveUp(h, i)));
+    if (this.inPlay(i)) await this.turn((h) => (both && rules.callOff ? rules.callOff(h) : rules.giveUp(h, i)));
     if (this.inPlay(i)) return;
     while (rules.state(this.house).sides[i]) await this.turn((h) => { rules.drop(h, i, at.doors); return true; });
     at.doors[i] = null; at.seen[i] = null;
