@@ -1,10 +1,10 @@
-import { isBacked, isTurn, turnedTo, TURNS, turnsAt, type Backed, type Pays } from './pays';
+import { isBacked, type Backed } from './pays';
 
 export const FRUIT = ['moon', 'bar', 'bell', 'plum', 'orange', 'lemon', 'cherry'] as const;
 export type Fruit = (typeof FRUIT)[number];
 export type Stops = [number, number, number];
 
-export const PLACES = 20, STAKES = [10, 20, 50] as const, START = 1000;
+export const PLACES = 20, STAKES = [10, 20, 50] as const;
 const LETTERS: Record<string, Fruit> = { m: 'moon', r: 'bar', b: 'bell', p: 'plum', o: 'orange', l: 'lemon', c: 'cherry' };
 const strip = (letters: string): readonly Fruit[] => [...letters].map((l) => LETTERS[l]);
 export const STRIPS = ['mpobropcopboclrcpboc', 'mobcoprocpoblobprbop', 'mcobpobrcprobpobpolp'].map(strip) as unknown as readonly [readonly Fruit[], readonly Fruit[], readonly Fruit[]];
@@ -43,38 +43,35 @@ export function anyStops(): Stops {
 
 export interface Puller { who: number; chips: number; ready: boolean; bet: number | null; back: number }
 export interface Slots extends Backed { pull: number; stops: Stops; sides: (Puller | null)[] }
-export const PULLS = ['join', 'pull', 'leave', ...TURNS] as const;
+export const PULLS = ['join', 'pull', 'leave', 'stir'] as const;
 export type Pulls = (typeof PULLS)[number];
-export const emptySlots = (pays: Pays = 'chips'): Slots => ({ pull: 0, stops: [3, 8, 14], sides: [null], pays, look: 0 });
+export const emptySlots = (): Slots => ({ pull: 0, stops: [3, 8, 14], sides: [null], look: 0 });
 
 export function mayPull(m: Slots, who: number, what: Pulls, spot: number): boolean {
   const [s] = m.sides;
   if (what === 'join') return !s;
   if (!s || s.who !== who) return false;
-  if (isTurn(what)) return turnsAt(m, true, true).includes(what);
-  return what === 'leave' || (m.pays === 'house' && spot in STAKES && s.chips >= STAKES[spot]);
+  return what === 'leave' || what === 'stir' || (spot in STAKES && s.chips >= STAKES[spot]);
 }
 
 export class Bandit {
   state: Slots;
   readonly rest = null;
-  constructor(private draw: () => Stops = anyStops, private generous = true) { this.state = emptySlots(this.first); }
-  private get first(): Pays { return this.generous ? 'chips' : 'house'; }
+  constructor(private draw: () => Stops = anyStops) { this.state = emptySlots(); }
 
   save(): Slots { return structuredClone(this.state); }
-  load(m: Slots): this { this.state = { ...emptySlots(this.first), ...structuredClone(m) }; return this; }
+  load(m: Slots): this { this.state = { ...emptySlots(), ...structuredClone(m) }; return this; }
   tick(): boolean { return false; }
 
   ask(who: number, what: Pulls, spot = 0): boolean {
     const m = this.state;
     if (!mayPull(m, who, what, spot)) return false;
-    if (what === 'join') { m.sides[0] = { who, chips: START, ready: false, bet: null, back: 0 }; return true; }
-    if (what === 'leave') { Object.assign(m, { sides: [null], pays: this.first, look: 0 }); return true; }
-    if (isTurn(what)) { Object.assign(m, turnedTo(m, what)); return true; }
+    if (what === 'join') { m.sides[0] = { who, chips: 0, ready: false, bet: null, back: 0 }; return true; }
+    if (what === 'leave') { m.sides = [null]; return true; }
+    if (what === 'stir') { m.look++; return true; }
     const s = m.sides[0]!, bet = STAKES[spot];
     m.pull++; m.stops = this.draw();
     s.bet = bet; s.back = backOf(m.stops, bet); s.chips += s.back - bet;
-    if (this.generous && s.chips < STAKES[0]) s.chips = START;
     return true;
   }
   keep(here: (who: number) => boolean): boolean { const [s] = this.state.sides; return !!s && !here(s.who) && this.ask(s.who, 'leave'); }

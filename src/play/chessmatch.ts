@@ -1,8 +1,8 @@
-import { isBacked, isTurn, turnedTo, turnsAt, TURNS, type Backed, type Pays } from './pays';
+import { isBacked, type Backed } from './pays';
 import { canEverMate, follow, INTO, MOST_PACKED, now, type Colour, type Line } from './chess';
 
-export const STAKES = [10, 20, 50] as const, MINUTES = [3, 5, 10, 30] as const, LENT = 1000, LONGEST = 1000;
-export const ASKS = ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw', 'again', ...TURNS] as const;
+export const STAKES = [10, 20, 50] as const, MINUTES = [3, 5, 10, 30] as const, LONGEST = 1000;
+export const ASKS = ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw', 'again', 'stir'] as const;
 export type Ask = (typeof ASKS)[number];
 export type How = 'mate' | 'stalemate' | 'material' | 'thrice' | 'fifty' | 'time' | 'unwinnable' | 'resign' | 'agreed' | 'off';
 const HOWS: readonly How[] = ['mate', 'stalemate', 'material', 'thrice', 'fifty', 'time', 'unwinnable', 'resign', 'agreed', 'off'];
@@ -14,8 +14,8 @@ export interface Match extends Backed {
   stake: number; minutes: number; left: [number, number]; offer: -1 | 0 | 1;
   ends: { how: How; won: -1 | 0 | 1 } | null;
 }
-export const emptyMatch = (pays: Pays = 'chips'): Match => ({ pays, look: 0, game: 0, sides: [null, null], white: 0, moves: [], on: false, stake: STAKES[0], minutes: 10, left: [600, 600], offer: -1, ends: null });
-export const newChair = (chips = LENT): Chair => ({ chips, ready: false, bet: 0, back: null, wins: 0 });
+export const emptyMatch = (): Match => ({ look: 0, game: 0, sides: [null, null], white: 0, moves: [], on: false, stake: STAKES[0], minutes: 10, left: [600, 600], offer: -1, ends: null });
+export const newChair = (chips = 0): Chair => ({ chips, ready: false, bet: 0, back: null, wins: 0 });
 export const lineOf = (m: Match): Line => follow(m.moves)!;
 export const colourAt = (m: Match, chair: number): Colour => (m.white === chair ? 0 : 1);
 export const chairOf = (m: Match, colour: Colour): 0 | 1 => (colour === 0 ? m.white : ((1 - m.white) as 0 | 1));
@@ -26,26 +26,25 @@ export const alone = (m: Match): boolean => m.sides.filter((s) => s).length === 
 export function mayAsk(m: Match, i: number, what: Ask, spot = 0): boolean {
   const s = m.sides[i];
   if (!s) return false;
-  if (isTurn(what)) return turnsAt(m, !m.on, true).includes(what);
+  if (what === 'stir') return true;
   if (what === 'again') return alone(m) && !m.on && m.moves.length > 0;
   if (what === 'move') return (m.on ? turnOf(m) === i : alone(m)) && !!lineOf(m).can.includes(spot);
   if (what === 'resign') return m.on;
   if (what === 'draw') return m.on && m.offer !== i;
-  if (m.on || !both(m) || m.pays !== 'house') return false;
+  if (m.on || !both(m)) return false;
   if (what === 'ready') return s.chips >= m.stake;
   const list: readonly number[] = what === 'more' || what === 'less' ? STAKES : MINUTES, at = list.indexOf(what === 'more' || what === 'less' ? m.stake : m.minutes) + (what === 'more' || what === 'longer' ? 1 : -1);
   return at >= 0 && at < list.length && (what !== 'more' || s.chips >= list[at]);
 }
 
 export class Arbiter {
-  match: Match;
-  constructor(pays: Pays = 'house', private generous = true) { this.match = emptyMatch(pays); }
+  match: Match = emptyMatch();
 
   save(): Match { return structuredClone(this.match); }
   load(m: Match): this { this.match = structuredClone(m); return this; }
   get rest(): number | null { return this.match.on ? Math.max(0, this.match.left[turnOf(this.match)]) : null; }
 
-  sit(i: number, chips = LENT): boolean {
+  sit(i: number, chips = 0): boolean {
     const m = this.match;
     if ((i !== 0 && i !== 1) || m.sides[i]) return false;
     m.sides[i] = newChair(chips); this.clear();
@@ -58,7 +57,6 @@ export class Arbiter {
     if (m.on) this.move(i, 'resign');
     m.sides[i] = null; this.clear();
     if (alone(m)) m.white = m.sides[0] ? 0 : 1;
-    else if (m.pays === 'coins') m.pays = 'chips';
     return true;
   }
   seat(taken: readonly boolean[]): boolean {
@@ -75,7 +73,7 @@ export class Arbiter {
   move(i: number, what: Ask, spot = 0): boolean {
     const m = this.match, s = m.sides[i];
     if (!s || !mayAsk(m, i, what, spot)) return false;
-    if (isTurn(what)) { Object.assign(m, turnedTo(m, what)); if (what === 'house') for (const o of m.sides) if (o) o.chips = LENT; if (what !== 'stir' && both(m)) this.clear(); }
+    if (what === 'stir') m.look++;
     else if (what === 'again') m.moves = [];
     else if (what === 'more' || what === 'less') { m.stake = STAKES[STAKES.indexOf(m.stake as 10) + (what === 'more' ? 1 : -1)]; this.unready(); }
     else if (what === 'longer' || what === 'shorter') { m.minutes = MINUTES[MINUTES.indexOf(m.minutes as 3) + (what === 'longer' ? 1 : -1)]; this.unready(); }
@@ -105,7 +103,6 @@ export class Arbiter {
     if (m.moves.length < 2 && how !== 'agreed') { how = 'off'; won = -1; }
     m.on = false; m.offer = -1; m.ends = { how, won };
     m.sides.forEach((s, i) => { s!.back = won < 0 ? s!.bet : won === i ? s!.bet * 2 : 0; s!.chips += s!.back; if (won === i) s!.wins++; });
-    if (this.generous) for (const s of m.sides) if (s!.chips < STAKES[0]) s!.chips = LENT;
     while (m.stake > STAKES[0] && m.sides.some((s) => s!.chips < m.stake)) m.stake = STAKES[STAKES.indexOf(m.stake as 10) - 1];
   }
 

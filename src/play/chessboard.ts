@@ -5,7 +5,7 @@ import type { Seat } from '../player/seats';
 import { CHESS, chessChair } from '../world/props/chess-table';
 import { fileOf, INTO, kindOf, now, pack, rankOf, unpack, type Kind, type Line } from './chess';
 import { CoinTable, counting, tellTrouble, type Trouble } from './cointable';
-import { amount, type Pays, type Turn } from './pays';
+import { amount } from './pays';
 import { Arbiter, alone, ASKS, both, chairOf, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from './chessmatch';
 import { ChessView, NOTHING } from './chessview';
 import { chessPlates, tellChess, type Eye } from './chesswords';
@@ -17,7 +17,7 @@ const WAYS = { left: [-1, 0], right: [1, 0], forward: [0, 1], back: [0, -1] } as
 const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
 const PLATED: readonly Action[] = ['interact', 'use', 'drop', 'jump'];
 
-const NOBODY = emptyMatch('house');
+const NOBODY = emptyMatch();
 
 export class Partner {
   private worker: Worker | null = null;
@@ -38,11 +38,10 @@ export class Chessboard implements Game {
   readonly view: ChessView;
   readonly mouse = true;
   readonly zoom = 1.04;
-  private arbiter = new Arbiter('chips');
-  private base: Match = emptyMatch('chips');
+  private arbiter = new Arbiter();
+  private base: Match = emptyMatch();
   private match: Match = this.base;
   private coins: CoinTable<Match>;
-  private paid: Pays = 'chips';
   private trying: { game: number; n: number; move: number; tries: number } | null = null;
   private timed: Match | null = null;
   private gone = '';
@@ -71,7 +70,7 @@ export class Chessboard implements Game {
     this.chairs = [0, 1].map((i) => { const { x, z } = chessChair(i); return h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)); });
     this.view = new ChessView(h.mats);
     this.gestures = new Gestures((p) => { const s = this.chairOf(p) === 1 ? 1 : -1; return [this.view.world(-s * 0.335, s * 0.315), this.view.world(s * 0.335, s * 0.315)]; });
-    this.coins = new CoinTable({ game: 'chess', bank: h.bank, is: isMatch, runs: (m) => m.on, show: () => this.answered(), turn: (what) => { if (what !== 'stir' || (h.session.online && h.players.some((p) => p !== h.me() && p.present))) this.turn(what); } });
+    this.coins = new CoinTable({ game: 'chess', bank: h.bank, is: isMatch, show: () => this.answered(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.turn('stir'); } });
     this.view.onChips = () => h.sounds.noise('chips', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.3);
     this.view.onPiece = (at, taken) => h.sounds.noise('piece', at, taken ? 0.22 : 0.4);
   }
@@ -100,23 +99,22 @@ export class Chessboard implements Game {
     }
     this.refresh();
   }
-  private turn(what: Ask | Turn, spot = 0): void { if (this.keeping()) { if (this.arbiter.move(this.side, what, spot)) this.tell(); } else this.h.session.askChess(ASKS.indexOf(what), spot); }
+  private turn(what: Ask, spot = 0): void { if (this.keeping()) { if (this.arbiter.move(this.side, what, spot)) this.tell(); } else this.h.session.askChess(ASKS.indexOf(what), spot); }
   private get stuck(): Trouble | null {
     const why = this.coins.trouble(this.side), m = this.match;
     if (!why || m.on) return why === 'away' ? why : null;
-    if (this.warm) return (why === 'age' || why === 'sign') && !m.moves.length ? why : null;
+    if (this.warm) return null;
     return m.ends && why !== 'away' ? null : why;
   }
   asked(by: number, what: number, spot = 0): void {
     const p = this.h.players[by], i = p ? this.chairOf(p) : -1;
-    if (this.keeping() && i >= 0 && this.arbiter.move(i, ASKS[what], spot)) this.tell();
+    if (this.keeping() && i >= 0 && (ASKS[what] === 'stir' || alone(this.base)) && this.arbiter.move(i, ASKS[what], spot)) this.tell();
   }
 
   act(action: Action): boolean {
     const m = this.match, i = this.side;
     if (i < 0) return false;
     this.gone = '';
-    if (action === 'subtitles') { if (!m.on && !this.coins.waits && this.coins.on) this.turn('coins'); return true; }
     if (action === 'interact' && this.stuck === 'age') { void this.coins.ask('grown', i); return true; }
     if (action === 'view') { this.view.fold(); this.show(); return true; }
     if (action === 'jump') {
@@ -195,22 +193,21 @@ export class Chessboard implements Game {
   takeOver(): void { this.arbiter.load(this.base); }
   arrived(i: number): void { if (this.base.game || this.base.sides.some((s) => s)) this.h.session.showChess(this.base, i); }
   private tell(): void { this.hear(this.arbiter.save()); this.h.session.showChess(this.base); }
-  hear(m: Match): void { this.base = m; this.coins.hint(m.pays, m.look); this.refresh(); }
+  hear(m: Match): void { this.base = m; this.coins.hint(m.look); this.refresh(); }
   private get dealt(): Match {
-    const { coins, base, trying: t } = this, s = coins.on ? coins.state : null;
-    if (!coins.on || !(both(base) || (s?.on && this.side >= 0))) return base;
+    const { coins, base, trying: t } = this, s = coins.state;
+    if (!both(base) && !(s?.on && this.side >= 0)) return base;
     if (!s) return NOBODY;
     return t && s.on && s.game === t.game && s.moves.length === t.n ? { ...s, offer: -1, moves: [...s.moves, t.move] } : s;
   }
 
   private get names(): string[] { return [0, 1].map((c) => { const i = chairOf(this.match, c as 0 | 1); return this.match.sides[i] ? this.nameAt(i) : this.warm ? 'The house' : ''; }); }
   private refresh(): void {
-    const m = this.dealt, was = this.match, old = this.line, i = this.side, line = lineOf(m), mine = m.sides[i], { pays } = this.coins, same = this.paid === pays, source = m === this.base ? m : this.coins.state;
-    if (!same) { this.paid = pays; this.view.mint(pays === 'coins'); this.trying = null; }
+    const m = this.dealt, was = this.match, old = this.line, i = this.side, line = lineOf(m), mine = m.sides[i], source = m === this.base ? m : this.coins.state;
     this.match = m; this.line = line;
     if (source !== this.timed) { this.timed = source; this.left = [...m.left]; }
-    const left = same && was.on && both(was) && !m.on && alone(m) && this.warm, ins = m.sides.map((s) => (!s ? 0 : m.on ? s.bet : s.ready ? m.stake : 0)), won = left ? i : m.ends?.won ?? null;
-    if (left) { this.gone = was.moves.length < 2 ? 'The bets go back' : `You win ${amount(was.stake, pays)}`; this.told = TELLS; }
+    const left = was.on && both(was) && !m.on && alone(m) && this.warm, ins = m.sides.map((s) => (!s ? 0 : m.on ? s.bet : s.ready ? m.stake : 0)), won = left ? i : m.ends?.won ?? null;
+    if (left) { this.gone = was.moves.length < 2 ? 'The bets go back' : `You win ${amount(was.stake)}`; this.told = TELLS; }
     this.wager(was, ins, won); this.view.bet(ins, was.moves.length < 2 && left ? null : won);
     if (m.moves.length !== was.moves.length || m.game !== was.game) { this.picked = -1; this.into = null; }
     if (line.moves.length === old.moves.length + 1) this.reach(m, line);
@@ -237,7 +234,7 @@ export class Chessboard implements Game {
   }
 
   private get eye(): Eye {
-    return { me: this.side, picked: this.picked, cursor: this.myTurn && this.own(this.cursor) ? this.cursor : -1, into: this.into ? INTO[this.into.k] : null, sure: this.sure > 0, partner: this.partner, thinking: !this.match.on && this.warm && !this.myTurn && !this.line.finish, advice: this.tip, left: this.left, other: this.nameAt(1 - this.side), wait: this.match !== this.base && this.coins.waits && !this.trying, warm: this.warm, pays: this.coins.pays, held: this.coins.on ? this.coins.held : null, gone: this.gone };
+    return { me: this.side, picked: this.picked, cursor: this.myTurn && this.own(this.cursor) ? this.cursor : -1, into: this.into ? INTO[this.into.k] : null, sure: this.sure > 0, partner: this.partner, thinking: !this.match.on && this.warm && !this.myTurn && !this.line.finish, advice: this.tip, left: this.left, other: this.nameAt(1 - this.side), wait: this.match !== this.base && this.coins.waits && !this.trying, warm: this.warm, held: this.coins.held, gone: this.gone };
   }
   private get tip(): number { return !this.match.on && this.warm && this.myTurn && !this.view.folded && this.advice.for === this.line.moves.join() ? this.advice.move : -1; }
   private show(): void {
@@ -248,8 +245,8 @@ export class Chessboard implements Game {
   private say(): void {
     if (!this.there || this.side < 0) return;
     const e = this.eye, { key } = this.h, { stuck, coins, match: m } = this, up = { keys: [key('jump')], says: 'Get up', lit: true }, waits = m !== this.base && coins.mine !== this.side;
-    const saying = stuck ? tellTrouble(stuck, true, key) : waits ? counting(coins.pays) : tellChess(m, this.line, e, key), plates = waits || (stuck && !this.open) || stuck === 'age' ? [stuck === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, up] : chessPlates(m, e, key), why = m.ends && !m.on ? coins.trouble(this.side) : null;
-    if (why && !stuck && !waits) saying.lines = [saying.lines[0], saying.lines[1], tellTrouble(why, true, key).lines[0]];
+    const saying = stuck ? tellTrouble(stuck, key) : waits ? counting : tellChess(m, this.line, e, key), plates = waits || (stuck && !this.open) || stuck === 'age' ? [stuck === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, up] : chessPlates(m, e, key), why = m.ends && !m.on ? coins.trouble(this.side) : null;
+    if (why && !stuck && !waits) saying.lines = [saying.lines[0], saying.lines[1], tellTrouble(why, key).lines[0]];
     const all = JSON.stringify([saying, plates]);
     if (all === this.said) return;
     this.said = all; this.view.say(saying, plates);

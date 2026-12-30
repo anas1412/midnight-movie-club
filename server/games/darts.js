@@ -3,7 +3,7 @@ import { PLAYS } from '../plays.js';
 
 export const rules = {
   versus: true, seats: 2, asks: PLAYS.darts.asks,
-  make: () => new Marker(false),
+  make: () => new Marker(),
   state: (k) => k.match,
   shown: (m) => m,
   playing: ({ bet, sides }, i) => (bet && sides[i] ? { hand: bet.leg, staked: bet.staked, over: bet.winner !== null, back: bet.winner === i ? bet.staked * 2 : bet.winner === NOBODY ? bet.staked : 0 } : null),

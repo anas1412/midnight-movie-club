@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOKS } from '../src/play/books';
-import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, pack, PURSE, STAKES, total } from '../src/play/cards';
+import { Dealer, emptyTable, MOVES, isTable, isTwentyOne, mayAt, pack, STAKES, total } from '../src/play/cards';
 import { DRINKS, liquid } from '../src/play/drinks';
 import { NOISES, noise } from '../src/play/noises';
 import { noteUnder, PER_PAGE, SPREAD, whereInMusic, whereSong } from '../src/play/grand';
@@ -24,10 +24,11 @@ describe('twenty-one', () => {
 
   it('plays thousands of hands by the rules, for one and for four, and never makes or loses a chip', () => {
     let seed = 0;
-    const d = new Dealer(() => ++seed), seen = { won: 0, lost: 0, drew: 0, natural: 0, double: 0, last: 0 }; d.table = emptyTable('house');
-    d.seat([true, true, true, true]);
+    const d = new Dealer(() => ++seed), seen = { won: 0, lost: 0, drew: 0, natural: 0, double: 0, last: 0 };
+    d.seat([true, true, true, true]); d.table.sides.forEach((s) => { s!.chips = 100; });
     for (let hand = 0; hand < 3000; hand++) {
       if (hand === 1500) d.seat([false, true, false, false]);
+      for (const s of d.table.sides) if (s && s.chips < STAKES[0]) s.chips = 100;
       const all = [0, 1, 2, 3].filter((i) => d.table.sides[i]);
       if (hand % 3 === 0) for (const i of all) d.move(i, hand % 2 ? 'more' : 'less');
       const before = d.table.sides.map((s) => s?.chips ?? 0);
@@ -49,7 +50,7 @@ describe('twenty-one', () => {
       t.sides.forEach((s, i) => {
         if (!s) return;
         const mine = total(s.cards).points, left = before[i] + s.won!;
-        expect(s.chips).toBe(left < STAKES[0] ? PURSE : left); expect(s.stake).toBeLessThanOrEqual(s.chips);
+        expect(s.chips).toBe(left); expect(s.stake).toBeLessThanOrEqual(Math.max(STAKES[0], s.chips));
         if (mine > 21) expect(s.won).toBe(-s.bet);
         else if (isTwentyOne(s.cards) && !isTwentyOne(t.house)) { expect(s.won).toBe(s.bet * 1.5); seen.natural++; }
         else if (!isTwentyOne(t.house) && !isTwentyOne(s.cards)) { expect(house).toBeGreaterThanOrEqual(17); expect(Math.sign(s.won!)).toBe(house > 21 ? 1 : Math.sign(mine - house)); }
@@ -61,8 +62,8 @@ describe('twenty-one', () => {
 
   it('goes on when a player gets up in the middle of a hand, and when another host takes it over', () => {
     let seed = 40;
-    const d = new Dealer(() => ++seed), bet = (): void => { d.move(0, 'deal'); d.move(3, 'deal'); }, turn = (): number => d.table.turn; d.table = emptyTable('house');
-    d.seat([true, false, false, true]);
+    const d = new Dealer(() => ++seed), bet = (): void => { d.move(0, 'deal'); d.move(3, 'deal'); }, turn = (): number => d.table.turn;
+    d.seat([true, false, false, true]); d.table.sides.forEach((s) => { if (s) s.chips = 1e6; });
     do { while (turn() >= 0) d.move(turn(), 'stand'); bet(); } while (turn() !== 0);
     d.seat([false, false, false, true]);
     expect(turn() === 3 || !d.table.hidden).toBe(true);
@@ -171,8 +172,8 @@ it('tells other browsers what is in the hands, and trusts nothing it cannot be',
   for (const h of [[], ['1'], [1, 2, 3, 4, 5, 6], 'glass', [NaN]]) expect(isMessage(state(h))).toBe(false);
   expect(isMessage({ t: 'notes', by: 1, n: [[60, 0.8, 0], [108, 0, 900]] })).toBe(true);
   for (const n of [[], [[12, 0.5, 0]], [[60, 2, 0]], [[60, 0.5]], [[60.5, 0.5, 0]]]) expect(isMessage({ t: 'notes', by: 1, n })).toBe(false);
-  expect(isMessage({ t: 'play', move: 9 })).toBe(true); expect(isMessage({ t: 'play', move: 10 })).toBe(false);
-  expect(isMessage({ t: 'table', table: { hand: 1, sides: [null, null, null, null], house: [60], hidden: false, turn: -1 } })).toBe(false);
+  expect(isMessage({ t: 'play', move: MOVES.length - 1 })).toBe(true); expect(isMessage({ t: 'play', move: MOVES.length })).toBe(false);
+  expect(isMessage({ t: 'table', table: { ...emptyTable(), hand: 1, house: [60] } })).toBe(false);
 });
 
 it('serves every drink and every treat in one place, and only there', () => {

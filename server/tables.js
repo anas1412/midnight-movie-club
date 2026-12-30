@@ -1,17 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { rulesOf } from './games/index.js';
-import { CHIPS, HELD, LOSABLE, MOST_FROM_ONE, today } from './holds.js';
+import { HELD, LOSABLE, MOST_FROM_ONE, today } from './holds.js';
 
 const GONE = 60_000, QUIET = 30_000, RETRY = 30_000, LEAST = 10;
 
-const FUNDS = {
-  coins: `SELECT ${HELD} AS coins, ${LOSABLE('?2')} AS losable, (SELECT COUNT(*) FROM grown WHERE door = ?1) AS grown`,
-  chips: `SELECT ${CHIPS('?2')} AS coins, ${CHIPS('?2')} AS losable, 1 AS grown`,
-};
-const STAKE = {
-  coins: `INSERT INTO wagers (id, door, staked) SELECT ?3, ?1, ?4 WHERE ${HELD} >= ?4 AND ${LOSABLE('?2')} >= ?4 AND EXISTS (SELECT 1 FROM grown WHERE door = ?1) RETURNING id`,
-  chips: `INSERT INTO wagers (id, door, staked) SELECT ?3, ?1, ?4 WHERE ${CHIPS('?2')} >= ?4 RETURNING id`,
-};
+const FUNDS = `SELECT ${HELD} AS coins, ${LOSABLE('?2')} AS losable, (SELECT COUNT(*) FROM grown WHERE door = ?1) AS grown`;
+const STAKE = `INSERT INTO wagers (id, door, staked) SELECT ?3, ?1, ?4 WHERE ${HELD} >= ?4 AND ${LOSABLE('?2')} >= ?4 AND EXISTS (SELECT 1 FROM grown WHERE door = ?1) RETURNING id`;
 const TALLY = 'INSERT INTO tallies (door, day, net) SELECT door, ?2, ?3 - staked FROM wagers WHERE id = ?1 ON CONFLICT (door, day) DO UPDATE SET net = net + excluded.net';
 const BETWEEN = 'INSERT INTO pairs (a, b, day, net) SELECT ?4, ?5, ?2, ?3 - staked FROM wagers WHERE id = ?1 ON CONFLICT (a, b, day) DO UPDATE SET net = net + excluded.net';
 const WON = 'SELECT net FROM pairs WHERE a = ?1 AND b = ?2 AND day = ?3';
@@ -32,14 +26,15 @@ export class Tables extends DurableObject {
     return turn;
   }
 
-  async open(game, name, kind) {
+  async open(game, name) {
     const owed = await this.ctx.storage.get('owed');
     if (owed?.length) { await this.env.COINS.batch(owed.map((id) => this.env.COINS.prepare(CLEAR).bind(id))); await this.ctx.storage.delete('owed'); }
     if (!this.at) {
       const kept = await this.ctx.storage.get('table');
+      if (kept?.kind === 'chips') { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return false; }
       if (!kept && !game) return false;
       const { seats, make } = rulesOf(kept?.game ?? game), none = () => Array.from({ length: seats }, () => null);
-      this.at = kept ?? { game, kind, name: `${name}:${Date.now()}`, v: Date.now(), clock: Date.now(), doors: none(), seen: none(), due: [] };
+      this.at = kept ?? { game, name: `${name}:${Date.now()}`, v: Date.now(), clock: Date.now(), doors: none(), seen: none(), due: [] };
       this.house = make();
       if (kept) this.house.load(kept.house);
     }
@@ -65,14 +60,11 @@ export class Tables extends DurableObject {
     await this.save();
   }
 
-  get kind() { return this.at.kind ?? 'coins'; }
-  doorOf(who) { return this.kind === 'chips' ? `chips:${who}` : who; }
-
   async funds(who) {
-    const { results: [f] } = await this.env.COINS.prepare(FUNDS[this.kind]).bind(this.doorOf(who), today()).all();
+    const { results: [f] } = await this.env.COINS.prepare(FUNDS).bind(who, today()).all();
     return { coins: f.coins, may: Math.max(0, Math.min(f.coins, f.losable)), grown: f.grown > 0 };
   }
-  pairOf(i) { const { doors } = this.at; return this.rules.versus && this.kind === 'coins' && doors[0] && doors[1] ? [doors[i], doors[1 - i]] : null; }
+  pairOf(i) { const { doors } = this.at; return this.rules.versus && doors[0] && doors[1] ? [doors[i], doors[1 - i]] : null; }
   async between(i) {
     const pair = this.pairOf(i);
     if (!pair) return Infinity;
@@ -100,7 +92,7 @@ export class Tables extends DurableObject {
     if (stakes.length) {
       await this.ctx.storage.put({ owed: stakes.map((s) => s.id) });
       const left = await this.between(0), short = stakes.filter((s) => s.staked > left);
-      if (!short.length) for (const s of stakes) { const { results } = await env.COINS.prepare(STAKE[this.kind]).bind(this.doorOf(s.who), today(), s.id, s.staked).all(); if (!results.length) short.push(s); }
+      if (!short.length) for (const s of stakes) { const { results } = await env.COINS.prepare(STAKE).bind(s.who, today(), s.id, s.staked).all(); if (!results.length) short.push(s); }
       if (short.length) {
         await env.COINS.batch(stakes.map((s) => env.COINS.prepare(CLEAR).bind(s.id)));
         await this.ctx.storage.delete('owed');
@@ -135,12 +127,12 @@ export class Tables extends DurableObject {
     await this.fills();
   }
 
-  async run({ who, game, kind, name, what, at: place, spot }) {
-    await this.open(game, name, kind);
+  async run({ who, game, name, what, at: place, spot }) {
+    await this.open(game, name);
     const { at, rules } = this;
     await this.catchUp();
     let i = who ? at.doors.indexOf(who) : -1;
-    if (what === 'grown' && who && this.kind === 'coins') await this.env.COINS.prepare(GROWN).bind(who, Date.now()).run();
+    if (what === 'grown' && who) await this.env.COINS.prepare(GROWN).bind(who, Date.now()).run();
     if (what === 'leave') { if (i >= 0) { await this.lets(i); i = at.doors.indexOf(who); } }
     else if (i >= 0) {
       at.seen[i] = Date.now();

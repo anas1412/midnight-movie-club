@@ -2,7 +2,7 @@ import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, SphereGeomet
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
-import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, START, stepSpot, type Wheel } from '../src/play/wheel';
+import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, stepSpot, type Wheel } from '../src/play/wheel';
 import { BALL, BOWL, handed, pocketAt, seedOf, TAKES, thrown } from '../src/play/spin';
 import { endless, noise } from '../src/play/noises';
 import { LINGERS, payout, WheelView } from '../src/play/wheelview';
@@ -11,7 +11,7 @@ import { CLOTH, isRed, ORDER, WHEEL } from '../src/world/props/wheel-table';
 
 const on = (...covers: number[]): number => SPOTS.findIndex((s) => s.covers.length === covers.length && s.covers.every((n) => covers.includes(n)));
 const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W', jump: 'Space', view: 'V' })[a] ?? '?';
-const table = (number: number | (() => number), ...who: number[]): Croupier => { const c = new Croupier(typeof number === 'number' ? () => number : number); c.wheel = emptyWheel('house'); for (const w of who) c.ask(w, 'join'); return c; };
+const table = (number: number | (() => number), ...who: number[]): Croupier => { const c = new Croupier(typeof number === 'number' ? () => number : number); for (const w of who) c.ask(w, 'join'); for (const s of c.wheel.sides) if (s) s.chips = 100; return c; };
 
 describe('the cloth', () => {
   it('has every bet a single zero wheel offers, once', () => {
@@ -44,11 +44,11 @@ describe('the croupier', () => {
     expect(c.ask(3, 'ready')).toBe(false); expect(c.ask(9, 'put', 1)).toBe(false); expect(c.ask(3, 'put', 999)).toBe(false); expect(c.ask(3, 'take', on(17))).toBe(false);
     for (let i = 0; i < 6; i++) expect(c.ask(3, 'put', on(17))).toBe(i < 5);
     expect([me().chips, me().bets]).toEqual([50, [[on(17), MOST]]]); expect(c.ask(3, 'take', on(17))).toBe(true); expect([me().chips, staked(me().bets)]).toEqual([60, 40]);
-    for (let i = 0; i < 4; i++) c.ask(3, 'take', on(17)); expect([me().chips, me().bets]).toEqual([START, []]);
+    for (let i = 0; i < 4; i++) c.ask(3, 'take', on(17)); expect([me().chips, me().bets]).toEqual([100, []]);
   });
   it('spins at once for one, pays the stake back with the win, and offers the same bets again', () => {
     const c = table(20, 0), red = SPOTS.findIndex((s) => s.says === 'Red'); c.ask(0, 'put', on(17, 20)); c.ask(0, 'put', red); c.ask(0, 'ready');
-    expect([c.wheel.rolling, c.wheel.number, c.wheel.spin]).toEqual([true, 20, 1]); for (const a of ASKS) if (a !== 'leave') expect(c.ask(0, a, red), a).toBe(false);
+    expect([c.wheel.rolling, c.wheel.number, c.wheel.spin]).toEqual([true, 20, 1]); for (const a of ASKS) if (a !== 'leave' && a !== 'stir') expect(c.ask(0, a, red), a).toBe(false);
     expect(c.tick(ROLL - 1)).toBe(false); expect(c.tick(1.1)).toBe(true); const s = c.wheel.sides[0]!;
     expect([c.wheel.rolling, c.wheel.last, s.won, s.chips, s.bets]).toEqual([false, [20], 160, 260, []]);
     expect(c.ask(0, 'again')).toBe(true); expect([s.bets, s.chips]).toEqual([[[on(17, 20), 10], [red, 10]], 240]); expect(c.ask(0, 'again')).toBe(false);
@@ -70,7 +70,7 @@ describe('the croupier', () => {
       for (const w of [0, 1]) { for (let i = 0; i <= next(5); i++) c.ask(w, 'put', next(SPOTS.length)); if (!c.wheel.sides[w]!.bets.length) c.ask(w, 'put', 3); }
       const bets = [0, 1].map((w) => structuredClone(c.wheel.sides[w]!.bets)); for (const w of [0, 1]) { expect(had[w]).toBe(c.wheel.sides[w]!.chips + staked(bets[w])); c.ask(w, 'ready'); }
       expect(isWheel(JSON.parse(JSON.stringify(c.wheel)))).toBe(true); c.tick(0.01); c.tick(ROLL);
-      for (const w of [0, 1]) { const left = had[w] - staked(bets[w]) + backOn(bets[w], c.wheel.last[0]); expect(c.wheel.sides[w]!.chips).toBe(left < 10 ? START : left); if (left < 10) broke++; }
+      for (const w of [0, 1]) { const left = had[w] - staked(bets[w]) + backOn(bets[w], c.wheel.last[0]); expect(c.wheel.sides[w]!.chips).toBe(left); if (left < 10) { broke++; c.wheel.sides[w]!.chips = 100; } }
     }
     expect(broke).toBeGreaterThan(3); expect(c.wheel.last).toHaveLength(10);
   });
@@ -89,7 +89,7 @@ describe('the croupier', () => {
 describe('the card and the plates', () => {
   const c = table(20, 0); const say = (cursor: number, landed = false, reading = false): ReturnType<typeof tellBet> => tellBet(c.wheel, 0, cursor, landed, reading, key as never);
   it('name the bet, what it pays and how many numbers win it', () => {
-    expect(say(on(17))).toEqual({ head: '17, black', foot: 'You have 100 in chips. V turns this card over', lines: ['Bet 10 to win 350', 'Win if it lands on a glowing number.'] });
+    expect(say(on(17))).toEqual({ head: '17, black', foot: 'You have 100 coins to bet. V turns this card over', lines: ['Bet 10 to win 350', 'Win if it lands on a glowing number.'] });
     const red = SPOTS.findIndex((s) => s.says === 'Red'); expect(say(red).lines).toEqual(['Bet 10 to win 10', 'Win if it lands on a glowing number.']); expect(say(on(17, 20)).head).toBe('17 or 20'); expect(say(on(1, 2, 3, 4, 5, 6)).head).toBe('1 to 6');
     expect([colourOf(0), colourOf(1), colourOf(2)]).toEqual(['Zero', '1, red', '2, black']);
   });

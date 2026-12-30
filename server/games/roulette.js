@@ -3,7 +3,7 @@ import { PLAYS } from '../plays.js';
 
 export const rules = {
   seats: PLAYERS, asks: PLAYS.roulette.asks,
-  make: () => new Croupier(undefined, false),
+  make: () => new Croupier(),
   state: (c) => c.wheel,
   shown: (w) => w,
   playing(w, i) {

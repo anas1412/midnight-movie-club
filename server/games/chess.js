@@ -5,7 +5,7 @@ export const rules = {
   versus: true,
   seats: 2,
   asks: PLAYS.chess.asks,
-  make: () => new Arbiter('house', false),
+  make: () => new Arbiter(),
   state: (h) => h.match,
   shown: (m) => m,
   playing(m, i) { const s = m.sides[i]; return s?.bet ? { hand: m.game, staked: s.bet, over: s.back !== null, back: s.back ?? 0 } : null; },
