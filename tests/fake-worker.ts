@@ -16,6 +16,12 @@ export class FakeStorage {
       return { toArray: () => [], rowsWritten: Number(said.run(...args).changes) };
     },
   };
+  kept = new Map<string, string>();
+  get = async (name: string): Promise<unknown> => { const v = this.kept.get(name); return v === undefined ? undefined : JSON.parse(v); };
+  put = async (all: Record<string, unknown>): Promise<void> => { for (const [name, v] of Object.entries(all)) this.kept.set(name, JSON.stringify(v)); };
+  delete = async (name: string): Promise<boolean> => this.kept.delete(name);
+  deleteAll = async (): Promise<void> => { this.kept.clear(); };
+  deleteAlarm = async (): Promise<void> => { this.alarm = null; };
   getAlarm = async (): Promise<number | null> => this.alarm;
   setAlarm = async (at: number): Promise<void> => { this.alarm = at; };
 }

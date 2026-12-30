@@ -1,9 +1,10 @@
 import type { PieceId } from '../characters/pieces';
+import type { Play, Seen } from '../play/cointable';
 import type { User } from './account';
 
 export const EVERY = 2 * 60_000;
 
-interface Held { coins: number; who: string; owned?: string[] }
+interface Held { coins: number; who: string; owned?: string[]; table?: Seen }
 const isHeld = (v: unknown): v is Held => Number.isInteger((v as Held | null)?.coins) && typeof (v as Held).who === 'string' && ((v as Held).owned === undefined || Array.isArray((v as Held).owned));
 
 export class Purse {
@@ -36,13 +37,21 @@ export class Purse {
     return !held ? 'no answer' : held.owned?.includes(piece) ? 'sold' : 'short';
   }
 
-  private ask(about?: { room: string } | { piece: PieceId }): Promise<Held | null> {
-    const { who } = this, turn = this.line.then(async () => {
+  async plays(play: Play & { room: string }): Promise<{ coins: number; table: Seen } | null> {
+    if (!this.who && (!play.room || play.what !== 'look')) return null;
+    const held = await this.ask(play);
+    return held?.table ? { coins: held.coins, table: held.table } : null;
+  }
+
+  counts(coins: number): void { if (this.who && coins !== this.coins) this.holds(coins); }
+
+  private ask(about?: { room: string } | { piece: PieceId } | (Play & { room: string })): Promise<Held | null> {
+    const { who } = this, playing = !!about && 'game' in about, turn = this.line.then(async () => {
       try {
         const answer = await fetch('/api/coins', { ...(about && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who, ...about }) }), signal: AbortSignal.timeout(8000) });
         const held: unknown = answer.ok ? await answer.json() : null;
         if (!isHeld(held) || held.who !== who || who !== this.who) return null;
-        this.holds(held.coins);
+        if (!playing) this.holds(held.coins);
         if (held.owned) this.owns(held.owned);
         return held;
       } catch { return null; }

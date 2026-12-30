@@ -75,7 +75,7 @@ describe('the table', () => {
   it('changes any sum into chips', () => { for (let n = 0; n <= 500; n += 5) for (const change of [true, false]) expect(chipsOf(n, change).reduce((a, i) => a + CHIPS[i].worth, 0)).toBe(n); expect(chipsOf(100, true).length).toBeGreaterThan(chipsOf(100).length); });
   it('lays the most cards there can be on the felt, and nobody\u2019s over anybody else\u2019s', () => {
     const v = new CardTable(mats), hand = (from: number): number[] => Array.from({ length: 7 }, (_, i) => from + i);
-    v.show({ hand: 1, sides: [0, 7, 14, 21].map((n) => ({ ...newSide(), cards: hand(n) })), house: hand(28), hidden: false, turn: -1 });
+    v.show({ hand: 1, coins: 0, sides: [0, 7, 14, 21].map((n) => ({ ...newSide(), cards: hand(n) })), house: hand(28), hidden: false, turn: -1 });
     go(v, 14); v.group.updateMatrixWorld(true);
     const cards = cardsOf(v); expect(cards).toHaveLength(35);
     v.group.position.set(0, 0, 0); v.group.rotation.set(0, 0, 0); v.group.updateMatrixWorld(true);
@@ -86,12 +86,12 @@ describe('the table', () => {
   it('keeps the bet in the ring until the house has shown its hand, and then pays', () => {
     const v = new CardTable(mats), side = { ...newSide(), cards: [c(10), c(9)], bet: 10, chips: 90 }, ring = onTable(ANGLES[1], JACK.ring), inRing = (): number => chipsAt(v).filter((p) => Math.hypot(p.x - ring.x, p.z - ring.z) < 0.02).length;
     let settled = 0; v.onSettled = () => { settled++; };
-    v.show({ hand: 1, sides: [null, { ...side, done: false }, null, null], house: [c(10, 1), c(7)], hidden: true, turn: 1 }); expect(v.settling).toBe(true); go(v, 3); expect([v.settling, inRing(), settled]).toEqual([false, 1, 1]);
-    v.show({ hand: 1, sides: [null, { ...side, won: 10, chips: 110 }, null, null], house: [c(10, 1), c(7)], hidden: false, turn: -1 }); go(v, 0.5); expect([v.settling, inRing()]).toEqual([true, 1]);
+    v.show({ hand: 1, coins: 0, sides: [null, { ...side, done: false }, null, null], house: [c(10, 1), c(7)], hidden: true, turn: 1 }); expect(v.settling).toBe(true); go(v, 3); expect([v.settling, inRing(), settled]).toEqual([false, 1, 1]);
+    v.show({ hand: 1, coins: 0, sides: [null, { ...side, won: 10, chips: 110 }, null, null], house: [c(10, 1), c(7)], hidden: false, turn: -1 }); go(v, 0.5); expect([v.settling, inRing()]).toEqual([true, 1]);
     go(v, 5); expect([v.settling, inRing(), settled]).toEqual([false, 0, 2]); expect(chipsAt(v)).toHaveLength(chipsOf(110, true).length);
   });
   it('sweeps the old hand away before the new one', () => {
-    const v = new CardTable(mats), show = (hand: number, a: number): void => v.show({ hand, sides: [{ ...newSide(), cards: [a, a + 1] }, null, null, null], house: [a + 2, a + 3], hidden: true, turn: 0 });
+    const v = new CardTable(mats), show = (hand: number, a: number): void => v.show({ hand, sides: [{ ...newSide(), cards: [a, a + 1] }, null, null, null], house: [a + 2, a + 3], hidden: true, turn: 0, coins: 0 });
     show(1, 0); go(v, 3); expect(cardsOf(v)).toHaveLength(4); show(2, 10); go(v, 4); expect(cardsOf(v)).toHaveLength(4); expect(total([10]).points).toBe(10);
   });
 });

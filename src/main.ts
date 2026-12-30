@@ -1406,7 +1406,9 @@ function heed(p: Player): void {
 }
 players.forEach(heed);
 const pastimes: Pastimes = new Pastimes({
-  canvas, scene, mats, hud, input, session, sounds, players, me: () => player, seats: hall.seats, near,
+  canvas, scene, mats, hud, input, session, sounds, players,
+  bank: { get signedIn() { return purse.signedIn; }, plays: (play) => purse.plays({ ...play, room: session.online && session.me >= 0 ? session.code : '' }), counts: (coins) => purse.counts(coins) },
+  me: () => player, seats: hall.seats, near,
   downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, games: hall.games, nameOf,
 });
 state.on(() => { if (state.current !== 'room') pastimes.close(); });

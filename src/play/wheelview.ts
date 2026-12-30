@@ -1,10 +1,11 @@
-import { AdditiveBlending, Color, CylinderGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry } from 'three';
+import { AdditiveBlending, Color, CylinderGeometry, Group, InstancedMesh, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
 import { cellOf, CLOTH, WHEEL } from '../world/props/wheel-table';
 import { CHIP, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './wheel';
+import { gilded } from './table';
 
 export const LANDS = 8.2;
 const TURNS = 11, TRACK = 0.372, POCKET = 0.206, TALL = 0.0045, MOST = 700, FLIES = 0.45, PAYS = 1.1, KEEPS = 1.4;
@@ -43,6 +44,8 @@ export class WheelView {
   private fliers: Flier[] = [];
   private keeps = 0;
   private chips: InstancedMesh;
+  private plain: Material;
+  private gold: Material | null = null;
   private lit: InstancedMesh;
   private glow: number[] = Array.from({ length: 37 }, () => 0);
   private ball: Mesh;
@@ -60,7 +63,7 @@ export class WheelView {
   constructor(mats: Materials, private rotor: Object3D, private rack: { show(numbers: readonly number[]): void }) {
     this.group.userData.dynamic = true;
     this.group.position.set(WHEEL.x, WHEEL.top, WHEEL.z);
-    this.chips = new InstancedMesh(new CylinderGeometry(0.0165, 0.0165, TALL - 0.0003, 20), mats.felt(0xffffff), MOST);
+    this.chips = new InstancedMesh(new CylinderGeometry(0.0165, 0.0165, TALL - 0.0003, 20), (this.plain = mats.felt(0xffffff)), MOST);
     this.chips.count = 0; this.chips.frustumCulled = false; this.chips.castShadow = true;
     for (let i = 0; i < MOST; i++) this.chips.setColorAt(i, SHOWN[0]);
     this.lit = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }), 37);
@@ -97,6 +100,7 @@ export class WheelView {
     return this.plates.findIndex((p, i) => p.group.visible && Math.abs(p.group.position.x - kx) < this.wide[i] / 2 && Math.abs(p.group.position.z - kz) < 0.033);
   }
 
+  mint(on: boolean): void { this.chips.material = on ? (this.gold ??= gilded()) : this.plain; }
   say(saying: Saying | null, plates: readonly (Engraving | null)[]): void {
     this.kit.visible = saying !== null;
     if (!saying) return;

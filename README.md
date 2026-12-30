@@ -101,6 +101,8 @@ Whoever is signed in earns a coin for each minute in a public room, up to 180 a 
 
 They are spent in the shop under the hall stairs, behind the panel with three brass balls. It sells four outfits, which anybody may try on. The prices are in `server/pieces.js`, which the page and the Worker share, and only the Worker's count: it takes the coins and writes down the owner in one step, in the table `bought`. What somebody has left is what they earned (`purses.coins`) minus what they paid (`bought.paid`). A new piece needs a price there, its clothes in `src/characters/pieces.ts`, a line for the shopkeeper in `src/play/counter.ts` and its pictures; deploy the Worker as well.
 
+They can also be bet at blackjack and roulette, 10 to 50 at a time, by those who say they are 18 or older. Free chips are what a table starts with; C changes it, for somebody alone there and between games. The server deals and spins: `server/tables.js` is a Durable Object for each table (room and game) that plays by the same rules as the page (`src/play/cards.ts` and `wheel.ts`) with cards and numbers from the Worker's own random source, and never sends the card that lies face down. A bet is written to `wagers` as the cards come out or the ball rolls, and at the end it becomes that day's result in `tallies`, once, even if the Worker stops in between. What somebody has is therefore `purses.coins` minus `bought.paid`, plus `tallies.net`, minus the open `wagers` (`HELD` in `server/holds.js`: use nothing else). Nobody can lose more than 200 in a day. Whoever is silent for a minute has their hand stood and their chair freed. The room's host only passes on that a table is for coins and that something changed; every page then asks the server.
+
 The page tells `api/coins.mjs` every two minutes which public room it is in. That asks a Cloudflare Worker of its own, `server/coins.js`, which asks the broker whether the room is really on the list, counts the time by its own clock, and keeps the coins in a D1 database. One person earns once, however many pages they have open. The server knows that the room is public, not that the player is truly in it. It is set up once, from `server/`:
 
 1. `npm run deploy`: the broker has to know the question first.
@@ -109,7 +111,7 @@ The page tells `api/coins.mjs` every two minutes which public room it is in. Tha
 4. `npx wrangler secret put COINS_SECRET -c coins.jsonc`, a long random string.
 5. On Vercel, put the same string in `COINS_SECRET` and the address from step 3 in `COINS_SERVER`, and redeploy.
 
-Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'; DELETE FROM bought WHERE door = 'google:123'"`.
+Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'; DELETE FROM bought WHERE door = 'google:123'; DELETE FROM wagers WHERE door = 'google:123'; DELETE FROM tallies WHERE door = 'google:123'; DELETE FROM grown WHERE door = 'google:123'"`.
 
 ## Feedback
 
