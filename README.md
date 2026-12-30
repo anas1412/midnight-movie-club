@@ -28,11 +28,11 @@ Then open http://127.0.0.1:5173.
 
 GitHub runs the same checks on every push to `main` and on every pull request. Vercel builds each push to `main` at once but puts it live only when three of the four jobs in `.github/workflows/check.yml` pass. The fourth, "Tests notice when the new code is broken", only reports. Vercel knows the three by name, so one that is renamed or removed there has to be changed in the Vercel project too, under Build and Deployment, Deployment Checks. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
-## Television channels
+## Gramophone channels
 
-The set in the corner plays YouTube live streams. The list is in [`src/show/channels.json`](src/show/channels.json): one entry per channel, a `name` and a `link` (any YouTube link to the video, or its id). Change it, push, and the next build has the new list.
+The gramophone in the cinema plays the sound of YouTube live streams, without their picture. The list is in [`src/show/channels.json`](src/show/channels.json): one entry per channel, a `name` and a `link` (any YouTube link to the video, or its id). Change it, push, and the next build has the new list.
 
-In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped. While a video or a shared screen is on the big screen, the set is off and cannot be turned; it comes back by itself afterwards.
+In the game, walk up to it and press the interact key; left and right change the channel. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped. While a video or a shared screen is on the big screen, the gramophone is off and its channel cannot be changed; it comes back by itself afterwards.
 
 ## The piano
 
@@ -99,7 +99,9 @@ Without them, or when the database does not answer, clothes stay in the browser 
 
 Whoever is signed in earns a coin for each minute in a public room, up to 180 a day (days begin at midnight UTC), alone or not, and sees them in the top right corner. Private rooms earn nothing. They cannot be bought.
 
-They are spent in the shop under the hall stairs, behind the panel with three brass balls. It sells four outfits, which anybody may try on. The prices are in `server/pieces.js`, which the page and the Worker share, and only the Worker's count: it takes the coins and writes down the owner in one step, in the table `bought`. What somebody has left is what they earned (`purses.coins`) minus what they paid (`bought.paid`). A new piece needs a price there, its clothes in `src/characters/pieces.ts`, a line for the shopkeeper in `src/play/counter.ts` and its pictures; deploy the Worker as well.
+They are spent in the shop under the hall stairs, behind the panel with three brass balls. It sells four whole outfits (`OUTFITS`) and single pieces (`SINGLES`), which anybody may try on. An outfit includes the pieces that belong to it. The prices are in `server/pieces.js`, which the page and the Worker share, and only the Worker's count: it takes the coins and writes down the owner in one step, in the table `bought`. What somebody has left is what they earned (`purses.coins`) minus what they paid (`bought.paid`). Something new to sell needs a price there, its place in `src/characters/pieces.ts` (and in `src/characters/wardrobe.ts` if it can be worn by itself), a line for the shopkeeper in `src/play/counter.ts` and its pictures; deploy the Worker as well.
+
+They can also be bet at blackjack and roulette, 10 to 50 at a time, by those who say they are 18 or older. Free chips are what a table starts with; C changes it, for somebody alone there and between games. The server deals and spins: `server/tables.js` is a Durable Object for each table (room and game) that plays by the same rules as the page (`src/play/cards.ts` and `wheel.ts`) with cards and numbers from the Worker's own random source, and never sends the card that lies face down. A bet is written to `wagers` as the cards come out or the ball rolls, and at the end it becomes that day's result in `tallies`, once, even if the Worker stops in between. What somebody has is therefore `purses.coins` minus `bought.paid`, plus `tallies.net`, minus the open `wagers` (`HELD` in `server/holds.js`: use nothing else). Nobody can lose more than 200 in a day. Whoever is silent for a minute has their hand stood and their chair freed. The room's host only passes on that a table is for coins and that something changed; every page then asks the server.
 
 The page tells `api/coins.mjs` every two minutes which public room it is in. That asks a Cloudflare Worker of its own, `server/coins.js`, which asks the broker whether the room is really on the list, counts the time by its own clock, and keeps the coins in a D1 database. One person earns once, however many pages they have open. The server knows that the room is public, not that the player is truly in it. It is set up once, from `server/`:
 
@@ -109,7 +111,7 @@ The page tells `api/coins.mjs` every two minutes which public room it is in. Tha
 4. `npx wrangler secret put COINS_SECRET -c coins.jsonc`, a long random string.
 5. On Vercel, put the same string in `COINS_SECRET` and the address from step 3 in `COINS_SERVER`, and redeploy.
 
-Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'; DELETE FROM bought WHERE door = 'google:123'"`.
+Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'; DELETE FROM bought WHERE door = 'google:123'; DELETE FROM wagers WHERE door = 'google:123'; DELETE FROM tallies WHERE door = 'google:123'; DELETE FROM grown WHERE door = 'google:123'"`.
 
 ## Feedback
 

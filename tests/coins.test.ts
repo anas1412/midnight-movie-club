@@ -1,12 +1,13 @@
 import tables from '../server/coins.sql?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
 import handler from '../api/coins.mjs';
 import { seal, USER_COOKIE } from '../api/_user.mjs';
 import { EVERY, Purse } from '../src/net/purse';
 import { PRICES } from '../server/pieces.js';
-import { FakeD1, only } from './fake-worker';
+import { FakeD1, FakeStorage, only } from './fake-worker';
 // @ts-expect-error
-import server from '../server/coins.js';
+import server, { Tables } from '../server/coins.js';
 
 const HOST = 'www.midnightmovie.club', SECRET = 'a long secret', KEY = 'a key nobody can guess', MINUTE = 60_000, ROOM = 'ABC234';
 const EDNA = { id: 'google:42', name: 'Edna' }, BOB = { id: 'discord:7', name: 'Bob' };
@@ -117,6 +118,24 @@ describe('the shop under the stairs', () => {
   it('is not forgotten when an older answer comes in late', async () => {
     const owned: string[][] = [], purse = new Purse(() => {}, () => 0, (o) => { owned.push([...o]); });
     saved(1200); await purse.opens(EDNA); await Promise.all([purse.glance(ROOM), purse.buys('ringmaster')]); expect(owned.at(-1)).toEqual(['ringmaster']);
+  });
+});
+
+describe('the tables, through the site', () => {
+  const look = { who: '', room: ROOM, game: 'blackjack', what: 'look', at: 0, spot: 0 };
+  beforeEach(() => { const rooms = new Map<string, { play(a: unknown): Promise<unknown> }>(); env.TABLES = { idFromName: (n: string) => n, get: (n: string) => { if (!rooms.has(n)) rooms.set(n, new Tables({ storage: new FakeStorage() }, env)); return rooms.get(n)!; } }; });
+  it('are played by whoever signed in, and only watched by the others', async () => {
+    d1.db.exec(`INSERT INTO purses (door, coins, seen, day, today) VALUES ('${EDNA.id}', 100, 0, 0, 0)`);
+    const shown: (number | null)[] = [], purse = new Purse((c) => { shown.push(c); }, () => 0), play = { room: ROOM, game: 'blackjack' as const, at: 1, spot: 0 };
+    expect(await purse.plays({ ...play, what: 'join' })).toBeNull(); expect(calls).toEqual([]); await purse.opens(EDNA); expect((await purse.plays({ ...play, what: 'join' }))!.table.mine).toBe(-1); const on = (await purse.plays({ ...play, what: 'grown' }))!; expect(on.table).toMatchObject({ mine: 1, grown: true, may: 100 });
+    await purse.plays({ ...play, what: 'deal' }); expect(shown).toEqual([null, 100]); purse.counts(90); purse.counts(90); expect(shown).toEqual([null, 100, 90]);
+    signIn(null); const seen = await site({ method: 'POST', body: look }); expect(seen.code).toBe(200); expect((seen.data.table as { state: { sides: unknown[] } }).state.sides[1]).not.toBeNull(); expect((await site({ method: 'POST', body: { ...look, what: 'join' } })).code).toBe(401); expect((await site({ method: 'POST', body: { ...look, room: '' } })).code).toBe(401);
+    const gone = new Purse(() => {}); expect((await gone.plays({ ...play, what: 'look' }))!.table.mine).toBe(-1); expect(await gone.plays({ ...play, what: 'look', room: '' })).toBeNull();
+  });
+  it('take no play that is not one, and none in the name of another', async () => {
+    const good = { ...look, who: EDNA.id }; expect((await site({ method: 'POST', body: good })).code).toBe(200); expect((await site({ method: 'POST', body: { ...good, who: BOB.id } })).code).toBe(409);
+    for (const odd of [{ game: 'darts' }, { game: 'constructor' }, { game: 7 }, { what: 'stir' }, { what: 'coins' }, { what: 'put' }, { at: -1 }, { at: 64 }, { at: 0.5 }, { spot: 157 }, { spot: '1' }, { room: 'abc' }, { room: null }]) expect((await site({ method: 'POST', body: { ...good, ...odd } })).code).toBe(400);
+    expect((await site({ method: 'POST', body: good, headers: { origin: 'https://elsewhere.test' } })).code).toBe(403);
   });
 });
 

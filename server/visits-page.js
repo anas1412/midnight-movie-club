@@ -43,7 +43,7 @@ summary { cursor: pointer; }
 const SCRIPT = `
 const $ = (id) => document.getElementById(id);
 const make = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
-const NAMES = { house: 'In the house', room: 'In a shared room', video: 'Watching a video file', youtube: 'Watching YouTube', share: 'Watching a shared screen', channels: 'Choosing a TV channel', mic: 'Microphone on', piano: 'At the piano', cards: 'Playing cards', drinks: 'Having a drink', food: 'Eating a snack', books: 'Reading a book' };
+const NAMES = { house: 'In the house', room: 'In a shared room', video: 'Watching a video file', youtube: 'Watching YouTube', share: 'Watching a shared screen', channels: 'Choosing a channel', mic: 'Microphone on', piano: 'At the piano', cards: 'Playing cards', drinks: 'Having a drink', food: 'Eating a snack', books: 'Reading a book' };
 const long = (s) => s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
 const date = (day) => new Date(day + 'T00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 let days = 30, key = localStorage.getItem('key') || '', asked = 0;

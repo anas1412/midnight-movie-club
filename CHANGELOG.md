@@ -7,7 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
-- A games room, through a new door between the piano and the bar: green wallpaper, lamps low over the tables, a sofa, a tank of goldfish, a cashier's desk and Cézanne's Card Players on the wall. It follows the feng shui of the rest of the house, so every chair and stool has the door in sight.
+- A games room, through a new door between the piano and the bar: green wallpaper, lamps low over the tables, a sofa, a tank of goldfish and Cézanne's Card Players on the wall. It follows the feng shui of the rest of the house, so every chair and stool has the door in sight.
 - Blackjack has its own half-moon table with four seats. A paper card before you says what is best for your hand and works out the odds from every card you can see, and W turns it face down. Three brass plates on the rail show which keys you can use and light up when you can. Your ring glows when it is your turn. A red book on the table explains the rules.
 - You choose your bet, 10, 20 or 50 chips. In company a sandglass keeps the game moving: fifteen seconds to bet once somebody has, and thirty for each card. Alone you have all the time you like.
 - Roulette, with one zero and room for six: three on the stools and three standing behind them. Move a gold ring over the cloth with WASD or the mouse, and the numbers it covers light up. There are 157 bets, from a single number at 35 to 1 to red or black. A card behind the cloth says what each one pays and how many numbers win it.
@@ -26,8 +26,11 @@ Everyone in a room has to refresh the page after this update.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 
+- The aquarium in the games room is a real one now: a mahogany and brass tank of the 1920s with bulbs under its hood. You look into water, so what is in it shifts and bends as you walk past, shows twice at a corner and is mirrored in the side glass. Nine goldfish, each with its own coat, beat, glide, rest, nose about in the gravel and come to the glass when you do. Gravel, rock, a root and water plants stand under rippling light.
 - Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. The shop under the stairs is where to spend them.
-- A shop hidden under the hall stairs. Find the panel with three brass balls and push it. The spider behind the counter sells four outfits for coins: the Ringmaster, the Phantom, Opening Night and the Golden Reel. Anybody may try them on. What you buy is yours on every guest, and waits for you at the mirror.
+- Blackjack and roulette for your own coins, if you are 18 or older and signed in. Alone at a table and between games, C changes the free chips for coins and back again; the chips turn to gold, and whoever joins you plays for theirs. Bets are 10 to 50, and nobody can lose more than 200 in a day. The server deals the cards and spins the wheel, so nobody's browser can cheat. The books on both tables have the rules.
+- A cashier's cage in the corner of the games room, with turned brass bars, a till, a safe, chips, a money scale and a banker's lamp. Press E at the window and your account lies open on the marble: how many coins you have and how much the tables may still take from you today. The lamps over the tables have proper enamel shades.
+- A shop hidden under the hall stairs, behind carved panelling with a pawnbroker's sign above it and a line of light at the floor. Push the panel with three brass balls: it clicks, swings open and lets the light out. The spider behind the counter hands you her ledger, a catalogue with a picture and a price for everything she sells: four whole outfits, and hats, clothes, gloves, shoes and accessories one by one. Leaf through it by kind, by colour, by what you can afford or by what is already yours. Anybody may try things on. What you buy is yours on every guest, and waits for you at the mirror.
 
 ### Changed
 - The cupboard door beside the front door is gone, and the hall clock stands where the panelling ends.
@@ -39,7 +42,8 @@ Everyone in a room has to refresh the page after this update.
 - The Great Wave hangs by the front door, The Birth of Venus beside The Kiss in the cinema, and The Scream above the stairwell.
 - A round mirror hangs over the piano and there is mirror glass behind the bar. They show the room, but not the guests in it.
 - The hall wall has room to breathe: the clock now stands under the stairs, a lamp hangs on each side of the board of open rooms, and the telephone and the guest book stand well clear of it.
-- The television is off while a video or a shared screen is on the big screen: E no longer turns its channels in the dark, and it comes back by itself when the big screen is free.
+- The gramophone in the cinema plays the ten channels the television had, as sound alone. Walk up to it and press E: left and right change the channel and wind its crank, and N turns it off or on, there or from anywhere in the house. It is on, at a random channel, every time you come. It is quiet while something is on the big screen, and comes back by itself.
+- The television is gone, and a tall palm stands in its corner.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 
 ### Fixed

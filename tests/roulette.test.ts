@@ -80,7 +80,7 @@ describe('the croupier', () => {
     const c = table(8, 0); c.ask(0, 'put', on(8)); const good = c.wheel, bad = (more: object): boolean => isWheel({ ...good, ...more });
     expect(isWheel(good)).toBe(true); expect(isWheel(null)).toBe(false); for (const more of [{ number: 37 }, { rolling: true }, { last: [40] }, { sides: [] }, { spin: -1 }, { sides: good.sides.map((s) => s && { ...s, bets: [[157, 10]] }) }, { sides: good.sides.map((s) => s && { ...s, chips: '9' }) }]) expect(bad(more), JSON.stringify(more)).toBe(false);
     expect(isMessage({ t: 'wheel', wheel: good })).toBe(true); expect(isMessage({ t: 'wheel', wheel: { ...good, spin: 1.5 } })).toBe(false);
-    expect(isMessage({ t: 'bet', what: 1, spot: 156 })).toBe(true); for (const [what, spot] of [[6, 0], [-1, 0], [1, 157], [1, 0.5]]) expect(isMessage({ t: 'bet', what, spot })).toBe(false);
+    expect(isMessage({ t: 'bet', what: 1, spot: 156 })).toBe(true); for (const [what, spot] of [[8, 0], [-1, 0], [1, 157], [1, 0.5]]) expect(isMessage({ t: 'bet', what, spot })).toBe(false);
   });
 });
 

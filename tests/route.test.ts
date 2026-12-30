@@ -14,9 +14,9 @@ import { futon } from '../src/world/props/futon';
 
 const plain = new MeshBasicMaterial();
 const mats = new Proxy({}, { get: (_, k) => (k === 'brass' ? plain : () => plain) }) as unknown as Materials;
-const make: Record<string, (m: Materials) => Prop> = { futon, cocktail: cocktailTable, bookshelf, palm: (m) => palm(m, { seed: 2, tall: 1.1 }), popcorn: (m) => sideTable(m, 'popcorn'), champagne: (m) => sideTable(m, 'champagne'), minibar: (m) => bar(m, MINI_BAR) };
+const make: Record<string, (m: Materials) => Prop> = { futon, cocktail: cocktailTable, bookshelf, palm: (m) => palm(m, { seed: 2, tall: 1.1 }), cornerPalm: (m) => palm(m, { seed: 5, tall: 1.3 }), popcorn: (m) => sideTable(m, 'popcorn'), champagne: (m) => sideTable(m, 'champagne'), minibar: (m) => bar(m, MINI_BAR) };
 
-const SOLID: Record<string, [w: number, d: number]> = { lampA: [0.4, 0.4], lampB: [0.4, 0.4], tv: [1.06, 0.56], gramophone: [0.76, 0.76] };
+const SOLID: Record<string, [w: number, d: number]> = { lampA: [0.4, 0.4], lampB: [0.4, 0.4], gramophone: [0.76, 0.76] };
 
 const boxes: Box[] = FIXTURES.map((f) => boxAt(f.x, f.z, f.w, f.d, f.h)), seats: Seat[] = [];
 for (const at of LAYOUT) {
@@ -49,12 +49,12 @@ describe("the cinema's seats", () => {
   it('are for films too: the picture is within a turn of the head from every one', () => {
     for (const s of seats) { const dx = -s.x, dz = -3.93 - s.z; expect(Math.acos((dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / Math.hypot(dx, dz)), `seat ${s.id}`).toBeLessThan(1); }
   });
-  it('can each be taken from in front of it by looking at it, the television beside one or not, and the television by looking at that', () => {
-    const tv = LAYOUT.find((p) => p.prop === 'tv')!;
+  it('can each be taken from in front of it by looking at it, the gramophone beside one or not, and the gramophone by looking at that', () => {
+    const horn = LAYOUT.find((p) => p.prop === 'gramophone')!;
     for (const s of seats) {
       const from = standPoint(s, 0.95), toward = (p: Spot): number => Math.atan2(from.x - p.x, from.z - p.z);
-      expect(looksAt(from, toward(s), tv, s), `seat ${s.id}`).toBe(false);
-      expect(looksAt(from, toward(tv), tv, s), `the set from seat ${s.id}`).toBe(true);
+      expect(looksAt(from, toward(s), horn, s), `seat ${s.id}`).toBe(false);
+      expect(looksAt(from, toward(horn), horn, s), `the gramophone from seat ${s.id}`).toBe(true);
     }
   });
   it('leave room to stand for all who come up the stairs', () => {

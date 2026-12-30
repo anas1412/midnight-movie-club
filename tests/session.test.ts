@@ -100,7 +100,7 @@ describe('a room', () => {
     settled([a, b, c], 0, [0, 1, 2]);
   });
 
-  it('turns everyone who comes in to the channel the host\'s television came on at', async () => {
+  it('turns everyone who comes in to the channel the host\'s gramophone came on at', async () => {
     const a = player('A', 0), b = player('B', 1), c = player('C', 2);
     a.s.setChannel(7); b.s.setChannel(3); c.s.setChannel(5);
     const code = await new Promise<string>((resolve, reject) => { a.s.host(0).then(resolve, reject); void run(100); });
@@ -477,7 +477,7 @@ describe('what is said in a room', () => {
     expect(c.s.me).toBe(2); expect(a.seen.get(2)!.x).toBe(2); expect(a.s.locked).toBe(false);
     settled([a, b, c], 0, [0, 1, 2]);
   });
-  it('about the television and the film is told to all, and to whoever comes later', async () => {
+  it('about the gramophone and the film is told to all, and to whoever comes later', async () => {
     const [a, b, c] = await room();
     b.s.setShow(true); await run(100); expect(c.log).not.toContain('show true');
     a.s.setShow(true); c.s.setChannel(6); await run(200);

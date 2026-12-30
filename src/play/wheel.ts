@@ -1,4 +1,4 @@
-import { CLOTH, isRed, ORDER } from '../world/props/wheel-table';
+import { CLOTH, isRed, ORDER } from './cloth';
 
 export interface Spot { covers: readonly number[]; x: number; z: number; kind: 'number' | 'split' | 'street' | 'corner' | 'line' | 'trio' | 'four' | 'column' | 'dozen' | 'half'; says: string }
 const { zero, zeroWide, column, row, rows, outside } = CLOTH;
@@ -48,12 +48,12 @@ export function stepSpot(i: number, dx: number, dz: number): number {
 }
 
 export const CHIP = 10, MOST = 50, PLAYERS = 6, START = 100, BETTING = 25, ROLL = 9.5;
-export const ASKS = ['join', 'put', 'take', 'ready', 'again', 'leave'] as const;
+export const ASKS = ['join', 'put', 'take', 'ready', 'again', 'leave', 'coins', 'stir'] as const;
 export type Asked = (typeof ASKS)[number];
 export type Stake = [spot: number, worth: number];
 export interface Punter { who: number; chips: number; bets: Stake[]; before: Stake[]; ready: boolean; won: number | null }
-export interface Wheel { spin: number; number: number | null; rolling: boolean; last: number[]; sides: (Punter | null)[] }
-export const emptyWheel = (): Wheel => ({ spin: 0, number: null, rolling: false, last: [], sides: Array.from({ length: PLAYERS }, () => null) });
+export interface Wheel { spin: number; number: number | null; rolling: boolean; last: number[]; sides: (Punter | null)[]; coins: number }
+export const emptyWheel = (): Wheel => ({ spin: 0, number: null, rolling: false, last: [], sides: Array.from({ length: PLAYERS }, () => null), coins: 0 });
 export const staked = (bets: readonly Stake[]): number => bets.reduce((n, [, w]) => n + w, 0);
 export const backOn = (bets: readonly Stake[], number: number): number => bets.reduce((n, [s, w]) => n + (SPOTS[s].covers.includes(number) ? w * (paysOn(SPOTS[s]) + 1) : 0), 0);
 export const sideOf = (w: Wheel, who: number): number => w.sides.findIndex((s) => s?.who === who);
@@ -65,6 +65,9 @@ export function mayAsk(w: Wheel, who: number, what: Asked, spot: number): boolea
   if (what === 'join') return !s && w.sides.includes(null);
   if (!s) return false;
   if (what === 'leave') return true;
+  if (what === 'coins') return !w.rolling && !staked(s.bets) && present(w).length === 1;
+  if (what === 'stir') return w.coins > 0;
+  if (w.coins) return false;
   if (w.rolling || s.ready) return false;
   const on = staked(s.bets);
   if (what === 'put') return !!SPOTS[spot] && s.chips >= CHIP && on + CHIP <= MOST;
@@ -79,12 +82,18 @@ export function anyNumber(): number {
   return one[0] % 37;
 }
 
+export interface Spun { wheel: Wheel; since: number; running: boolean }
+
 export class Croupier {
   wheel = emptyWheel();
   private since = 0;
   private running = false;
 
-  constructor(private draw: () => number = anyNumber) {}
+  constructor(private draw: () => number = anyNumber, private generous = true) {}
+
+  save(): Spun { return structuredClone({ wheel: this.wheel, since: this.since, running: this.running }); }
+  load(s: Spun): this { const { wheel, since, running } = structuredClone(s); this.wheel = wheel; this.since = since; this.running = running; return this; }
+  get rest(): number | null { const w = this.wheel, most = w.rolling ? ROLL : sand(w); return most ? most - (this.running ? this.since : 0) : null; }
 
   adopt(w: Wheel): void { this.wheel = structuredClone(w); this.since = 0; this.running = w.rolling || sand(w) > 0; }
 
@@ -93,7 +102,9 @@ export class Croupier {
     if (!mayAsk(w, who, what, spot)) return false;
     if (what === 'join') { w.sides[w.sides.indexOf(null)] = { who, chips: START, bets: [], before: [], ready: false, won: null }; return true; }
     const i = sideOf(w, who), s = w.sides[i]!;
-    if (what === 'leave') { w.sides[i] = null; this.begin(); return true; }
+    if (what === 'leave') { w.sides[i] = null; this.emptied(); this.begin(); return true; }
+    if (what === 'stir') { w.coins++; return true; }
+    if (what === 'coins') { w.coins = w.coins ? 0 : 1; s.before = []; s.won = null; s.chips = START; return true; }
     if (what === 'put') { const on = s.bets.find(([b]) => b === spot); if (on) on[1] += CHIP; else s.bets.push([spot, CHIP]); s.chips -= CHIP; s.won = null; }
     else if (what === 'take') { const on = s.bets.find(([b]) => b === spot)!; on[1] -= CHIP; s.chips += CHIP; s.bets = s.bets.filter(([, n]) => n > 0); }
     else if (what === 'again') { s.bets = structuredClone(s.before); s.chips -= staked(s.bets); s.won = null; }
@@ -104,9 +115,10 @@ export class Croupier {
   keep(here: (who: number) => boolean): boolean {
     let changed = false;
     this.wheel.sides.forEach((s, i) => { if (s && !here(s.who)) { this.wheel.sides[i] = null; changed = true; } });
-    if (changed) this.begin();
+    if (changed) { this.emptied(); this.begin(); }
     return changed;
   }
+  private emptied(): void { if (!present(this.wheel).length) this.wheel.coins = 0; }
 
   private begin(late = false): void {
     const w = this.wheel, all = present(w);
@@ -128,7 +140,7 @@ export class Croupier {
       if (!s.bets.length) continue;
       const back = backOn(s.bets, w.number!);
       s.won = back - staked(s.bets); s.chips += back; s.before = s.bets; s.bets = [];
-      if (s.chips < CHIP) s.chips = START;
+      if (this.generous && s.chips < CHIP) s.chips = START;
     }
     return true;
   }
@@ -143,6 +155,6 @@ const isPunter = (v: unknown): v is Punter => {
 };
 export function isWheel(v: unknown): v is Wheel {
   const w = v as Record<string, unknown> | null;
-  return typeof w === 'object' && w !== null && whole(w.spin, 1e9) && (w.number === null || whole(w.number, 36)) && typeof w.rolling === 'boolean' && !(w.rolling && w.number === null)
+  return typeof w === 'object' && w !== null && whole(w.spin, 1e9) && whole(w.coins, 1e9) && (w.number === null || whole(w.number, 36)) && typeof w.rolling === 'boolean' && !(w.rolling && w.number === null)
     && Array.isArray(w.last) && w.last.length <= 10 && w.last.every((n) => whole(n, 36)) && Array.isArray(w.sides) && w.sides.length === PLAYERS && w.sides.every((s) => s === null || isPunter(s));
 }

@@ -97,7 +97,7 @@ export class Hud {
     invite.addEventListener('click', () => { invite.blur(); actions.copyLink(); });
     const film = el('label', 'row', menu);
     el('span', 'volume-of', film).textContent = 'Screen volume';
-    this.volume = slider('Volume of the big screen and the television', (v) => onSound(v, false));
+    this.volume = slider('Volume of the big screen and the gramophone', (v) => onSound(v, false));
     film.append(this.volume);
     const house = el('label', 'row', menu);
     el('span', 'volume-of', house).textContent = 'House sounds';

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, type Object3D, type PointLight, type Texture } from 'three';
+import { BoxGeometry, Group, type Object3D, type PointLight, type Texture, type Vector3 } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -59,7 +59,7 @@ export interface Hall {
   group: Group;
   boxes: Box[];
   seats: Seat[];
-  tick(seconds: number): void;
+  tick(seconds: number, eye?: Vector3, guest?: { x: number; z: number }): void;
   mirror: MirrorProp;
   faces: Record<PropName, Object3D>;
   fittings: Fittings;
@@ -154,7 +154,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   for (const face of [houses, ...Object.values(faces)]) group.add(face);
   return {
     group, boxes, seats, mirror, faces, fittings: lit, games, openShop, show: shower(group),
-    tick(seconds) { parlour.burn(seconds); tall.tick(new Date(), seconds); games.tick(seconds); },
+    tick(seconds, eye, guest) { parlour.burn(seconds); tall.tick(new Date(), seconds); games.tick(seconds, eye, guest); },
   };
 }
 

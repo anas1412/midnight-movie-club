@@ -15,7 +15,7 @@ export const LAYOUT: Placement[] = [
   { prop: 'popcorn', x: -3.5, z: -0.02, yaw: 0.4 },
   { prop: 'champagne', x: 3.5, z: -0.02, yaw: -0.4 },
   { prop: 'bookshelf', x: 4.3, z: -1.95, yaw: -Math.PI / 2 },
-  { prop: 'tv', x: 3.45, z: -3.3, yaw: toward(3.45, -3.3, 0.5, 0.5) },
+  { prop: 'cornerPalm', x: 3.78, z: -3.32, yaw: 0 },
   { prop: 'lampA', x: -4.14, z: 0.1, yaw: 0 },
   { prop: 'lampB', x: 4.12, z: 1.95, yaw: 0 },
   { prop: 'gramophone', x: -3.85, z: 3.2, yaw: toward(-3.85, 3.2, 0, 0) },

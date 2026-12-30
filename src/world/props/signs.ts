@@ -100,7 +100,7 @@ export class Placard {
     g.fillStyle = WINE; fitted(g, to.head, W / 2, H * 0.2, H * 0.165, W * 0.88);
     g.fillStyle = INK;
     to.lines.forEach((line, i) => fitted(g, line, W / 2, H * (0.42 + i * 0.155), H * (i ? 0.1 : 0.15), W * 0.88));
-    if (to.foot) { g.fillStyle = '#5e4a30'; fitted(g, to.foot, W / 2, H * 0.89, H * 0.078, W * 0.88, 'italic'); }
+    if (to.foot) { g.fillStyle = '#3f2f1a'; fitted(g, to.foot, W / 2, H * 0.89, H * 0.088, W * 0.9, 'italic 700'); }
     this.map.needsUpdate = true;
   }
 
