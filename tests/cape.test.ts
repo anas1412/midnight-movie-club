@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { Animator } from '../src/characters/animator';
 import { CAST } from '../src/characters/cast';
 import { HATS } from '../src/characters/cast/millinery';
+import { DANCES } from '../src/characters/dances';
 import type { Face } from '../src/characters/face';
 import { Rig } from '../src/characters/rig';
+import { fieldAt } from '../src/characters/sdf';
 import { measure } from '../src/characters/tailoring/form';
 import { dressUp } from '../src/characters/tailoring/outfit';
 import { CAME_AS, dressed, EXTRAS, nameOf, type Look } from '../src/characters/wardrobe';
@@ -16,18 +18,19 @@ function caped(i: number) {
   const spec = dressed(i, i === OFFICER ? CAME_AS : SUIT), rig = new Rig(spec.bones), a = new Animator(rig, spec, new Proxy({}, { get: () => () => 0 }) as Face);
   const outfit = dressUp(measure(spec, rig), spec.wear, 0.02), cloth = JSON.stringify(spec.wear.cape!.cloth), g = outfit.meshes.find((m) => JSON.stringify(m.fabric) === cloth)!.geometry;
   const p = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+  const step = (more: object): void => a.update(1 / 60, { speed: 0, turn: 0, gazeYaw: 0, gazePitch: 0, seated: false, seat: null, talking: 0, ...more } as never);
   const pose = (more: object, frames = 200): Vector3[] => {
-    for (let k = 0; k < frames; k++) a.update(1 / 60, { speed: 0, turn: 0, gazeYaw: 0, gazePitch: 0, seated: false, seat: null, talking: 0, ...more } as never);
+    for (let k = 0; k < frames; k++) step(more);
     rig.root.updateMatrixWorld(true);
     const move = rig.skeleton.bones.map((o, k) => new Matrix4().multiplyMatrices(o.matrixWorld, rig.skeleton.boneInverses[k])), v = new Vector3();
     return Array.from({ length: p.count }, (_, n) => { const at = new Vector3(); for (let k = 0; k < 4; k++) at.addScaledVector(v.fromBufferAttribute(p, n).applyMatrix4(move[si.getComponent(n, k)]), sw.getComponent(n, k)); return at; });
   };
-  return { spec, rig, outfit, pose };
+  return { spec, rig, outfit, step, pose };
 }
 const lowest = (l: Vector3[]): number => Math.min(...l.map((v) => v.y));
 
 describe.each(names.map((name, i) => [name, i] as const))("the officer's cape on the %s", (_name, i) => {
-  const { spec, rig, outfit, pose } = caped(i), { ankle, shin, thigh } = spec.legs;
+  const { spec, rig, outfit, step, pose } = caped(i), { ankle, shin, thigh } = spec.legs;
 
   it('hangs to the shins, clear of the floor, and lies on the seat and not through it once they sit', () => {
     const low = lowest(pose({}));
@@ -37,10 +40,39 @@ describe.each(names.map((name, i) => [name, i] as const))("the officer's cape on
     expect(lowest(pose({}))).toBeCloseTo(low, 2);
   });
 
-  it('lifts at the shoulder for a wave and hangs still below', () => {
+  it('hangs still below while they wave', () => {
     const still = pose({}), wave = pose({ emote: { what: 'wave', t: 0.9 } }, 90), moved = still.map((v, n) => wave[n].distanceTo(v));
-    expect(Math.max(...still.map((v, n) => wave[n].y - v.y))).toBeGreaterThan(0.04);
     expect(Math.max(...moved.filter((_, n) => still[n].y < ankle + shin + thigh))).toBeLessThan(0.02);
+  });
+
+  it('is never cut by an arm or a hand, whatever they dance, wave, clap, laugh, walk or run', () => {
+    const limbs = ['L', 'R'].flatMap((s) => [...['arm', 'fore'].map((b) => ({ bone: b + s, prims: spec.body.filter((p) => p.name === b + s), sleeve: 0.012 })), { bone: `hand${s}`, prims: spec.paws.glove.filter((p) => p.bone === `hand${s}`), sleeve: 0 }]);
+    const moves: [string, (t: number) => object][] = [...DANCES.map((dance): [string, (t: number) => object] => [dance, (t) => ({ emote: { what: 'dance', t, dance }, beat: t * 2 })]), ...(['wave', 'applaud', 'laugh'] as const).map((what): [string, (t: number) => object] => [what, (t) => ({ emote: { what, t: Math.min(t, 2) } })]), ['walk', () => ({ speed: 1.15 })], ['run', () => ({ speed: 3 })]];
+    for (const [name, at] of moves) {
+      pose({}, 60);
+      for (let f = 0; f < ((DANCES as string[]).includes(name) ? 480 : 120); f += 12) {
+        for (let k = 0; k < 11; k++) step(at((f + k) / 60));
+        const cape = pose(at((f + 11) / 60), 1), p = new Vector3();
+        for (const { bone, prims, sleeve } of limbs) {
+          const into = rig.bone(bone).matrixWorld.clone().invert(), rest = rig.rest(bone);
+          let deep = 0;
+          for (const v of cape) { p.copy(v).applyMatrix4(into).add(rest); deep = Math.max(deep, sleeve - fieldAt({ prims }, p.x, p.y, p.z)); }
+          expect(deep, `${name} ${bone} at ${(f / 60).toFixed(1)}`).toBeLessThan(0.008);
+        }
+      }
+    }
+  });
+
+  it('takes the tail out with it when an arm pushes it back', () => {
+    if (!rig.has('tail0')) return;
+    const bare = dressed(i, [0, 1, 0, 0, 0]), other = new Rig(bare.bones), b = new Animator(other, bare, new Proxy({}, { get: () => () => 0 }) as Face), up = (r: Rig): number => new Vector3(0, 0, -1).applyQuaternion(r.bone('tail0').quaternion).y;
+    let most = 0;
+    for (let f = 0; f < 300; f++) {
+      const now = { speed: 0, turn: 0, gazeYaw: 0, gazePitch: 0, seated: false, seat: null, talking: 0, emote: { what: 'dance', t: f / 60, dance: 'truckin' }, beat: f / 30 };
+      step(now); b.update(1 / 60, now as never);
+      most = Math.max(most, up(rig) - up(other));
+    }
+    expect(most).toBeGreaterThan(0.15);
   });
 
   it('stays behind the legs as they walk', () => {

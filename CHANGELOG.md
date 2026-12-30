@@ -20,6 +20,9 @@ Everyone in a room has to refresh the page after this update.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 
 ### Fixed
+- The officer's cape hangs behind the arms and swings out of their way. Arms and hands used to go straight through it in every dance, and in a wave, a clap or a run. A tail comes out with it.
+- Gloves, wrists and shirt cuffs stay inside the sleeves of every suit, and a hand on the hip rests on the clothes and not so deep in them.
+- Pearls lie over a jacket and not half inside it, a scarf no longer has a bow tie poking through it, the silver chain hangs clear of a bow, and berets sit between the ears.
 - The small print on the telephone card and in the guest book is dark enough to read. It was thin and pale on the cream paper, and the blanks for the room code were faint too.
 - The television goes quiet when you join a room where something is already on the big screen. It used to keep playing over the film, because it was told to stop before it had finished loading, or was turned to the host's channel after it had stopped. It now stops for a shared screen too.
 

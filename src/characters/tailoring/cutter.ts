@@ -133,9 +133,14 @@ export class Cutter {
   round(d: number, g: number, r: number, e: number): Pt {
     const { c, t } = this.axis(d), o = new Vector3(1, 0, 0).addScaledVector(t, -t.x).normalize(), f = new Vector3(0, 0, 1).addScaledVector(t, -t.z);
     f.addScaledVector(o, -f.dot(o)).normalize();
-    const n = o.multiplyScalar(-cos(g)).addScaledVector(f, sin(g)), p = c.addScaledVector(n, r);
+    const n = o.multiplyScalar(-cos(g)).addScaledVector(f, sin(g)), at = c.clone(), p = c.addScaledVector(n, r);
     const deep = e - this.fig.form.depth([p.x, p.y, p.z]), h = hypot(p.x, p.z) || 1;
-    if (deep > 0 && deep < 0.09) { p.x += (p.x / h) * deep; p.z += (p.z / h) * deep; }
+    if (deep > 0 && deep < 0.09) {
+      const el = this.fig.arm.shoulder.distanceTo(this.fig.arm.elbow), give = mix(0.09, 0.0025, ramp(el * 0.4, el, d)), was = p.clone();
+      let push = deep;
+      for (let i = 0; i < 12; i++) { p.set(was.x + (was.x / h) * push, was.y, was.z + (was.z / h) * push); if (p.clone().sub(at).cross(t).length() >= r - give) break; push *= 0.75; }
+      if (p.clone().sub(at).cross(t).length() < r - give) p.copy(was);
+    }
     return { p: [p.x, p.y, p.z], n: [n.x, n.y, n.z], uv: [(g - PI) * 0.06, -d], w: this.armPull(d) };
   }
 
