@@ -51,13 +51,14 @@ const bent = Fn(([p, view, eye]: [V3, F, V3]) => {
 
 export const airy = (at: V3): V3 => normalize(eyeHere.sub(at)) as V3;
 
-export interface Sight { position: V3; path: F; at: V3; toEye: V3; inPane: V3 }
+export interface Sight { position: V3; path: F; at: V3; toEye: V3; inPane: V3; front: F }
 
 export function throughGlass(p: V3, view: F): Sight {
   const twin = mirrored(p, view) as V3, seen = bent(twin, view, eyeHere) as V4;
   const hit = seen.xyz.sub(normalize(seen.xyz.sub(eyeHere)).mul(seen.w.mul(SQUASH))), out = hit.sub(twin);
   const back = vec3(view.equal(1).or(view.equal(2)).select(out.x.negate(), out.x), out.y, view.equal(4).select(out.z.negate(), out.z));
-  return { position: seen.xyz as V3, path: varying(seen.w), at: varying(p), toEye: normalize(varying(back as V3)) as V3, inPane: varying(vec3(seen.xyz)) as V3 };
+  const where = varying(vec4(p, view.lessThan(2.5).select(float(1), float(0)))) as V4, way = varying(vec4(back, seen.w)) as V4;
+  return { position: seen.xyz as V3, path: way.w, at: where.xyz as V3, toEye: normalize(way.xyz) as V3, inPane: varying(vec3(seen.xyz)) as V3, front: where.w };
 }
 
 const outside = Fn(([shown, front]: [V3, F]) => {
@@ -100,14 +101,14 @@ export const inWater = (s: Pick<Sight, 'at' | 'path' | 'toEye'>, look: Look): V3
 
 export function wet(place: V3, each: number, paint: (s: Sight) => V3 | V4, options: { transparent?: boolean; view?: F } = {}): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ side: 2, fog: false, transparent: options.transparent ?? false, depthWrite: !options.transparent });
-  const view = options.view ?? viewOf(each), s = throughGlass(place, view), front = varying(view.lessThan(2.5).select(float(1), float(0)));
+  const view = options.view ?? viewOf(each), s = throughGlass(place, view);
   m.positionNode = s.position;
   m.colorNode = Fn(() => {
-    If((outside(s.inPane, front) as F).greaterThan(0), () => { Discard(); });
+    If((outside(s.inPane, s.front) as F).greaterThan(0), () => { Discard(); });
     return vec4(paint(s) as V3, 1);
   })();
   if (options.transparent) m.colorNode = Fn(() => {
-    If((outside(s.inPane, front) as F).greaterThan(0), () => { Discard(); });
+    If((outside(s.inPane, s.front) as F).greaterThan(0), () => { Discard(); });
     return paint(s) as V4;
   })();
   return m;

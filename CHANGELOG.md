@@ -57,6 +57,7 @@ Everyone in a room has to refresh the page after this update.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 
 ### Fixed
+- The goldfish have their bodies back. On most graphics cards only their fins were drawn.
 - A piano piece keeps its time when the picture stutters, and a note no longer hangs when the window loses the keyboard or many are played at once.
 - The officer's cape hangs behind the arms and swings out of their way. Arms and hands used to go straight through it in every dance, and in a wave, a clap or a run. A tail comes out with it.
 - Gloves, wrists and shirt cuffs stay inside the sleeves of every suit, and a hand on the hip rests on the clothes and not so deep in them.
