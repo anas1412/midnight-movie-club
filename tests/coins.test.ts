@@ -122,19 +122,26 @@ describe('the shop under the stairs', () => {
 });
 
 describe('the tables, through the site', () => {
-  const look = { who: '', room: ROOM, game: 'blackjack', what: 'look', at: 0, spot: 0 };
+  const look = { who: '', room: ROOM, game: 'blackjack', pays: 'coins', what: 'look', at: 0, spot: 0 };
   beforeEach(() => { const rooms = new Map<string, { play(a: unknown): Promise<unknown> }>(); env.TABLES = { idFromName: (n: string) => n, get: (n: string) => { if (!rooms.has(n)) rooms.set(n, new Tables({ storage: new FakeStorage() }, env)); return rooms.get(n)!; } }; });
   it('are played by whoever signed in, and only watched by the others', async () => {
     d1.db.exec(`INSERT INTO purses (door, coins, seen, day, today) VALUES ('${EDNA.id}', 100, 0, 0, 0)`);
-    const shown: (number | null)[] = [], purse = new Purse((c) => { shown.push(c); }, () => 0), play = { room: ROOM, game: 'blackjack' as const, at: 1, spot: 0 };
+    const shown: (number | null)[] = [], purse = new Purse((c) => { shown.push(c); }, () => 0), play = { room: ROOM, game: 'blackjack' as const, pays: 'coins' as const, at: 1, spot: 0 };
     expect(await purse.plays({ ...play, what: 'join' })).toBeNull(); expect(calls).toEqual([]); await purse.opens(EDNA); expect((await purse.plays({ ...play, what: 'join' }))!.table.mine).toBe(-1); const on = (await purse.plays({ ...play, what: 'grown' }))!; expect(on.table).toMatchObject({ mine: 1, grown: true, may: 100 });
     await purse.plays({ ...play, what: 'deal' }); expect(shown).toEqual([null, 100]); purse.counts(90); purse.counts(90); expect(shown).toEqual([null, 100, 90]);
     signIn(null); const seen = await site({ method: 'POST', body: look }); expect(seen.code).toBe(200); expect((seen.data.table as { state: { sides: unknown[] } }).state.sides[1]).not.toBeNull(); expect((await site({ method: 'POST', body: { ...look, what: 'join' } })).code).toBe(401); expect((await site({ method: 'POST', body: { ...look, room: '' } })).code).toBe(401);
     const gone = new Purse(() => {}); expect((await gone.plays({ ...play, what: 'look' }))!.table.mine).toBe(-1); expect(await gone.plays({ ...play, what: 'look', room: '' })).toBeNull();
   });
+  it('deal chips to whoever has no name too, and know them again', async () => {
+    const play = { room: '', game: 'blackjack' as const, pays: 'chips' as const, at: 1, spot: 0 }, guest = '0b9f8a52-6d1c-4f7e-9a53-0123456789ab'; signIn(null);
+    const none = new Purse(() => {}), first = (await none.plays({ ...play, what: 'join' }))!; expect([first.coins, first.table.mine, first.table.may]).toEqual([1000, 1, 1000]); expect((await new Purse(() => {}).plays({ ...play, what: 'look' }))!.table.mine).toBe(1);
+    const ask = (more: object): ReturnType<typeof site> => site({ method: 'POST', body: { ...play, who: '', what: 'join', guest, ...more } }); expect((await ask({})).data).toMatchObject({ who: '', coins: 1000, table: { mine: 1 } });
+    for (const odd of [{ guest: undefined }, { guest: 'google:42' }, { guest: `${guest}0` }, { guest: 7 }, { pays: 'coins' }]) expect((await ask(odd)).code, JSON.stringify(odd)).toBe(401);
+    signIn(EDNA); const mine = await site({ method: 'POST', body: { ...play, who: EDNA.id, what: 'join', guest } }); expect(mine.data).toMatchObject({ who: EDNA.id, table: { mine: 1 } }); expect(d1.db.prepare('SELECT COUNT(*) AS n FROM grown').get()).toEqual({ n: 0 });
+  });
   it('take no play that is not one, and none in the name of another', async () => {
     const good = { ...look, who: EDNA.id }; expect((await site({ method: 'POST', body: good })).code).toBe(200); expect((await site({ method: 'POST', body: { ...good, who: BOB.id } })).code).toBe(409);
-    for (const odd of [{ game: 'darts' }, { game: 'constructor' }, { game: 7 }, { what: 'stir' }, { what: 'coins' }, { what: 'put' }, { at: -1 }, { at: 64 }, { at: 0.5 }, { spot: 157 }, { spot: '1' }, { room: 'abc' }, { room: null }]) expect((await site({ method: 'POST', body: { ...good, ...odd } })).code).toBe(400);
+    for (const odd of [{ game: 'darts' }, { game: 'constructor' }, { game: 7 }, { what: 'stir' }, { what: 'coins' }, { what: 'put' }, { pays: 'house' }, { pays: undefined }, { spot: 1 }, { at: -1 }, { at: 64 }, { at: 0.5 }, { spot: 157 }, { spot: '1' }, { room: 'abc' }, { room: null }]) expect((await site({ method: 'POST', body: { ...good, ...odd } })).code).toBe(400);
     expect((await site({ method: 'POST', body: good, headers: { origin: 'https://elsewhere.test' } })).code).toBe(403);
   });
 });

@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-01",
   "d1_databases": [{ "binding": "COINS", "database_name": "midnight-movie-club-coins", "database_id": "bfa6eaab-b7a6-43d1-b7a1-5f076db410aa" }],
   "durable_objects": { "bindings": [{ "name": "BROKER", "class_name": "Broker", "script_name": "midnight-movie-club-signal" }, { "name": "TABLES", "class_name": "Tables" }] },
+  "triggers": { "crons": ["17 0 * * *"] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tables"] }],
   "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOKS } from '../src/play/books';
-import { Dealer, isTable, isTwentyOne, mayAt, pack, PURSE, STAKES, total } from '../src/play/cards';
+import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, pack, PURSE, STAKES, total } from '../src/play/cards';
 import { DRINKS, liquid } from '../src/play/drinks';
 import { NOISES, noise } from '../src/play/noises';
 import { noteUnder, PER_PAGE, SPREAD, whereInMusic, whereSong } from '../src/play/grand';
@@ -24,7 +24,7 @@ describe('twenty-one', () => {
 
   it('plays thousands of hands by the rules, for one and for four, and never makes or loses a chip', () => {
     let seed = 0;
-    const d = new Dealer(() => ++seed), seen = { won: 0, lost: 0, drew: 0, natural: 0, double: 0, last: 0 };
+    const d = new Dealer(() => ++seed), seen = { won: 0, lost: 0, drew: 0, natural: 0, double: 0, last: 0 }; d.table = emptyTable('house');
     d.seat([true, true, true, true]);
     for (let hand = 0; hand < 3000; hand++) {
       if (hand === 1500) d.seat([false, true, false, false]);
@@ -61,7 +61,7 @@ describe('twenty-one', () => {
 
   it('goes on when a player gets up in the middle of a hand, and when another host takes it over', () => {
     let seed = 40;
-    const d = new Dealer(() => ++seed), bet = (): void => { d.move(0, 'deal'); d.move(3, 'deal'); }, turn = (): number => d.table.turn;
+    const d = new Dealer(() => ++seed), bet = (): void => { d.move(0, 'deal'); d.move(3, 'deal'); }, turn = (): number => d.table.turn; d.table = emptyTable('house');
     d.seat([true, false, false, true]);
     do { while (turn() >= 0) d.move(turn(), 'stand'); bet(); } while (turn() !== 0);
     d.seat([false, false, false, true]);
@@ -171,7 +171,7 @@ it('tells other browsers what is in the hands, and trusts nothing it cannot be',
   for (const h of [[], ['1'], [1, 2, 3, 4, 5, 6], 'glass', [NaN]]) expect(isMessage(state(h))).toBe(false);
   expect(isMessage({ t: 'notes', by: 1, n: [[60, 0.8, 0], [108, 0, 900]] })).toBe(true);
   for (const n of [[], [[12, 0.5, 0]], [[60, 2, 0]], [[60, 0.5]], [[60.5, 0.5, 0]]]) expect(isMessage({ t: 'notes', by: 1, n })).toBe(false);
-  expect(isMessage({ t: 'play', move: 5 })).toBe(true); expect(isMessage({ t: 'play', move: 8 })).toBe(false);
+  expect(isMessage({ t: 'play', move: 9 })).toBe(true); expect(isMessage({ t: 'play', move: 10 })).toBe(false);
   expect(isMessage({ t: 'table', table: { hand: 1, sides: [null, null, null, null], house: [60], hidden: false, turn: -1 } })).toBe(false);
 });
 
