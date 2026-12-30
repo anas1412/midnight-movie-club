@@ -7,6 +7,9 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A games room, through a new door between the piano and the bar: green wallpaper, lamps low over the tables, a sofa, a tank of goldfish, a cashier's desk and Cézanne's Card Players on the wall. It follows the feng shui of the rest of the house, so every chair and stool has the door in sight. The roulette table and the dartboard are there to look at. Playing them comes next.
+- Blackjack has its own half-moon table with four seats. A paper card before you says what is best for your hand and works out the odds from every card you can see, and W turns it face down. Three brass plates on the rail show which keys you can use and light up when you can. Your ring glows when it is your turn. A red book on the table explains the rules.
+- You choose your bet, 10, 20 or 50 chips. In company a sandglass keeps the game moving: fifteen seconds to bet once somebody has, and thirty for each card. Alone you have all the time you like.
 - The piano plays 22 pieces by itself, from Für Elise and Clair de Lune to The Entertainer. The book on its stand lists them: Tab opens it, the arrows choose and Enter plays. While a piece plays, its notes are on the page and the keys go down.
 - The letters that play the piano are on its own keys, and the book on the stand explains the rest. The left and right arrows move the letters an octave, Space is the pedal, and the keys and the book can be clicked.
 - The hall mirror has a catalogue. Everything there is to wear is printed in it, each piece photographed by itself, with index tabs for hats, clothes, gloves, shoes, accessories and guests, types to choose from, and cloth samples to pick a colour by. Click a picture, or walk there with WASD and press E, and you have it on; R keeps it and X or Esc puts you back as you were. Drag the guest to see them from behind.
@@ -18,6 +21,7 @@ Everyone in a room has to refresh the page after this update.
 - Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. There is nothing to spend them on yet.
 
 ### Changed
+- The card table by the front window has moved out for an armchair, a lamp and some books. Cards now come out of a shoe one by one, chips slide across the felt, and the house turns its hidden card slowly. Nothing about the game is written over the picture any more.
 - The piano sounds like a real one: a recorded concert grand, with every string tuned again, in place of a synthetic tone. It is brighter the harder it is struck.
 - At the piano every other shortcut is off. Alt used to take the mouse away, and Enter opened the chat.
 - The house is arranged by feng shui. In the cinema the two rear sofas have swung out into a horseshoe, so all eight seats see who comes up the stairs and still have the picture before them. By the fire, the green armchair has its back to the wall and the room in front of it.

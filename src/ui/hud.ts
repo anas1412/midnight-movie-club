@@ -257,6 +257,11 @@ export class Hud {
     if (on) this.say('');
   }
 
+  setGaming(on: boolean): void {
+    this.root.classList.toggle('gaming', on);
+    if (on) this.say('');
+  }
+
   setTaught(taught: boolean): void {
     this.root.classList.toggle('taught', taught);
   }

@@ -1,21 +1,31 @@
 import { seeded } from '../core/math';
 
-export type Move = 'deal' | 'hit' | 'stand' | 'double';
-export const MOVES: readonly Move[] = ['deal', 'hit', 'stand', 'double'];
+export type Move = 'deal' | 'hit' | 'stand' | 'double' | 'more' | 'less';
+export const MOVES: readonly Move[] = ['deal', 'hit', 'stand', 'double', 'more', 'less'];
 export const rankOf = (card: number): number => card % 13;
 export const suitOf = (card: number): number => Math.floor(card / 13);
 
-export interface Side { cards: number[]; done: boolean; chips: number; bet: number; won: number | null }
+export interface Side { cards: number[]; done: boolean; chips: number; bet: number; won: number | null; stake: number; ready: boolean }
 export interface Table {
   hand: number;
-  sides: [Side | null, Side | null];
+  sides: (Side | null)[];
   house: number[];
   hidden: boolean;
-  turn: -1 | 0 | 1;
+  turn: number;
 }
 
-export const PURSE = 100, STAKE = 10;
-export const emptyTable = (): Table => ({ hand: 0, sides: [null, null], house: [], hidden: false, turn: -1 });
+export const CHAIRS = 4, PURSE = 100, STAKES = [10, 20, 50] as const;
+export const THINKING = 30, WAITING = 15;
+const nobody = (): Table['sides'] => Array.from({ length: CHAIRS }, () => null);
+export const emptyTable = (): Table => ({ hand: 0, sides: nobody(), house: [], hidden: false, turn: -1 });
+export const newSide = (): Side => ({ cards: [], done: true, chips: PURSE, bet: 0, won: null, stake: STAKES[0], ready: false });
+
+const seated = (t: Table): Side[] => t.sides.filter((s): s is Side => s !== null);
+export function patience(t: Table): number {
+  const all = seated(t);
+  return all.length < 2 ? 0 : t.turn >= 0 ? THINKING : all.some((s) => s.ready) ? WAITING : 0;
+}
+export const moment = (t: Table): string => `${t.hand}:${t.turn}:${t.turn < 0 ? '' : t.sides[t.turn]?.cards.length}:${patience(t)}`;
 
 export function total(cards: readonly number[]): { points: number; soft: boolean } {
   let points = 0, aces = 0;
@@ -34,6 +44,8 @@ export function pack(seed: number): number[] {
 export class Dealer {
   table = emptyTable();
   private cards: number[] = [];
+  private since = 0;
+  private at = '';
 
   constructor(private seed: () => number = () => Math.floor(Math.random() * 2 ** 31)) {}
 
@@ -41,25 +53,38 @@ export class Dealer {
     this.table = structuredClone(t);
     const out = new Set([...t.house, ...t.sides.flatMap((s) => s?.cards ?? [])]);
     this.cards = pack(this.seed()).filter((c) => !out.has(c));
+    this.since = 0;
   }
 
-  seat(taken: readonly [boolean, boolean]): boolean {
+  seat(taken: readonly boolean[]): boolean {
     let changed = false;
-    for (const i of [0, 1] as const) {
+    for (let i = 0; i < CHAIRS; i++) {
       const s = this.table.sides[i];
-      if (taken[i] && !s) { this.table.sides[i] = { cards: [], done: true, chips: PURSE, bet: 0, won: null }; changed = true; }
+      if (taken[i] && !s) { this.table.sides[i] = newSide(); changed = true; }
       else if (!taken[i] && s) { this.table.sides[i] = null; changed = true; if (this.table.turn === i) this.pass(); }
     }
-    if (changed && this.table.sides.every((s) => !s)) this.table = { ...emptyTable(), hand: this.table.hand + 1 };
+    if (changed && !seated(this.table).length) this.table = { ...emptyTable(), hand: this.table.hand + 1 };
+    else if (changed) this.begin(false);
     return changed;
   }
 
-  may(by: 0 | 1): Move[] { return mayAt(this.table, by); }
+  tick(dt: number): boolean {
+    const t = this.table, now = moment(t), most = patience(t);
+    if (now !== this.at) { this.at = now; this.since = 0; }
+    this.since += dt;
+    if (!most || this.since < most) return false;
+    this.since = 0;
+    if (t.turn >= 0) { t.sides[t.turn]!.done = true; this.pass(); } else this.begin(true);
+    return true;
+  }
 
-  move(by: 0 | 1, what: Move): boolean {
+  may(by: number): Move[] { return mayAt(this.table, by); }
+
+  move(by: number, what: Move): boolean {
     if (!this.may(by).includes(what)) return false;
-    const t = this.table, s = t.sides[by]!;
-    if (what === 'deal') { this.deal(); return true; }
+    const s = this.table.sides[by]!;
+    if (what === 'more' || what === 'less') { s.stake = STAKES[STAKES.indexOf(s.stake as 10) + (what === 'more' ? 1 : -1)]; return true; }
+    if (what === 'deal') { s.ready = true; this.begin(false); return true; }
     if (what === 'stand') { s.done = true; this.pass(); return true; }
     if (what === 'double') { s.chips -= s.bet; s.bet *= 2; }
     s.cards.push(this.cards.pop()!);
@@ -67,28 +92,28 @@ export class Dealer {
     return true;
   }
 
-  private deal(): void {
-    const t = this.table;
+  private begin(late: boolean): void {
+    const t = this.table, all = seated(t), playing = all.filter((s) => s.ready);
+    if (t.turn >= 0 || !playing.length || (!late && playing.length < all.length)) return;
     this.cards = pack(this.seed());
-    t.hand++; t.hidden = true; t.house = [this.cards.pop()!, this.cards.pop()!];
-    for (const s of t.sides) if (s) {
-      if (s.chips < STAKE) s.chips = PURSE;
-      s.chips -= STAKE; s.bet = STAKE; s.won = null;
-      s.cards = [this.cards.pop()!, this.cards.pop()!];
-      s.done = isTwentyOne(s.cards);
+    t.hand++; t.hidden = true; t.house = [];
+    for (const s of all) {
+      s.won = null; s.cards = []; s.done = true; s.bet = 0;
+      if (!s.ready) continue;
+      s.ready = false; s.bet = s.stake; s.chips -= s.stake;
     }
-    t.turn = -1;
+    for (let round = 0; round < 2; round++) { for (const s of playing) s.cards.push(this.cards.pop()!); t.house.push(this.cards.pop()!); }
+    for (const s of playing) s.done = isTwentyOne(s.cards);
     this.pass();
   }
 
   private pass(): void {
     const t = this.table;
     if (!t.house.length) { t.turn = -1; return; }
-    const next = t.sides.findIndex((s) => s && !s.done && s.cards.length > 0);
-    t.turn = next as Table['turn'];
-    if (next >= 0) return;
-    const playing = t.sides.filter((s): s is Side => !!s && s.cards.length > 0 && s.won === null);
-    if (!t.hidden || !playing.length) return;
+    t.turn = t.sides.findIndex((s) => s && !s.done && s.cards.length > 0);
+    if (t.turn >= 0) return;
+    const playing = seated(t).filter((s) => s.cards.length > 0 && s.won === null);
+    if (!t.hidden) return;
     t.hidden = false;
     if (playing.some((s) => total(s.cards).points <= 21 && !isTwentyOne(s.cards))) while (total(t.house).points < 17) t.house.push(this.cards.pop()!);
     const house = total(t.house).points;
@@ -97,22 +122,33 @@ export class Dealer {
         : isTwentyOne(s.cards) ? (isTwentyOne(t.house) ? s.bet : s.bet * 2.5)
           : isTwentyOne(t.house) ? 0 : house > 21 || mine > house ? s.bet * 2 : mine === house ? s.bet : 0;
       s.chips += back; s.won = back - s.bet;
+      if (s.chips < STAKES[0]) s.chips = PURSE;
+      while (s.stake > s.chips) s.stake = STAKES[STAKES.indexOf(s.stake as 10) - 1];
     }
   }
 }
 
-export function mayAt(t: Table, by: 0 | 1): Move[] {
+export function mayAt(t: Table, by: number): Move[] {
   const s = t.sides[by];
   if (!s) return [];
-  if (t.turn === -1) return ['deal'];
+  if (t.turn === -1) {
+    if (s.ready) return [];
+    const at = STAKES.indexOf(s.stake as 10);
+    return ['deal', ...(at < STAKES.length - 1 && STAKES[at + 1] <= s.chips ? ['more' as const] : []), ...(at > 0 ? ['less' as const] : [])];
+  }
   if (t.turn !== by || s.done) return [];
   return ['hit', 'stand', ...(s.cards.length === 2 && s.chips >= s.bet ? ['double' as const] : [])];
 }
 
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
 const isHand = (v: unknown): v is number[] => Array.isArray(v) && v.length <= 12 && v.every((c) => whole(c, 51));
+const isSide = (v: unknown): v is Side => {
+  const s = v as Record<string, unknown> | null;
+  return typeof s === 'object' && s !== null && isHand(s.cards) && typeof s.done === 'boolean' && typeof s.ready === 'boolean' && whole(s.chips, 1e9) && whole(s.bet, 1e6)
+    && STAKES.includes(s.stake as 10) && (s.won === null || (Number.isInteger(s.won) && Math.abs(s.won as number) < 1e6));
+};
 export function isTable(v: unknown): v is Table {
   const t = v as Record<string, unknown> | null;
-  return typeof t === 'object' && t !== null && whole(t.hand, 1e9) && isHand(t.house) && typeof t.hidden === 'boolean' && (t.turn === -1 || t.turn === 0 || t.turn === 1)
-    && Array.isArray(t.sides) && t.sides.length === 2 && t.sides.every((s) => s === null || (typeof s === 'object' && isHand(s.cards) && typeof s.done === 'boolean' && whole(s.chips, 1e9) && whole(s.bet, 1e6) && (s.won === null || (Number.isInteger(s.won) && Math.abs(s.won) < 1e6))));
+  return typeof t === 'object' && t !== null && whole(t.hand, 1e9) && isHand(t.house) && typeof t.hidden === 'boolean' && (t.turn === -1 || whole(t.turn, CHAIRS - 1))
+    && Array.isArray(t.sides) && t.sides.length === CHAIRS && t.sides.every((s) => s === null || isSide(s)) && (t.turn === -1 || t.sides[t.turn as number] !== null);
 }

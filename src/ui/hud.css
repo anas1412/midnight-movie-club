@@ -209,7 +209,8 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .watching-idle { cursor: none; }
 
 .hud.playing :is(.bar, .side, .hints, .strip, .prompt, .offer) { opacity: 0 !important; visibility: hidden !important; }
-.hud.playing::before { opacity: 0 !important; }
+.hud.gaming :is(.bar, .side, .hints, .strip) { opacity: 0 !important; visibility: hidden !important; }
+.hud:is(.playing, .gaming)::before { opacity: 0 !important; }
 .dress-more { display: flex; flex-direction: column; }
 .dress .off { display: none; }
 

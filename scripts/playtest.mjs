@@ -83,6 +83,9 @@ if (doors && await arrive()) {
   await step('E again mixes a drink', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
   await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
   await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
+  await step('E sits down at the blackjack table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 1.8, b.z + 9.7) < Math.hypot(a.x + 1.8, a.z + 9.7) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay');
+  await step('E puts their chips on the ring and the cards come out', () => press('KeyE'), 'g.pastimes.jack.table.hand === 1 && g.pastimes.jack.table.house.length >= 2 && !g.pastimes.jack.view.settling');
+  await step('S gets up from it', () => press('KeyS'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
   await step('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
   await ask("(g.player.hold = { what: 'glass', which: 0, left: 0.8, sip: null, toast: null }, true)"); await stand(0, -0.05, Math.PI);
   await step('E puts a drink on the table before the screen', () => press('KeyE'), 'g.player.hold === null');

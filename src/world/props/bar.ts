@@ -2,7 +2,7 @@ import { CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, SphereGeo
 import { seeded } from '../../core/math';
 import { add, finer, frame, mould, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
-import { pad, piping } from '../../render/upholstery';
+import { piping } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
 const BOTTLES: [number, number][][] = [
@@ -133,20 +133,6 @@ export function stool(mats: Materials): Prop {
   add(g, finer(turned([[0, SEAT - 0.085], [0.158, SEAT - 0.085], [0.17, SEAT - 0.07], [0.176, SEAT - 0.045], [0.17, SEAT - 0.016], [0.145, SEAT - 0.001], [0.09, SEAT + 0.006], [0.03, SEAT + 0.001], [0, SEAT - 0.004]], 32), 6), hide);
   add(g, new TorusGeometry(0.168, 0.006, 6, 40).rotateX(Math.PI / 2), brass, { y: SEAT - 0.08, cast: false });
   return { object: g, boxes: [{ x: 0, z: 0, w: 0.34, d: 0.34, h: SEAT }], seats: [{ x: 0, y: SEAT, z: 0, tail: 1, width: 0.24, front: 0.17, arm: 0, open: 0.176 }] };
-}
-
-export function cardTable(mats: Materials): Prop {
-  const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), { bottles, crystal } = glassware(), TOP = 0.7, R = 0.38;
-  add(g, turned([[0, 0.05], [0.05, 0.05], [0.058, 0.07], [0.046, 0.1], [0.036, 0.14], [0.05, 0.22], [0.056, 0.28], [0.044, 0.36], [0.03, 0.44], [0.028, 0.56], [0.044, 0.6], [0.06, 0.63], [0.2, 0.655], [0, 0.656]], 24), wood);
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; add(g, pad(0.24, 0.05, 0.045, 0.012, 0, (p) => { const k = p.x / 0.24 + 0.5; p.y += 0.05 * (1 - k) ** 1.5; }, 1, 0.03), wood, { x: Math.cos(a) * 0.14, y: 0.027, z: -Math.sin(a) * 0.14, ry: a }); }
-  add(g, turned([[0, 0.655], [R - 0.03, 0.655], [R - 0.004, 0.662], [R, 0.676], [R - 0.002, 0.694], [R - 0.012, TOP + 0.004], [R - 0.03, TOP], [R - 0.034, TOP - 0.004], [0, TOP - 0.004]], 48), wood);
-  add(g, new CylinderGeometry(R - 0.034, R - 0.034, 0.006, 48), mats.felt(PALETTE.green), { y: TOP - 0.001, cast: false });
-  const y = TOP + 0.003;
-  for (const [x, z] of [[-0.24, -0.2], [0.24, 0.2]]) {
-    add(g, turned([[0, 0.012], [0.029, 0.012], [0.031, 0.04], [0, 0.04]], 16), bottles[1], { x, y, z, cast: false });
-    add(g, turned(TUMBLER, 16), crystal, { x, y, z, cast: false });
-  }
-  return { object: g, boxes: [{ x: 0, z: 0, w: 0.7, d: 0.7, h: TOP }], seats: [] };
 }
 
 export function bentwood(mats: Materials, from: 1 | -1): Prop {
