@@ -1,6 +1,7 @@
 import tables from '../server/coins.sql?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Table } from '../src/play/cards';
+import type { Slots } from '../src/play/reels';
 import { SPOTS, staked, type Wheel } from '../src/play/wheel';
 import { FINE, middleOf, spotOf, type Match } from '../src/play/legs';
 import { FakeD1, FakeStorage, only } from './fake-worker';
@@ -160,6 +161,18 @@ describe('darts between two', () => {
     saved(100); saved(100, BOB); await both(); await ready(); await line('leave'); expect([await coins(), await coins(BOB)]).toEqual([90, 110]); expect((await line('look', BOB)).table.state.sides[0]).toBeNull(); await line('join'); await ready(); await later(50_000); await line('look'); await later(20_000); expect((await line('look')).table.state.sides[1]).toBeNull(); expect([await coins(), await coins(BOB), rows('wagers')]).toEqual([100, 100, 0]);
   });
   it('counts only the darts of the one whose turn it is', async () => { saved(100); saved(100, BOB); await both(); expect((await line('throw', EDNA, { spot: D1 })).table.state.darts).toEqual([]); await ready(); expect((await line('throw', BOB, { spot: D1 })).table.state.darts).toEqual([]); expect((await line('throw', EDNA, { spot: D1 })).table.state.darts).toHaveLength(1); });
+});
+
+describe('the slot machine', () => {
+  const slots = (what: string, more = {}): Promise<Answer<Slots>> => ask('slots', what, more);
+  it('takes the bet and pays the prize in one go', async () => {
+    saved(100); await slots('join'); falls(0); const won = await slots('pull', { spot: 1 }); expect(won.table.state).toMatchObject({ pull: 1, stops: [0, 0, 0], sides: [{ bet: 20, back: 2000 }] }); expect(won.coins).toBe(2080); expect([rows('wagers'), rows('tallies')]).toEqual([0, 1]); expect(await coins()).toBe(2080);
+    falls(1); const lost = await slots('pull', { spot: 2 }); expect(lost.table.state.sides[0]!.back).toBe(0); expect(lost.coins).toBe(2030); expect((await slots('look')).coins).toBe(2030);
+  });
+  it('pays a pull once, though it is looked at again, left and taken up again', async () => { saved(100); await slots('join'); falls(0); await slots('pull'); await slots('look'); await slots('leave'); await slots('join'); await slots('look'); expect(await coins()).toBe(1090); });
+  it('stops when there is nothing left to bet, or 200 are lost', async () => { saved(10); await slots('join'); falls(1); expect((await slots('pull')).coins).toBe(0); expect((await slots('pull')).table.state.pull).toBe(1); saved(1000, BOB); net(-190, BOB); await slots('leave'); await slots('join', { who: BOB }); expect((await slots('pull', { who: BOB, spot: 1 })).table.state.pull).toBe(0); expect((await slots('pull', { who: BOB })).coins).toBe(800); expect((await slots('pull', { who: BOB })).coins).toBe(800); });
+  it('is pulled by the one who stands there, and watched by the rest', async () => { saved(100); saved(100, BOB); await slots('join'); expect((await slots('join', { who: BOB, at: 1 })).table.mine).toBe(-1); falls(0); expect((await slots('pull', { who: BOB })).table.state.pull).toBe(0); await slots('pull'); expect((await slots('look', { who: '' })).table.state.stops).toEqual([0, 0, 0]); });
+  it('plays for chips as well, and touches no coins', async () => { saved(100); const chips = async (what: string): Promise<Answer<Slots>> => (await post('/chips', { who: 'guest:1', room: 'ABC234', game: 'slots', what, at: 0, spot: 0 })).json() as Promise<Answer<Slots>>; await chips('join'); falls(1); expect((await chips('pull')).coins).toBe(990); expect(await coins()).toBe(100); });
 });
 
 describe('a long evening', () => {

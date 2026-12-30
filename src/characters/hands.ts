@@ -86,6 +86,35 @@ export class ThrowingHands implements Hands {
   }
 }
 
+export class PullingHands implements Hands {
+  at: [Vector3, Vector3];
+  grip: [number, number] = [0.25, 0.25];
+  point = 0;
+  readonly ways: readonly [Held, Held] = [0, 1].map(() => ({ fingers: new Vector3(), palm: new Vector3(), elbow: new Vector3() })) as [Held, Held];
+  private on = 0;
+  private out = new Vector3();
+  private side = new Vector3();
+  private aim = new Vector3();
+
+  constructor(yaw: number, private rests: readonly [Vector3, Vector3]) {
+    this.at = [rests[0].clone(), rests[1].clone()];
+    this.out.set(sin(yaw), 0, Math.cos(yaw)); this.side.set(-Math.cos(yaw), 0, sin(yaw));
+  }
+
+  get busy(): boolean { return this.on > 0.12; }
+
+  update(dt: number, knob: Vector3, gripping: boolean): void {
+    this.on += ((gripping ? 1 : 0) - this.on) * (1 - Math.exp(-14 * dt));
+    this.ways.forEach((w, i) => { const s = i ? 1 : -1, k = i ? this.on : 0; w.fingers.copy(this.out).addScaledVector(this.side, -0.15 * s).setY(-0.1 - 0.25 * k); w.palm.copy(this.out).multiplyScalar(0.3 * k).setY(-1); w.elbow.copy(this.side).multiplyScalar(0.7 * s).addScaledVector(this.out, -0.4).setY(-0.7); });
+    const [l, r] = this.at;
+    l.copy(this.rests[0]); l.y += FLAT;
+    this.aim.copy(this.rests[1]); this.aim.y += FLAT;
+    this.aim.lerp(spot.copy(knob).addScaledVector(this.out, 0.012).setY(knob.y + 0.034), this.on);
+    r.copy(this.aim);
+    this.grip[1] = lerp(0.25, 0.8, this.on);
+  }
+}
+
 const down = new Vector3(), on = new Vector3(), pole = new Vector3(), to = new Vector3(), turn = new Quaternion(), root = new Quaternion();
 export class HandsOn {
   weight = 0;

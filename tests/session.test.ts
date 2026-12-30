@@ -3,6 +3,7 @@ import type { FakeNet, FakeStudios } from './fake-net';
 import { CAST, house, run, type House, type Player } from './fake-room';
 import { emptyTable } from '../src/play/cards';
 import { emptyMatch } from '../src/play/legs';
+import { emptySlots } from '../src/play/reels';
 import { emptyWheel } from '../src/play/wheel';
 import { emptySpread } from '../src/play/spread';
 import { PROTOCOL, type Reel } from '../src/net/protocol';
@@ -501,6 +502,11 @@ describe('what is said in a room', () => {
     const [a, b, c] = await room(), wheel = { ...emptyWheel(), spin: 4 };
     b.s.askBet(1, 30); a.s.askBet(1, 2); b.s.showWheel({ ...wheel, spin: 9 }); await run(100); expect(news(a, 0, /^bet/)).toEqual(['bet 1 1 30']); expect(news(c, 0, /^(bet|wheel)/)).toEqual([]);
     a.s.showWheel(wheel, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^wheel/))).toEqual([['wheel 4'], []]); a.s.showWheel(wheel); await run(100); expect(news(c, 0, /^wheel/)).toEqual(['wheel 4']);
+  });
+  it('about the slot machine goes to the host, and the reels from the host alone', async () => {
+    const [a, b, c] = await room(), slots = { ...emptySlots(), pull: 4 };
+    b.s.askPull(1, 2); a.s.askPull(1, 1); b.s.showSlots({ ...slots, pull: 9 }); await run(100); expect(news(a, 0, /^(pull|slots)/)).toEqual(['pull 1 1 2']); expect(news(c, 0, /^(pull|slots)/)).toEqual([]);
+    a.s.showSlots(slots, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^slots/))).toEqual([['slots 4'], []]); a.s.showSlots(slots); await run(100); expect(news(c, 0, /^slots/)).toEqual(['slots 4']);
   });
   it('about the drinks table goes to the host, and what lies there from the host alone', async () => {
     const [a, b, c] = await room(), spread = { ...emptySpread(), last: 4 };
