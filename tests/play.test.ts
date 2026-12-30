@@ -41,8 +41,8 @@ const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastim
 
 class Body {
   x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
-  character: { name: string; radius: number; height: number; group: { position: Vector3 }; brow: number; anchor(v: Vector3): Vector3 };
-  constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() }, brow: 0.1, anchor: (v) => v.set(0, 1.1, 0) }; }
+  character: { name: string; radius: number; height: number; group: { position: Vector3 }; brow: number; anchor(v: Vector3): Vector3; clear(v: Vector3): void };
+  constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() }, brow: 0.1, anchor: (v) => v.set(0, 1.1, 0), clear() {} }; }
   interact(): void { this.got++; this.seat = null; }
   stepTo(to: unknown): void { this.steps.push(to); }
   eyes(v: Vector3): void { v.set(this.x, 1.5, this.z); }

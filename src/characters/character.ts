@@ -164,6 +164,11 @@ export class Character {
     return out.set(0, 0.17, 0.04).applyMatrix4(head.matrixWorld);
   }
 
+  clear(from: Vector3): void {
+    const { x, z } = this.group.position, yaw = this.group.rotation.y, short = this.brow + 0.02 - (from.x - x) * Math.sin(yaw) - (from.z - z) * Math.cos(yaw);
+    if (short > 0) { from.x += Math.sin(yaw) * short; from.z += Math.cos(yaw) * short; }
+  }
+
   anchor(out: Vector3): Vector3 {
     return out.set(this.group.position.x, this.group.position.y + this.rig.rest('head').y + EYES + this.lift, this.group.position.z);
   }

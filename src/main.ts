@@ -1647,7 +1647,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && !walk && !street && !dressing && (pastimes.eyes || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.reading);
+    p.character.setOwnEyes(p === player && !walk && !street && !dressing && (pastimes.eyes || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
   }
 
   if (testCamera) {

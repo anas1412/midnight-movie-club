@@ -141,7 +141,7 @@ export class Pastimes {
     if (back && !this.book.open) this.away[this.tune ? 'song' : 'own'] = back > 0;
     return true;
   }
-  get reading(): boolean { return this.mode === 'read'; }
+  get bodiless(): boolean { return this.mode === 'read' || this.mode === 'cards'; }
   get atCards(): boolean { return this.mode === 'cards'; }
   get eyes(): boolean { return this.mode === 'read' || (this.mode === 'piano' && !this.apart) || this.mode === 'cards' || this.mode === 'tray'; }
 
@@ -153,11 +153,11 @@ export class Pastimes {
       return true;
     }
     if (this.mode === 'tray') {
-      me.eyes(from);
+      me.character.anchor(from); from.x += Math.sin(me.yaw) * me.character.brow; from.z += Math.cos(me.yaw) * me.character.brow;
       at.set(lerp(COCKTAIL.x, clamp(me.x, COCKTAIL.x - COCKTAIL.w / 2, COCKTAIL.x + COCKTAIL.w / 2), 0.3), me.floor + COCKTAIL.h, COCKTAIL.z);
       return true;
     }
-    if (this.mode === 'cards') { this.game?.shot(from, at); return true; }
+    if (this.mode === 'cards') { this.game?.shot(from, at); me.character.clear(from); return true; }
     if (this.mode === 'piano') {
       const { z0 } = GROUND_FLOOR, x = PIANO.x + (this.tune ? 0 : keyAt((LOWEST + HIGHEST) / 2 + this.octave * 12) * 0.8);
       if (this.book.open) { from.set(PIANO.x, 1.09, z0 + 0.83); at.set(PIANO.x, 1.037, z0 + 0.39); }

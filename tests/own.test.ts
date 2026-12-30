@@ -41,6 +41,12 @@ describe('a guest in their own eyes', () => {
     const rig = new Rig(spec.bones), collar = part(rig, 'chest', 0.1).translate(0, rig.rest('neck').y - rig.rest('chest').y, 0);
     expect(browOf(rig, [collar, part(rig, 'head', 0.4)])).toBeCloseTo(rig.rest('chest').z + 0.175); expect(browOf(rig, [part(rig, 'hips', 0.4)])).toBeCloseTo(0.025);
   });
+  it('is never looked at down its own collar, from a view too close behind it', () => {
+    const body = Object.assign(Object.create(Character.prototype) as object, { group: new Group(), brow: 0.2 }) as unknown as Character;
+    body.group.position.set(1, 0, 2); body.group.rotation.y = Math.PI / 2;
+    const near = new Vector3(1.05, 1.5, 2.1), far = new Vector3(1.6, 1.5, 2); body.clear(near); body.clear(far);
+    expect(near.x).toBeCloseTo(1.22); expect([near.y, near.z]).toEqual([1.5, 2.1]); expect(far.x).toBe(1.6);
+  });
   it('keeps the parts it was made of', () => { const g = guest(), { bodies, whole } = headless(g.group, g.rig); expect(bodies.map((b) => b.material)).toEqual([g.head.material, g.chest.material]); expect(whole).toEqual(expect.arrayContaining([g.head, g.chest, g.eye])); expect(whole).not.toContain(g.ring); });
 });
 
@@ -60,8 +66,12 @@ describe('walking with their own eyes', () => {
   });
   it('is not how it goes from behind: there they turn round', () => { const b = walker(false); expect(Math.abs(b.go(0, -1))).toBeCloseTo(Math.PI, 1); expect(b.last.back).toBe(false); });
   it('goes the other way round with the legs', () => {
-    const foot = (back: boolean): number[] => { const rig = new Rig(spec.bones), a = new Animator(rig, spec, { setBlink() {}, setGaze() {} }); return Array.from({ length: 90 }, () => { a.update(1 / 60, { speed: 1.15, back, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 }); rig.root.updateMatrixWorld(true); return rig.bone('footL').getWorldPosition(new Vector3()).z; }); };
-    const down = (zs: number[]): number => zs.slice(40).filter((z, i, all) => i > 0 && z < all[i - 1]).length;
-    expect(down(foot(false))).not.toBe(down(foot(true)));
+    const swing = (back: boolean): number => {
+      const rig = new Rig(spec.bones), a = new Animator(rig, spec, { setBlink() {}, setGaze() {} }), was = new Vector3(), at = new Vector3();
+      let way = 0;
+      for (let i = 0; i < 180; i++) { a.update(1 / 60, { speed: 1.15, back, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 }); rig.root.updateMatrixWorld(true); rig.bone('footL').getWorldPosition(at); if (i > 60) way += (at.z - was.z) * (at.y - spec.legs.ankle); was.copy(at); }
+      return way;
+    };
+    expect(swing(false)).toBeGreaterThan(0); expect(swing(true)).toBeLessThan(0);
   });
 });
