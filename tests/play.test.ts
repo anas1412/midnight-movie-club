@@ -6,8 +6,9 @@ import type { Action } from '../src/core/bindings';
 import type { Seat } from '../src/player/seats';
 import { BOOKS } from '../src/play/books';
 import { Dealer, emptyTable, MOVES, newSide, type Move, type Table } from '../src/play/cards';
+import type { Pays } from '../src/play/pays';
 import type { Play, Seen } from '../src/play/cointable';
-import { BEFORE_DESK, tellAccount } from '../src/play/desk';
+import { BEFORE_DESK, tellChips, tellCoins } from '../src/play/desk';
 import { DRINKS, SIPS } from '../src/play/drinks';
 import { STANDS } from '../src/play/giving';
 import { NOTE_OF } from '../src/play/piano';
@@ -16,7 +17,8 @@ import { TREATS } from '../src/play/snacks';
 import { emptySpread, isSpread, lying, PLACES, type Dish, type Spread } from '../src/play/spread';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
 import { BOOKLET, DARTS_BOOK, STOOLS, WHEEL_BOOK } from '../src/world/games';
-import { ASKS, Croupier, SPOTS, staked, type Asked, type Wheel } from '../src/play/wheel';
+import type { Game } from '../src/play/game';
+import { ASKS, Croupier, emptyWheel, SPOTS, staked, type Asked, type Wheel } from '../src/play/wheel';
 import { emptyMatch, ORDERS, type Match } from '../src/play/legs';
 import { WHEEL } from '../src/world/props/wheel-table';
 import { NOOK, SHELVES, STOOL, WING } from '../src/world/parlour';
@@ -65,23 +67,25 @@ const seat = (x: number, z: number): Seat => ({ x, z, yaw: 0 }) as unknown as Se
 const boardside = [0, 1].map((i) => seat(chessChair(i).x, chessChair(i).z)), stool = seat(STOOL.x, STOOL.z), chairs = [0, 1, 2, 3].map((i) => seat(chairAt(i).x, chairAt(i).z)), stools = STOOLS.map((s) => seat(s.x, s.z)), wing = seat(WING.x, WING.z), nook = seat(NOOK.x, NOOK.z);
 
 class Cashier {
-  signedIn = true; grown = true; away = false; coins = 100; may = 100; v = 1; counted: number[] = []; plays_: Play[] = []; rest: number | null = null;
+  signedIn = true; grown = true; away = false; coins = 100; may = 100; chips = 1000; pays = 'chips'; v = 1; counted: number[] = []; plays_: Play[] = []; rest: number | null = null;
   dealer = new Dealer(() => 5, undefined, false); croupier = new Croupier(() => 17, false); mine = -1;
   counts(coins: number): void { this.counted.push(coins); }
   async plays(p: Play): Promise<{ coins: number; table: Seen } | null> {
     this.plays_.push(p);
     if (this.away) return null;
+    if (p.pays !== this.pays) { this.pays = p.pays; this.dealer = new Dealer(() => 5, undefined, false); this.croupier = new Croupier(() => 17, false); this.mine = -1; }
+    const free = p.pays === 'chips', may = free ? this.chips : this.may;
     const { game, what, at, spot } = p, jack = game === 'blackjack', d = this.dealer, c = this.croupier, was = JSON.stringify([d.table, c.wheel]);
     if (what === 'grown') this.grown = true;
-    if ((what === 'join' || what === 'grown') && this.grown && this.mine < 0) { if (jack) { d.seat([0, 1, 2, 3].map((i) => i === at)); this.mine = at; d.table.sides[at]!.chips = this.may; } else { c.ask(at, 'join'); this.mine = 0; c.wheel.sides[0]!.chips = this.may; } }
+    if ((what === 'join' || what === 'grown') && (free || this.grown) && this.mine < 0 && at < 6) { if (jack) { d.seat([0, 1, 2, 3].map((i) => i === at)); this.mine = at; d.table.sides[at]!.chips = may; } else { c.ask(at, 'join'); this.mine = 0; c.wheel.sides[0]!.chips = may; } }
     else if (what === 'leave') { this.mine = -1; if (jack) d.seat([false, false, false, false]); else c.ask(at, 'leave'); }
     else if (what !== 'look' && this.mine >= 0) { if (jack) d.move(this.mine, what as Move); else c.ask(at, what as Asked, spot); }
     if (JSON.stringify([d.table, c.wheel]) !== was) this.v++;
-    return { coins: this.coins, table: { v: this.v, rest: this.rest, mine: this.mine, grown: this.grown, may: this.may, state: structuredClone(jack ? d.table : c.wheel) } };
+    return { coins: free ? this.chips : this.coins, table: { v: this.v, rest: this.rest, mine: this.mine, grown: free || this.grown, may, state: structuredClone(jack ? d.table : c.wheel) } };
   }
 }
 
-function house(online = false, isHost = true) {
+function house(online = false, isHost = true, pays: Pays = 'house') {
   const players = ['Fox', 'Owl', 'Cat'].map((n) => new Body(n)); players[1].x = 50; players[2].x = -50;
   const it = {
     bank: new Cashier(),
@@ -100,6 +104,7 @@ function house(online = false, isHost = true) {
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
     sounds: { noise: (n: string) => { it.noises.push(n); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
+  if (pays === 'house') { const { jack, roulette } = it.p as unknown as { jack: Game; roulette: Game }; it.p.hearTable(emptyTable('house')); it.p.hearWheel(emptyWheel('house')); jack.takeOver(); roulette.takeOver(); }
   it.keys = grand.made;
   return it;
 }
@@ -290,7 +295,7 @@ describe('the blackjack table', () => {
     sit(h); h.act('forward'); expect(view.made.folded).toBe(1); view.made.settling = true; h.act('interact'); expect(last(h).hand).toBe(0); view.made.settling = false; h.act('interact'); expect(last(h).hand).toBe(1);
   });
   it('is asked of the host by a guest, and only what may be played', () => {
-    const g = house(true, false); g.me.seat = chairs[1]; g.go(0.05); g.p.hearTable({ ...emptyTable(), sides: [null, newSide(), null, null] });
+    const g = house(true, false); g.me.seat = chairs[1]; g.go(0.05); g.p.hearTable({ ...emptyTable('house'), sides: [null, newSide(), null, null] });
     g.act('use', 'drop', 'left'); expect(g.asked).toEqual([]); g.act('interact', 'right'); expect(g.asked).toEqual([MOVES.indexOf('deal'), MOVES.indexOf('more')]); expect(g.tables).toEqual([]);
   });
   it('is dealt by the host for a guest who sits there, and for nobody who does not', () => {
@@ -304,7 +309,7 @@ describe('the blackjack table', () => {
   });
   it('stays as it lies when the host changes', () => {
     h = house(true, false); h.players[1].seat = chairs[0];
-    const t: Table = { hand: 5, coins: 0, sides: [{ ...newSide(), cards: [3, 4], done: false, chips: 70, bet: 10 }, null, null, null], house: [20, 30], hidden: true, turn: 0 };
+    const t: Table = { hand: 5, pays: 'house', look: 0, sides: [{ ...newSide(), cards: [3, 4], done: false, chips: 70, bet: 10 }, null, null, null], house: [20, 30], hidden: true, turn: 0 };
     h.p.hearTable(t); h.go(0.05); h.session.isHost = true; h.go(0.05); h.p.asked(1, MOVES.indexOf('hit')); const now = last(h);
     expect(now.hand).toBe(5); expect(now.sides[0]!.cards.slice(0, 2)).toEqual([3, 4]); expect(now.sides[0]!.cards).toHaveLength(3); expect(new Set([...now.sides[0]!.cards, ...now.house]).size).toBe(3 + now.house.length);
   });
@@ -333,7 +338,7 @@ describe('the roulette table', () => {
   it('moves on while a key is held', () => { sit(h); h.act('right'); const once = rim.made.cursor; h.heldKeys.add('right'); h.go(0.2); expect(rim.made.cursor).toBe(once); h.go(0.6); expect(rim.made.cursor).not.toBe(once); h.heldKeys.clear(); });
   it('asks the host, once a moment, until it has a place', () => {
     h = house(true, false); sit(h); expect(h.bets).toEqual([[ASKS.indexOf('join'), 0]]); h.go(1); expect(h.bets).toHaveLength(1); h.go(1); expect(h.bets).toHaveLength(2); expect(h.wheels).toEqual([]);
-    h.p.hearWheel({ spin: 0, coins: 0, number: null, rolling: false, last: [], sides: [{ who: 0, chips: 100, bets: [], before: [], ready: false, won: null }, null, null, null, null, null] }); h.go(3); expect(h.bets).toHaveLength(2); h.act('interact'); expect(h.bets.at(-1)).toEqual([ASKS.indexOf('put'), rim.made.cursor]);
+    h.p.hearWheel({ spin: 0, pays: 'house', look: 0, number: null, rolling: false, last: [], sides: [{ who: 0, chips: 100, bets: [], before: [], ready: false, won: null }, null, null, null, null, null] }); h.go(3); expect(h.bets).toHaveLength(2); h.act('interact'); expect(h.bets.at(-1)).toEqual([ASKS.indexOf('put'), rim.made.cursor]);
   });
   it('is kept by the host, who listens only to those beside it and lets go of those who walk off', () => {
     h = house(true, true); h.p.askedBet(1, 0, 0); expect(h.wheels).toEqual([]); h.players[1].x = WHEEL.x; h.players[1].z = WHEEL.z - 1.4; h.p.askedBet(1, 0, 0); expect(last(h).sides[0]!.who).toBe(1); h.p.askedBet(1, 1, 5); expect(last(h).sides[0]!.bets).toEqual([[5, 10]]);
@@ -347,55 +352,67 @@ describe('the roulette table', () => {
 });
 
 describe('playing for coins', () => {
+  beforeEach(() => { h = house(false, true, 'chips'); });
   const sit = async (x: House, i = 2): Promise<void> => { x.me.seat = chairs[i]; x.go(0.05); await soon(x); }, stool0 = async (x: House): Promise<void> => { x.me.x = STOOLS[0].x; x.me.z = STOOLS[0].z; x.me.seat = stools[0]; x.go(0.05); await soon(x); };
   const soon = async (x: House, s = 0.1): Promise<void> => { for (let t = 0; t < s; t += 0.05) { x.go(0.04); await vi.advanceTimersByTimeAsync(0); } }, does = async (x: House, ...a: Action[]): Promise<void> => { for (const one of a) { x.act(one); await soon(x); } };
   const asked = (x: House): string[] => x.bank.plays_.map((p) => p.what), base = (x: House): Table => x.tables.at(-1)![0];
-  it('is off until they choose it, and then the cards come from the server', async () => {
-    await sit(h); expect(asked(h)).toEqual([]); expect(view.made.said!.foot).toBe('C plays for your coins'); await does(h, 'subtitles'); expect(base(h).coins).toBe(1); expect(view.made.minted).toBe(true); expect(h.bank.plays_[0]).toEqual({ game: 'blackjack', what: 'join', at: 2, spot: 0 });
+  it('is for the chips of the day until they choose their coins, and the cards come from the server', async () => {
+    await sit(h); expect(h.bank.plays_).toEqual([{ game: 'blackjack', pays: 'chips', what: 'join', at: 2, spot: 0 }]); expect(view.made.said!.foot).toBe('C plays for coins'); expect(view.made.said!.lines.at(-1)).toBe('You have 1000 chips left today.'); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]!.cards).toHaveLength(2); expect(base(h).hand).toBe(0); expect(h.bank.counted).toEqual([]);
+    h = house(false, true, 'chips'); await sit(h); await does(h, 'subtitles'); expect(base(h).pays).toBe('coins'); expect(view.made.minted).toBe(true); expect(h.bank.plays_.slice(1).map((p) => [p.pays, p.what])).toEqual([['chips', 'leave'], ['coins', 'join']]);
     expect(view.made.said!.lines.at(-1)).toBe('You play for your own 100 coins.'); h.bank.coins = 90; await does(h, 'interact'); expect(asked(h)).toContain('deal'); expect(base(h).hand).toBe(1); expect(base(h).sides[2]!.cards).toEqual([]); expect(h.bank.dealer.table.sides[2]!.cards).toHaveLength(2); expect(h.bank.counted.at(-1)).toBe(90);
   });
-  it('goes back to free chips, and gets up from the coins, but not in the middle of a hand', async () => {
-    await sit(h); await does(h, 'subtitles', 'interact'); if (h.bank.dealer.table.turn >= 0) { await does(h, 'subtitles'); expect(base(h).coins).toBeGreaterThan(0); await does(h, 'use'); }
-    await does(h, 'subtitles'); expect(base(h).coins).toBe(0); expect(asked(h).at(-1)).toBe('leave'); expect(view.made.minted).toBe(false); await does(h, 'interact'); expect(base(h).sides[2]!.cards).toHaveLength(2);
+  it('goes back to chips, and gets up from the coins, but not in the middle of a hand', async () => {
+    await sit(h); await does(h, 'subtitles', 'interact'); if (h.bank.dealer.table.turn >= 0) { await does(h, 'subtitles'); expect(base(h).pays).toBe('coins'); await does(h, 'use'); }
+    await does(h, 'subtitles'); expect(base(h).pays).toBe('chips'); expect(asked(h).slice(-2)).toEqual(['leave', 'join']); expect(view.made.minted).toBe(false); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]!.cards).toHaveLength(2);
   });
   it('asks once whether they are grown up, and lets nobody play before', async () => {
-    h.bank.grown = false; await sit(h); await does(h, 'subtitles'); expect(view.made.said!.head).toBe('Are you 18 or older?'); expect(view.made.plates[0]).toEqual({ keys: ['E'], says: 'Yes, I am', lit: true }); await does(h, 'use', 'right'); expect(asked(h)).toEqual(['join']); await does(h, 'interact'); expect(asked(h).at(1)).toBe('grown'); expect(view.made.said!.head).toBe('Blackjack');
+    h.bank.grown = false; await sit(h); await does(h, 'subtitles'); expect(view.made.said!.head).toBe('Are you 18 or older?'); expect(view.made.plates[0]).toEqual({ keys: ['E'], says: 'Yes, I am', lit: true }); await does(h, 'use', 'right'); expect(asked(h)).toEqual(['join', 'leave', 'join']); await does(h, 'interact'); expect(asked(h).at(3)).toBe('grown'); expect(view.made.said!.head).toBe('Blackjack');
   });
   it('says what is in the way: no name, no coins, enough lost, or nobody at the desk', async () => {
-    const says = async (change: Partial<Cashier>): Promise<string> => { h = house(); Object.assign(h.bank, change); await sit(h); await does(h, 'subtitles'); await does(h, 'interact'); expect(h.bank.dealer.table.hand).toBe(0); return view.made.said!.head; };
-    expect(await says({ signedIn: false })).toBe('Whose coins are these?'); expect(asked(h)).not.toContain('join'); expect(await says({ away: true })).toBe('One moment'); expect(await says({ coins: 5, may: 5 })).toBe('The purse is empty'); expect(await says({ may: 0 })).toBe('Enough for today');
+    const says = async (change: Partial<Cashier>): Promise<string> => { h = house(false, true, 'chips'); Object.assign(h.bank, change); await sit(h); await does(h, 'subtitles'); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]?.cards ?? []).toEqual([]); return view.made.said!.head; };
+    expect(await says({ signedIn: false })).toBe('Whose coins are these?'); expect(h.bank.plays_.filter((p) => p.pays === 'coins' && p.what === 'join')).toEqual([]);  expect(await says({ coins: 5, may: 5 })).toBe('The purse is empty'); expect(await says({ may: 0 })).toBe('Enough for today');
   });
-  it('comes back by itself once the cashier answers again, without asking all the time', async () => { h.bank.away = true; await sit(h); await does(h, 'subtitles'); await soon(h, 3); expect(asked(h)).toHaveLength(1); h.bank.away = false; await soon(h, 3); expect(view.made.said!.head).toBe('Blackjack'); });
+  it('comes back by itself once the cashier answers again, without asking all the time', async () => { await sit(h); await does(h, 'subtitles'); h.bank.away = true; const n = asked(h).length; await does(h, 'right'); expect(view.made.said!.head).toBe('One moment'); await soon(h, 3); expect(asked(h)).toHaveLength(n + 1); h.bank.away = false; await soon(h, 3); expect(view.made.said!.head).toBe('Blackjack'); expect(base(h).pays).toBe('coins'); });
+  it('goes on with chips lent by the house when the cashier stays away, and back to their own when there is an answer', async () => {
+    h.bank.away = true; await sit(h); await soon(h, 0.3); expect(base(h).pays).toBe('house'); expect(view.made.said!.lines.at(-1)).toBe('The house lends you 100 chips.'); await does(h, 'interact'); expect(base(h).sides[2]!.cards).toHaveLength(2); while (base(h).turn >= 0) await does(h, 'use');
+    await soon(h, 70); expect(base(h).pays).toBe('house'); h.bank.away = false; await soon(h, 80); expect(base(h).pays).toBe('chips'); await soon(h, 1); expect(view.made.said!.lines.at(-1)).toBe('You have 1000 chips left today.');
+  });
+  it('stays at the table where their cards are, whatever the others say', async () => {
+    h = house(true, false, 'chips'); await sit(h, 1); h.p.hearTable({ ...emptyTable(), sides: [null, newSide(), null, null] }); await soon(h, 0.3); await does(h, 'interact'); if (h.bank.dealer.table.turn >= 0) { h.p.hearTable({ ...emptyTable('coins'), sides: [null, newSide(), null, null] }); await soon(h, 1); expect(asked(h)).not.toContain('leave'); await does(h, 'use'); await soon(h, 1); expect(asked(h)).toContain('leave'); expect(h.bank.pays).toBe('coins'); }
+    h.p.hearTable({ ...emptyTable('house'), sides: [null, newSide(), null, null] }); await soon(h, 1); expect(asked(h).filter((w) => w === 'leave').length).toBeLessThan(2);
+  });
+  it('says so when the chips of the day are gone', async () => { h.bank.chips = 0; await sit(h); expect(view.made.said!.head).toBe('No chips left today'); });
   it('looks again when the sand has run out, and now and then while they sit, but not from across the house', async () => {
     h.bank.rest = 5000; await sit(h); await does(h, 'subtitles'); const n = asked(h).length; await soon(h, 4); expect(asked(h)).toHaveLength(n); h.bank.rest = null; await soon(h, 3); expect(asked(h).slice(n)).toEqual(['look']); await soon(h, 26); expect(asked(h).slice(n)).toEqual(['look', 'look']);
-    h = house(true, false); h.me.x = 60; h.p.hearTable({ ...emptyTable(), coins: 3 }); await soon(h, 6); expect(asked(h)).toEqual([]); h.me.x = JACK.x; h.me.z = JACK.z + 2; await soon(h, 1); expect(asked(h)).toEqual(['look']); h.p.hearTable({ ...emptyTable(), coins: 4 }); await soon(h, 1); expect(asked(h)).toEqual(['look', 'look']);
+    h = house(true, false, 'chips'); h.me.x = 60; h.p.hearTable({ ...emptyTable('coins'), look: 3 }); h.me.x = JACK.x; await soon(h, 1); expect(asked(h)).toEqual([]); h.me.x = 60; const sides = [newSide(), null, null, null]; h.p.hearTable({ ...emptyTable('coins'), sides, look: 3 }); await soon(h, 6); expect(asked(h)).toEqual([]); h.me.x = JACK.x; h.me.z = JACK.z + 2; await soon(h, 1); expect(asked(h)).toEqual(['look']); h.p.hearTable({ ...emptyTable('coins'), sides, look: 4 }); await soon(h, 1); expect(asked(h)).toEqual(['look', 'look']);
   });
   it('tells the others to look when something was played, and only when others are there', async () => {
-    h = house(true, false); await sit(h, 1); h.p.hearTable({ ...emptyTable(), coins: 1, sides: [null, newSide(), null, null] }); await soon(h, 0.3); await does(h, 'right'); expect(h.asked).toContain(MOVES.indexOf('stir')); const n = h.asked.length; await does(h, 'interact'); expect(h.asked.length).toBe(n + 1);
-    h = house(); await sit(h); await does(h, 'subtitles', 'right'); expect(base(h).coins).toBe(1);
+    h = house(true, false, 'chips'); await sit(h, 1); h.p.hearTable({ ...emptyTable('coins'), look: 1, sides: [null, newSide(), null, null] }); await soon(h, 0.3); await does(h, 'right'); expect(h.asked).toContain(MOVES.indexOf('stir')); const n = h.asked.length; await does(h, 'interact'); expect(h.asked.length).toBe(n + 1);
+    h = house(false, true, 'chips'); await sit(h); await does(h, 'subtitles', 'right'); expect(base(h).look).toBe(0);
   });
-  it('believes nothing odd', async () => { h.bank.plays = async () => ({ coins: 5, table: { v: 1, rest: null, mine: 2, grown: true, may: 9, state: { hand: 'x' } } }); await sit(h); await does(h, 'subtitles'); expect(view.made.said!.head).toBe('One moment'); expect(h.bank.counted).toEqual([]); });
+  it('believes nothing odd', async () => { h.bank.plays = async () => ({ coins: 5, table: { v: 1, rest: null, mine: 2, grown: true, may: 9, state: { hand: 'x' } } }); await sit(h); await soon(h, 0.3); expect(base(h).pays).toBe('house'); expect(view.made.said!.lines.at(-1)).toBe('The house lends you 100 chips.'); expect(h.bank.counted).toEqual([]); });
   it('is dealt one card for one press, however fast they press', async () => { await sit(h); await does(h, 'subtitles'); h.act('interact', 'interact', 'interact'); await soon(h); expect(asked(h).filter((w) => w === 'deal')).toHaveLength(1); expect(asked(h)).not.toContain('hit'); });
   it('works the same way at the wheel', async () => {
-    await stool0(h); await does(h, 'interact', 'subtitles'); expect(h.wheels.at(-1)![0].coins).toBe(0); await does(h, 'drop', 'subtitles'); expect(h.wheels.at(-1)![0].coins).toBe(1); expect(rim.made.minted).toBe(true); await does(h, 'interact', 'interact'); expect(staked(h.bank.croupier.wheel.sides[0]!.bets)).toBe(20); expect(h.wheels.at(-1)![0].sides[0]!.bets).toEqual([]);
-    await does(h, 'subtitles'); expect(h.wheels.at(-1)![0].coins).toBe(1); await does(h, 'use'); expect(h.bank.croupier.wheel.rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.act('jump'); await soon(h); expect(asked(h).at(-1)).toBe('leave'); expect(h.wheels.at(-1)![0].coins).toBe(0);
+    await stool0(h); await does(h, 'interact', 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('chips'); await does(h, 'drop', 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('coins'); expect(rim.made.minted).toBe(true); await does(h, 'interact', 'interact'); expect(staked(h.bank.croupier.wheel.sides[0]!.bets)).toBe(20); expect(h.wheels.at(-1)![0].sides[0]!.bets).toEqual([]);
+    await does(h, 'subtitles'); expect(h.wheels.at(-1)![0].pays).toBe('coins'); await does(h, 'use'); expect(h.bank.croupier.wheel.rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.act('jump'); await soon(h); expect(asked(h).at(-1)).toBe('leave'); expect(h.wheels.at(-1)![0].pays).toBe('chips');
   });
   it('asks for the age at the wheel too', async () => { h.bank.grown = false; await stool0(h); await does(h, 'subtitles'); expect(rim.made.said!.head).toBe('Are you 18 or older?'); await does(h, 'interact'); expect(h.bank.grown).toBe(true); expect(staked(h.bank.croupier.wheel.sides[0]!.bets)).toBe(0); });
 });
 
 describe('the cashier', () => {
-  const soon = async (s = 0.1): Promise<void> => { for (let t = 0; t < s; t += 0.05) { h.go(0.04); await vi.advanceTimersByTimeAsync(0); } }, walk = async (): Promise<void> => { h.me.x = BEFORE_DESK.x; h.me.z = BEFORE_DESK.z; h.act('interact'); await soon(); }, asked = (): string[] => h.bank.plays_.map((p) => p.what);
+  const soon = async (s = 0.1): Promise<void> => { for (let t = 0; t < s; t += 0.05) { h.go(0.04); await vi.advanceTimersByTimeAsync(0); } }, walk = async (): Promise<void> => { h.me.x = BEFORE_DESK.x; h.me.z = BEFORE_DESK.z; h.act('interact'); await soon(); }, asked = (of = 'coins'): string[] => h.bank.plays_.filter((p) => p.pays === of).map((p) => p.what);
   it('opens their account at the window, and takes no chair at any table for it', async () => {
     h.me.x = BEFORE_DESK.x; h.me.z = BEFORE_DESK.z; expect(h.p.prompt(null)!.text).toBe('See your account'); await walk(); expect([h.p.atCards, h.p.still, h.p.facing, h.me.steps.length]).toEqual([true, true, -Math.PI / 2, 1]);
-    expect(h.bank.plays_).toEqual([{ game: 'blackjack', what: 'look', at: 63, spot: 0 }]); expect(h.bank.counted).toEqual([100]); expect(h.me.hands).not.toBeNull(); expect(h.act('interact')).toEqual([true]); await soon(); expect(asked()).toEqual(['look']); await soon(26); expect(asked()).toEqual(['look', 'look']);
+    expect(h.bank.plays_).toEqual((['chips', 'coins'] as const).map((pays) => ({ game: 'blackjack', pays, what: 'look', at: 63, spot: 0 }))); expect(h.bank.counted).toEqual([100]); expect(h.me.hands).not.toBeNull(); expect(h.act('interact')).toEqual([true]); await soon(); expect(asked()).toEqual(['look']); await soon(26); expect(asked()).toEqual(['look', 'look']);
     h.act('back'); await soon(30); expect([h.p.atCards, h.me.hands, asked().length]).toEqual([false, null, 2]);
   });
-  it('writes down there that they are 18, once', async () => { h.bank.grown = false; h.bank.mine = 0; await walk(); expect(slip.made.plates.map((p) => p?.says)).toEqual(['I am 18', 'Step away']); h.act('interact'); await soon(); h.act('interact'); await soon(); expect(asked()).toEqual(['look', 'grown']); });
-  it('asks nothing for whoever has no name', async () => { h.bank.signedIn = false; await walk(); await soon(30); expect(asked()).toEqual([]); });
+  it('writes down there that they are 18, once', async () => { h.bank.grown = false; await walk(); expect(slip.made.plates.map((p) => p?.says)).toEqual(['I am 18', 'Step away']); h.act('interact'); await soon(); h.act('interact'); await soon(); expect(asked()).toEqual(['look', 'grown']); });
+  it('counts the chips of whoever has no name, and asks for no coins of theirs', async () => { h.bank.signedIn = false; await walk(); await soon(30); expect([asked(), asked('chips')]).toEqual([[], ['look', 'look']]); expect(h.bank.counted).toEqual([]); });
   it('says what they have and what may be lost, whatever there is to say', () => {
-    const key = (a: Action): string => ({ interact: 'E', subtitles: 'C' })[a as 'interact'] ?? a, tables = (coins: number, may: number, grown = true): string[] => { const [mine, there] = tellAccount({ coins, may, grown }, 'Fox', key); return [mine.head, mine.big, there.big]; };
-    expect(tables(480, 180)).toEqual(['Fox', '480 coins', 'Up to 180']); expect(tables(1, 1)).toEqual(['Fox', '1 coin', 'Too few to bet']); expect(tables(480, 0)).toEqual(['Fox', '480 coins', 'Enough today']); expect(tables(480, 180, false)).toEqual(['Fox', '480 coins', 'Are you 18?']);
-    expect((['closed', 'sign', 'asking', 'away'] as const).map((s) => tellAccount(s, 'Fox', key)[0].big)).toEqual(['', 'No name yet', '...', 'One moment']);
+    const key = (): string => 'E', coins = (n: number, may: number, grown = true): string[] => { const { big, lines } = tellCoins({ coins: n, may, grown }, key); return [big, lines[0]]; };
+    expect(coins(480, 180)).toEqual(['480 coins', 'You may lose 180 of them today.']); expect(coins(1, 1)).toEqual(['1 coin', 'Too few to bet. A bet takes ten.']); expect(coins(480, 0)).toEqual(['480 coins', 'You have lost 200. Enough for today.']); expect(coins(480, 180, false)).toEqual(['480 coins', 'To bet them you must be 18.']);
+    expect((['closed', 'sign', 'asking', 'away'] as const).map((s) => tellCoins(s, key).big)).toEqual(['1 a minute', 'No name yet', '...', 'One moment']);
+    expect([tellChips(950, 'Fox'), tellChips(0, ''), tellChips('away', '')].map((p) => [p.head, p.big, p.lines[0]])).toEqual([['Fox', '950 chips', 'Free, for every game in this room.'], ['Your chips', '0 chips', 'All gone for today.'], ['Your chips', 'One moment', 'The cashier has stepped out.']]);
   });
 });
 

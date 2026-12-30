@@ -8,7 +8,9 @@ vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fak
 // @ts-expect-error
 const { default: server } = await import('../server/coins.js');
 // @ts-expect-error
-const { shuffled, Tables } = await import('../server/tables.js');
+const { Tables } = await import('../server/tables.js');
+// @ts-expect-error
+const { shuffled } = await import('../server/shuffled.js');
 
 const KEY = 'a key nobody can guess', DAY = 86_400_000, EDNA = 'google:42', BOB = 'discord:7', RED = SPOTS.findIndex((s) => s.says === 'Red'), BLACK = SPOTS.findIndex((s) => s.says === 'Black'), SEVENTEEN = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17);
 interface Seen<T> { v: number; rest: number | null; mine: number; grown: boolean; may: number; state: T }
@@ -97,6 +99,22 @@ describe('blackjack for coins', () => {
   });
   it('is played alone, away from everybody, without a room', async () => { saved(100); saved(100, BOB); expect((await jack('join', { room: '' })).table.mine).toBe(0); expect((await jack('join', { room: '', who: BOB })).table.mine).toBe(0); expect([...rooms.keys()]).toEqual([`alone:${EDNA}:blackjack`, `alone:${BOB}:blackjack`]); });
   it('is watched by those who are not in it, and not played by them', async () => { saved(100); await jack('join'); const seen = await jack('look', { who: '' }); expect(seen).toMatchObject({ coins: 0, table: { mine: -1, may: 0 } }); expect(seen.table.state.sides[0]).not.toBeNull(); await jack('deal', { who: '' }); expect((await jack('look')).table.state.sides[0]!.ready).toBe(false); });
+});
+
+describe('chips', () => {
+  const chips = async <T>(what: string, more: Record<string, unknown> = {}): Promise<Answer<T>> => (await post('/chips', { who: 'guest:1', room: 'ABC234', game: 'blackjack', what, at: 0, spot: 0, ...more })).json() as Promise<Answer<T>>;
+  const deals = async (won: boolean, more = {}): Promise<number> => { cards(...(won ? [TEN, NINE, KING, SIX, TEN + HEART] : [TEN, NINE, NINE + HEART, KING, SIX])); await chips('deal', more); return (await chips(won ? 'stand' : 'hit', more)).coins; };
+  it('are a thousand for everybody, with no name and no age asked, and touch no coins', async () => {
+    saved(100, EDNA, false); expect((await chips<Table>('join')).table).toMatchObject({ mine: 0, grown: true, may: 1000, pair: false }); expect(await deals(true)).toBe(1010); expect(await deals(false)).toBe(1000); expect((await chips('look', { who: EDNA })).coins).toBe(1000); expect(await coins()).toBe(100); expect(rows('grown')).toBe(0);
+    await chips('grown'); expect(rows('grown')).toBe(0); expect([...rooms.keys()]).toEqual(['ABC234:blackjack:chips']);
+  });
+  it('are a new thousand at midnight, whatever was won or lost', async () => {
+    await chips('join'); await chips('more'); await chips('more'); for (let i = 0; i < 3; i++) await deals(false); expect((await chips('look')).coins).toBe(850); await later(DAY); expect((await chips('look')).coins).toBe(1000); net(400, 'chips:guest:1'); expect((await chips('look')).coins).toBe(1400); await later(DAY); expect((await chips('look')).coins).toBe(1000);
+  });
+  it('may all be lost, and then there are none', async () => { net(-1000, 'chips:guest:1'); const out = await chips<Table>('join'); expect([out.coins, out.table.may, out.table.state.sides[0]!.chips]).toEqual([0, 0, 0]); expect((await chips<Table>('deal')).table.state.turn).toBe(-1); });
+  it('are bet once, though there are two tables', async () => { net(-990, 'chips:guest:1'); await chips('join'); await chips('join', { room: 'XYZ789' }); cards(TEN, NINE, NINE + HEART, KING); await chips('deal'); expect((await chips<Table>('deal', { room: 'XYZ789' })).table.state.sides[0]!.cards).toEqual([]); expect(rows('wagers')).toBe(1); });
+  it('are played at a table of their own, beside the one for coins in the same room', async () => { saved(100); await jack('join'); await chips('join'); expect((await jack('look')).table.state.sides[0]!.chips).toBe(100); expect((await chips<Table>('look')).table.state.sides[0]!.chips).toBe(1000); });
+  it('of other days are swept away at night, and the coins are not', async () => { net(-50, 'chips:guest:1', 3); net(-50, EDNA, 3); net(-10, 'chips:guest:1'); await server.scheduled({}, env); expect(d1.db.prepare('SELECT door, net FROM tallies ORDER BY door').all().map((r: { door: string; net: number }) => [r.door, r.net])).toEqual([['chips:guest:1', -10], [EDNA, -50]]); });
 });
 
 describe('roulette for coins', () => {
