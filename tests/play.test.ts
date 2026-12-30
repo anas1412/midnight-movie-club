@@ -7,6 +7,7 @@ import type { Seat } from '../src/player/seats';
 import { BOOKS } from '../src/play/books';
 import { Dealer, emptyTable, MOVES, newSide, type Move, type Table } from '../src/play/cards';
 import type { Play, Seen } from '../src/play/cointable';
+import { BEFORE_DESK, tellAccount } from '../src/play/desk';
 import { DRINKS, SIPS } from '../src/play/drinks';
 import { STANDS } from '../src/play/giving';
 import { NOTE_OF } from '../src/play/piano';
@@ -29,6 +30,8 @@ const view = vi.hoisted(() => ({ made: null as unknown as { settling: boolean; f
 vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); mine = -1; settling = false; folded = 0; said: { head: string; lines: string[] } | null = null; plates: ({ keys: string[]; says: string; lit: boolean } | null)[] = []; constructor() { view.made = this; } minted = false; mint(on: boolean): void { this.minted = on; } fold(): void { this.folded++; } say(said: never, plates: never): void { this.said = said; this.plates = plates; } show(): void {} update(): void {} } }; });
 const rim = vi.hoisted(() => ({ made: null as unknown as { cursor: number; folded: number; minted: boolean; who: number; said: { head: string; lines: string[] } | null; plate: number } }));
 vi.mock('../src/play/wheelview', async () => { const { Group } = await import('three'); return { WheelView: class { group = new Group(); who = -1; cursor = 0; folded = 0; landed = false; plate = -1; said: { head: string; lines: string[] } | null = null; constructor() { rim.made = this; } show(): void {} update(): void {} minted = false; mint(on: boolean): void { this.minted = on; } fold(): void { this.folded++; } plateAt(): number { return this.plate; } say(s: { head: string; lines: string[] } | null): void { this.said = s; } } }; });
+const slip = vi.hoisted(() => ({ made: null as unknown as { plates: ({ says: string } | null)[] } }));
+vi.mock('../src/play/deskview', async () => { const { Group } = await import('three'); return { DeskView: class { group = new Group(); plates: ({ says: string } | null)[] = []; constructor() { slip.made = this; } say(_: unknown, plates: never): void { this.plates = plates; } } }; });
 vi.mock('../src/play/laid', async () => { const { Group } = await import('three'); return { Laid: class { group = new Group(); chosen: number | null = null; show(): void {} update(): void {} } }; });
 const oche = vi.hoisted(() => ({ made: null as unknown as { busy: boolean; aim: { x: number; y: number; steady: number } | null; target: { n: number; times: number } | null; flew: number[][]; darts: number; held: number }, slate: null as unknown as { head: string; news: string; visit: string; advice: string; keys: { says: string }[] } }));
 vi.mock('../src/play/dartsview', async () => { const { Group, Vector3 } = await import('three'); return { chalkUp: (_: unknown, t: typeof oche.slate) => { oche.slate = t; }, DartsView: class { group = new Group(); busy = false; aim = null; target = null; flew: number[][] = []; darts = 0; held = 0; onStuck: unknown = null; constructor() { oche.made = this; } show(_: number, d: unknown[]): void { this.darts = d.length; } fly(side: number, _: unknown, d: { x: number; y: number }): void { this.flew.push([side, d.x, d.y]); } hold(): void { this.held++; } world(): unknown { return new Vector3(3.5, 1.7, -4.6); } update(): void {} } }; });
@@ -376,6 +379,22 @@ describe('playing for coins', () => {
     await does(h, 'subtitles'); expect(h.wheels.at(-1)![0].coins).toBe(1); await does(h, 'use'); expect(h.bank.croupier.wheel.rolling).toBe(true); expect(rim.made.said!.head).toBe('No more bets'); h.act('jump'); await soon(h); expect(asked(h).at(-1)).toBe('leave'); expect(h.wheels.at(-1)![0].coins).toBe(0);
   });
   it('asks for the age at the wheel too', async () => { h.bank.grown = false; await stool0(h); await does(h, 'subtitles'); expect(rim.made.said!.head).toBe('Are you 18 or older?'); await does(h, 'interact'); expect(h.bank.grown).toBe(true); expect(staked(h.bank.croupier.wheel.sides[0]!.bets)).toBe(0); });
+});
+
+describe('the cashier', () => {
+  const soon = async (s = 0.1): Promise<void> => { for (let t = 0; t < s; t += 0.05) { h.go(0.04); await vi.advanceTimersByTimeAsync(0); } }, walk = async (): Promise<void> => { h.me.x = BEFORE_DESK.x; h.me.z = BEFORE_DESK.z; h.act('interact'); await soon(); }, asked = (): string[] => h.bank.plays_.map((p) => p.what);
+  it('opens their account at the window, and takes no chair at any table for it', async () => {
+    h.me.x = BEFORE_DESK.x; h.me.z = BEFORE_DESK.z; expect(h.p.prompt(null)!.text).toBe('See your account'); await walk(); expect([h.p.atCards, h.p.still, h.p.facing, h.me.steps.length]).toEqual([true, true, -Math.PI / 2, 1]);
+    expect(h.bank.plays_).toEqual([{ game: 'blackjack', what: 'look', at: 63, spot: 0 }]); expect(h.bank.counted).toEqual([100]); expect(h.me.hands).not.toBeNull(); expect(h.act('interact')).toEqual([true]); await soon(); expect(asked()).toEqual(['look']); await soon(26); expect(asked()).toEqual(['look', 'look']);
+    h.act('back'); await soon(30); expect([h.p.atCards, h.me.hands, asked().length]).toEqual([false, null, 2]);
+  });
+  it('writes down there that they are 18, once', async () => { h.bank.grown = false; h.bank.mine = 0; await walk(); expect(slip.made.plates.map((p) => p?.says)).toEqual(['I am 18', 'Step away']); h.act('interact'); await soon(); h.act('interact'); await soon(); expect(asked()).toEqual(['look', 'grown']); });
+  it('asks nothing for whoever has no name', async () => { h.bank.signedIn = false; await walk(); await soon(30); expect(asked()).toEqual([]); });
+  it('says what they have and what may be lost, whatever there is to say', () => {
+    const key = (a: Action): string => ({ interact: 'E', subtitles: 'C' })[a as 'interact'] ?? a, tables = (coins: number, may: number, grown = true): string[] => { const [mine, there] = tellAccount({ coins, may, grown }, 'Fox', key); return [mine.head, mine.big, there.big]; };
+    expect(tables(480, 180)).toEqual(['Fox', '480 coins', 'Up to 180']); expect(tables(1, 1)).toEqual(['Fox', '1 coin', 'Too few to bet']); expect(tables(480, 0)).toEqual(['Fox', '480 coins', 'Enough today']); expect(tables(480, 180, false)).toEqual(['Fox', '480 coins', 'Are you 18?']);
+    expect((['closed', 'sign', 'asking', 'away'] as const).map((s) => tellAccount(s, 'Fox', key)[0].big)).toEqual(['', 'No name yet', '...', 'One moment']);
+  });
 });
 
 describe('the dartboard', () => {

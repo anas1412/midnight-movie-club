@@ -10,7 +10,8 @@ import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
-import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom } from '../world/games';
+import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER } from '../world/games';
+import { DESK } from '../world/props/cashier';
 import { WHEEL } from '../world/props/wheel-table';
 import { BOOKTABLE, NOOK, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
 import { BAR } from '../world/props/bar';
@@ -20,6 +21,7 @@ import { Blackjack } from './blackjack';
 import { BLACKJACK, BOOKS, DARTS_RULES, ROULETTE } from './books';
 import type { Table } from './cards';
 import { Darts, LINE } from './darts';
+import { Desk } from './desk';
 import { DRINKS, SIPS } from './drinks';
 import { Giving, NEAR } from './giving';
 import { Grand } from './grand';
@@ -102,6 +104,7 @@ export class Pastimes {
   private jack: Blackjack;
   private roulette: Roulette;
   private darts: Darts;
+  private desk: Desk;
   private games: readonly Game[];
   private on: Game | null = null;
   private kept = true;
@@ -130,10 +133,11 @@ export class Pastimes {
     this.jack = new Blackjack(gaming, () => this.keeper);
     this.roulette = new Roulette(gaming, () => this.keeper);
     this.darts = new Darts(gaming, () => this.keeper);
-    this.games = [this.jack, this.roulette, this.darts];
+    this.desk = new Desk(gaming);
+    this.games = [this.jack, this.roulette, this.darts, this.desk];
     this.laid = new Laid(h.mats);
     this.laid.group.position.set(COCKTAIL.x, UP + COCKTAIL.h + 0.001, COCKTAIL.z); this.laid.group.userData.dynamic = true;
-    h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.laid.group, this.reader.group);
+    h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.desk.view.group, this.laid.group, this.reader.group);
     this.keys = new Grand(h.mats);
     this.keys.group.position.set(PIANO.x, 0, GROUND_FLOOR.z0);
     h.scene.add(this.keys.group);
@@ -215,6 +219,7 @@ export class Pastimes {
       : p === 'cart' ? { text: 'Popcorn and sweets', at: this.spot.set(POPCORN.x, this.h.me().floor + 1.24, POPCORN.z - 0.56) }
       : p === 'wheel' ? { text: 'Bet standing up', at: this.spot.set(clamp(this.h.me().x, WHEEL.x - 1, WHEEL.x + 0.4), WHEEL.top + 0.2, WHEEL.z - 0.3) }
       : p === 'darts' ? { text: 'Play darts', at: this.spot.set(LINE.x, 1.05, LINE.z + 0.35) }
+      : p === 'desk' ? { text: 'See your account', at: this.spot.set(CASHIER.x + DESK.d, DESK.top + 0.2, CASHIER.z) }
       : p === 'dartrules' ? { text: 'Read how to play', at: this.spot.set(DARTS_BOOK.x, DARTS_BOOK.y + 0.12, DARTS_BOOK.z - 0.05) }
       : p === 'wheelrules' ? { text: 'Read how to play', at: this.spot.set(WHEEL_BOOK.x, WHEEL_BOOK.y + 0.14, WHEEL_BOOK.z) }
       : p === 'rules' ? { text: 'Read how to play', at: this.spot.set(BOOKLET.x, BOOKLET.y + 0.14, BOOKLET.z) }
@@ -223,7 +228,7 @@ export class Pastimes {
 
   private beside(out: number): Vector3 { const { x, z } = this.along(this.counter, out); return this.spot.set(x, this.h.me().floor + 1.24, z); }
 
-  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | null {
+  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'desk' | null {
     const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs(), bar = up ? COUNTERS.above : COUNTERS.below;
     if (this.busy || p.seat || !(up || downstairs())) return null;
     const counter = { is: 'bar' as const, ...this.along(bar, 0.4), reach: bar.reach };
@@ -239,6 +244,7 @@ export class Pastimes {
       { is: 'rules' as const, x: BOOKLET.x, z: BOOKLET.z, reach: 0.85 },
       { is: 'dartrules' as const, x: DARTS_BOOK.x, z: DARTS_BOOK.z, reach: 0.95 },
       ...(this.darts.free ? [{ is: 'darts' as const, x: LINE.x, z: clamp(p.z, LINE.z - 0.3, LINE.z + 1.2), reach: 0.9 }] : []),
+      { is: 'desk' as const, x: CASHIER.x + DESK.d, z: clamp(p.z, CASHIER.z - 0.4, CASHIER.z + 0.4), reach: 0.85 },
       { is: 'wheelrules' as const, x: WHEEL_BOOK.x, z: WHEEL_BOOK.z, reach: 0.85 },
       ...(p.z < WHEEL.z && Math.hypot(p.x - WHEEL.x, p.z - WHEEL.z) < BESIDE_WHEEL && this.roulette.full && this.roulette.freeStand() ? [{ is: 'wheel' as const, x: clamp(p.x, WHEEL.x - 1.1, WHEEL.x + 0.7), z: WHEEL.z - 0.5, reach: 1.4 }] : []),
     ]).filter((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.reach);
@@ -294,6 +300,7 @@ export class Pastimes {
       if (at === 'tray' && this.dish()) { this.lay(); return true; }
       if (at === 'rules' || at === 'wheelrules' || at === 'dartrules') { p.hold = { what: 'book', which: at === 'rules' ? BLACKJACK : at === 'dartrules' ? DARTS_RULES : ROULETTE }; this.read(); return true; }
       if (at === 'darts') { this.darts.stand(); return true; }
+      if (at === 'desk') { this.desk.stand(); return true; }
       if (at === 'wheel') { this.roulette.stand(); return true; }
       this.begin(at === 'tray' ? at : at === 'bar' ? 'order' : at === 'coffee' || at === 'cart' ? at : 'shelf');
       return true;

@@ -11,7 +11,8 @@ import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/w
 import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, DOOR, GAMES, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
 import { COUNTER, FORM, KEEPER, SHOP } from '../src/world/shop';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
-import { BOOKLET, CASHIER, STOOLS, TANK } from '../src/world/games';
+import { BEFORE_DESK } from '../src/play/desk';
+import { BOOKLET, STOOLS, TANK } from '../src/world/games';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { chairAt } from '../src/world/props/jack-table';
 import { DARTS } from '../src/world/props/dartboard';
@@ -62,7 +63,7 @@ describe.each(guests)('the %s', (_name, r) => {
       ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the board of public rooms', board.stand.x, board.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
       ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the panel under the stairs', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
-      ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', CASHIER.x + 1, CASHIER.z, 0.1], ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
+      ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', BEFORE_DESK.x, BEFORE_DESK.z, 0.1], ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
     for (const s of below.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
   });
