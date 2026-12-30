@@ -8,7 +8,7 @@ vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fak
 const { default: server, Broker } = await import('../server/worker.js');
 
 const HOME = 'https://club.test', ROOM = 'midnight-movie-club-ABC234';
-interface BrokerLike { fetch(r: Request): Promise<unknown>; webSocketMessage(ws: FakeSocket, data: unknown): Promise<void>; webSocketClose(ws: FakeSocket, code: number, why: string): Promise<void>; alarm(): Promise<void> }
+interface BrokerLike { isPublic(code: string): boolean; fetch(r: Request): Promise<unknown>; webSocketMessage(ws: FakeSocket, data: unknown): Promise<void>; webSocketClose(ws: FakeSocket, code: number, why: string): Promise<void>; alarm(): Promise<void> }
 let ctx: FakeSockets, broker: BrokerLike, env: Record<string, unknown>, pairs: FakeSocket[], said: string[];
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2027, 0, 10), toFake: ['Date'] });
@@ -40,6 +40,17 @@ describe('the broker as it goes live', () => {
     env.ALLOWED_ORIGINS = JSON.parse(live).vars.ALLOWED_ORIGINS;
     for (const origin of ['https://www.midnightmovie.club', 'https://midnightmovie.club', 'https://midnight-movie-club.vercel.app']) expect((await call('GET', '/health', { Origin: origin })).status, origin).toBe(200);
     expect((await call('GET', '/health', { Origin: 'https://evil.test' })).status).toBe(403);
+  });
+});
+
+describe('whether a room is public, which the coins ask', () => {
+  it('is so from when its host says it until they take it back, and never for a room nobody holds', async () => {
+    await join(ROOM); expect(broker.isPublic('ABC234')).toBe(false);
+    await notice(); expect(broker.isPublic('ABC234')).toBe(true); expect(broker.isPublic('ZZZ999')).toBe(false);
+    await notice({ open: false }); expect(broker.isPublic('ABC234')).toBe(false);
+  });
+  it('ends when the host is gone', async () => {
+    const host = await join(ROOM); await notice(); host.close(1000, 'left'); expect(broker.isPublic('ABC234')).toBe(false);
   });
 });
 

@@ -48,6 +48,7 @@ import { HouseSounds } from './world/sounds';
 import { beatAt, DANCES, type DanceName } from './characters/dances';
 import { hearHold, Pastimes, tellHold } from './play/pastimes';
 import { Comings } from './net/comings';
+import { Purse } from './net/purse';
 import { countVisit, type Doing } from './net/visits';
 import { EMOTES, saysOf, type Emote } from './characters/emotes';
 import { Voice, type Mic } from './net/voice';
@@ -915,7 +916,8 @@ const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
 });
-account.onChange = (standing) => { hud.arrival.setStanding(standing, settings.nick); void closet.opens(standing.user); };
+const purse = new Purse((coins, gained) => hud.setCoins(coins, gained));
+account.onChange = (standing) => { hud.arrival.setStanding(standing, settings.nick); void closet.opens(standing.user); void purse.opens(standing.user); };
 void account.look();
 
 let layoutKnown = false;
@@ -1732,6 +1734,7 @@ countVisit(() => {
   };
   return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
 });
+setInterval(() => void purse.glance(session.online && session.me >= 0 && session.isPublic ? session.code : ''), 5000);
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
 const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();

@@ -90,6 +90,20 @@ Without them, or when the database does not answer, clothes stay in the browser 
 - To make the wardrobe forget someone: `npx wrangler d1 execute midnight-movie-club-wardrobe -c wardrobe.jsonc --remote --command "DELETE FROM people WHERE id = (SELECT person FROM doors WHERE door = 'google:123')"`.
 - To go back to an earlier moment of the last 7 days: `npx wrangler d1 time-travel restore midnight-movie-club-wardrobe -c wardrobe.jsonc --timestamp=...`.
 
+## Coins
+
+Whoever is signed in earns a coin for each minute in a public room, up to 180 a day (days begin at midnight UTC), alone or not, and sees them in the top right corner. Private rooms earn nothing. There is nothing to spend them on yet, and they cannot be bought.
+
+The page tells `api/coins.mjs` every two minutes which public room it is in. That asks a Cloudflare Worker of its own, `server/coins.js`, which asks the broker whether the room is really on the list, counts the time by its own clock, and keeps the coins in a D1 database. One person earns once, however many pages they have open. The server knows that the room is public, not that the player is truly in it. It is set up once, from `server/`:
+
+1. `npm run deploy`: the broker has to know the question first.
+2. `npx wrangler d1 create midnight-movie-club-coins`, and put the id it prints in `coins.jsonc`.
+3. `npm run coins:tables`, then `npm run coins:deploy`.
+4. `npx wrangler secret put COINS_SECRET -c coins.jsonc`, a long random string.
+5. On Vercel, put the same string in `COINS_SECRET` and the address from step 3 in `COINS_SERVER`, and redeploy.
+
+Until then the page shows no coins. To make it forget someone: `npx wrangler d1 execute midnight-movie-club-coins -c coins.jsonc --remote --command "DELETE FROM purses WHERE door = 'google:123'"`.
+
 ## Feedback
 
 The Esc menu has "Send feedback": words, up to three pictures, and an email address if the player wants an answer. The page makes the pictures small enough to send, which also takes out where and when a photo was taken. [`api/feedback.mjs`](api/feedback.mjs) sends it all as one email through [Resend](https://resend.com), and keeps nothing itself. Answering that email answers the player, if they left an address.

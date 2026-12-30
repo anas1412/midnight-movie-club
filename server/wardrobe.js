@@ -1,9 +1,4 @@
-const digest = async (text) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-
-async function opens(env, request) {
-  const key = env.WARDROBE_SECRET ?? '', [right, given] = await Promise.all([digest(`Bearer ${key}`), digest(request.headers.get('Authorization') ?? '')]);
-  return key.length >= 16 && right.every((n, i) => n === given[i]);
-}
+import { opens } from './key.js';
 
 async function open(db, { who }) {
   const { results } = await db.prepare('SELECT people.guest AS last, people.name, looks.guest, looks.worn FROM doors JOIN people ON people.id = doors.person LEFT JOIN looks ON looks.person = people.id WHERE doors.door = ?').bind(who).all();
@@ -24,7 +19,7 @@ async function keep(db, { who, guest, looks, name }) {
 
 export default {
   async fetch(request, env) {
-    if (!(await opens(env, request))) return new Response('Wrong key', { status: 401 });
+    if (!(await opens(env.WARDROBE_SECRET, request))) return new Response('Wrong key', { status: 401 });
     const work = { '/open': open, '/keep': keep }[new URL(request.url).pathname];
     if (!work || request.method !== 'POST') return new Response('Not found', { status: 404 });
     return Response.json(await work(env.WARDROBE, await request.json()));

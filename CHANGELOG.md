@@ -11,6 +11,8 @@ Everyone in a room has to refresh the page after this update.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 
+- Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner. There is nothing to spend them on yet.
+
 ### Changed
 - The house is arranged by feng shui. In the cinema the two rear sofas have swung out into a horseshoe, so all eight seats see who comes up the stairs and still have the picture before them. By the fire, the green armchair has its back to the wall and the room in front of it.
 - A broad rug lies in the hall under the lantern in place of the narrow runner, palms stand under the stairs, by the fire and by the cinema window, and the sofa cushions are midnight blue.

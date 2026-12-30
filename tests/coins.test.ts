@@ -1,0 +1,113 @@
+import tables from '../server/coins.sql?raw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import handler from '../api/coins.mjs';
+import { seal, USER_COOKIE } from '../api/_user.mjs';
+import { EVERY, Purse } from '../src/net/purse';
+import { FakeD1, only } from './fake-worker';
+// @ts-expect-error
+import server from '../server/coins.js';
+
+const HOST = 'www.midnightmovie.club', SECRET = 'a long secret', KEY = 'a key nobody can guess', MINUTE = 60_000, ROOM = 'ABC234';
+const EDNA = { id: 'google:42', name: 'Edna' }, BOB = { id: 'discord:7', name: 'Bob' };
+let d1: FakeD1, env: Record<string, unknown>, cookie: string, open: Set<string>, calls: string[], from = 0;
+
+interface Asked { method?: string; body?: unknown; headers?: Record<string, string> }
+async function site({ method = 'GET', body, headers = {} }: Asked = {}): Promise<{ code: number; data: Record<string, unknown> }> {
+  const out = { code: 0, data: {} as Record<string, unknown> };
+  const res = { setHeader: () => {}, status: (n: number) => { out.code = n; return res; }, json: (d: Record<string, unknown>) => { out.data = d; } };
+  await handler({ method, body, headers: { host: HOST, origin: `https://${HOST}`, cookie, 'x-forwarded-for': `9.9.${from >> 8}.${from++ & 255}`, ...headers } }, res);
+  return out;
+}
+const signIn = (user: typeof EDNA | null): void => { cookie = user ? `${USER_COOKIE}=${seal(user, SECRET)}` : ''; };
+const worker = (path: string, body: unknown = {}, key = KEY, method = 'POST'): Promise<Response> => server.fetch(new Request(`https://coins.test${path}`, { method, headers: { Authorization: `Bearer ${key}` }, ...(method === 'POST' && { body: JSON.stringify(body) }) }), env);
+const stay = async (ms = 0, who = EDNA.id, room = ROOM): Promise<number> => { vi.setSystemTime(Date.now() + ms); return ((await (await worker('/stay', { who, room })).json()) as { coins: number }).coins; };
+const evening = async (minutes: number): Promise<number> => { let coins = 0; for (let m = 0; m < minutes; m += 2) coins = await stay(2 * MINUTE); return coins; };
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.UTC(2027, 0, 10, 12), toFake: ['Date'] });
+  open = new Set([ROOM]); calls = [];
+  d1 = new FakeD1(tables); env = { COINS: d1, COINS_SECRET: KEY, BROKER: only({ isPublic: async (code: string) => open.has(code) }) };
+  vi.stubEnv('SIGN_IN_SECRET', SECRET); vi.stubEnv('COINS_SERVER', 'https://coins.test'); vi.stubEnv('COINS_SECRET', KEY);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal('fetch', async (url: string | URL, init: { method?: string; body?: string; headers?: Record<string, string> }) => {
+    if (url !== '/api/coins') { try { return await server.fetch(new Request(url, { method: init.method, headers: init.headers, body: init.body }), env); } catch { return new Response('', { status: 500 }); } }
+    calls.push(init.method ?? 'GET');
+    const { code, data } = await site({ method: init.method, body: init.body });
+    return { ok: code === 200, status: code, json: async () => data };
+  });
+  signIn(EDNA);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+describe('staying in a public room', () => {
+  it('earns a coin for each minute, and none for walking in', async () => {
+    expect(await stay()).toBe(0); expect(await stay(2 * MINUTE)).toBe(2); expect(await stay(2 * MINUTE)).toBe(4);
+  });
+  it('loses no part of a minute between two messages', async () => {
+    await stay(); expect(await stay(90_000)).toBe(1); expect(await stay(90_000)).toBe(3);
+  });
+  it('earns nothing in a private room, or in one that is not there', async () => {
+    open.clear(); await stay(); expect(await stay(2 * MINUTE)).toBe(0);
+  });
+  it('pays for no time away', async () => {
+    await stay(); expect(await stay(4 * MINUTE + 1)).toBe(0); expect(await stay(2 * MINUTE)).toBe(2);
+  });
+  it('earns once, however many pages are open', async () => {
+    await stay(); await stay(MINUTE); await stay(); expect(await stay()).toBe(1);
+  });
+  it('stops at 180 a day, and begins again at midnight', async () => {
+    await stay(); expect(await evening(178)).toBe(178); expect(await evening(20)).toBe(180);
+    vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); await stay(); expect(await stay(2 * MINUTE)).toBe(182);
+  });
+  it('keeps the coins of two people apart', async () => {
+    await stay(); await stay(0, BOB.id); await stay(2 * MINUTE); expect(await stay(MINUTE, BOB.id)).toBe(3);
+    expect(await (await worker('/look', { who: EDNA.id })).json()).toEqual({ coins: 2 });
+  });
+});
+
+describe('the coins on the screen', () => {
+  let shown: [number | null, number][], clock: number, purse: Purse;
+  beforeEach(() => { shown = []; clock = 0; purse = new Purse((coins, gained) => { shown.push([coins, gained]); }, () => clock); });
+  const wait = async (ms: number, room = ROOM): Promise<void> => { for (let gone = 0; gone < ms; gone += 5000) { clock += 5000; vi.setSystemTime(Date.now() + 5000); await purse.glance(room); } };
+
+  it('are there on signing in, and go up while staying, with what was gained', async () => {
+    await purse.opens(EDNA); expect(shown).toEqual([[null, 0], [0, 0]]);
+    await purse.glance(ROOM); await wait(EVERY); expect(shown.at(-1)).toEqual([2, 2]);
+    const again = new Purse((coins, gained) => { shown.push([coins, gained]); }, () => clock);
+    await again.opens(EDNA); expect(shown.at(-1)).toEqual([2, 0]);
+  });
+  it('are asked about only every two minutes, and not at all outside a public room', async () => {
+    await purse.opens(EDNA); await wait(EVERY, ''); expect(calls).toEqual(['GET']);
+    await purse.glance(ROOM); await wait(EVERY - 5000); expect(calls).toEqual(['GET', 'POST']); await wait(5000); expect(calls).toHaveLength(3);
+  });
+  it('are not shown to whoever has not signed in, or while the server is away', async () => {
+    await purse.opens(EDNA); await purse.opens(null); expect(purse.coins).toBeNull(); calls = []; await wait(EVERY); expect(calls).toEqual([]);
+    d1.broken = true; await purse.opens(EDNA); expect(purse.coins).toBeNull();
+  });
+  it('stay as they were when the server goes away for a moment', async () => {
+    await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); d1.broken = true; await wait(EVERY); expect(purse.coins).toBe(2);
+  });
+  it('are never those of the one before', async () => {
+    await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); signIn(BOB); await purse.opens(BOB); expect(shown.slice(-2)).toEqual([[null, 0], [0, 0]]);
+  });
+});
+
+describe('the door of the coins', () => {
+  const good = { who: EDNA.id, room: ROOM };
+  it('is closed to other sites, to whoever has not signed in and to what makes no sense', async () => {
+    expect((await site({ method: 'POST', body: JSON.stringify(good) })).code).toBe(200);
+    for (const origin of ['https://evil.test', '']) expect((await site({ method: 'POST', body: good, headers: { origin } })).code).toBe(403);
+    for (const body of [null, '{broken', {}, { ...good, room: 'abc' }, { ...good, room: 7 }]) expect((await site({ method: 'POST', body })).code, JSON.stringify(body)).toBe(400);
+    expect((await site({ method: 'POST', body: { ...good, who: BOB.id } })).code).toBe(409); expect((await site({ method: 'DELETE' })).code).toBe(405);
+    signIn(null); expect((await site()).code).toBe(401); expect((await site({ method: 'POST', body: good })).code).toBe(401);
+  });
+  it('says so when it is not set up, or does not answer', async () => {
+    d1.broken = true; expect((await site()).code).toBe(502);
+    vi.stubEnv('COINS_SERVER', ''); expect((await site()).code).toBe(503);
+  });
+  it('opens the database to the site alone', async () => {
+    for (const key of ['', 'wrong', `${KEY}x`]) expect((await worker('/look', { who: EDNA.id }, key)).status).toBe(401);
+    expect((await worker('/look', {}, KEY, 'GET')).status).toBe(404); expect((await worker('/nothing')).status).toBe(404);
+    for (const key of [undefined, 'short']) { env.COINS_SECRET = key; expect((await worker('/look', { who: EDNA.id }, key ?? '')).status).toBe(401); }
+  });
+});

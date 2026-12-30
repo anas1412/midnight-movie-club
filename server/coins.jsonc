@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "midnight-movie-club-coins",
+  "main": "coins.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [{ "binding": "COINS", "database_name": "midnight-movie-club-coins", "database_id": "put-the-id-here" }],
+  "durable_objects": { "bindings": [{ "name": "BROKER", "class_name": "Broker", "script_name": "midnight-movie-club-signal" }] },
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false } }
+}

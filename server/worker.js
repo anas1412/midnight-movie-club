@@ -119,6 +119,10 @@ export class Broker extends DurableObject {
     return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => ws.deserializeAttachment()).filter((a) => a?.room);
   }
 
+  isPublic(code) {
+    return Boolean(this.holder(ROOM + code)?.deserializeAttachment()?.room);
+  }
+
   inOrder() {
     const now = Date.now();
     if (!this.order || now - this.order.at >= FRESH) {
