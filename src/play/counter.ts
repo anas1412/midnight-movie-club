@@ -45,7 +45,7 @@ export class Counter {
 
   enter(): void {
     if (this.open) return;
-    this.open = true; this.on = false; this.visit++;
+    this.open = true; this.visit++;
     this.say(this.met ? LINES.again : LINES.first);
     this.met = true;
   }
