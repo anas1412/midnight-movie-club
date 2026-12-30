@@ -1,4 +1,4 @@
-import { Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3, type Group } from 'three';
+import { Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CAST } from '../src/characters/cast';
 import { HATS } from '../src/characters/cast/millinery';
@@ -30,6 +30,33 @@ describe.each(names.map((name, i) => [name, i] as const))('what the %s wears, on
         }
       }
       if (spec.wear.jacket) expect(seen, `suit ${suit}`).toBeGreaterThan(20);
+    }
+  });
+
+  it('lights the cloth under a raised arm from the side that shows', () => {
+    for (const suit of suits) {
+      const spec = dressed(i, [0, suit, 0, 0, 0]), rig = new Rig(spec.bones), { meshes } = dressUp(measure(spec, rig), spec.wear, 0.02), arm = rig.indexOf('armL'), pit = rig.rest('armL'), v = new Vector3();
+      rig.bone('armL').rotation.set(0, 0, 0.45);
+      rig.root.updateMatrixWorld(true);
+      const move = rig.skeleton.bones.map((o, k) => new Matrix4().multiplyMatrices(o.matrixWorld, rig.skeleton.boneInverses[k]));
+      let all = 0, wrong = 0;
+      for (const { geometry: g } of meshes) {
+        const at = g.getAttribute('position'), way = g.getAttribute('normal'), bones = g.getAttribute('skinIndex'), pulls = g.getAttribute('skinWeight'), index = g.index!, four = [0, 1, 2, 3];
+        const posed = Array.from({ length: at.count }, (_, n) => {
+          const p = new Vector3(), out = new Vector3();
+          for (const k of four) { const m = move[bones.getComponent(n, k)], w = pulls.getComponent(n, k); p.addScaledVector(v.fromBufferAttribute(at, n).applyMatrix4(m), w); out.addScaledVector(v.fromBufferAttribute(way, n).transformDirection(m), w); }
+          return { p, out: out.normalize(), held: four.reduce((sum, k) => sum + (bones.getComponent(n, k) === arm ? pulls.getComponent(n, k) : 0), 0) };
+        });
+        for (let t = 0; t < index.count; t += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => posed[index.getX(t + k)]);
+          if (Math.max(a.held, b.held, c.held) < 0.1 || a.p.distanceTo(pit) > 0.16 || a.p.y > pit.y) continue;
+          const face = b.p.clone().sub(a.p).cross(v.copy(c.p).sub(a.p)), size = face.length();
+          all += size;
+          if (face.dot(a.out.clone().add(b.out).add(c.out)) < 0) wrong += size;
+        }
+      }
+      expect(all, `suit ${suit}`).toBeGreaterThan(0);
+      expect(wrong / all, `suit ${suit}`).toBeLessThan(0.12);
     }
   });
 
