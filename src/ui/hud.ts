@@ -191,7 +191,6 @@ export class Hud {
     this.purseGain = el('span', 'purse-gain', held);
     held.append(icon('coins'));
     this.purseCount = el('span', 'purse-count', held);
-    el('div', 'purse-how', this.purse).textContent = 'A coin a minute in a public room';
     this.readout = el('pre', 'readout', this.root);
     this.toast = el('div', 'toast', this.root);
     this.toast.setAttribute('role', 'status');

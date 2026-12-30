@@ -41,8 +41,6 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .purse .icon { color: var(--lamp); }
 .purse-count { font-size: 1.15em; font-variant-numeric: tabular-nums; }
 .purse-gain { color: var(--lamp); opacity: 0; }
-.purse-how { display: none; font-size: .85em; font-weight: 500; }
-.hud[data-state='paused'] .purse-how { display: block; }
 .hints { flex: 0 0 100%; order: -2; display: flex; justify-content: center; margin-bottom: .7em; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }
 .hints .key { margin-right: -.25em; }
