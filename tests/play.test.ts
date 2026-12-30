@@ -339,7 +339,7 @@ describe('the view of it', () => {
   it('is their own eyes for a book and the cards, close up at the counters, and otherwise left alone', () => {
     expect(h.p.shot(from, at)).toBe(false); toBar(); h.act('interact'); expect(h.p.shot(from, at)).toBe(true); expect(from.distanceTo(at)).toBeLessThan(1.5); expect(from.z).toBeGreaterThan(GROUND_FLOOR.z0); expect(from.z).toBeLessThan(h.me.z); expect(at.y).toBeGreaterThan(0.9); h.act('back');
     h.up = true; for (const [spot, text] of [[COFFEE_BAR, 'coffee'], [POPCORN, 'cart']] as const) { h.me.x = spot.x; h.me.z = spot.z - 0.6; h.me.floor = 4; h.act('interact'); expect(h.p.shot(from, at), text).toBe(true); expect(from.y).toBeGreaterThan(5); expect(from.y).toBeLessThan(6.2); expect(at.y).toBeLessThan(from.y); expect(from.distanceTo(at)).toBeLessThan(2.5); expect(h.p.facing).toBe(0); h.act('back'); } h.me.floor = 0;
-    for (const s of chairs) { h.me.seat = s; h.go(0.05); expect(h.p.shot(from, at)).toBe(true); expect(Math.hypot(from.x - s.x, from.z - s.z)).toBeLessThan(0.2); expect(Math.hypot(at.x - JACK.x, at.z - JACK.z)).toBeLessThan(0.7); expect(from.y).toBeGreaterThan(at.y); }
+    h.up = false; for (const s of chairs) { h.me.seat = s; h.go(0.05); expect(h.p.shot(from, at)).toBe(true); expect(Math.hypot(from.x - s.x, from.z - s.z)).toBeLessThan(0.2); expect(Math.hypot(at.x - JACK.x, at.z - JACK.z)).toBeLessThan(0.7); expect(from.y).toBeGreaterThan(at.y); }
     h.me.seat = null; h.go(0.05); h.me.hold = { what: 'book', which: 0 }; h.me.yaw = 0; h.act('use'); h.p.shot(from, at); expect(at.z).toBeCloseTo(from.z + 1); expect(at.x).toBeCloseTo(from.x);
   });
 });
