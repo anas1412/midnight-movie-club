@@ -141,7 +141,6 @@ export class ChessView {
     });
     this.write(line, []);
   }
-  mint(_on: boolean): void {}
   bet(ins: readonly number[], won: number | null): void {
     const all = `${ins.join()}:${won}`;
     if (all === this.bets) return;

@@ -6,30 +6,30 @@ import { MACHINE } from '../world/props/bandit';
 import type { Engraving, Saying } from '../world/props/signs';
 import { BANDIT } from '../world/games';
 import { BanditView } from './banditview';
-import { CoinTable, counting, switches, tellTrouble } from './cointable';
+import { CoinTable, counting, tellTrouble } from './cointable';
 import type { Game, GameHouse } from './game';
-import { amount, type Pays } from './pays';
+import { amount } from './pays';
 import { Bandit, emptySlots, isSlots, mayPull, PULLS, STAKES, type Pulls, type Slots } from './reels';
 
 export const AT_BANDIT = { x: BANDIT.x - MACHINE.stand - 0.42, z: BANDIT.z + 0.03 };
 export const BESIDE_BANDIT = 1.1;
 const WIDE = Math.tan((52 * Math.PI) / 360), SEEN = 0.335;
-const KNOCK = 1.5, LATE = 6;
+const KNOCK = 1.5;
 const NAMES = ['Three moons', 'Three bars', 'Three bells', 'Three plums', 'Three oranges', 'Two cherries', 'A cherry'];
 
-export function tellPull(m: Slots, stake: number, prize: number | null, pays: Pays, more = ''): Saying {
-  const [s] = m.sides, kind = pays === 'coins' ? 'coins' : 'chips';
+export function tellPull(m: Slots, stake: number, prize: number | null): Saying {
+  const [s] = m.sides;
   if (!s) return { head: 'One moment', lines: ['The machine is being opened'] };
-  const has = `You have ${s.chips.toLocaleString('en')} ${kind}${pays === 'coins' ? ' to bet' : ''}`;
-  if (prize !== null && s.bet !== null) return s.back ? { head: `${NAMES[prize]}: ${s.back.toLocaleString('en')} ${kind}`, lines: [has] } : { head: 'Nothing this time', lines: [has] };
+  const has = `You have ${s.chips.toLocaleString('en')} coins to bet`;
+  if (prize !== null && s.bet !== null) return s.back ? { head: `${NAMES[prize]}: ${amount(s.back)}`, lines: [has] } : { head: 'Nothing this time', lines: [has] };
   if (s.chips < stake) return { head: 'Not enough for that', lines: [has, 'A smaller bet will do'] };
-  return { head: `${stake} ${kind} a pull`, lines: [has, more || 'Every stop is as likely as the next'] };
+  return { head: `${stake} coins a pull`, lines: [has, 'Every stop is as likely as the next'] };
 }
-export function pullPlates(m: Slots, who: number, at: number, busy: boolean, turn: string, key: (a: Action) => string): (Engraving | null)[] {
+export function pullPlates(m: Slots, who: number, at: number, busy: boolean, key: (a: Action) => string): (Engraving | null)[] {
   return [
     { keys: [key('interact')], says: 'Pull the lever', lit: !busy && mayPull(m, who, 'pull', at) },
     { keys: [key('left'), key('right')], says: `Bet ${STAKES[at]}`, lit: !busy },
-    turn ? { keys: [key('subtitles')], says: turn, lit: !busy } : null,
+    null,
     { keys: [key('jump')], says: 'Leave', lit: true },
   ];
 }
@@ -42,7 +42,6 @@ export class SlotMachine implements Game {
   private base: Slots = emptySlots();
   private machine: Slots = emptySlots();
   private coins: CoinTable<Slots>;
-  private paid: Pays = 'chips';
   private standing = false;
   private there = false;
   private knock = 0;
@@ -54,7 +53,7 @@ export class SlotMachine implements Game {
 
   constructor(private h: GameHouse, private keeping: () => boolean) {
     this.view = new BanditView(h.mats, BANDIT, this.base.stops);
-    this.coins = new CoinTable({ game: 'slots', bank: h.bank, is: isSlots, runs: () => false, show: () => this.refresh(), turn: (what) => { if (what !== 'stir' || (h.session.online && h.players.some((p) => p !== h.me() && p.present))) this.ask(what); } });
+    this.coins = new CoinTable({ game: 'slots', bank: h.bank, is: isSlots, show: () => this.refresh(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.ask('stir'); } });
     const at = { x: BANDIT.x - 0.3, y: MACHINE.base + 0.3, z: BANDIT.z };
     this.view.onLatch = () => h.sounds.noise('latch', at, 0.5);
     this.view.onTurn = () => h.sounds.noise('reels', at, 0.35);
@@ -82,22 +81,20 @@ export class SlotMachine implements Game {
   arrived(i: number): void { if (this.base.pull || this.base.sides[0]) this.h.session.showSlots(this.base, i); }
 
   private ask(what: Pulls, spot = 0): void {
-    if (this.coins.on && what === 'pull') { void this.coins.ask(what, this.who, spot); return; }
+    if (what === 'pull') { void this.coins.ask(what, this.who, spot); return; }
     if (this.keeping()) { if (this.bandit.ask(this.who, what, spot)) this.tell(); } else this.h.session.askPull(PULLS.indexOf(what), spot);
   }
-  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
+  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && PULLS[what] !== 'pull' && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
 
   act(action: Action): boolean {
     if (action === 'jump' || action === 'back') { this.leave(); return true; }
-    if (action === 'subtitles') { if (this.mayTurn) { this.prize = null; this.ask('coins'); } return true; }
     if (action === 'left' || action === 'right') { if (!this.view.busy) { this.bet = (this.bet + (action === 'left' ? STAKES.length - 1 : 1)) % STAKES.length; this.prize = null; this.view.lists(STAKES[this.bet]); this.say(); } return true; }
     if (action !== 'interact') return false;
-    if (this.coins.on && this.coins.trouble(this.who) === 'age') void this.coins.ask('grown', this.who); else this.pull();
+    if (this.coins.trouble(this.who) === 'age') void this.coins.ask('grown', this.who); else this.pull();
     return true;
   }
-  private get mayTurn(): boolean { return this.mine && this.coins.on && !this.view.busy && !this.coins.waits; }
   private pull(): void {
-    if (this.view.busy || this.coins.waits || this.h.me().underWay || !this.mine || (this.coins.on && this.coins.mine < 0)) return;
+    if (this.view.busy || this.coins.waits || this.h.me().underWay || !this.mine || this.coins.mine < 0) return;
     if (!mayPull(this.machine, this.who, 'pull', this.bet)) { this.prize = null; this.say(); return; }
     this.prize = null; this.late = 0; this.view.start(); this.say();
     this.ask('pull', this.bet);
@@ -105,7 +102,7 @@ export class SlotMachine implements Game {
   point(ray: Ray, pressed: boolean): boolean {
     const on = this.view.pick(ray.origin, ray.direction);
     if (on === null) return false;
-    if (pressed) this.act(on === 'lever' ? 'interact' : (['interact', 'right', 'subtitles', 'jump'] as const)[on]);
+    if (pressed) this.act(on === 'lever' ? 'interact' : (['interact', 'right', 'right', 'jump'] as const)[on]);
     return true;
   }
   private get back(): number { return Math.min(0.95, BANDIT.x - MACHINE.d - AT_BANDIT.x - this.h.me().character.brow - 0.03); }
@@ -118,29 +115,28 @@ export class SlotMachine implements Game {
   private tell(): void { this.hear(structuredClone(this.bandit.state)); this.h.session.showSlots(this.base); }
   hear(m: Slots): void {
     this.base = m;
-    this.coins.hint(m.pays, m.look);
+    this.coins.hint(m.look);
     this.refresh();
   }
   private refresh(): void {
-    if (this.paid !== this.coins.pays) { this.paid = this.coins.pays; this.view.forget(); this.prize = null; this.machine = emptySlots(); }
-    this.machine = this.coins.on ? this.coins.state ?? { ...emptySlots(), stops: this.machine.stops } : this.base;
-    if (!this.coins.on || this.coins.state) this.view.show(this.machine, this.paid === 'coins');
+    this.machine = this.coins.state ?? { ...emptySlots(), stops: this.machine.stops };
+    if (this.coins.state) this.view.show(this.machine, true);
     this.say();
   }
   private say(): void {
     if (!this.there) return;
-    const { key } = this.h, { who } = this, { on, pays } = this.coins, trouble = this.coins.trouble(who), { busy } = this.view, plates = (m: Slots): (Engraving | null)[] => pullPlates(m, who, this.bet, busy, this.mine && on ? `Play for ${pays === 'coins' ? 'chips' : 'coins'}` : '', key);
-    if (busy) return this.view.say({ head: `${amount(STAKES[this.bet], pays)} in`, lines: ['The reels decide'] }, plates(this.machine));
-    if (trouble && this.prize === null) { const [, bet, turn, away] = plates(this.machine); return this.view.say(tellTrouble(trouble, true, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true } : null, trouble === 'enough' ? bet : null, turn, away]); }
-    if (on && this.coins.mine < 0) return this.view.say(counting(pays), plates(this.machine));
-    this.view.say(tellPull(this.machine, STAKES[this.bet], this.prize, pays, on ? '' : switches(pays, key)), plates(this.machine));
+    const { key } = this.h, { who } = this, trouble = this.coins.trouble(who), { busy } = this.view, plates = (m: Slots): (Engraving | null)[] => pullPlates(m, who, this.bet, busy, key);
+    if (busy) return this.view.say({ head: `${amount(STAKES[this.bet])} in`, lines: ['The reels decide'] }, plates(this.machine));
+    if (trouble && this.prize === null) { const [, bet, , away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true } : null, trouble === 'enough' ? bet : null, null, away]); }
+    if (this.coins.mine < 0) return this.view.say(counting, plates(this.machine));
+    this.view.say(tellPull(this.machine, STAKES[this.bet], this.prize), plates(this.machine));
   }
 
   update(dt: number, keeper: boolean): void {
     if (keeper && this.bandit.keep((who) => this.near(who))) this.tell();
     const me = this.h.me();
     if (this.there && !this.mine && !me.underWay && (this.knock -= dt) <= 0) { this.knock = KNOCK; this.ask('join'); }
-    if (this.view.stuck && !this.coins.waits && (this.late += dt) > (this.coins.on ? 0.3 : LATE)) { this.view.letGo(); this.late = 0; this.say(); }
+    if (this.view.stuck && !this.coins.waits && (this.late += dt) > 0.3) { this.view.letGo(); this.late = 0; this.say(); }
     this.coins.update(dt, this.base.sides[0] !== null && me.floor < 1 && Math.hypot(me.x - BANDIT.x, me.z - BANDIT.z) < 7, this.there && this.mine ? this.who : -1, this.view.busy);
     this.view.update(dt);
     const [s] = this.base.sides, puller = s && this.near(s.who) && !(s.who === this.who && (!this.there || me.underWay)) ? this.h.players[s.who] : null;

@@ -34,20 +34,21 @@ async function buy(env, { who, piece }) {
   return look(env, { who });
 }
 
-const table = (kind) => async (env, { who, room, game, what, at, spot }) => {
+async function table(env, { who, room, game, what, at, spot }) {
   if (!isGame(game)) return {};
-  const name = `${room || `alone:${who}`}:${game}${kind === 'chips' ? ':chips' : ''}`;
-  return env.TABLES.get(env.TABLES.idFromName(name)).play({ who, game, kind, name, what, at, spot });
-};
+  const name = `${room || `alone:${who}`}:${game}`;
+  return env.TABLES.get(env.TABLES.idFromName(name)).play({ who, game, name, what, at, spot });
+}
 
-const OLD = ["DELETE FROM tallies WHERE door >= 'chips:' AND door < 'chips;' AND day < ?1", 'DELETE FROM pairs WHERE day < ?1'];
+const OLD = 'DELETE FROM pairs WHERE day < ?1';
+const CHIPS = ['tallies', 'wagers'].map((t) => `DELETE FROM ${t} WHERE door >= 'chips:' AND door < 'chips;'`);
 
 export default {
   async fetch(request, env) {
     if (!(await opens(env.COINS_SECRET, request))) return new Response('Wrong key', { status: 401 });
-    const work = { '/look': look, '/stay': stay, '/buy': buy, '/table': table('coins'), '/chips': table('chips') }[new URL(request.url).pathname];
+    const work = { '/look': look, '/stay': stay, '/buy': buy, '/table': table }[new URL(request.url).pathname];
     if (!work || request.method !== 'POST') return new Response('Not found', { status: 404 });
     return Response.json(await work(env, await request.json()));
   },
-  async scheduled(_, env) { await env.COINS.batch(OLD.map((sql) => env.COINS.prepare(sql).bind(today() - 1))); },
+  async scheduled(_, env) { await env.COINS.batch([env.COINS.prepare(OLD).bind(today() - 1), ...CHIPS.map((sql) => env.COINS.prepare(sql).bind())]); },
 };

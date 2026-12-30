@@ -103,20 +103,13 @@ describe('blackjack for coins', () => {
   it('is watched by those who are not in it, and not played by them', async () => { saved(100); await jack('join'); const seen = await jack('look', { who: '' }); expect(seen).toMatchObject({ coins: 0, table: { mine: -1, may: 0 } }); expect(seen.table.state.sides[0]).not.toBeNull(); await jack('deal', { who: '' }); expect((await jack('look')).table.state.sides[0]!.ready).toBe(false); });
 });
 
-describe('chips', () => {
-  const chips = async <T>(what: string, more: Record<string, unknown> = {}): Promise<Answer<T>> => (await post('/chips', { who: 'guest:1', room: 'ABC234', game: 'blackjack', what, at: 0, spot: 0, ...more })).json() as Promise<Answer<T>>;
-  const deals = async (won: boolean, more = {}): Promise<number> => { cards(...(won ? [TEN, NINE, KING, SIX, TEN + HEART] : [TEN, NINE, NINE + HEART, KING, SIX])); await chips('deal', more); return (await chips(won ? 'stand' : 'hit', more)).coins; };
-  it('are a thousand for everybody, with no name and no age asked, and touch no coins', async () => {
-    saved(100, EDNA, false); expect((await chips<Table>('join')).table).toMatchObject({ mine: 0, grown: true, may: 1000, pair: false }); expect(await deals(true)).toBe(1010); expect(await deals(false)).toBe(1000); expect((await chips('look', { who: EDNA })).coins).toBe(1000); expect(await coins()).toBe(100); expect(rows('grown')).toBe(0);
-    await chips('grown'); expect(rows('grown')).toBe(0); expect([...rooms.keys()]).toEqual(['ABC234:blackjack:chips']);
+describe('the free chips there once were', () => {
+  it('are not dealt any more, and a table left over from them is put away without a coin moving', async () => {
+    expect((await post('/chips', { who: EDNA, room: 'ABC234', game: 'blackjack', what: 'join', at: 0, spot: 0 })).status).toBe(404);
+    saved(100); await jack('join'); await jack('deal'); const room = rooms.get('ABC234:blackjack')!, kept = JSON.parse(room.ctx.storage.kept.get('table')!) as object; const old = open('ABC234:blackjack:chips'); old.ctx.storage.kept.set('table', JSON.stringify({ ...kept, kind: 'chips' })); await old.it.alarm();
+    expect(old.ctx.storage.kept.size).toBe(0); expect([await coins(), rows('wagers')]).toEqual([90, 1]);
   });
-  it('are a new thousand at midnight, whatever was won or lost', async () => {
-    await chips('join'); await chips('more'); await chips('more'); for (let i = 0; i < 3; i++) await deals(false); expect((await chips('look')).coins).toBe(850); await later(DAY); expect((await chips('look')).coins).toBe(1000); net(400, 'chips:guest:1'); expect((await chips('look')).coins).toBe(1400); await later(DAY); expect((await chips('look')).coins).toBe(1000);
-  });
-  it('may all be lost, and then there are none', async () => { net(-1000, 'chips:guest:1'); const out = await chips<Table>('join'); expect([out.coins, out.table.may, out.table.state.sides[0]!.chips]).toEqual([0, 0, 0]); expect((await chips<Table>('deal')).table.state.turn).toBe(-1); });
-  it('are bet once, though there are two tables', async () => { net(-990, 'chips:guest:1'); await chips('join'); await chips('join', { room: 'XYZ789' }); cards(TEN, NINE, NINE + HEART, KING); await chips('deal'); expect((await chips<Table>('deal', { room: 'XYZ789' })).table.state.sides[0]!.cards).toEqual([]); expect(rows('wagers')).toBe(1); });
-  it('are played at a table of their own, beside the one for coins in the same room', async () => { saved(100); await jack('join'); await chips('join'); expect((await jack('look')).table.state.sides[0]!.chips).toBe(100); expect((await chips<Table>('look')).table.state.sides[0]!.chips).toBe(1000); });
-  it('of other days are swept away at night, and the coins are not', async () => { net(-50, 'chips:guest:1', 3); net(-50, EDNA, 3); net(-10, 'chips:guest:1'); await server.scheduled({}, env); expect(d1.db.prepare('SELECT door, net FROM tallies ORDER BY door').all().map((r: { door: string; net: number }) => [r.door, r.net])).toEqual([['chips:guest:1', -10], [EDNA, -50]]); });
+  it('are swept away at night, and the coins are not', async () => { net(-50, 'chips:guest:1'); net(-50, EDNA, 3); d1.db.exec(`INSERT INTO wagers VALUES ('a', 'chips:guest:1', 10), ('b', '${EDNA}', 10)`); await server.scheduled({}, env); expect(d1.db.prepare('SELECT door FROM tallies UNION ALL SELECT door FROM wagers').all().map((r: { door: string }) => r.door)).toEqual([EDNA, EDNA]); });
 });
 
 describe('roulette for coins', () => {
@@ -136,12 +129,12 @@ describe('roulette for coins', () => {
 
 describe('darts between two', () => {
   const D1 = spotOf({ x: Math.round(middleOf({ n: 1, times: 2 }).x * FINE), y: Math.round(middleOf({ n: 1, times: 2 }).y * FINE) });
-  const line = async (what: string, who = EDNA, more: Record<string, unknown> = {}, path = '/table'): Promise<Answer<Match>> => (await post(path, { who, room: 'ABC234', game: 'darts', what, at: who === EDNA ? 0 : 1, spot: 0, ...more })).json() as Promise<Answer<Match>>;
-  const both = async (path = '/table'): Promise<void> => { await line('join', EDNA, {}, path); await line('join', BOB, {}, path); };
-  const ready = async (path = '/table'): Promise<Answer<Match>> => { await line('ready', EDNA, {}, path); return line('ready', BOB, {}, path); };
-  const wins = async (path = '/table', name = 'ABC234:darts'): Promise<string> => {
+  const line = async (what: string, who = EDNA, more: Record<string, unknown> = {}): Promise<Answer<Match>> => (await post('/table', { who, room: 'ABC234', game: 'darts', what, at: who === EDNA ? 0 : 1, spot: 0, ...more })).json() as Promise<Answer<Match>>;
+  const both = async (): Promise<void> => { await line('join'); await line('join', BOB); };
+  const ready = async (): Promise<Answer<Match>> => { await line('ready'); return line('ready', BOB); };
+  const wins = async (name = 'ABC234:darts'): Promise<string> => {
     const kept = JSON.parse(rooms.get(name)!.ctx.storage.kept.get('table')!) as { house: { match: Match } }, m = kept.house.match; for (const s of m.sides) s!.left = 2; m.start = 2; rooms.get(name)!.ctx.storage.kept.set('table', JSON.stringify(kept)); open(name);
-    const who = m.turn === 0 ? EDNA : BOB; expect((await line('throw', who, { spot: D1 }, path)).table.state.ends).toBe('won'); await line('fetch', who, {}, path); return who;
+    const who = m.turn === 0 ? EDNA : BOB; expect((await line('throw', who, { spot: D1 })).table.state.ends).toBe('won'); await line('fetch', who); return who;
   };
   it('takes the same from both when both are ready, and gives both to the winner', async () => {
     saved(100); saved(100, BOB); await both(); await line('more'); expect((await line('ready')).coins).toBe(100); const on = await ready(); expect([on.coins, await coins(), rows('wagers')]).toEqual([80, 80, 2]); expect(on.table.state.bet).toEqual({ leg: 1, staked: 20, winner: null });
@@ -156,7 +149,6 @@ describe('darts between two', () => {
     await line('more'); await line('more'); expect((await ready()).table.state.bet).toBeNull(); await line('less'); expect((await ready()).table.state.bet).not.toBeNull(); expect(await wins()).toBe(EDNA); expect((await line('look')).table).toMatchObject({ may: 0, pair: true }); await line('less'); expect((await ready()).table.state.bet!.winner).toBe(0);
     await line('leave', BOB); saved(1000, 'google:9'); await line('join', 'google:9', { at: 2 }); expect((await line('look')).table).toMatchObject({ may: 100, pair: false }); await line('leave', 'google:9', { at: 2 }); await later(DAY); await both(); expect((await line('look')).table.may).toBe(100);
   });
-  it('has no such stop for chips', async () => { await both('/chips'); for (let i = 0; i < 2; i++) await line('more', EDNA, {}, '/chips'); let won = 0; for (let i = 0; i < 6; i++) { await ready('/chips'); won += (await wins('/chips', 'ABC234:darts:chips')) === EDNA ? 50 : -50; } expect((await line('look', EDNA, {}, '/chips')).coins).toBe(1000 + won); expect(rows('pairs')).toBe(0); });
   it('goes to whoever stays when the other leaves or is gone for a minute', async () => {
     saved(100); saved(100, BOB); await both(); await ready(); await line('leave'); expect([await coins(), await coins(BOB)]).toEqual([90, 110]); expect((await line('look', BOB)).table.state.sides[0]).toBeNull(); await line('join'); await ready(); await later(50_000); await line('look'); await later(20_000); expect((await line('look')).table.state.sides[1]).toBeNull(); expect([await coins(), await coins(BOB), rows('wagers')]).toEqual([100, 100, 0]);
   });
@@ -173,7 +165,6 @@ describe('the slot machine', () => {
   it('pays a pull once, though it is looked at again, left and taken up again', async () => { saved(100); await slots('join'); falls(0); await slots('pull'); await slots('look'); await slots('leave'); await slots('join'); await slots('look'); expect(await coins()).toBe(1090); });
   it('stops when there is nothing left to bet, or 200 are lost', async () => { saved(10); await slots('join'); falls(1); expect((await slots('pull')).coins).toBe(0); expect((await slots('pull')).table.state.pull).toBe(1); saved(1000, BOB); net(-190, BOB); await slots('leave'); await slots('join', { who: BOB }); expect((await slots('pull', { who: BOB, spot: 1 })).table.state.pull).toBe(0); expect((await slots('pull', { who: BOB })).coins).toBe(800); expect((await slots('pull', { who: BOB })).coins).toBe(800); });
   it('is pulled by the one who stands there, and watched by the rest', async () => { saved(100); saved(100, BOB); await slots('join'); expect((await slots('join', { who: BOB, at: 1 })).table.mine).toBe(-1); falls(0); expect((await slots('pull', { who: BOB })).table.state.pull).toBe(0); await slots('pull'); expect((await slots('look', { who: '' })).table.state.stops).toEqual([0, 0, 0]); });
-  it('plays for chips as well, and touches no coins', async () => { saved(100); const chips = async (what: string): Promise<Answer<Slots>> => (await post('/chips', { who: 'guest:1', room: 'ABC234', game: 'slots', what, at: 0, spot: 0 })).json() as Promise<Answer<Slots>>; await chips('join'); falls(1); expect((await chips('pull')).coins).toBe(990); expect(await coins()).toBe(100); });
 });
 
 describe('a long evening', () => {

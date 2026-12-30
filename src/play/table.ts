@@ -126,7 +126,6 @@ export class CardTable {
     this.group.add(this.chips.mesh, this.spent, this.kit, this.glass.group);
   }
 
-  mint(_on: boolean): void {}
   get settling(): boolean { return this.quiet > 0; }
   get shut(): boolean { return this.placard.shut; }
   fold(): void { this.placard.shut = !this.placard.shut; }

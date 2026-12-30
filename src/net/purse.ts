@@ -4,12 +4,6 @@ import type { User } from './account';
 
 export const EVERY = 2 * 60_000;
 const GUEST = 'mmc.guest';
-let once = '';
-function guest(): string {
-  try { once ||= localStorage.getItem(GUEST) ?? ''; } catch {}
-  if (!once) { once = crypto.randomUUID(); try { localStorage.setItem(GUEST, once); } catch {} }
-  return once;
-}
 
 interface Held { coins: number; who: string; owned?: string[]; table?: Seen }
 const isHeld = (v: unknown): v is Held => Number.isInteger((v as Held | null)?.coins) && typeof (v as Held).who === 'string' && ((v as Held).owned === undefined || Array.isArray((v as Held).owned));
@@ -20,7 +14,7 @@ export class Purse {
   private asked = -Infinity;
   private line: Promise<unknown> = Promise.resolve();
 
-  constructor(private show: (coins: number | null, gained: number) => void, private now: () => number = () => performance.now(), private owns: (pieces: readonly string[]) => void = () => {}) {}
+  constructor(private show: (coins: number | null, gained: number) => void, private now: () => number = () => performance.now(), private owns: (pieces: readonly string[]) => void = () => {}) { try { localStorage.removeItem(GUEST); } catch {} }
 
   get signedIn(): boolean { return this.who !== ''; }
 
@@ -45,14 +39,14 @@ export class Purse {
   }
 
   async plays(play: Play & { room: string }): Promise<{ coins: number; table: Seen } | null> {
-    if (!this.who && play.pays === 'coins' && (!play.room || play.what !== 'look')) return null;
-    const held = await this.ask(play.pays === 'chips' && !this.who ? { ...play, guest: guest() } : play);
+    if (!this.who && (!play.room || play.what !== 'look')) return null;
+    const held = await this.ask(play);
     return held?.table ? { coins: held.coins, table: held.table } : null;
   }
 
   counts(coins: number): void { if (this.who && coins !== this.coins) this.holds(coins); }
 
-  private ask(about?: { room: string } | { piece: WareId } | (Play & { room: string; guest?: string })): Promise<Held | null> {
+  private ask(about?: { room: string } | { piece: WareId } | (Play & { room: string })): Promise<Held | null> {
     const { who } = this, playing = !!about && 'game' in about, turn = this.line.then(async () => {
       try {
         const answer = await fetch('/api/coins', { ...(about && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who, ...about }) }), signal: AbortSignal.timeout(8000) });

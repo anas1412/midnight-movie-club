@@ -120,7 +120,6 @@ export class WheelView {
     return this.plates.findIndex((p, i) => p.group.visible && Math.abs(p.group.position.x - kx) < this.wide[i] / 2 && Math.abs(p.group.position.z - kz) < 0.033);
   }
 
-  mint(_on: boolean): void {}
   say(saying: Saying | null, plates: readonly (Engraving | null)[]): void {
     this.kit.visible = saying !== null;
     if (!saying) return;

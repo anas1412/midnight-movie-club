@@ -1,13 +1,12 @@
 import type { Action } from '../core/bindings';
-import { amount, type Pays } from './pays';
-import { switches } from './cointable';
+import { amount } from './pays';
 import type { Engraving, Saying } from '../world/props/signs';
 import { inCheck, kindOf, now, type Kind, type Line } from './chess';
 import { LEVELS } from './chesshouse';
 import { both, colourAt, mayAsk, STAKES, turnOf, type How, type Match } from './chessmatch';
 
 type Key = (a: Action) => string;
-export interface Eye { me: number; picked: number; cursor: number; into: Kind | null; sure: boolean; partner: number; thinking: boolean; advice: number; left: readonly [number, number]; other: string; wait: boolean; warm: boolean; pays: Pays; held: number | null; gone: string }
+export interface Eye { me: number; picked: number; cursor: number; into: Kind | null; sure: boolean; partner: number; thinking: boolean; advice: number; left: readonly [number, number]; other: string; wait: boolean; warm: boolean; held: number | null; gone: string }
 
 export const CALLED: Record<Kind, string> = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
 const GOES: Record<Kind, string> = {
@@ -26,10 +25,10 @@ export function tellPiece(l: Line, s: number): Saying | null {
 }
 
 export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
-  const over = `${key('view')} turns this card over`, foot = m.on || e.into || m.moves.length ? over : switches(e.pays, key), s = m.sides[e.me], stake = amount(m.stake, e.pays), them = m.sides[1 - e.me];
+  const foot = `${key('view')} turns this card over`, s = m.sides[e.me], stake = amount(m.stake), them = m.sides[1 - e.me];
   if (e.gone && !m.on) return { head: `${e.other} got up`, lines: [e.gone, 'Whoever gets up in the middle resigns.', 'Alone you can warm up until a guest sits down.'], foot };
   if (!s) return { head: 'Chess', lines: ['One moment'], foot };
-  const own = `You have ${amount(e.held ?? s.chips, e.pays)}.`;
+  const own = `You have ${amount(e.held ?? s.chips)}.`;
   if (e.into) return { head: `A new ${CALLED[e.into].toLowerCase()}`, lines: [`${key('left')} ${key('right')} choose another`, 'Your pawn has crossed the board.', `${key('interact')} puts it down.`], foot };
   if (m.on) {
     if (e.warm) return { head: `${e.other} has left`, lines: ['Wait a minute for them', m.moves.length < 2 ? 'Then the bets go back.' : `If they stay away, both bets are yours.`], foot };
@@ -48,14 +47,14 @@ export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
     if (piece) return { ...piece, lines: [...piece.lines, ...(blue ? ['Blue shows a good move.'] : [])], foot };
     return { head: inCheck(now(l)) ? 'Save your king!' : 'Your turn', lines: [blue ? 'Move the blue piece to the blue square' : 'Pick a piece that glows', m.moves.length ? 'Trap the other king and you win.' : partner], foot };
   }
-  if (!both(m)) return { head: `You and ${e.other}`, lines: ['One moment', `The cashier counts what ${e.other} has.`], foot };
+  if (!both(m)) return { head: `You and ${e.other}`, lines: [`${e.other} cannot bet yet`, 'Whoever plays must be signed in and 18.'], foot };
   const terms = `${stake} each, ${m.minutes} minutes each`;
   if (s.ready) return { head: `Waiting for ${e.other}`, lines: ['You are ready', terms], foot };
-  if (s.chips < m.stake && !m.ends) return { head: 'Too high for you', lines: [`The bet is ${stake}`, `You can put in ${amount(s.chips, e.pays)} now.`, m.stake > STAKES[0] ? `${key('left')} makes the bet smaller.` : ''], foot };
+  if (s.chips < m.stake && !m.ends) return { head: 'Too high for you', lines: [`The bet is ${stake}`, `You can put in ${amount(s.chips)} now.`, m.stake > STAKES[0] ? `${key('left')} makes the bet smaller.` : ''], foot };
   if (them?.ready && s.chips >= m.stake) return { head: `${e.other} is ready`, lines: [`Press ${key('interact')} to play for ${stake}`, own], foot };
   if (m.ends && both(m)) {
     const { how, won } = m.ends, mine = won === e.me;
-    return { head: how === 'off' ? 'Called off' : won < 0 ? 'A draw' : mine ? `You win ${amount(s.bet, e.pays)}` : `${e.other} wins`, ...(how !== 'off' && won >= 0 && { tone: mine ? 'win' as const : 'lose' as const }), lines: [how === 'time' && !mine ? 'Your time ran out' : WHY[how].replace(/\.$/, ''), won < 0 && how !== 'off' ? 'Both bets go back.' : `${s.wins} to ${them?.wins ?? 0} so far.`, s.chips < m.stake ? `You can put in ${amount(s.chips, e.pays)} now.` : `Next: ${terms}.`], foot };
+    return { head: how === 'off' ? 'Called off' : won < 0 ? 'A draw' : mine ? `You win ${amount(s.bet)}` : `${e.other} wins`, ...(how !== 'off' && won >= 0 && { tone: mine ? 'win' as const : 'lose' as const }), lines: [how === 'time' && !mine ? 'Your time ran out' : WHY[how].replace(/\.$/, ''), won < 0 && how !== 'off' ? 'Both bets go back.' : `${s.wins} to ${them?.wins ?? 0} so far.`, s.chips < m.stake ? `You can put in ${amount(s.chips)} now.` : `Next: ${terms}.`], foot };
   }
   return { head: `Press ${key('interact')} to play ${e.other}`, lines: [`${stake} each`, 'The winner takes both bets.', own], foot };
 }

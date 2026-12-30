@@ -1,8 +1,8 @@
 import { seeded } from '../core/math';
-import { isBacked, isTurn, turnedTo, TURNS, turnsAt, type Backed, type Pays, type Turn } from './pays';
+import { isBacked, type Backed } from './pays';
 
-export type Move = 'deal' | 'hit' | 'stand' | 'double' | 'more' | 'less' | Turn;
-export const MOVES: readonly Move[] = ['deal', 'hit', 'stand', 'double', 'more', 'less', ...TURNS];
+export type Move = 'deal' | 'hit' | 'stand' | 'double' | 'more' | 'less' | 'stir';
+export const MOVES: readonly Move[] = ['deal', 'hit', 'stand', 'double', 'more', 'less', 'stir'];
 export const rankOf = (card: number): number => card % 13;
 export const suitOf = (card: number): number => Math.floor(card / 13);
 
@@ -15,11 +15,11 @@ export interface Table extends Backed {
   turn: number;
 }
 
-export const CHAIRS = 4, PURSE = 100, STAKES = [10, 20, 50] as const;
+export const CHAIRS = 4, STAKES = [10, 20, 50] as const;
 export const THINKING = 30, WAITING = 15;
 const nobody = (): Table['sides'] => Array.from({ length: CHAIRS }, () => null);
-export const emptyTable = (pays: Pays = 'chips'): Table => ({ hand: 0, sides: nobody(), house: [], hidden: false, turn: -1, pays, look: 0 });
-export const newSide = (): Side => ({ cards: [], done: true, chips: PURSE, bet: 0, won: null, stake: STAKES[0], ready: false });
+export const emptyTable = (): Table => ({ hand: 0, sides: nobody(), house: [], hidden: false, turn: -1, look: 0 });
+export const newSide = (chips = 0): Side => ({ cards: [], done: true, chips, bet: 0, won: null, stake: STAKES[0], ready: false });
 
 const seated = (t: Table): Side[] => t.sides.filter((s): s is Side => s !== null);
 export function patience(t: Table): number {
@@ -43,7 +43,6 @@ export function pack(seed: number): number[] {
 }
 
 export interface Dealt { table: Table; cards: number[]; since: number; at: string }
-export const lastsFor = (t: Table, by: number): boolean => t.turn < 0 && !t.sides[by]?.ready && t.sides.every((s, i) => (s !== null) === (i === by));
 
 export class Dealer {
   table: Table;
@@ -51,11 +50,10 @@ export class Dealer {
   private since = 0;
   private at = '';
 
-  constructor(private seed: () => number = () => Math.floor(Math.random() * 2 ** 31), private shuffle: () => number[] = () => pack(this.seed()), private generous = true) { this.table = emptyTable(this.first); }
-  private get first(): Pays { return this.generous ? 'chips' : 'house'; }
+  constructor(private seed: () => number = () => Math.floor(Math.random() * 2 ** 31), private shuffle: () => number[] = () => pack(this.seed())) { this.table = emptyTable(); }
 
   save(): Dealt { return structuredClone({ table: this.table, cards: this.cards, since: this.since, at: this.at }); }
-  load(d: Dealt): this { const { table, cards, since, at } = structuredClone(d); this.table = { ...emptyTable(this.first), ...table }; this.cards = cards; this.since = since; this.at = at; return this; }
+  load(d: Dealt): this { const { table, cards, since, at } = structuredClone(d); this.table = { ...emptyTable(), ...table }; this.cards = cards; this.since = since; this.at = at; return this; }
   get rest(): number | null { const most = patience(this.table); return most ? most - (this.at === moment(this.table) ? this.since : 0) : null; }
 
   adopt(t: Table): void {
@@ -72,7 +70,7 @@ export class Dealer {
       if (taken[i] && !s) { this.table.sides[i] = newSide(); changed = true; }
       else if (!taken[i] && s) { this.table.sides[i] = null; changed = true; if (this.table.turn === i) this.pass(); }
     }
-    if (changed && !seated(this.table).length) this.table = { ...emptyTable(this.first), hand: this.table.hand + 1 };
+    if (changed && !seated(this.table).length) this.table = { ...emptyTable(), hand: this.table.hand + 1 };
     else if (changed) this.begin(false);
     return changed;
   }
@@ -90,10 +88,9 @@ export class Dealer {
   may(by: number): Move[] { return mayAt(this.table, by); }
 
   move(by: number, what: Move): boolean {
-    if (!this.may(by).includes(what)) return false;
-    const s = this.table.sides[by]!, t = this.table;
-    if (what === 'stir') { t.look++; return true; }
-    if (isTurn(what)) { this.table = { ...emptyTable(), hand: t.hand + 1, ...turnedTo(t, what), sides: t.sides.map((o) => o && newSide()) }; return true; }
+    const s = this.table.sides[by], t = this.table;
+    if (what === 'stir' && s) { t.look++; return true; }
+    if (!s || !this.may(by).includes(what)) return false;
     if (what === 'more' || what === 'less') { s.stake = STAKES[STAKES.indexOf(s.stake as 10) + (what === 'more' ? 1 : -1)]; return true; }
     if (what === 'deal') { s.ready = true; this.begin(false); return true; }
     if (what === 'stand') { s.done = true; this.pass(); return true; }
@@ -105,7 +102,7 @@ export class Dealer {
 
   private begin(late: boolean): void {
     const t = this.table, all = seated(t), playing = all.filter((s) => s.ready);
-    if (t.pays !== 'house' || t.turn >= 0 || !playing.length || (!late && playing.length < all.length)) return;
+    if (t.turn >= 0 || !playing.length || (!late && playing.length < all.length)) return;
     this.cards = this.shuffle();
     t.hand++; t.hidden = true; t.house = [];
     for (const s of all) {
@@ -133,7 +130,6 @@ export class Dealer {
         : isTwentyOne(s.cards) ? (isTwentyOne(t.house) ? s.bet : s.bet * 2.5)
           : isTwentyOne(t.house) ? 0 : house > 21 || mine > house ? s.bet * 2 : mine === house ? s.bet : 0;
       s.chips += back; s.won = back - s.bet;
-      if (this.generous && s.chips < STAKES[0]) s.chips = PURSE;
       while (s.stake > s.chips && s.stake > STAKES[0]) s.stake = STAKES[STAKES.indexOf(s.stake as 10) - 1];
     }
   }
@@ -142,12 +138,10 @@ export class Dealer {
 export function mayAt(t: Table, by: number): Move[] {
   const s = t.sides[by];
   if (!s) return [];
-  const turns = turnsAt(t, t.turn < 0 && !t.sides.some((o) => o?.ready), lastsFor(t, by));
-  if (t.pays !== 'house') return turns;
   if (t.turn === -1) {
     if (s.ready) return [];
     const at = STAKES.indexOf(s.stake as 10);
-    return [...turns, ...(s.stake <= s.chips ? ['deal' as const] : []), ...(at < STAKES.length - 1 && STAKES[at + 1] <= s.chips ? ['more' as const] : []), ...(at > 0 ? ['less' as const] : [])];
+    return [...(s.stake <= s.chips ? ['deal' as const] : []), ...(at < STAKES.length - 1 && STAKES[at + 1] <= s.chips ? ['more' as const] : []), ...(at > 0 ? ['less' as const] : [])];
   }
   if (t.turn !== by || s.done) return [];
   return ['hit', 'stand', ...(s.cards.length === 2 && s.chips >= s.bet ? ['double' as const] : [])];

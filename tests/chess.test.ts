@@ -5,8 +5,9 @@ import { isMessage } from '../src/net/protocol';
 import type { Seat } from '../src/player/seats';
 import { canEverMate, follow, fromFen, further, legal, men, MOST_PACKED, nameOf, newLine, now, pack, play, squareOf, start, tooFew, unpack, written, type Kind, type Line, type Position } from '../src/play/chess';
 import { choose, LEVELS, ponder } from '../src/play/chesshouse';
-import { Arbiter, ASKS, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Match } from '../src/play/chessmatch';
+import { Arbiter, ASKS, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from '../src/play/chessmatch';
 import { tellChess, chessPlates, tellPiece, timeOf, type Eye } from '../src/play/chesswords';
+import type { Play, Seen } from '../src/play/cointable';
 import { CHESS, chessChair } from '../src/world/props/chess-table';
 import { rules } from '../server/games/chess.js';
 
@@ -62,15 +63,16 @@ describe('the partner while you wait', () => {
   it('always moves by the rules, and stops thinking in time', () => { let l = newLine(), t = 0; for (let i = 0; i < 24 && !l.finish; i++) { const n = choose(now(l), i % LEVELS.length, l.seen, () => (t += 40), () => 0.3); expect(l.can).toContain(n); l = further(l, n)!; } expect(l.moves.length).toBeGreaterThan(20); });
 });
 
-const two = (stake?: 20 | 50): Arbiter => { const a = new Arbiter('house'); a.seat([true, true]); if (stake) a.move(0, 'more'); if (stake === 50) a.move(0, 'more'); a.move(0, 'ready'); a.move(1, 'ready'); return a; };
+const pair = (): Arbiter => { const a = new Arbiter(); a.seat([true, true]); for (const s of a.match.sides) s!.chips = 1000; return a; };
+const two = (stake?: 20 | 50): Arbiter => { const a = pair(); if (stake) a.move(0, 'more'); if (stake === 50) a.move(0, 'more'); a.move(0, 'ready'); a.move(1, 'ready'); return a; };
 const plays = (a: Arbiter, moves: string): void => { for (const m of moves.split(' ')) expect(a.move(turnOf(a.match), 'move', mv(m)), m).toBe(true); };
 
 describe('a match for two', () => {
   it('begins when both are ready, each putting in the same', () => {
-    const a = new Arbiter('house'); a.seat([true, true]); expect(a.move(0, 'move', mv('e2e4'))).toBe(false); a.move(0, 'ready'); expect(a.match.on).toBe(false); a.move(1, 'more'); expect(a.match.sides[0]!.ready).toBe(false);
+    const a = pair(); expect(a.move(0, 'move', mv('e2e4'))).toBe(false); a.move(0, 'ready'); expect(a.match.on).toBe(false); a.move(1, 'more'); expect(a.match.sides[0]!.ready).toBe(false);
     a.move(0, 'ready'); a.move(1, 'ready'); expect(a.match).toMatchObject({ on: true, game: 1, stake: 20, left: [600, 600], sides: [{ chips: 980, bet: 20, back: null }, { chips: 980, bet: 20 }] }); expect(a.move(0, 'less')).toBe(false); expect(a.move(1, 'move', mv('e7e5'))).toBe(false);
   });
-  it('asks both again when the clock is changed, and has four clocks to choose from', () => { const a = new Arbiter('house'); a.seat([true, true]); a.move(1, 'ready'); a.move(0, 'longer'); expect(a.match).toMatchObject({ minutes: 30, sides: [{ ready: false }, { ready: false }] }); expect(mayAsk(a.match, 0, 'longer')).toBe(false); a.move(0, 'ready'); a.move(1, 'ready'); expect(a.match.left).toEqual([1800, 1800]); });
+  it('asks both again when the clock is changed, and has four clocks to choose from', () => { const a = pair(); a.move(1, 'ready'); a.move(0, 'longer'); expect(a.match).toMatchObject({ minutes: 30, sides: [{ ready: false }, { ready: false }] }); expect(mayAsk(a.match, 0, 'longer')).toBe(false); a.move(0, 'ready'); a.move(1, 'ready'); expect(a.match.left).toEqual([1800, 1800]); });
   it('gives both bets to the winner, and white to the other one next time', () => { const a = two(20); plays(a, FOOLS); expect(a.match).toMatchObject({ on: false, ends: { how: 'mate', won: 1 }, sides: [{ back: 0, chips: 980, wins: 0 }, { back: 40, chips: 1020, wins: 1 }] }); a.move(0, 'ready'); a.move(1, 'ready'); expect(a.match).toMatchObject({ game: 2, white: 1, moves: [], ends: null }); expect([turnOf(a.match), colourAt(a.match, 1)]).toEqual([1, 0]); });
   it('gives both their own back in a draw, agreed on or not', () => {
     const a = two(); plays(a, 'e2e4 e7e5'); a.move(0, 'draw'); expect(a.move(0, 'draw')).toBe(false); plays(a, 'g1f3'); expect(a.match.offer).toBe(0); plays(a, 'b8c6'); expect(a.match.offer).toBe(-1); a.move(1, 'draw'); a.move(0, 'draw'); expect(a.match).toMatchObject({ ends: { how: 'agreed', won: -1 }, sides: [{ back: 10, chips: 1000 }, { back: 10, chips: 1000 }] });
@@ -88,20 +90,20 @@ describe('a match for two', () => {
   it('cannot be entered with less than the bet, and the bet comes down to what both have', () => { const a = two(50); a.match.sides[0]!.chips = 10; plays(a, FOOLS); expect(a.match.stake).toBe(10); a.match.sides[0]!.chips = 5; expect([mayAsk(a.match, 0, 'ready'), mayAsk(a.match, 1, 'ready')]).toEqual([false, true]); });
   it('goes on in other hands where it was', () => { const a = two(); plays(a, 'e2e4'); a.tick(7); const b = new Arbiter().load(JSON.parse(JSON.stringify(a.save())) as Match); expect(b.match).toEqual(a.match); plays(b, 'e7e5'); expect(a.match.moves).toHaveLength(1); });
   it('is only a warm-up for one, and starts fresh with the second', () => { const a = new Arbiter(); a.seat([false, true]); expect(a.match.white).toBe(1); expect(a.move(1, 'ready')).toBe(false); plays(a, 'e2e4 e7e5'.split(' ')[0]); a.move(1, 'move', mv('e7e5')); expect(a.match.moves).toHaveLength(2); a.move(1, 'again'); expect(a.match.moves).toEqual([]); a.move(1, 'move', mv('d2d4')); a.seat([true, true]); expect(a.match).toMatchObject({ moves: [], white: 0, game: 0 }); });
-  it('is never begun by the room when chips or coins are at stake: that is the server\u2019s', () => { const a = new Arbiter('chips'); a.seat([true, true]); expect(a.move(0, 'ready')).toBe(false); a.move(0, 'coins'); expect(a.match).toMatchObject({ pays: 'coins', look: 0 }); a.move(1, 'stir'); expect(a.match.look).toBe(1); a.move(1, 'coins'); expect(a.match.pays).toBe('chips'); a.move(1, 'coins'); a.seat([false, false]); expect(a.match.pays).toBe('chips'); });
+  it('counts how often the others should look again', () => { const a = pair(); expect(a.move(1, 'stir')).toBe(true); expect(a.match).toMatchObject({ look: 1, on: false }); });
 });
 
 describe('what is sent about chess', () => {
   it('is believed only when it could have been played', () => {
     const a = two(); plays(a, 'e2e4 e7e5'); const good = (): Match => JSON.parse(JSON.stringify(a.match)) as Match; expect(isMessage({ t: 'chess', match: good() })).toBe(true); expect(isMatch(emptyMatch())).toBe(true);
-    for (const bad of [null, {}, { ...good(), moves: [mv('e2e5')] }, { ...good(), moves: 'e4' }, { ...good(), moves: [5 * 4096] }, { ...good(), sides: [null, good().sides[1]] }, { ...good(), sides: [good().sides[0]] }, { ...good(), stake: 500 }, { ...good(), minutes: 1 }, { ...good(), left: [1, -1] }, { ...good(), left: [1, null] }, { ...good(), offer: 2 }, { ...good(), white: 2 }, { ...good(), pays: 'gold' }, { ...good(), ends: { how: 'mate', won: 0 } }, { ...good(), on: false, ends: { how: 'magic', won: 0 } }]) expect(isMatch(bad)).toBe(false);
+    for (const bad of [null, {}, { ...good(), moves: [mv('e2e5')] }, { ...good(), moves: 'e4' }, { ...good(), moves: [5 * 4096] }, { ...good(), sides: [null, good().sides[1]] }, { ...good(), sides: [good().sides[0]] }, { ...good(), stake: 500 }, { ...good(), minutes: 1 }, { ...good(), left: [1, -1] }, { ...good(), left: [1, null] }, { ...good(), offer: 2 }, { ...good(), white: 2 }, { ...good(), look: -1 }, { ...good(), look: 'x' }, { ...good(), ends: { how: 'mate', won: 0 } }, { ...good(), on: false, ends: { how: 'magic', won: 0 } }]) expect(isMatch(bad)).toBe(false);
     for (const [what, spot] of [[0, 0], [ASKS.length - 1, MOST_PACKED]]) expect(isMessage({ t: 'chessmove', what, spot })).toBe(true); for (const [what, spot] of [[-1, 0], [ASKS.length, 0], [5, MOST_PACKED + 1], [5, 1.5], [5, -1]]) expect(isMessage({ t: 'chessmove', what, spot })).toBe(false);
   });
 });
 
 describe('the server\u2019s side of it', () => {
   it('says what is staked and what comes back', () => {
-    const h = rules.make(); expect([rules.join(h, 1), rules.join(h, 1), rules.join(h, 4), rules.join(h, 0)]).toEqual([1, -1, -1, 0]); expect(rules.playing(h.match, 0)).toBeNull(); expect(rules.asks).toEqual(['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw']);
+    const h = rules.make(); expect([rules.join(h, 1), rules.join(h, 1), rules.join(h, 4), rules.join(h, 0)]).toEqual([1, -1, -1, 0]); expect(rules.playing(h.match, 0)).toBeNull(); for (const side of h.match.sides) side!.chips = 100; expect(rules.asks).toEqual(['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw']);
     rules.move(h, 0, 'ready', 0); rules.move(h, 1, 'ready', 0); expect(rules.playing(h.match, 0)).toEqual({ hand: 1, staked: 10, over: false, back: 0 }); plays(h, 'e2e4 e7e5'); expect(rules.giveUp(h, 0)).toBe(true); expect([0, 1].map((i) => rules.playing(h.match, i))).toEqual([{ hand: 1, staked: 10, over: true, back: 0 }, { hand: 1, staked: 10, over: true, back: 20 }]);
     rules.drop(h, 0); expect(rules.playing(h.match, 1)).toBeNull();
   });
@@ -109,7 +111,7 @@ describe('the server\u2019s side of it', () => {
 });
 
 const key = (a: Action): string => ({ interact: 'E', use: 'R', drop: 'X', view: 'V', jump: 'Space', left: 'A', right: 'D', forward: 'W', back: 'S' })[a as 'use'] ?? '?';
-const eye = (e: Partial<Eye> = {}): Eye => ({ me: 0, picked: -1, cursor: -1, into: null, sure: false, partner: 1, thinking: false, advice: -1, left: [600, 552.2], other: 'Owl', wait: false, warm: false, pays: 'chips', held: null, gone: '', ...e });
+const eye = (e: Partial<Eye> = {}): Eye => ({ me: 0, picked: -1, cursor: -1, into: null, sure: false, partner: 1, thinking: false, advice: -1, left: [600, 552.2], other: 'Owl', wait: false, warm: false, held: null, gone: '', ...e });
 describe('the card beside the board', () => {
   const card = (a: Arbiter, e: Partial<Eye> = {}): string => { const s = tellChess(a.match, lineOf(a.match), eye(e), key); return [s.head, ...s.lines, s.foot].join(' | '); };
   it('explains the piece in hand, and why it cannot move', () => {
@@ -119,11 +121,11 @@ describe('the card beside the board', () => {
   it('says whose move it is, what they played, the time, and a draw on offer', () => {
     const a = two(); expect(card(a)).toContain('Your turn | Pick a piece that glows'); expect(card(a, { me: 1, other: 'Fox' })).toContain('Fox is thinking | Wait for your turn'); plays(a, 'e2e4'); a.move(1, 'draw'); expect(card(a)).toContain('Owl is thinking | Wait for your turn | You 10:00, Owl 9:13. | Owl offers a draw. R takes it.'); expect(card(a, { sure: true })).toContain('the bets go back'); plays(a, 'e7e5'); expect(card(a, { sure: true })).toContain('Owl would win both bets');
   });
-  it('says how it ended and what comes next', () => { const a = two(20); plays(a, FOOLS); expect(card(a)).toContain('Owl wins | Checkmate | 0 to 1 so far. | Next: 20 chips each'); expect(card(a, { me: 1, other: 'Fox' })).toContain('You win 20 chips | Checkmate'); a.move(1, 'ready'); expect(card(a)).toContain('Owl is ready | Press E to play for 20 chips'); });
+  it('says how it ended and what comes next', () => { const a = two(20); plays(a, FOOLS); expect(card(a)).toContain('Owl wins | Checkmate | 0 to 1 so far. | Next: 20 coins each'); expect(card(a, { me: 1, other: 'Fox' })).toContain('You win 20 coins | Checkmate'); a.move(1, 'ready'); expect(card(a)).toContain('Owl is ready | Press E to play for 20 coins'); });
   it('never speaks of a game for nothing, and tells one alone that bets wait for a guest', () => { const a = new Arbiter(); a.seat([true, false]); expect(card(a, { warm: true })).toContain('Your turn | Pick a piece that glows | Bets begin when a guest sits down.'); expect(card(a, { warm: true, advice: mv('e2e4') })).toContain('Move the blue piece to the blue square'); });
   it('counts the last ten seconds in tenths', () => { expect([timeOf(600), timeOf(61), timeOf(59.2), timeOf(9.94), timeOf(0)]).toEqual(['10:00', '1:01', '1:00', '0:09.9', '0:00.0']); });
   it('lights only the plates that do something now', () => {
-    const lit = (a: Arbiter, e: Partial<Eye> = {}): (string | null)[] => chessPlates(a.match, eye(e), key).map((p) => (p?.lit ? p.says : null)), a = new Arbiter('house'); a.seat([true, true]); expect(lit(a)).toEqual(['Play', 'Bet 10', '10 min', 'Get up']); a.move(0, 'ready'); expect(lit(a)[0]).toBeNull(); a.move(1, 'ready');
+    const lit = (a: Arbiter, e: Partial<Eye> = {}): (string | null)[] => chessPlates(a.match, eye(e), key).map((p) => (p?.lit ? p.says : null)), a = pair(); expect(lit(a)).toEqual(['Play', 'Bet 10', '10 min', 'Get up']); a.move(0, 'ready'); expect(lit(a)[0]).toBeNull(); a.move(1, 'ready');
     expect(lit(a, { picked: 12 })).toEqual(['Move here', 'Offer a draw', 'Resign', 'Get up']); expect(lit(a, { me: 1 })[0]).toBeNull(); expect(lit(a, { into: 'q' })).toEqual(['Put down', 'Other', null, 'Get up']);
   });
 });
@@ -135,7 +137,7 @@ vi.mock('../src/play/chessview', async () => {
     group = new Group(); onPiece = null; shown = {} as never; said = null; fell = -1; folded = false; moving = false; square = -1; plate = -1;
     constructor() { seen.made = this; }
     world(x: number, z: number, y = 0): unknown { return new V(x, y, z); } at(): unknown { return new V(); } lever(): unknown { return new V(); }
-    show(): void { this.fell = -1; } topple(i: number): void { this.fell = i; } mark(s: never): void { this.shown = s; } time(): void {} sits(): void {} mint(): void {} bet(): void {} pot(): unknown { return new V(); } say(s: never): void { this.said = s; } write(): void {} update(): void {} fold(): void { this.folded = !this.folded; }
+    show(): void { this.fell = -1; } topple(i: number): void { this.fell = i; } mark(s: never): void { this.shown = s; } time(): void {} sits(): void {} bet(): void {} pot(): unknown { return new V(); } say(s: never): void { this.said = s; } write(): void {} update(): void {} fold(): void { this.folded = !this.folded; }
     under(): unknown { return { square: this.square, plate: this.plate }; }
   } };
 });
@@ -146,36 +148,41 @@ class Guest { x = 0; z = 0; floor = 0; seat: Seat | null = null; present = true;
 describe('at the board', () => {
   const chairs = [0, 1].map((i) => seat(chessChair(i).x, chessChair(i).z));
   function room(online = false, host = true) {
-    const fox = new Guest(), owl = new Guest(), sent: number[][] = [], shows: Match[] = [], held = new Set<string>();
+    const fox = new Guest(), owl = new Guest(), sent: number[][] = [], shows: Match[] = [], held = new Set<string>(), desk = new Arbiter();
+    let v = 1;
+    const plays = async ({ what, at, spot }: Play): Promise<{ coins: number; table: Seen }> => {
+      if (what === 'join') desk.sit(at, 1000); else if (what === 'leave') desk.rise(at); else if (what !== 'look') desk.move(at, what as Ask, spot);
+      return { coins: 1000, table: { v: ++v, rest: null, mine: what === 'leave' ? -1 : at, grown: true, may: 1000, state: desk.save() } };
+    };
     const it = { me: fox };
-    const board = new Chessboard({ mats: {}, bank: { signedIn: false, plays: async () => null, counts() {} }, session: { online, askChess: (...a: number[]) => { sent.push(a); }, showChess: (m: Match) => { shows.push(m); } }, sounds: { noise() {} }, players: [fox, owl], me: () => it.me, seats: [...chairs, seat(9, 9)], nameOf: (i: number) => ['Fox', 'Owl'][i], key, held: (a: string) => held.has(a) } as never, () => host);
-    board.hear(emptyMatch('house')); board.takeOver();
-    const act = (...a: Action[]): void => { for (const x of a) board.act(x); }, go = (s: number): void => { for (let t = 0; t < s; t += 0.1) board.update(0.1, host); };
-    const click = (says: string): void => { seen.made.square = squareOf(says); board.point(new Ray(), true, false); board.press(false); };
-    const sit = (): void => { fox.seat = chairs[0]; go(0.1); board.sit(); }, both = (): void => { owl.seat = chairs[1]; sit(); };
-    return { board, fox, owl, sent, shows, held, act, go, click, sit, both, match: (): Match => shows[shows.length - 1] };
+    const board = new Chessboard({ mats: {}, bank: { signedIn: true, plays, counts() {} }, session: { online, askChess: (...a: number[]) => { sent.push(a); }, showChess: (m: Match) => { shows.push(m); } }, sounds: { noise() {} }, players: [fox, owl], me: () => it.me, seats: [...chairs, seat(9, 9)], nameOf: (i: number) => ['Fox', 'Owl'][i], key, held: (a: string) => held.has(a) } as never, () => host);
+    const soon = (): Promise<void> => new Promise((d) => { setTimeout(d, 0); }), act = async (...a: Action[]): Promise<void> => { for (const x of a) { board.act(x); await soon(); } }, go = (s: number): void => { for (let t = 0; t < s; t += 0.1) board.update(0.1, host); };
+    const click = async (says: string): Promise<void> => { seen.made.square = squareOf(says); board.point(new Ray(), true, false); board.press(false); await soon(); };
+    const asks = async (i: number, what: Ask, spot = 0): Promise<void> => { desk.move(i, what, spot); board.asked(i, ASKS.indexOf('stir')); go(0.1); await soon(); };
+    const sit = (): void => { fox.seat = chairs[0]; go(0.1); board.sit(); }, both = async (): Promise<void> => { owl.seat = chairs[1]; desk.sit(1, 1000); sit(); await soon(); };
+    return { board, fox, owl, sent, shows, held, act, asks, go, click, sit, both, match: (): Match => desk.match };
   }
   beforeEach(() => { vi.stubGlobal('Worker', undefined); });
 
-  it('is played by clicking a piece and then a square, one after the other', () => {
-    const r = room(); r.both(); expect(r.board.playing).toBe(true); r.act('interact'); r.board.asked(1, ASKS.indexOf('ready')); expect(r.match().on).toBe(true); expect(seen.made.shown.free).toHaveLength(10); r.click('e2'); expect(seen.made.shown.free).toEqual([]); expect(seen.made.shown.can.map(nameOf).sort()).toEqual(['e3', 'e4']); r.click('e4'); expect(r.match().moves.map(said)).toEqual(['e2e4']); expect(seen.made.shown.free).toEqual([]); r.click('d2'); expect(seen.made.shown.can).toEqual([]);
-    r.board.asked(1, ASKS.indexOf('move'), mv('e7e5')); r.click('d2'); r.click('d2'); expect(seen.made.shown.picked).toBe(-1); r.click('d2'); r.click('g1'); expect(seen.made.shown.picked).toBe(squareOf('g1'));
+  it('is played by clicking a piece and then a square, one after the other', async () => {
+    const r = room(); await r.both(); expect(r.board.playing).toBe(true); await r.act('interact'); await r.asks(1, 'ready'); expect(r.match().on).toBe(true); expect(seen.made.shown.free).toHaveLength(10); await r.click('e2'); expect(seen.made.shown.free).toEqual([]); expect(seen.made.shown.can.map(nameOf).sort()).toEqual(['e3', 'e4']); await r.click('e4'); expect(r.match().moves.map(said)).toEqual(['e2e4']); expect(seen.made.shown.free).toEqual([]); await r.click('d2'); expect(seen.made.shown.can).toEqual([]);
+    await r.asks(1, 'move', mv('e7e5')); await r.click('d2'); await r.click('d2'); expect(seen.made.shown.picked).toBe(-1); await r.click('d2'); await r.click('g1'); expect(seen.made.shown.picked).toBe(squareOf('g1'));
   });
-  it('is played by dragging too', () => { const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); seen.made.square = squareOf('g1'); r.board.point(new Ray(), true, false); seen.made.square = squareOf('f3'); r.board.point(new Ray(), false, false); r.board.press(false); expect(r.match().moves.map(said)).toEqual(['g1f3']); });
-  it('is played by keys, with the far side always ahead', () => { const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); r.act('forward', 'interact', 'forward', 'forward', 'interact'); expect(r.match().moves.map(said)).toEqual(['e2e4']); });
-  it('lets a pawn choose what it becomes', () => {
-    const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); for (const m of ['h2h4', 'g7g5', 'h4g5', 'h7h6', 'g5h6', 'a7a6', 'h6h7', 'a6a5']) r.board.asked(r.match().moves.length % 2, ASKS.indexOf('move'), mv(m)); r.click('h7'); r.click('g8'); expect(seen.made.shown.into?.kind).toBe('q'); r.act('right'); expect(seen.made.shown.into?.kind).toBe('r'); r.act('interact'); expect(r.match().moves.map(said).pop()).toBe('h7g8r');
+  it('is played by dragging too', async () => { const r = room(); await r.both(); await r.act('interact'); await r.asks(1, 'ready'); seen.made.square = squareOf('g1'); r.board.point(new Ray(), true, false); seen.made.square = squareOf('f3'); r.board.point(new Ray(), false, false); r.board.press(false); expect(r.match().moves.map(said)).toEqual(['g1f3']); });
+  it('is played by keys, with the far side always ahead', async () => { const r = room(); await r.both(); await r.act('interact'); await r.asks(1, 'ready'); await r.act('forward', 'interact', 'forward', 'forward', 'interact'); expect(r.match().moves.map(said)).toEqual(['e2e4']); });
+  it('lets a pawn choose what it becomes', async () => {
+    const r = room(); await r.both(); await r.act('interact'); await r.asks(1, 'ready'); for (const m of ['h2h4', 'g7g5', 'h4g5', 'h7h6', 'g5h6', 'a7a6', 'h6h7', 'a6a5']) await r.asks(r.match().moves.length % 2, 'move', mv(m)); await r.click('h7'); await r.click('g8'); expect(seen.made.shown.into?.kind).toBe('q'); await r.act('right'); expect(seen.made.shown.into?.kind).toBe('r'); await r.act('interact'); expect(r.match().moves.map(said).pop()).toBe('h7g8r');
   });
-  it('asks twice before giving up, and lays the king down', () => {
-    const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); r.board.asked(0, 5, mv('e2e4')); r.board.asked(1, 5, mv('e7e5')); r.act('drop'); expect(r.match().on).toBe(true); r.go(5); r.act('drop'); expect(r.match().on).toBe(true); r.act('drop'); expect(r.match().ends).toEqual({ how: 'resign', won: 1 }); expect(seen.made.fell).toBe(0); r.board.hear(structuredClone(r.match())); expect(seen.made.fell).toBe(0);
+  it('asks twice before giving up, and lays the king down', async () => {
+    const r = room(); await r.both(); await r.act('interact'); await r.asks(1, 'ready'); await r.asks(0, 'move', mv('e2e4')); await r.asks(1, 'move', mv('e7e5')); await r.act('drop'); expect(r.match().on).toBe(true); r.go(5); await r.act('drop'); expect(r.match().on).toBe(true); await r.act('drop'); expect(r.match().ends).toEqual({ how: 'resign', won: 1 }); expect(seen.made.fell).toBe(0); r.board.hear(structuredClone(r.match())); expect(seen.made.fell).toBe(0);
   });
-  it('does not let them get up in the middle by one touch', () => { const r = room(); r.both(); r.act('interact'); r.board.asked(1, 0); r.board.asked(0, 5, mv('e2e4')); r.board.asked(1, 5, mv('e7e5')); r.act('jump'); expect(r.fox.got).toBe(0); r.act('jump'); expect(r.fox.got).toBe(1); r.go(0.2); expect(r.match().sides).toMatchObject([null, { wins: 1 }]); });
-  it('sends what they ask to the host, and plays nothing by itself', () => { const r = room(true, false); r.both(); const a = new Arbiter('house'); a.seat([true, true]); r.board.hear(a.save()); r.act('interact'); expect(r.sent).toEqual([[0, 0]]); a.move(0, 'ready'); a.move(1, 'ready'); r.board.hear(a.save()); r.click('e2'); r.click('e4'); expect(r.sent[1]).toEqual([5, mv('e2e4')]); expect(r.shows).toEqual([]); });
+  it('does not let them get up in the middle by one touch', async () => { const r = room(); await r.both(); await r.act('interact'); await r.asks(1, 'ready'); await r.asks(0, 'move', mv('e2e4')); await r.asks(1, 'move', mv('e7e5')); await r.act('jump'); expect(r.fox.got).toBe(0); await r.act('jump'); expect(r.fox.got).toBe(1); r.go(0.2); expect(r.match().sides).toMatchObject([null, { wins: 1 }]); });
+  it('asks the server, and tells the host only that the others should look', async () => { const r = room(true, false); r.owl.seat = chairs[1]; await r.both(); const a = new Arbiter(); a.seat([true, true]); r.board.hear(a.save()); r.go(0.1); await new Promise((d) => { setTimeout(d, 0); }); await r.act('interact'); expect(r.match().sides[0]!.ready).toBe(true); expect(new Set(r.sent.map(([what]) => what))).toEqual(new Set([ASKS.indexOf('stir')])); expect(r.shows).toEqual([]); });
   it('shows one alone a good move from the very first', async () => {
     vi.stubGlobal('Worker', class { onmessage: ((e: unknown) => void) | null = null; postMessage(q: { id: number }): void { queueMicrotask(() => this.onmessage?.({ data: { id: q.id, move: mv('e2e4') } })); } });
     const r = room(); r.sit(); r.go(0.2); await Promise.resolve(); await Promise.resolve(); await new Promise((d) => { setTimeout(d, 0); }); expect(seen.made.shown.advice).toBe(mv('e2e4')); r.act('view'); expect(seen.made.shown.advice).toBe(-1);
   });
-  it('listens only to those who sit at it', () => { const r = room(); r.sit(); r.board.asked(1, ASKS.indexOf('move'), mv('e2e4')); expect(r.match().moves).toEqual([]); });
+  it('listens only to those who sit at it, and never lets two play without the server', async () => { const r = room(); r.sit(); r.board.asked(1, ASKS.indexOf('move'), mv('e2e4')); expect(r.shows.at(-1)!.moves).toEqual([]); r.owl.seat = chairs[1]; r.go(0.1); for (const i of [0, 1]) r.board.asked(i, ASKS.indexOf('ready')); expect(r.shows.at(-1)).toMatchObject({ on: false, sides: [{ ready: false }, { ready: false }] }); });
 });
 
 describe('the two chairs', () => {

@@ -1,9 +1,9 @@
-import { anyStops, Bandit } from '../../src/play/reels.ts';
+import { Bandit } from '../../src/play/reels.ts';
 import { PLAYS } from '../plays.js';
 
 export const rules = {
   seats: 1, asks: PLAYS.slots.asks,
-  make: () => new Bandit(anyStops, false),
+  make: () => new Bandit(),
   state: (b) => b.state,
   shown: (m) => m,
   playing(m, i) { const s = m.sides[i]; return s && s.bet !== null ? { hand: m.pull, staked: s.bet, over: true, back: s.back } : null; },

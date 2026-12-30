@@ -4,7 +4,7 @@ import { shuffled } from '../shuffled.js';
 
 export const rules = {
   seats: CHAIRS, asks: PLAYS.blackjack.asks,
-  make: () => new Dealer(undefined, shuffled, false),
+  make: () => new Dealer(undefined, shuffled),
   state: (d) => d.table,
   shown: (t) => (t.hidden ? { ...t, house: [t.house[0], t.house[0]] } : t),
   playing(t, i) { const s = t.sides[i]; return s?.bet ? { hand: t.hand, staked: s.bet, over: s.won !== null, back: s.won === null ? 0 : s.bet + s.won } : null; },
