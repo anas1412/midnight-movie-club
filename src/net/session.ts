@@ -3,6 +3,7 @@ import type { Table } from '../play/cards';
 import type { Match } from '../play/legs';
 import type { Match as ChessMatch } from '../play/chessmatch';
 import type { Wheel } from '../play/wheel';
+import type { Slots } from '../play/reels';
 import type { Dish, Spread } from '../play/spread';
 import type { DataConnection, MediaConnection, Peer } from 'peerjs';
 import { brokers, type Broker } from './broker';
@@ -60,6 +61,8 @@ export interface SessionEvents {
   darts(match: Match): void;
   chessmove(by: number, what: number, spot: number): void;
   chess(match: ChessMatch): void;
+  pull(by: number, what: number, spot: number): void;
+  slots(slots: Slots): void;
   lay(by: number, dish: Dish): void;
   lift(by: number, id: number): void;
   spread(spread: Spread): void;
@@ -455,6 +458,11 @@ export class Session {
     if (!this.isHost) return;
     if (to === undefined) this.send({ t: 'chess', match }); else void this.links.get(to)?.send({ t: 'chess', match } satisfies Message);
   }
+  askPull(what: number, spot: number): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'pull', what, spot }); }
+  showSlots(slots: Slots, to?: number): void {
+    if (!this.isHost) return;
+    if (to === undefined) this.send({ t: 'slots', slots }); else void this.links.get(to)?.send({ t: 'slots', slots } satisfies Message);
+  }
 
   askLay({ what, which, left }: Dish): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'lay', dish: { what, which, left } }); }
   askLift(id: number): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'lift', id }); }
@@ -748,6 +756,7 @@ export class Session {
     else if (data.t === 'bet') this.on.bet(i, data.what, data.spot);
     else if (data.t === 'dart') this.on.dart(i, data.what, data.x, data.y);
     else if (data.t === 'chessmove') this.on.chessmove(i, data.what, data.spot);
+    else if (data.t === 'pull') this.on.pull(i, data.what, data.spot);
     else if (data.t === 'lay') this.on.lay(i, data.dish);
     else if (data.t === 'lift') this.on.lift(i, data.id);
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
@@ -832,6 +841,7 @@ export class Session {
     else if (data.t === 'chess') { if (this.me >= 0) this.on.chess(data.match); }
     else if (data.t === 'darts') { if (this.me >= 0) this.on.darts(data.match); }
     else if (data.t === 'wheel') { if (this.me >= 0) this.on.wheel(data.wheel); }
+    else if (data.t === 'slots') { if (this.me >= 0) this.on.slots(data.slots); }
     else if (data.t === 'spread') { if (this.me >= 0) this.on.spread(data.spread); }
     else if (data.t === 'join' || data.t === 'leave') {
       this.expected.delete(data.i);

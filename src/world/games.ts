@@ -5,6 +5,7 @@ import type { Materials } from '../render/materials/library';
 import type { Box } from './colliders';
 import { GAMES, GROUND_FLOOR, HALL } from './layout';
 import { PALETTE, type Prop } from './prop';
+import { bandit } from './props/bandit';
 import { aquarium } from './props/aquarium';
 import { bentwood, stool } from './props/bar';
 import { carpet, LAID, type CarpetImages } from './props/carpets';
@@ -33,6 +34,8 @@ export const STOOLS = [-0.95, -0.32, 0.31].map((x) => ({ x: WHEEL.x + x, z: WHEE
 export const WHEEL_BOOK = { x: WHEEL.x - 1.1, y: WHEEL.top, z: WHEEL.z + 0.36 };
 export const DARTS_BOOK = { x: 2.45, y: 1, z: GAMES.z1 };
 export const BOOKLET = { ...inRoom(RULES), y: JACK.top };
+export const BANDIT = { x: GAMES.x1, z: -7.85, yaw: -Math.PI / 2 };
+export const BANDIT_BOOK = { x: GAMES.x1, y: 1.3, z: BANDIT.z - 0.62 };
 export const CASHIER = { x: GAMES.x0, z: -5.5 }, TANK = { x: GAMES.x0, z: -10.05 }, SOFA = { x: GAMES.x0 + 0.52, z: -7.36 };
 
 const BESIDE = { x: 0.3, z: -0.65 };
@@ -85,8 +88,8 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
 
   place(chessTable(mats), CHESS.x, CHESS.z, CHESS.yaw, into);
   for (const i of [0, 1]) { const c = chessChair(i); place(comeRound(bentwood(mats, 1), [0.72, -0.1]), c.x, c.z, c.yaw, into); }
-  const fourth = booklet(mats, 'Chess');
-  fourth.position.set(CHESS_RULES.x, CHESS.top, CHESS_RULES.z); fourth.rotation.y = CHESS.yaw + Math.PI / 2; fourth.userData.dynamic = true; group.add(fourth);
+  const fifth = booklet(mats, 'Chess');
+  fifth.position.set(CHESS_RULES.x, CHESS.top, CHESS_RULES.z); fifth.rotation.y = CHESS.yaw + Math.PI / 2; fifth.userData.dynamic = true; group.add(fifth);
 
   const hung = (object: Object3D, x: number, y: number): void => { object.position.set(x, y, z1); object.rotation.y = Math.PI; group.add(object); };
   const board = slate(mats), spins = lastSpins(mats);
@@ -96,6 +99,9 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   add(group, new BoxGeometry(0.9, 0.006, 0.045), mats.brass, { x: DARTS.x, y: 0.003, z: z1 - DARTS.throw, cast: false });
   add(group, new BoxGeometry(0.72, 0.005, 2.3), mats.felt(0x2a2320), { x: DARTS.x, y: 0.002, z: z1 - 1.17, cast: false });
 
+  place(bandit(mats), BANDIT.x, BANDIT.z, BANDIT.yaw, into);
+  const fourth = booklet(mats, 'Slots');
+  fourth.position.set(x1 - 0.04, BANDIT_BOOK.y, BANDIT_BOOK.z); fourth.rotation.set(Math.PI / 2, -Math.PI / 2, 0, 'YXZ'); fourth.userData.dynamic = true; group.add(fourth);
   place(cashier(mats), CASHIER.x, CASHIER.z, Math.PI / 2, into);
   place(futon(mats), SOFA.x, SOFA.z, Math.PI / 2, into);
   const tank = aquarium(mats);
@@ -132,6 +138,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([2.3, 2.85, z1 - 1.1], [2.2, 1.6, z1], 0.7, 5, AMBER, 7),
       spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
+      spot([x1 - 0.95, 2.8, BANDIT.z], [x1 - 0.3, 1.1, BANDIT.z], 0.6, 5, AMBER, 7),
       spot([door.x, 2.95, -6.2], [door.x, 0, -6.2], 1.15, 6, AMBER, 9),
     ],
   };
