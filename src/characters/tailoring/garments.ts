@@ -194,7 +194,8 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
     edge: w.long ? opening(t, yB, lap, yHem, 0, 1e-4) : opening(t, yB, lap, yHem, w.tails ? 0.02 : 0.05, w.tails ? 0.012 : 0.05), lapped: w.double ? lap : undefined,
     scye: { front: 0.52, back: 0.44, tip, under: under - 0.004 }, armhole: 'seam', neckline: 'seam', middle: 'seam',
   };
-  const hole = t.torso(cloth, cloth, cut), skirts = w.long ? coatSkirt(t, w.long, cloth, seam, e, lap) : null;
+  const { knee, hip: joint } = t.fig.leg, coat = w.long?.fitted ? { ...w.long, hem: w.long.hem * knee, at: w.long.at * joint } : w.long;
+  const hole = t.torso(cloth, cloth, cut), skirts = coat ? coatSkirt(t, coat, cloth, seam, e, lap) : null;
 
   const L = t.armLength, end = L * w.sleeves - 0.008, r1 = max(t.bare(end) + 0.0165, t.cuff(end) + 0.0065), L1 = t.fig.arm.shoulder.distanceTo(t.fig.arm.elbow);
   const wide = (d: number, g: number): number => mix(t.bare(d) + 0.0165, r1, ramp(L1, end, d)) + 0.004 * exp(-(((d - 0.08) / 0.07) ** 2)) + t.crumple(d, g, end, 0.85);
@@ -212,6 +213,7 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
 
   if (w.lapels === 'shawl') shawl(t, facing, cut, yB, e, a * 0.37, 0.016, true, w.flower ? bolt(w.flower) : null);
   else notched(t, w.lapels === 'peak', facing, cloth, cut.edge!, yB, e, a, w.flower ? bolt(w.flower) : null, w.double ?? false);
+  if (w.belt) belted(t, bolt({ weave: 'pearl', color: w.belt.hide }), bolt(w.belt.metal), e);
   if (w.trench) trench(t, cloth, bolt(w.trench.buckle), cut, e, end, r1, buttons, w.buttons.color);
 
   if (w.tails || (w.long && !w.trench)) for (const side of [1, -1]) { const q = t.behind(side * a * 0.26, form.level(waist).y - 0.004, e + 0.004); buttons.push({ at: q.p, out: q.n, w: q.w, size: 0.0105, color: w.buttons.color }); }
@@ -219,11 +221,17 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
   else if (w.frogs) frogs(t, bolt(w.frogs), yB - 0.012, mix(yHem, yB, 0.34), w.buttons.count, a, e + 0.0052);
   else if (w.double) for (let i = 0; i < w.buttons.count; i++) for (const side of [1, -1]) {
     const last = i === w.buttons.count - 1 && w.trench, x = side * (lap - 0.014) * (1 - 0.12 * (i / max(1, w.buttons.count - 1)));
-    const low = form.level(waist).y + 0.022, y = last ? form.level(waist).y - 0.075 : mix(yB - 0.016, low, i / max(1, w.buttons.count - (w.trench ? 2 : 1)));
+    const low = form.level(waist).y + (w.belt ? 0.04 : 0.022), y = last ? form.level(waist).y - 0.075 : mix(yB - 0.016, low, i / max(1, w.buttons.count - (w.trench ? 2 : 1)));
     if (last && skirts) { const q = skirts(x, y, 0.0042); buttons.push({ at: q.p, out: q.n, w: q.w, size: 0.0115, color: w.buttons.color }); } else buttons.push(t.button(x, y, e + 0.0046, 0.0115, w.buttons.color));
   }
   else for (let i = 0; i < w.buttons.count; i++) buttons.push(t.button(0.001, mix(yB - 0.01, mix(yHem, yB, 0.45), i / max(1, w.buttons.count - 1)), e + 0.0042, 0.0125, w.buttons.color));
 
+  if (w.belt && skirts) for (const side of [1, -1]) { const q = skirts(side * (lap - 0.014) * 0.86, form.level(waist).y - 0.042, 0.0042); buttons.push({ at: q.p, out: q.n, w: q.w, size: 0.0115, color: w.buttons.color }); }
+  if (w.piping && coat && skirts) {
+    const c = bolt(w.piping), y0 = form.level(waist).y - 0.02, s = line(40).map((k) => skirts(lap * (1 - 0.35 * k), mix(y0, coat.hem + 0.004, k), 0.0032));
+    rope(c, s, () => 0.0013, 4);
+    rope(c, line(30).map((k) => { const y = mix(y0 + 0.02, yB - 0.004, k); return t.front(-cut.edge!(y), y, e + 0.0042); }), () => 0.0013, 4);
+  }
   if (skirts) t.pair(cloth, line(8).map((v) => line(4).map((u) => { const x = a * 0.6 + v * 0.022 + (u - 0.5) * 0.02, y = form.level(waist).y - 0.075 - v * 0.085; return { ...skirts(x, y, 0.0034), uv: [x, y] as [number, number], on: undefined }; })), { borders: ['free', 'free', 'free', 'free'], thick: 0.0026 });
   const px = form.level(hip).a * 0.52, py = form.level(mix(bottom, waist, 0.62)).y, long = a * 0.54;
   if (w.pockets === 'flap') {
@@ -307,6 +315,87 @@ function trench(t: Cutter, cloth: Cloth, metal: Cloth, cut: TorsoCut, e: number,
     const p = new Vector3(...at.p).addScaledVector(up, c * f * 0.0245).addScaledVector(side, s * f * 0.019).addScaledVector(o, 0.0028);
     return { p: p.toArray() as V3, n: o.toArray() as V3, uv: [0, 0] as [number, number], w: at.w };
   }); }), { tube: true, faced: true });
+}
+
+type Spot = { p: V3; n: V3; w: Pt['w'] };
+function rope(c: Cloth, pts: Spot[], r: (k: number) => number, around = 7): void {
+  c.sheet(pts.map((q, i) => {
+    const b = pts[max(0, i - 1)].p, d = pts[min(pts.length - 1, i + 1)].p, n = new Vector3(...q.n), way = new Vector3(d[0] - b[0], d[1] - b[1], d[2] - b[2]).normalize(), side = new Vector3().crossVectors(way, n).normalize(), up = new Vector3().crossVectors(side, way), R = r(i / (pts.length - 1));
+    return Array.from({ length: around }, (_, j) => { const g = (2 * PI * j) / around, o = side.clone().multiplyScalar(cos(g)).addScaledVector(up, sin(g)); return { p: [q.p[0] + o.x * R, q.p[1] + o.y * R, q.p[2] + o.z * R] as V3, n: o.toArray() as V3, uv: [g * R, i * 0.004] as [number, number], w: q.w }; });
+  }), { tube: true, faced: true });
+}
+
+function star(c: Cloth, q: Spot, R: number, tips: number, rise = 0.003): void {
+  const n = new Vector3(...q.n).normalize(), up = new Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize(), side = new Vector3().crossVectors(up, n), J = tips * 4;
+  c.sheet(line(4).map((k) => Array.from({ length: J }, (_, j) => { const g = (2 * PI * j) / J, m = j % 4, r = R * k * (m === 0 ? 1 : m === 2 ? 0.42 : 0.64), h = rise + R * 0.28 * (1 - k); const v = up.clone().multiplyScalar(cos(g) * r).addScaledVector(side, sin(g) * r).addScaledVector(n, h); return { p: [q.p[0] + v.x, q.p[1] + v.y, q.p[2] + v.z] as V3, n: q.n, uv: [0, 0] as [number, number], w: q.w }; })), { tube: true, borders: ['none', 'free', 'none', 'none'], thick: 0.0016 });
+}
+
+function belted(t: Cutter, hide: Cloth, metal: Cloth, e: number): void {
+  const { form, waist } = t.fig, mid = waist - 0.004, y = form.level(mid).y, on = e + 0.0075, half = 0.0165;
+  t.pair(hide, line(t.steps(0.5, 30)).map((u) => line(6).map((v) => { const o = (2 * v - 1) * half, s = form.at(y + o); return t.lay(s, u * PI, on + 0.0016 * (1 - (2 * v - 1) ** 4), [o, u * 0.45]); })), { borders: ['none', 'none', 'free', 'free'], thick: 0.0036 });
+  const plate = (cx: number, w: number, h: number, up: number): void => metal.sheet(line(5).map((k) => Array.from({ length: 32 }, (_, j) => {
+    const g = (2 * PI * j) / 32, c = cos(g), s = sin(g), f = (abs(c) ** 7 + abs(s) ** 7) ** (-1 / 7), r = min(1, k * 1.25), q = t.front(cx + s * f * w * r, y + c * f * h * r, on + (k > 0.85 ? 0.001 : up));
+    return { ...q, on: undefined };
+  })), { tube: true, borders: ['none', 'free', 'none', 'none'], thick: 0.001 });
+  plate(0, 0.0215, 0.021, 0.0075); plate(0.034, 0.0095, 0.0185, 0.0062); plate(-0.034, 0.0095, 0.0185, 0.0062);
+  const q = t.front(0, y, on + 0.0082), up = new Vector3(0, 1, 0), side = new Vector3(1, 0, 0);
+  t.ring(metal, q.p, up, side, q.w, 0.0128, 0.0128, 0.0018, 28);
+  star(metal, q, 0.0095, 5, 0.001);
+  for (const x of [-0.034, 0.034]) for (const h of [-0.008, 0.008]) { const b = t.front(x, y + h, on + 0.0075); t.ring(metal, b.p, up, side, b.w, 0.0022, 0.0022, 0.0014, 10); }
+}
+
+export function chained(t: Cutter, c: Cloth, e: number, over: number): void {
+  const { form, neck, neckR } = t.fig, y = form.level(neck).y - 0.022, x = neckR * 0.6, pin = (s: number): Pt => t.front(s * x, y, e + over);
+  for (const drop of [0.05, 0.066]) t.thread(c, line(44).map((k) => { const v = 2 * k - 1; return t.front(v * x, y - drop * (1 - v * v), e + 0.004 + over * v ** 4); }), 0.0078, 0.0039, true, 7);
+  for (const s of [1, -1]) star(c, pin(s), 0.0125, 5, 0.004);
+}
+
+export function cape(t: Cutter, w: NonNullable<Wear['cape']>, bolt: Bolt, e: number): void {
+  const { form, neck, neckR, under, hip, leg, arm, rig } = t.fig, yN = form.level(neck).y + 0.006, S = arm.shoulder, yS = S.y - 0.005, hem = leg.ankle + (leg.knee - leg.ankle) * 0.55;
+  const r0 = neckR + 0.022, tail = rig.has('tail0') ? rig.rest('tail0').y + 0.05 : 0, breast = form.level(under), ends = [arm.shoulder, arm.elbow, arm.wrist];
+  const wide = S.x + arm.r[0] + e + 0.022, back = breast.b + e + 0.02, front = breast.f + e + 0.016;
+  const clear = (p: V3): number => {
+    let d = 9;
+    for (let i = 0; i < 2; i++) { const a = ends[i], b = ends[i + 1], v = b.clone().sub(a), q = new Vector3(abs(p[0]), p[1], p[2]).sub(a), h = max(0, min(1, q.dot(v) / v.lengthSq())); d = min(d, q.addScaledVector(v, -h).length() - mix(arm.r[i], arm.r[i + 1], h) - 0.03); }
+    return min(d, p[1] < yN - 0.02 ? form.depth(p) - e - 0.012 : 9);
+  };
+  const N = t.steps(yN - hem, 28, t.cell * 2), M = t.steps(0.7, 36, t.cell * 1.7), TOP = 0.26;
+  const from = (k: number): number => mix(0.3, 1.55, ramp(0.02, 0.62, k)) + 0.14 * ramp(0.6, 1, k);
+  const radius = line(N).map((k) => line(M).map((u) => {
+    const a = mix(from(k), PI, u), s = sin(a), c = cos(a), z = c > 0 ? front : back, r1 = (abs(s / wide) ** 2.5 + abs(c / z) ** 2.5) ** (-1 / 2.5);
+    const q = min(1, k / TOP) * Q, down = max(0, (k - TOP) / (1 - TOP)), y = k < TOP ? yS + (yN - yS) * cos(q) ** 0.75 : mix(yS, hem, down);
+    let r = mix(r0, r1, sin(q)) + down * (0.075 + 0.05 * abs(s) + 0.05 * max(0, -c));
+    for (let i = 0; i < 40 && clear([s * r, y, c * r]) < 0; i++) r += 0.004;
+    return { r, y, a, down };
+  }));
+  for (let pass = 0; pass < 3; pass++) for (let i = 1; i < N; i++) for (let j = 0; j <= M; j++) { const l = radius[i], v = (l[max(0, j - 1)].r + l[min(M, j + 1)].r + radius[i - 1][j].r + radius[i + 1][j].r) / 4; l[j].r = max(l[j].r, v); }
+  const pull = (p: V3): Pt['w'] => {
+    const x = abs(p[0]), sd = p[0] > 0 ? 'L' : 'R', up = ramp(arm.elbow.y - 0.02, S.y + 0.02, p[1]), out = 0.62 * ramp(S.x * 0.72, wide, x) * ramp(arm.elbow.y - 0.1, S.y, p[1]) * ramp(yN, S.y, p[1] - 0.02);
+    const yH = form.level(hip).y, low = ramp(yH + 0.09, yH - 0.05, p[1]), chest = (1 - out) * (1 - low), spine = (1 - up) * 0.6;
+    return [['chest', chest * (1 - spine)], ['spine', chest * spine], [`arm${sd}`, out], ['cape', (1 - out) * low]];
+  };
+  const sheetOf = (lift: number): Pt[][] => radius.map((row, i) => {
+    let along = 0, was: V3 | null = null;
+    return row.map(({ r, y, a, down }, j) => {
+      const fold = 0.017 * down ** 0.9 * (sin(a * 10.5 + 0.7) + 0.35 * sin(a * 17 + 2 + y * 3)), slit = tail > hem && y < tail ? 0.05 * ramp(tail, tail - 0.1, y) : 0;
+      const a1 = a > PI - 0.5 ? min(a, a - (slit / r) * ramp(PI - 0.5, PI, a)) : a, R = r + fold + lift + 0.012 * down * exp(-((j / 3) ** 2)), p: V3 = [sin(a1) * R, y, cos(a1) * R];
+      if (was) along += hypot(p[0] - was[0], p[2] - was[2]);
+      was = p;
+      const top = 1 - min(1, (i / N) / TOP);
+      return { p, n: [sin(a1), top * 1.6 + 0.05, cos(a1)] as V3, uv: [along, y] as [number, number], w: pull(p) };
+    });
+  });
+  t.pair(bolt(w.cloth), sheetOf(0), { borders: ['none', 'free', 'free', tail > hem ? 'free' : 'none'], thick: 0.0026 });
+  const inside = sheetOf(-0.0045).map((row) => [...row].reverse().map((q) => ({ ...q, n: q.n.map((v) => -v) as V3 })));
+  t.pair(bolt(w.lining), inside, { borders: ['none', 'none', 'none', 'none'], thick: 0.0004 });
+  const leaf = line(t.steps(0.3, 20, t.cell * 1.4)).map((v) => line(7).map((u) => {
+    const a = mix(0.26, PI, v), point = exp(-((v / 0.16) ** 2)), h = 0.026, turn = 0.3, k = u < turn ? u / turn : (u - turn) / (1 - turn), long = 0.04 + 0.02 * point;
+    const r = u < turn ? mix(r0 - 0.004, r0 + 0.001, k) : r0 + 0.003 + 0.010 * sqrt(1 - (1 - k) ** 2) + (0.028 + 0.012 * abs(sin(a))) * k ** 1.3, y = u < turn ? mix(yN - 0.006, yN + h, k) : yN + h + 0.002 + 0.006 * k - long * k ** 1.25 * (1 - 0.5 * abs(sin(a)));
+    return { p: [sin(a) * r, y, cos(a) * r] as V3, n: [sin(a), 0.7, cos(a)] as V3, uv: [u * 0.06, v * 0.3] as [number, number], w: [['chest', 1]] as Pt['w'] };
+  }));
+  t.pair(bolt(w.cloth), leaf, { borders: ['free', 'none', 'none', 'free'], thick: 0.003 });
+  const cord = bolt(w.metal);
+  for (const m of [1, -1]) rope(cord, [...leaf[0], ...leaf.slice(1).map((r) => r[7])].map((q) => ({ p: [q.p[0] * m, q.p[1] + 0.001, q.p[2]] as V3, n: [q.n[0] * m, q.n[1], q.n[2]] as V3, w: q.w })), () => 0.0013, 4);
 }
 
 function frogs(t: Cutter, cord: Cloth, yTop: number, yLow: number, count: number, a: number, e: number): void {

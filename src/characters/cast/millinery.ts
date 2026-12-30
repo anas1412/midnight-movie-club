@@ -1,10 +1,11 @@
-import { CylinderGeometry, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry } from 'three';
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry } from 'three';
 import { add, turned } from '../../render/geometry';
 import type { Rig } from '../rig';
-import { fieldAt, type Field } from '../sdf';
+import { fieldAt, type Field, type V3 } from '../sdf';
 import type { CharacterSpec, Hat } from '../spec';
-import { beret, ribbonBow, softHat, tassel } from './fittings';
+import { beret, peak, ribbonBow, softHat, tassel } from './fittings';
 import { dome, drape, fedora, felted, flattened, onBrow, oval, perch, pressed, seat, topOf, type Brow, type Fedora } from './hats';
+import { SILVER } from '../tailoring/wear';
 
 interface Room { crown: number; z: number; tip: number; cut?: Partial<Fedora> }
 const ROOM: Record<string, Room> = {
@@ -16,6 +17,7 @@ const ROOM: Record<string, Room> = {
   Rat: { crown: 0.078, z: 0.045, tip: 0.3 },
   Crow: { crown: 0.092, z: 0.02, tip: 0.06 },
   Owl: { crown: 0.088, z: 0.05, tip: 0.24 },
+  Penguin: { crown: 0.094, z: 0.015, tip: 0.05 },
   Dragon: { crown: 0.104, z: 0.014, tip: 0.02, cut: { deep: 0.125, from: 1.4, fall: 0.05 } },
 };
 
@@ -121,9 +123,44 @@ const topper = (spec: CharacterSpec): Hat => {
   };
 };
 
+function starred(R: number, tips: number, inner: number): BufferGeometry {
+  const n = tips * 2, g = new BufferGeometry(), at = (i: number): [number, number, number] => { const a = (i / n) * Math.PI * 2, r = i % 2 ? R * inner : R; return [Math.sin(a) * r, Math.cos(a) * r, 0]; };
+  const v = Array.from({ length: n }, (_, i) => [0, 0, R * 0.32, ...at(i + 1), ...at(i)]).flat();
+  g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('uv', new Float32BufferAttribute(new Float32Array((v.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+const cordage = (r: number, y: number, arc: number, thick: number): TorusGeometry => new TorusGeometry(r, thick, 7, 40, arc * 2).rotateX(Math.PI / 2).rotateY(arc - Math.PI / 2).translate(0, y, 0);
+
+const officer = (cloth: number, band: number) => (spec: CharacterSpec): Hat => {
+  const room = ROOM[spec.name], r = room.crown * 0.92, k = r / 0.086, tilt = room.tip * 0.4, fit = perch(spec.body, 0, room.z, r, tilt), face: Field = { prims: spec.body.filter((p) => p.bone === 'head' && !p.paint) };
+  const visor = Array.from({ length: 36 }, (_, i): V3 => { const a = (i % 9) / 4 - 1, out = (Math.floor(i / 9) + 1) / 4, d = r + 0.05 * k * out * Math.cos(a), q = Math.cos(a) * d, y = -0.002 - 0.012 * k * out; return [Math.sin(a) * d, y * Math.cos(tilt) - q * Math.sin(tilt), q * Math.cos(tilt) + y * Math.sin(tilt)]; });
+  for (let i = 0; i < 50 && visor.some(([x, y, z]) => fieldAt(face, x, fit.y + y, fit.z + z) <= 0.004); i++) fit.y += 0.001;
+  return {
+    mask: pressed(fit, 0.012, 0.006),
+    put: (rig, mats) => {
+      const { head, h } = at(rig), hat = seat(head, h, fit, 0.004), felt = mats.felt(cloth).clone() as MeshPhysicalMaterial, patent = new MeshPhysicalMaterial({ color: 0x0b0b0e, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.1 }), silver = new MeshStandardMaterial({ color: SILVER, metalness: 1, roughness: 0.28, envMapIntensity: 4 });
+      felt.sheen = 0.1;
+      add(hat, felted(turned([[r * 0.98, -0.004], [r * 1.01, 0], [r * 1.02, 0.034 * k], [r * 0.98, 0.036 * k]], 48), [[r, 0], [r, 0.01], [r, 0.034], [r, 0.036]]), mats.felt(band));
+      const top = ([[1.005, 0.014], [1.01, 0.031], [1.12, 0.036], [1.28, 0.046], [1.36, 0.054], [1.375, 0.059], [1.35, 0.064], [1.15, 0.069], [0.7, 0.074], [0, 0.076]] as const).map(([x, y]): [number, number] => [x * r, y * k]), crown = new Group();
+      add(crown, felted(turned(top, 56), top), felt);
+      add(crown, new TorusGeometry(r * 1.372, 0.0016, 8, 60), felt, { y: 0.0585 * k, rx: Math.PI / 2 });
+      crown.rotation.x = -0.1; crown.position.y = 0.002; hat.add(crown);
+      add(hat, peak(r * 0.99, r * 0.99, 0.05 * k, 1.15, 0.013 * k, 0.004), patent, { y: 0.003 });
+      for (const y of [0.008, 0.0125]) add(hat, cordage(r * 1.045, y, 1.25, 0.0029), silver);
+      for (const s of [1, -1]) add(hat, new SphereGeometry(0.0055, 12, 8), silver, { x: s * Math.sin(1.27) * r * 1.04, y: 0.0102, z: Math.cos(1.27) * r * 1.04 });
+      const badge = new Group();
+      add(badge, starred(0.021, 8, 0.66), mats.brass); add(badge, starred(0.0105, 5, 0.45), silver, { z: 0.0048 }); add(badge, new SphereGeometry(0.0026, 10, 8), mats.brass, { z: 0.0085 });
+      badge.position.set(0, 0.029 * k, r * 1.02 + 0.004); badge.scale.setScalar(0.92 * k); hat.add(badge);
+      return hat;
+    },
+  };
+};
+
 export const HATS: readonly { name: string; make: (spec: CharacterSpec) => Hat }[] = [
   { name: 'Brown fedora', make: soft(0x5a4030, 0x1f1713) }, { name: 'Black fedora', make: soft(0x17161a, 0x35343c) }, { name: 'Cream fedora', make: soft(0xd8c9a4, 0x2a1d18) },
   { name: 'Fez', make: fez }, { name: 'Black beret', make: round(0x17151a) }, { name: 'Red beret', make: round(0x8e1f2a) },
   { name: 'Flat cap', make: cap(0x8a7550) }, { name: 'Bowler', make: bowler }, { name: 'Top hat', make: topper },
+  { name: 'Officer cap', make: officer(0x1a2136, 0x0f1220) },
 ];
-export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora' };
+export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora', Penguin: 'Officer cap' };

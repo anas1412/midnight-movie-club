@@ -9,6 +9,7 @@ import { FakeD1 } from './fake-worker';
 // @ts-expect-error
 import server from '../server/wardrobe.js';
 
+const FACES = Object.keys(import.meta.glob('../public/faces/*.jpg', { query: '?url' }));
 const HOST = 'www.midnightmovie.club', SECRET = 'a long secret', KEY = 'a key nobody can guess';
 const EDNA = { id: 'google:42', name: 'Edna' }, BOB = { id: 'discord:7', name: 'Bob' };
 const BOWLER: Look = [9, 0, 0, 0, 0], FEZ: Look = [5, 2, 0, 0, 3];
@@ -49,16 +50,23 @@ const browser = (more: Partial<Shelf> = {}): { shelf: Shelf; closet: Closet; cam
 
 describe('the names clothes are kept by', () => {
   const NAMES = {
-    hat: ['Bare head', 'Brown fedora', 'Black fedora', 'Cream fedora', 'Fez', 'Black beret', 'Red beret', 'Flat cap', 'Bowler', 'Top hat'],
-    clothes: ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold'],
+    hat: ['Bare head', 'Brown fedora', 'Black fedora', 'Cream fedora', 'Fez', 'Black beret', 'Red beret', 'Flat cap', 'Bowler', 'Top hat', 'Officer cap'],
+    clothes: ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape'],
     gloves: ['Bare hands', 'White', 'Black leather', 'Brown leather', 'Tan', 'Navy', 'Grey', 'Plum leather', 'Crimson'],
-    shoes: ['Bare feet', 'Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent'],
-    accessory: ['Nothing', 'Spectacles', 'Horn-rimmed glasses', 'Smoked glasses', 'Pince-nez', 'Monocle', 'Red carnation', 'White silk scarf', 'Crimson scarf', 'String of pearls'],
+    shoes: ['Bare feet', 'Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots'],
+    accessory: ['Nothing', 'Spectacles', 'Horn-rimmed glasses', 'Smoked glasses', 'Pince-nez', 'Monocle', 'Red carnation', 'White silk scarf', 'Crimson scarf', 'String of pearls', 'Silver chain'],
   };
   it.each(Object.entries(NAMES))('never change for the %s, because people have them in their wardrobe', async (rail, names) => {
     for (const name of names) {
       expect(labelsOf(fromLabels({ [rail]: name }))).toEqual({ [rail]: name });
       expect((await site({ method: 'POST', body: { who: EDNA.id, guest: '', looks: { Fox: { [rail]: name } } } })).code, name).toBe(200);
+    }
+  });
+  it('are kept for every guest there is, who has a face among the people in the room', async () => {
+    for (const make of CAST) {
+      const { name } = make();
+      expect((await site({ method: 'POST', body: { who: EDNA.id, guest: name, looks: { [name]: { hat: 'Officer cap' } } } })).code, name).toBe(200);
+      expect(FACES, name).toContain(`../public/faces/${name.toLowerCase()}.jpg`);
     }
   });
   it('leave out what they came in, and what is no longer there', () => {

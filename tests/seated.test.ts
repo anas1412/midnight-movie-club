@@ -22,11 +22,11 @@ describe.each(cast.filter((s) => s.wear.skirt || s.wear.jacket?.long))('the $nam
     const move = rig.skeleton.bones.map((o, i) => new Matrix4().multiplyMatrices(o.matrixWorld, rig.skeleton.boneInverses[i]));
     const p = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), v = new Vector3();
     const now = Array.from({ length: p.count }, (_, i) => { const at = new Vector3(); for (let k = 0; k < 4; k++) at.addScaledVector(v.fromBufferAttribute(p, i).applyMatrix4(move[si.getComponent(i, k)]), sw.getComponent(i, k)); return at; });
-    const { hipWidth: x, ankle, shin } = spec.legs, knee = ankle + shin, r = spec.body.find((q) => q.name === 'thighL')!.radii![0], hip = rig.bone('thighL').getWorldPosition(new Vector3());
+    const { hipWidth: x, ankle, shin, thigh } = spec.legs, knee = ankle + shin, rise = Math.min(0.12, thigh * 0.45), r = spec.body.find((q) => q.name === 'thighL')!.radii![0], hip = rig.bone('thighL').getWorldPosition(new Vector3());
     const down = new Vector3(0, -1, 0).transformDirection(rig.bone('thighL').matrixWorld), up = new Vector3(0, 0, 1).transformDirection(rig.bone('thighL').matrixWorld);
     let seen = 0;
     for (let i = 0; i < p.count; i++) {
-      if (p.getZ(i) < 0.07 || Math.abs(p.getX(i)) > x + 0.03 || p.getY(i) > knee + 0.12 || p.getY(i) < knee - 0.02) continue;
+      if (p.getZ(i) < 0.07 || Math.abs(p.getX(i)) > x + 0.03 || p.getY(i) > knee + rise || p.getY(i) < knee - 0.02) continue;
       const off = now[i].clone().sub(hip).dot(up);
       expect(off).toBeGreaterThan(r * 0.7);
       expect(off).toBeLessThan(r + 0.06);
@@ -37,7 +37,7 @@ describe.each(cast.filter((s) => s.wear.skirt || s.wear.jacket?.long))('the $nam
     const idx = g.index!, from = new Vector3(), to = new Vector3();
     for (let i = 0; i < idx.count; i += 3) for (const [m, n] of [[0, 1], [1, 2], [2, 0]]) {
       const b = idx.getX(i + m), c = idx.getX(i + n);
-      if (p.getY(b) > knee + 0.12 || p.getY(c) > knee + 0.12 || p.getZ(b) < 0.07 || p.getZ(c) < 0.07) continue;
+      if (p.getY(b) > knee + rise || p.getY(c) > knee + rise || p.getZ(b) < 0.07 || p.getZ(c) < 0.07) continue;
       expect(now[b].distanceTo(now[c]) - from.fromBufferAttribute(p, b).distanceTo(to.fromBufferAttribute(p, c))).toBeLessThan(0.02);
     }
   });

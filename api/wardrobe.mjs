@@ -1,7 +1,7 @@
 import { paced } from './_paced.mjs';
 import { whoIs } from './_user.mjs';
 
-const GUESTS = new Set(['Fox', 'Bear', 'Rabbit', 'Raccoon', 'Cat', 'Rat', 'Crow', 'Owl', 'Dragon']);
+const GUESTS = new Set(['Fox', 'Bear', 'Rabbit', 'Raccoon', 'Cat', 'Rat', 'Crow', 'Owl', 'Dragon', 'Penguin']);
 const RAILS = new Set(['hat', 'clothes', 'gloves', 'shoes', 'accessory']);
 const notTooFast = paced(60);
 

@@ -13,6 +13,7 @@ import { radiusOf } from './gesture';
 import { Rig } from './rig';
 import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
+import { SILVER } from './tailoring/wear';
 import { Holder } from './holding';
 import { putOn } from './worn';
 
@@ -73,7 +74,7 @@ export class Character {
     const looks = new Map<number, MeshPhysicalMaterial>();
     for (const b of built.buttons) {
       let look = looks.get(b.color);
-      if (!look) looks.set(b.color, (look = new MeshPhysicalMaterial({ color: b.color, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3 })));
+      if (!look) looks.set(b.color, (look = new MeshPhysicalMaterial({ color: b.color, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3, ...(b.color === SILVER && { metalness: 1, envMapIntensity: 3 }) })));
       const rest = this.rig.rest(b.bone), button = new Mesh(BUTTON, look);
       button.position.set(b.at[0] - rest.x, b.at[1] - rest.y, b.at[2] - rest.z);
       button.quaternion.setFromUnitVectors(UP, new Vector3(...b.out));

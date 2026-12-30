@@ -187,14 +187,14 @@ export class Cutter {
     return { at: q.p, out: q.n, w: q.w, size, color, on: q.on };
   }
 
-  thread(c: Cloth, path: Pt[], gap: number, bead: number, link: boolean): void {
+  thread(c: Cloth, path: Pt[], gap: number, bead: number, link: boolean, around = 10): void {
     let carry = 0, count = 0;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i], d = hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]);
       for (; carry <= d; carry += gap, count++) {
         const k = d ? carry / d : 0, at = a.p.map((v, j) => mix(v, b.p[j], k)) as V3, n = new Vector3(...a.n).normalize();
         const t = new Vector3(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]).normalize(), x = new Vector3().crossVectors(n, t).normalize();
-        if (link) this.ring(c, at, t, count % 2 ? x : n, a.w, bead * 1.25, bead * 0.72, bead * 0.3);
+        if (link) this.ring(c, at, t, count % 2 ? x : n, a.w, bead * 1.25, bead * 0.72, bead * 0.3, around);
         else c.sheet(line(6).map((q) => Array.from({ length: 8 }, (_, j) => {
           const u = (PI * 2 * j) / 8, s = sin(PI * q), v = t.clone().multiplyScalar(-cos(PI * q)).addScaledVector(x, s * cos(u)).addScaledVector(n, s * sin(u));
           return { p: [at[0] + v.x * bead, at[1] + v.y * bead, at[2] + v.z * bead] as V3, n: [v.x, v.y, v.z] as V3, uv: [0, 0] as [number, number], w: a.w };

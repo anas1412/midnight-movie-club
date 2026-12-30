@@ -53,7 +53,7 @@ describe('a guest with a long tail', () => {
   });
 });
 
-describe.each(CAST.map((make) => make()).filter((s) => s.tailBones > 1 || /Crow|Owl/.test(s.name)))("the $name's tail", (spec) => {
+describe.each(CAST.map((make) => make()).filter((s) => s.tailBones > 1 || /Crow|Owl|Penguin/.test(s.name)))("the $name's tail", (spec) => {
   const rig = new Rig(spec.bones), built = buildCharacter(spec, rig, 0.03), t = measureTail(spec, [built.skin, ...built.garments])!, base = rig.rest('tail0');
   let reach = 0;
   const at = built.skin.getAttribute('position');

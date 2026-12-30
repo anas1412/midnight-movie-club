@@ -46,7 +46,7 @@ export const BOOKS: readonly Book[] = [
     ],
   },
   {
-    title: 'Who\u2019s Who', about: 'The nine members of the club', color: 0x222a40,
+    title: 'Who\u2019s Who', about: 'The ten members of the club', color: 0x222a40,
     text: [
       '# The Bear', 'The host. Owns the velvet jacket, the slippers and, some say, the house. Has never once been seen to answer the telephone.',
       '# The Fox', 'The detective. Wears the trench coat indoors. Notices everything and mentions about half of it.',
@@ -57,6 +57,7 @@ export const BOOKS: readonly Book[] = [
       '# The Raccoon', 'The card sharp. Ivory dinner jacket, white gloves, and a carnation to look at while the other hand is busy.',
       '# The Crow', 'The undertaker. Better company than you would think. Always the last to leave.',
       '# The Dragon', 'The collector. Rubies, first editions, favours. The wings are real. The rest came from somewhere, and it is best not to ask where.',
+      '# The Penguin', 'The officer. Has never said of which navy. Salutes the projector, sits through the credits, and will not hear a word against the cold.',
     ],
   },
   {

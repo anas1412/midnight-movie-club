@@ -37,6 +37,7 @@ const rot = (x: number, y: number, z: number, out: Quaternion): Quaternion => ou
 const TAU = Math.PI * 2, UP = new Vector3(0, 1, 0);
 const RECLINE = -0.14;
 const SETTLED = 0.2;
+const capeHem = (l: CharacterSpec['legs']): number => l.ankle + l.shin * 0.55;
 const DIP = 0.045;
 const TIPTOE = 0.6;
 
@@ -211,6 +212,7 @@ export class Animator {
     if (g) this.emoter.arms(g, k, held ? [false, held.free] : undefined);
 
     const trail = this.trail.update(-j.drift * 0.6, dt);
+    let swept = 0;
     for (const side of [1, -1] as const) {
       const s = side === 1 ? 'L' : 'R';
       hip.copy(rig.rest(`thigh${s}`)).sub(rest).applyQuaternion(qHips).add(hips.position);
@@ -241,7 +243,9 @@ export class Animator {
       rig.bone(`thigh${s}`).quaternion.copy(q1.copy(qHips).invert()).multiply(qUpper);
       rig.bone(`shin${s}`).quaternion.copy(q1.copy(qUpper).invert()).multiply(qLower);
       if (this.skirt) {
-        rot(this.push(this.skirt, legs.thigh, legs.shin) + Math.max(0, trail) * 0.4 + j.bend * 0.35, 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
+        const back = this.push(this.skirt, legs.thigh, legs.shin) + Math.max(0, trail) * 0.4 + j.bend * 0.35;
+        swept = Math.max(swept, back);
+        rot(back, 0, 0, rig.bone(`skirt${s}`).quaternion).slerp(rig.bone(`thigh${s}`).quaternion, sit);
         rig.bone(`hem${s}`).quaternion.identity().slerp(rig.bone(`shin${s}`).quaternion, sit);
         for (const [name, r] of [['lap', this.skirt.thigh], ['drape', this.skirt.calf[0]]] as const) {
           const bone = rig.bone(`${name}${s}`), flat = (1 - SETTLED) * sit;
@@ -254,6 +258,11 @@ export class Animator {
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);
     }
 
+    if (rig.has('cape')) {
+      const cape = rig.bone('cape'), above = spec.seatRise + rig.rest('cape').y - rig.rest('thighL').y;
+      cape.quaternion.copy(q1.copy(qHips).invert()).slerp(q2.identity(), 1 - sit).multiply(rot(swept * (1 - sit), 0, 0, q2));
+      cape.scale.y = lerp(1, above / (rig.rest('cape').y - capeHem(legs)), sit);
+    }
     if (this.skirt) {
       const mid = rig.bone('between'), flat = (1 - SETTLED) * sit;
       if (dance) this.draw(k);

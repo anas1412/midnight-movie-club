@@ -3,7 +3,7 @@ import type { V3 } from '../sdf';
 import { Cloth, type Cover } from './cloth';
 import { Cutter, mix, type Button } from './cutter';
 import type { Figure } from './form';
-import { flower, jacket, jersey, LAYER, necklace, neckwear, scarf, shirt, skirt, trousers, waistcoat } from './garments';
+import { cape, chained, flower, jacket, jersey, LAYER, necklace, neckwear, scarf, shirt, skirt, trousers, waistcoat } from './garments';
 import type { Fabric, Wear } from './wear';
 
 export interface Outfit {
@@ -70,6 +70,10 @@ export function dressUp(fig: Figure, wear: Wear, cell: number): Outfit {
     flower(t, bolt(4)(wear.pinned), at.a * 0.52, at.y, (wear.jacket ? LAYER.jacket : wear.jersey || wear.waistcoat ? LAYER.waistcoat : LAYER.shirt) + 0.006);
   }
   if (wear.scarf) scarf(t, bolt(4)(wear.scarf), (wear.jacket ? LAYER.jacket + 0.006 : LAYER.waistcoat) + 0.005);
+
+  const outer = (wear.jacket ? LAYER.jacket + 0.004 : wear.jersey || wear.waistcoat ? LAYER.waistcoat : LAYER.shirt) + 0.005;
+  if (wear.cape) cape(t, wear.cape, bolt(4), LAYER.jacket);
+  if (wear.chain) chained(t, bolt(4)(wear.chain), outer + 0.002, wear.cape ? 0.028 : 0);
 
   const byFabric = new Map<string, { fabric: Fabric; parts: BufferGeometry[] }>();
   for (const p of pieces) {

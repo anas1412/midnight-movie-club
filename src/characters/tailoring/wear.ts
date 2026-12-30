@@ -1,5 +1,7 @@
 export type Weave = 'worsted' | 'herringbone' | 'flannel' | 'poplin' | 'satin' | 'quilted' | 'velvet' | 'knit' | 'fairisle' | 'rib' | 'gold' | 'pearl';
 
+export const SILVER = 0xc3c8d0;
+
 export interface Fabric {
   weave: Weave;
   color: number;
@@ -30,8 +32,9 @@ export interface Wear {
     pockets?: 'flap' | 'patch'; tails?: boolean; cuffs?: Fabric; handkerchief?: Fabric;
     elbows?: Fabric; flower?: Fabric;
     frogs?: Fabric;
+    belt?: { hide: number; metal: Fabric }; piping?: Fabric;
     double?: boolean;
-    long?: { hem: number; at: number; wide: number };
+    long?: { hem: number; at: number; wide: number; fitted?: boolean };
     trench?: { buckle: Fabric };
   };
   shoes?: {
@@ -47,4 +50,6 @@ export interface Wear {
   pinned?: Fabric;
   scarf?: Fabric;
   beads?: number;
+  cape?: { cloth: Fabric; lining: Fabric; metal: Fabric };
+  chain?: Fabric;
 }

@@ -16,6 +16,7 @@ export interface Build {
   ear?: V3;
   tail: V3[];
   skirt?: boolean;
+  cape?: boolean;
 }
 
 export function skirtBones(x: number, hip: number, knee: number): BoneSpec[] {
@@ -24,6 +25,8 @@ export function skirtBones(x: number, hip: number, knee: number): BoneSpec[] {
     { name: `lap${s}`, parent: `thigh${s}`, pos: [at, hip, 0] }, { name: `drape${s}`, parent: `shin${s}`, pos: [at, knee, 0] },
   ])];
 }
+
+export const capeBone = (hip: number): BoneSpec => ({ name: 'cape', parent: 'hips', pos: [0, hip, 0] });
 
 export function bipedBones(b: Build): BoneSpec[] {
   const list: BoneSpec[] = [
@@ -47,6 +50,7 @@ export function bipedBones(b: Build): BoneSpec[] {
     );
   }
   if (b.skirt) list.push(...skirtBones(b.hipX, b.hipY, b.kneeY));
+  if (b.cape) list.push(capeBone(b.hipY));
   for (let i = 0; i < b.tail.length - 1; i++) list.push({ name: `tail${i}`, parent: i ? `tail${i - 1}` : 'hips', pos: b.tail[i] });
   return list;
 }

@@ -100,19 +100,20 @@ export function fangs(rig: Rig, at: V3, long: number, material: Material): void 
   for (const side of [1, -1]) add(rig.bone('head'), new ConeGeometry(long * 0.32, long, 10), material, { x: side * at[0], y: at[1] - rest.y - long * 0.3, z: at[2] - rest.z, rx: PI, cast: false });
 }
 
-export function bill(rig: Rig, o: { at: V3; long: number; wide: number; deep: number; hook: number; pitch: number; color: number; low: number }): void {
+export function bill(rig: Rig, o: { at: V3; long: number; wide: number; deep: number; hook: number; pitch: number; color: number; low: number; under?: number; ridge?: number; shut?: boolean }): void {
   const rest = rig.rest('head'), g = new Group();
   g.position.set(o.at[0], o.at[1] - rest.y, o.at[2] - rest.z);
   g.rotation.x = o.pitch;
   const horn = new MeshPhysicalMaterial({ color: o.color, roughness: 0.32, clearcoat: 0.55, clearcoatRoughness: 0.25, envMapIntensity: 3 });
-  const half = (long: number, wide: number, top: (t: number) => number, bottom: (t: number) => number): void => {
+  const half = (long: number, wide: number, top: (t: number) => number, bottom: (t: number) => number, look = horn): void => {
     add(g, surface(28, 28, (k, c) => {
       const t = k ** 0.8, a = c * PI * 2, w = wide * (1 - t) ** 0.72 * (1 - 0.18 * sin(PI * t)), y1 = top(t), y0 = bottom(t), ca = cos(a), sa = sin(a);
       return [w * Math.sign(ca) * abs(ca) ** 0.85, (y1 + y0) / 2 + ((y1 - y0) / 2) * sa * (0.94 + 0.06 * sa), t * long];
-    }, true), horn);
+    }, true), look);
   };
   const fall = (t: number): number => o.hook * t ** 2.6;
   half(o.long, o.wide, (t) => o.deep * (1 - 0.1 * t - 0.9 * t ** 2.5) - fall(t), (t) => 0.0008 - fall(t));
-  half(o.long * 0.9, o.wide * 0.9, (t) => -0.0012 - fall(t) * 0.55, (t) => -o.low * (1 - t ** 1.7) - 0.0012 - fall(t) * 0.55);
+  if (o.ridge !== undefined) half(o.long * 0.9, o.wide * 0.8, (t) => o.deep * (1.1 - 0.1 * t - 0.9 * t ** 2.5) - fall(t) + 0.0015, (t) => o.deep * 0.5 * (1 - t) - fall(t), new MeshPhysicalMaterial({ color: o.ridge, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.25, envMapIntensity: 2 }));
+  half(o.long * 0.9, o.wide * (o.shut ? 0.97 : 0.9), (t) => (o.shut ? 0.004 : -0.0012) - fall(t) * (o.shut ? 0.85 : 0.55), (t) => -o.low * (1 - t ** 1.7) - 0.0012 - fall(t) * (o.shut ? 0.85 : 0.55), o.under === undefined ? horn : new MeshPhysicalMaterial({ color: o.under, roughness: 0.36, clearcoat: 0.45, clearcoatRoughness: 0.25, envMapIntensity: 2 }));
   rig.bone('head').add(g);
 }

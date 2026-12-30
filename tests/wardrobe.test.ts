@@ -27,7 +27,7 @@ describe.each(names.map((name, i) => [name, i] as const))('the %s at the mirror'
 
   it('keeps their own figure, and has a bone for all that hangs', () => {
     const own = dressed(i);
-    for (let c = 1; c <= 9; c++) {
+    for (let c = 1; c <= CAST.length; c++) {
       const s = dressed(i, [0, c, 0, 0, 0]), rig = new Rig(s.bones);
       expect(s.wear.bust).toBe(own.wear.bust);
       expect(s.wear.shoes).toEqual(own.wear.shoes); expect(s.wear.gloves).toEqual(own.wear.gloves);
@@ -81,7 +81,7 @@ describe.each(names.map((name, i) => [name, i] as const))('women\u2019s clothes 
       if (!she) expect(w.beads).toBeUndefined();
       expect(/skirt/.test(nameOf(i, 1, c))).toBe(she);
     }
-    expect(rail(1).length).toBe(9);
+    expect(rail(1).length).toBe(10);
   });
 
   it(she ? 'come with their shoes' : 'leave him in his own shoes, even from a look kept from before', () => {

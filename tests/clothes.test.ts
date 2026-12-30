@@ -34,7 +34,7 @@ describe.each(CAST.map((make) => make()))("the $name's clothes", (spec) => {
     for (const { geometry, fabric } of outfit.meshes) {
       let left = 0, right = 0;
       for (const p of worn(geometry, rig)) {
-        const arm = fig.arm.wrist.x + 0.09;
+        const { cape } = spec.wear, over = [cape?.cloth, cape?.lining].some((c) => c && c.weave === fabric.weave && c.color === fabric.color), arm = fig.arm.wrist.x + (over ? 0.19 : 0.09);
         expect(Math.abs(p.x), `${fabric.weave} at ${p.toArray().map((v) => v.toFixed(2))}`).toBeLessThan(arm);
         expect(p.y).toBeGreaterThan(0); expect(p.y).toBeLessThan(rig.rest('head').y + 0.12);
         expect(Math.abs(p.z)).toBeLessThan(0.34);
@@ -45,7 +45,7 @@ describe.each(CAST.map((make) => make()))("the $name's clothes", (spec) => {
   });
 
   it('are not too heavy to draw', () => {
-    expect(outfit.meshes.reduce((n, m) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(42000);
+    expect(outfit.meshes.reduce((n, m) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(spec.wear.cape ? 49000 : 42000);
     expect(outfit.meshes.length).toBeLessThanOrEqual(9);
   });
 });

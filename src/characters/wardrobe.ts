@@ -1,28 +1,28 @@
 import { CAST } from './cast';
-import { skirtBones } from './cast/build';
+import { capeBone, skirtBones } from './cast/build';
 import { CAME_IN, HATS } from './cast/millinery';
 import { onFace, type FaceWear } from './cast/extras';
 import type { CharacterSpec } from './spec';
-import type { Wear } from './tailoring/wear';
+import { SILVER, type Wear } from './tailoring/wear';
 
 export type Look = readonly [hat: number, clothes: number, gloves: number, shoes: number, extra: number];
 export const CAME_AS: Look = [0, 0, 0, 0, 0];
 export const RAILS = ['Hat', 'Clothes', 'Gloves', 'Shoes', 'Accessory'] as const;
 
-const SUITS = ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold'];
-const SHOES = ['Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent'];
+const SUITS = ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape'];
+const SHOES = ['Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots'];
 const GLOVES: readonly { name: string; wear: NonNullable<Wear['gloves']> }[] = [
   { name: 'White', wear: { color: 0xcfcabf } }, { name: 'Black leather', wear: { color: 0x17151a, shine: true } }, { name: 'Brown leather', wear: { color: 0x462c1a, shine: true } }, { name: 'Tan', wear: { color: 0x927448 } },
   { name: 'Navy', wear: { color: 0x263d5c } }, { name: 'Grey', wear: { color: 0x6d6e76 } }, { name: 'Plum leather', wear: { color: 0x3a1626, shine: true } }, { name: 'Crimson', wear: { color: 0x7a1420 } },
 ];
 const SILK = (color: number): NonNullable<Wear['scarf']> => ({ weave: 'satin', color });
-export const EXTRAS: readonly { name: string; face?: FaceWear; wear?: Pick<Wear, 'beads' | 'pinned' | 'scarf'>; hers?: boolean }[] = [
+export const EXTRAS: readonly { name: string; face?: FaceWear; wear?: Pick<Wear, 'beads' | 'pinned' | 'scarf' | 'chain'>; hers?: boolean }[] = [
   { name: 'Spectacles', face: 'spectacles' }, { name: 'Horn-rimmed glasses', face: 'horn' }, { name: 'Smoked glasses', face: 'dark' }, { name: 'Pince-nez', face: 'pinceNez' }, { name: 'Monocle', face: 'monocle' },
   { name: 'Red carnation', wear: { pinned: SILK(0xa81626) } }, { name: 'White silk scarf', wear: { scarf: SILK(0xe6e0d2) } }, { name: 'Crimson scarf', wear: { scarf: SILK(0x7d1522) } },
-  { name: 'String of pearls', wear: { beads: 0xefe6d6 }, hers: true },
+  { name: 'String of pearls', wear: { beads: 0xefe6d6 }, hers: true }, { name: 'Silver chain', wear: { chain: { weave: 'gold', color: SILVER } } },
 ];
 const LISTS: readonly (readonly string[])[] = [['Bare head', ...HATS.map((h) => h.name)], SUITS, ['Bare hands', ...GLOVES.map((g) => g.name)], ['Bare feet', ...SHOES], ['Nothing', ...EXTRAS.map((e) => e.name)]];
-const HAVE: Record<string, string> = { Rabbit: 'Spectacles', Owl: 'Monocle', Cat: 'String of pearls', Raccoon: 'Red carnation' };
+const HAVE: Record<string, string> = { Rabbit: 'Spectacles', Owl: 'Monocle', Cat: 'String of pearls', Raccoon: 'Red carnation', Penguin: 'Silver chain' };
 const notHisEither = (i: number, n: number): boolean => !!EXTRAS[n - 2]?.hers && !woman(i);
 
 const made: CharacterSpec[] = [];
@@ -75,7 +75,7 @@ export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
   delete wear.gloves; delete wear.shoes;
   if (mitts) wear.gloves = mitts;
   if (lasts) wear.shoes = lasts;
-  if (extra) { delete wear.beads; if (wear.jacket?.flower) { wear.jacket = { ...wear.jacket }; delete wear.jacket.flower; } }
+  if (extra) { delete wear.beads; delete wear.chain; if (wear.jacket?.flower) { wear.jacket = { ...wear.jacket }; delete wear.jacket.flower; } }
   Object.assign(wear, more?.wear);
   if (wear.pinned && wear.jacket && !wear.jacket.frogs) { wear.jacket = { ...wear.jacket, flower: wear.pinned }; delete wear.pinned; }
   const spec: CharacterSpec = { ...own, wear }, on = hat ? (hat > 1 ? HATS[hat - 2].make(own) : null) : undefined;
@@ -88,5 +88,6 @@ export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
     const { ankle, shin, thigh, hipWidth } = own.legs;
     spec.bones = [...own.bones, ...skirtBones(hipWidth, ankle + shin + thigh, ankle + shin)];
   }
+  if (wear.cape && !own.bones.some((b) => b.name === 'cape')) spec.bones = [...spec.bones, capeBone(own.legs.ankle + own.legs.shin + own.legs.thigh)];
   return spec;
 }

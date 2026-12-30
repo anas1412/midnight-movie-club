@@ -4,6 +4,12 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-30
 
+Everyone in a room has to refresh the page after this update.
+
+### Added
+- A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who shimmies, laughs like the real thing and has a page in the Who's Who.
+- The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
+
 ### Changed
 - The hall wall has room to breathe: the clock now stands under the stairs, a lamp hangs on each side of the board of open rooms, and the telephone and the guest book stand well clear of it.
 - The television is off while a video or a shared screen is on the big screen: E no longer turns its channels in the dark, and it comes back by itself when the big screen is free.
