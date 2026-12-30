@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advise, bedAt, emptyMatch, FAR, finish, FINE, IDLE, FETCHED, isDart, isMatch, longOf, Marker, mayOrder, middleOf, mustFetch, shortOf, visit, worth, type Bed, type Match } from '../src/play/legs';
+import { isMessage } from '../src/net/protocol';
 import { CALM, swayAt, tellDarts, unsteady } from '../src/play/darts';
 import { RINGS, SECTORS } from '../src/world/props/dartboard';
 
@@ -63,6 +64,14 @@ describe('a leg of darts', () => {
     const k = two(); throws(k, 4, 'T20', '0'); const good = (): Match => structuredClone(k.match); expect(isMatch(JSON.parse(JSON.stringify(good())))).toBe(true); expect(isMatch(emptyMatch())).toBe(true);
     for (const bad of [null, {}, { ...good(), from: 401 }, { ...good(), turn: 2 }, { ...good(), sides: [null, good().sides[1]] }, { ...good(), sides: [null] }, { ...good(), darts: [{ x: 1e6, y: 0 }] }, { ...good(), darts: Array(4).fill({ x: 0, y: 0 }) }, { ...good(), ends: 'tie' }, { ...good(), best: { who: 1, score: 181 } }, { ...good(), start: -1 }]) expect(isMatch(bad)).toBe(false);
     expect([isDart({ x: 0.5, y: 0 }), isDart({ x: FAR.x * FINE, y: 0 }), isDart({ x: 0, y: FAR.y * FINE + 1 })]).toEqual([false, true, false]);
+  });
+});
+
+describe('what is sent about the darts', () => {
+  it('is listened to only when it makes sense', () => {
+    for (const [what, x, y] of [[0, 0, 0], [4, -2900, 3300], [1, 30, -1030]]) expect(isMessage({ t: 'dart', what, x, y })).toBe(true);
+    for (const [what, x, y] of [[-1, 0, 0], [5, 0, 0], [1.5, 0, 0], [1, 2901, 0], [1, 0, -3301], [1, 0.5, 0], [1, null, 0]]) expect(isMessage({ t: 'dart', what, x, y })).toBe(false);
+    expect(isMessage({ t: 'darts', match: emptyMatch() })).toBe(true); expect(isMessage({ t: 'darts', match: { ...emptyMatch(), from: 7 } })).toBe(false);
   });
 });
 

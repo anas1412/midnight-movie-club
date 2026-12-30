@@ -76,3 +76,15 @@ describe('the steps of your own guest', () => {
     expect(Math.abs(p.z - z)).toBeCloseTo(WALK, 1);
   });
 });
+
+describe('stepping to a place', () => {
+  const walks = (sidling?: boolean): { turned: number; end: number[] } => {
+    const { p } = guest(true); p.still = true; p.stepTo({ x: 0, z: -2, yaw: 0 }, sidling); let turned = 0;
+    for (let i = 0; i < 300 && p.underWay; i++) { p.update(DT, new Vector3()); turned = Math.max(turned, Math.abs(Math.sin(p.yaw / 2))); }
+    return { turned, end: [p.x, p.z, Math.abs(Math.sin(p.yaw / 2))] };
+  };
+  it('is done facing the way they go, or backwards with their eyes on the same thing', () => {
+    const turned = walks(), backed = walks(true); expect(turned.turned).toBeGreaterThan(0.9); expect(backed.turned).toBeLessThan(0.05);
+    for (const { end } of [turned, backed]) { expect(end[1]).toBeCloseTo(-2, 0); expect(end[2]).toBeLessThan(0.06); }
+  });
+});
