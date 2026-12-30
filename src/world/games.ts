@@ -1,4 +1,4 @@
-import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, MeshStandardMaterial, RepeatWrapping, SpotLight, SRGBColorSpace, type Object3D, type Texture } from 'three';
+import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, MeshStandardMaterial, RepeatWrapping, SpotLight, SRGBColorSpace, type Object3D, type Texture, type Vector3 } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -25,7 +25,7 @@ export interface GamesRoom {
   slate: Slate;
   spins: ReturnType<typeof lastSpins>;
   rotor: Group;
-  tick(seconds: number): void;
+  tick(seconds: number, eye?: Vector3, guest?: { x: number; z: number }): void;
 }
 
 export const STOOLS = [-0.95, -0.32, 0.31].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 0.84 }));
@@ -125,7 +125,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
       ...lamps.flatMap(([x, z, apart]) => [-apart, 0, apart].map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([2.3, 2.85, z1 - 1.1], [2.2, 1.6, z1], 0.7, 5, AMBER, 7),
       spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6),
-      spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0x6fd8d0, 2.2),
+      spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
       spot([door.x, 2.95, -6.2], [door.x, 0, -6.2], 1.15, 6, AMBER, 9),
     ],
   };

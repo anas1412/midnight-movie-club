@@ -26,6 +26,7 @@ Everyone in a room has to refresh the page after this update.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 
+- The aquarium in the games room is a real one now: a mahogany and brass tank of the 1920s with bulbs under its hood. You look into water, so what is in it shifts and bends as you walk past, shows twice at a corner and is mirrored in the side glass. Nine goldfish, each with its own coat, beat, glide, rest, nose about in the gravel and come to the glass when you do. Gravel, rock, a root and water plants stand under rippling light.
 - Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. The shop under the stairs is where to spend them.
 - A shop hidden under the hall stairs. Find the panel with three brass balls and push it. The spider behind the counter sells four outfits for coins: the Ringmaster, the Phantom, Opening Night and the Golden Reel. Anybody may try them on. What you buy is yours on every guest, and waits for you at the mirror.
 

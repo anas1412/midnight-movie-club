@@ -1620,7 +1620,7 @@ const frame = (dt: number, time: number): void => {
   room.lamps.forEach((l, i) => l.setLevel(house * (0.96 + 0.04 * Math.sin(time * 9 + i * 2))));
   dimmer.value = lights.lamps.reduce((sum, l) => sum + l.intensity, 0) / (LAMP_INTENSITY * lights.lamps.length);
   room.show(indoors > 0.001);
-  hall.tick(time);
+  hall.tick(time, camera.position, level === hallLevel && !street ? player : undefined);
   room.tick(time);
   const inRoom = state.current === 'room' || state.current === 'paused';
   const live = settings.music && inRoom && showLevel < 0.5;
