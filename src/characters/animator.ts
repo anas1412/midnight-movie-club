@@ -158,7 +158,7 @@ export class Animator {
     const moving = this.walk * (1 - this.sit), walk = moving * (1 - j.air), sit = this.sit * this.sit * (3 - 2 * this.sit);
     this.run = lerp(this.run, smoothstep(1.5, 3, m.speed), damp(9, dt));
     const run = this.run * walk;
-    const stride = lerp(0.12 + 0.07 * m.speed, 0.15 + 0.2 * (spec.legs.thigh + spec.legs.shin), run), duty = lerp(0.5, 0.38, run);
+    const step = spec.legs.step ?? 1, stride = step * lerp(0.12 + 0.07 * m.speed, 0.15 + 0.2 * (spec.legs.thigh + spec.legs.shin), run), duty = lerp(0.5, 0.38, run);
     const pace = (TAU * duty * m.speed) / (2 * stride);
     this.phase = (this.phase + dt * pace) % TAU;
     if (jump !== null && jump < DOWN) {
@@ -172,7 +172,7 @@ export class Animator {
 
     const rest = rig.rest('hips');
     const legs = spec.legs, long = legs.thigh + legs.shin, sink = (j.bend * (0.22 - moving * 0.08) - j.wind * moving * 0.07) * long, tiptoe = j.toes ? this.toeDrop(j.toes * TIPTOE) : 0;
-    const standY = rest.y - walk * 0.025 + (walk * 0.02 + run * 0.02) * Math.cos(2 * ph) + 0.003 * breath - sink + tiptoe;
+    const standY = rest.y - step * (walk * 0.025 - (walk * 0.02 + run * 0.02) * Math.cos(2 * ph)) + 0.003 * breath - sink + tiptoe;
     const sitY = (m.seat?.y ?? 0) + spec.seatRise + (rest.y - rig.rest('thighL').y);
     const hips = rig.bone('hips');
     hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit), 0);
@@ -222,8 +222,8 @@ export class Animator {
       else {
         const u = (f - down) / (TAU - down);
         z = -stride * Math.cos(Math.PI * u);
-        lift = Math.sin(Math.PI * u) * (0.05 + 0.03 * m.speed);
-        pitch = (0.45 + 0.35 * run) * Math.sin(TAU * u);
+        lift = Math.sin(Math.PI * u) * step * (0.05 + 0.03 * m.speed);
+        pitch = step * (0.45 + 0.35 * run) * Math.sin(TAU * u);
       }
       target.set(side * legs.hipWidth, legs.ankle + lift * walk + tiptoe, z * walk);
       const front = side === this.lead;

@@ -19,7 +19,7 @@ export interface CharacterSpec {
   furLength: number;
   eyes: EyeSpec[];
   lid: number;
-  legs: { thigh: number; shin: number; ankle: number; hipWidth: number };
+  legs: { thigh: number; shin: number; ankle: number; hipWidth: number; step?: number };
   seatRise: number;
   tailBones: number;
   scales?: number;

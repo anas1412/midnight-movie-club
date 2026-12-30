@@ -14,8 +14,8 @@ const COAL = 0x1b1a1e, SNOW = 0xf4f1ea, WEB = 0xd2693a;
 const TAIL: V3[] = [[0, 0.31, -0.12], [0, 0.25, -0.185], [0, 0.15, -0.26]];
 const FAN: Fan = { root: [0, 0.275, -0.155], drop: 0.95, count: 7, long: 0.15, wide: 0.04, spread: 0.1, color: 0x14161c, edge: 0x262c36, step: 0.16 };
 const B: Build = {
-  hips: 0.36, spine: 0.49, chest: 0.66, neck: 0.83, head: [0, 0.875, 0.005],
-  shoulder: [0.15, 0.775, 0], upperArm: 0.17, foreArm: 0.155,
+  hips: 0.36, spine: 0.45, chest: 0.66, neck: 0.83, head: [0, 0.875, 0.005],
+  shoulder: [0.15, 0.775, 0], upperArm: 0.2, foreArm: 0.185,
   hipX: 0.086, hipY: 0.34, kneeY: 0.19, ankleY: 0.066,
   tail: TAIL, skirt: true, cape: true,
 };
@@ -69,7 +69,7 @@ const MIDNIGHT: Fabric = { weave: 'worsted', color: 0x1a2136 }, STEEL: Fabric = 
 const WEAR: Wear = {
   shoes: { kind: 'boot', color: 0x0e0e12, sock: 0x101014, shine: true },
   gloves: { color: 0x17151a, shine: true },
-  trousers: { cloth: MIDNIGHT, braid: OXBLOOD },
+  trousers: { cloth: { weave: 'worsted', color: 0x161c2e }, braid: OXBLOOD },
   shirt: { cloth: { weave: 'poplin', color: 0x22242c }, collar: 'turned', sleeves: 0 },
   jacket: { cloth: MIDNIGHT, facing: { weave: 'satin', color: 0x14161f }, lapels: 'peak', buttons: { count: 4, color: SILVER }, closes: 0.8, sleeves: 0.98, double: true, long: { hem: 0.86, at: 0.84, wide: 0.06, fitted: true }, belt: { hide: 0x14110f, metal: STEEL }, piping: STEEL },
   neck: { kind: 'tie', cloth: { weave: 'satin', color: 0x0e0f14 } },
@@ -96,7 +96,7 @@ export function penguin(): CharacterSpec {
       { pos: [-0.07, 1.032, 0.1], radius: 0.027, iris: 0x4a2c1a, yaw: -0.5 },
     ],
     lid: 0x1d1f26,
-    legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX },
+    legs: { thigh: B.hipY - B.kneeY, shin: B.kneeY - B.ankleY, ankle: B.ankleY, hipWidth: B.hipX, step: 0.57 },
     seatRise: 0.1,
     tailBones: 1,
   }, cap = HATS.find((h) => h.name === 'Officer cap')!.make(spec);
