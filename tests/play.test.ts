@@ -92,6 +92,17 @@ describe('the mini bar upstairs', () => {
     toMiniBar(); h.act('interact'); expect(Math.sin(h.p.facing!)).toBeCloseTo(-1); const [to] = h.me.steps as { x: number; z: number; yaw: number }[]; expect(to.x).toBeCloseTo(COUNTERS.above.x + 1.02); expect(to.z).toBeCloseTo(COUNTERS.above.z); expect(Math.sin(to.yaw)).toBeCloseTo(-1);
     const from = new Vector3(), at = new Vector3(); expect(h.p.shot(from, at)).toBe(true); expect(from.x).toBeLessThan(h.me.x - 0.15); expect(from.x).toBeGreaterThan(COUNTERS.above.x + 0.2); expect(from.y).toBeGreaterThan(4); expect(from.distanceTo(at)).toBeLessThan(1.5);
   });
+  it('takes them where they stand along the counter, but no further than its ends', () => {
+    const { x, z, half } = COUNTERS.above;
+    for (const [off, to] of [[0.2, 0.2], [-0.2, -0.2], [0.6, half], [-0.6, -half]]) { toMiniBar(); h.me.z = z + off; h.me.steps = []; const { at } = h.p.prompt(null)!; expect(at.x).toBeCloseTo(x + 0.42); expect(at.z).toBeCloseTo(z + to); h.act('interact'); expect((h.me.steps[0] as { z: number }).z).toBeCloseTo(z + to); h.act('back'); }
+  });
+  it('is seen from the same side and as near as the bar below', () => {
+    const from = new Vector3(), at = new Vector3(), side = Math.sqrt(1.2 - 0.65 ** 2);
+    toMiniBar(); h.me.z += 0.2; h.act('interact'); h.p.shot(from, at);
+    expect(from.x).toBeCloseTo(h.me.x - 0.65); expect(from.y).toBeCloseTo(4.744); expect(from.z).toBeCloseTo(h.me.z + side); expect(at.x).toBeCloseTo(h.me.x - 0.12); expect(at.y).toBeCloseTo(4.488); expect(at.z).toBeCloseTo(h.me.z + 0.04); h.act('back');
+    h.up = false; h.me.floor = 0; toBar(); h.me.x += 0.3; h.me.z = GROUND_FLOOR.z0 + 1; h.act('interact'); h.p.shot(from, at);
+    expect(from.x).toBeCloseTo(h.me.x - side); expect(from.y).toBeCloseTo(1.344); expect(from.z).toBeCloseTo(h.me.z - 0.65); expect(at.x).toBeCloseTo(h.me.x - 0.04); expect(at.z).toBeCloseTo(h.me.z - 0.12);
+  });
 });
 
 describe('a glass in the hand', () => {
