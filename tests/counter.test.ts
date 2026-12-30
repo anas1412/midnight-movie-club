@@ -17,7 +17,7 @@ beforeEach(() => {
 
 describe('the counter under the stairs', () => {
   it('does nothing until its door is open, and greets a known face otherwise than a new one', async () => {
-    expect(counter.act('interact')).toBe(false); counter.enter(); expect(counter.ticket.line).toBe(LINES.first);
+    expect(counter.act('interact')).toBe(false); counter.enter(); expect(counter.ticket.line).toBe(LINES.first); expect(does()).toEqual(['See another', 'Try it on', 'Pay for it', 'Leave']);
     counter.leave(); counter.enter(); expect(counter.ticket.line).toBe(LINES.again);
   });
   it('shows every piece once around, both ways, each with something to say about it', async () => {
@@ -28,16 +28,16 @@ describe('the counter under the stairs', () => {
   it('lets anybody try a piece on, change it for the next one, and leaves with it on nobody', async () => {
     signedIn = false; counter.enter(); await press('interact'); expect(wearing).toBe(PIECES[0].id); expect(does()).toContain('Take it off');
     await press('right'); expect(wearing).toBe(PIECES[1].id); await press('interact'); expect(wearing).toBeNull();
-    await press('interact', 'drop'); expect(wearing).toBeNull(); expect(counter.open).toBe(false); expect(kept).toEqual([]);
+    await press('interact'); expect(counter.act('drop')).toBe(true); expect(wearing).toBeNull(); expect(counter.open).toBe(false); expect(kept).toEqual([]);
   });
   it('sells a piece, puts it on them for good and takes no second payment', async () => {
     counter.enter(); await press('use'); const [{ id }] = PIECES;
-    expect([asked, kept, paidFor, wearing]).toEqual([[id], [id], [id], id]); expect(counter.ticket).toMatchObject({ paid: true, line: LINES.sold }); expect(does()).not.toContain('Pay for it');
+    expect([asked, kept, paidFor, wearing]).toEqual([[id], [id], [id], id]); expect(counter.ticket).toMatchObject({ paid: true, line: LINES.sold }); expect(does()).toEqual(['See another', 'Take it off', 'Leave']);
     await press('use'); expect(asked).toHaveLength(1); expect(counter.ticket.line).toBe(LINES.yours);
   });
   it('takes one payment, however often they press while she counts', async () => {
     let done = (): void => {}; wait = new Promise((r) => { done = r; });
-    counter.enter(); await press('use', 'use', 'right', 'interact'); expect(asked).toHaveLength(1); expect(counter.piece).toBe(PIECES[0]); done(); await press(); expect(kept).toEqual([PIECES[0].id]);
+    counter.enter(); await press('use', 'use', 'right'); expect(counter.act('interact')).toBe(true); expect(counter.ticket.line).toBe(LINES.counting); expect(wearing).toBeNull(); expect(asked).toHaveLength(1); expect(counter.piece).toBe(PIECES[0]); done(); await press(); expect(kept).toEqual([PIECES[0].id]);
   });
   it('still gives them what they paid for when they walk away while she counts', async () => {
     let done = (): void => {}; wait = new Promise((r) => { done = r; });
