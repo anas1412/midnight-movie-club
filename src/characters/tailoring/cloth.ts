@@ -28,6 +28,11 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const between = (a: Pull, b: Pull, k: number): Pull => {
+  const both = new Map(a.map(([bone, w]) => [bone, w * (1 - k)]));
+  for (const [bone, w] of b) both.set(bone, (both.get(bone) ?? 0) + w * k);
+  return [...both];
+};
 const swap = (bone: string): string => (/[a-z]L$/.test(bone) ? `${bone.slice(0, -1)}R` : /[a-z]R$/.test(bone) ? `${bone.slice(0, -1)}L` : bone);
 
 export const mirrored = (grid: Pt[][]): Pt[][] => grid.map((row) => row.map((q) => ({
@@ -102,7 +107,7 @@ export class Cloth {
           const c = Math.cos(a), s = Math.sin(a), n: V3 = [N[0] * c + T[0] * s, N[1] * c + T[1] * s, N[2] * c + T[2] * s];
           this.add([P[0] + (n[0] - N[0]) * t / 2, P[1] + (n[1] - N[1]) * t / 2, P[2] + (n[2] - N[2]) * t / 2], n, q.uv, [1, 0], q.w, q.on);
         }
-        this.add([P[0] - N[0] * t - T[0] * 0.009, P[1] - N[1] * t - T[1] * 0.009, P[2] - N[2] * t - T[2] * 0.009], [-N[0], -N[1], -N[2]], q.uv, [1, 0.009], q.w, q.on);
+        this.add([P[0] - N[0] * t - T[0] * 0.009, P[1] - N[1] * t - T[1] * 0.009, P[2] - N[2] * t - T[2] * 0.009], [-N[0], -N[1], -N[2]], q.uv, [1, 0.009], between(q.w, grid[Math.max(0, Math.min(R - 1, ii))][tube ? (jj + C) % C : Math.max(0, Math.min(C - 1, jj))].w, Math.min(3, 0.009 / (gap(P, at(ii, jj)) || 1))), q.on);
         if (before !== null) for (let r = 0; r < 4; r++) quad(before + r, base + r, before + r + 1, base + r + 1);
         start ??= base; before = base;
       });

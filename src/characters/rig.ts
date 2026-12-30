@@ -1,7 +1,7 @@
 import { Bone, Skeleton, Vector3 } from 'three';
 import type { BoneSpec } from './spec';
 
-export const SLOTS = 56;
+export const SLOTS = 80;
 
 export class Rig {
   readonly skeleton: Skeleton;

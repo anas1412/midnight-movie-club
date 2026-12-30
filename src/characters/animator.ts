@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
-import { CAPE } from './cast/build';
+import { Cape, capeHem, type Hang, type Leg, type Place } from './cape';
 import { Emoter, type Doing } from './emotes';
 import { JOINTS } from './grasp';
 import { HandsOn, type Hands } from './hands';
@@ -35,14 +35,13 @@ export interface Motion {
   beat?: number;
 }
 
-const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion(), qCape = new Quaternion();
+const e = new Euler(), q1 = new Quaternion(), q2 = new Quaternion(), qHips = new Quaternion();
 const qUpper = new Quaternion(), qLower = new Quaternion(), qFoot = new Quaternion();
 const hip = new Vector3(), target = new Vector3(), pole = new Vector3(), v = new Vector3(), knee = new Vector3();
 const rot = (x: number, y: number, z: number, out: Quaternion): Quaternion => out.setFromEuler(e.set(x, y, z, 'XYZ'));
 const TAU = Math.PI * 2, UP = new Vector3(0, 1, 0), ACROSS = new Vector3(1, 0, 0);
 const RECLINE = -0.14;
 const SETTLED = 0.2;
-const capeHem = (l: CharacterSpec['legs']): number => l.ankle + l.shin * 0.55;
 const DIP = 0.045;
 const TIPTOE = 0.6;
 
@@ -75,7 +74,10 @@ export class Animator {
     this.foot = soleOf(spec);
     this.emoter = new Emoter(spec, rig);
     const shin = spec.body.find((p) => p.bone === 'shinL' && p.radii)?.radii;
-    if (spec.wear.cape) { const r = spec.body.find((p) => p.name === 'armL')!.radii![0]; this.cape = { behind: capeStand(r), r: r + 0.03 }; }
+    if (spec.wear.cape) { const r = spec.body.find((p) => p.name === 'armL')!.radii![0]; this.cape = { behind: capeStand(r), r: r + 0.03 }; this.cloth = new Cape(rig, capeHem(spec.legs.ankle, spec.legs.shin), rig.rest('thighL').y);
+      const of = (name: string): readonly [number, number] => spec.body.find((p) => p.name === name)!.radii!, thigh = of('thighL'), calf = of('shinL');
+      this.legs = ['L', 'R'].map((s) => ({ s, hip: new Vector3(), knee: new Vector3(), ankle: new Vector3(), r: [thigh[0], calf[0], calf[1]] as const }));
+    }
     if (rig.has('skirtL') && shin) this.skirt = { behind: -spec.body.find((p) => p.name === 'hips')!.min[2], calf: shin, thigh: spec.body.find((p) => p.name === 'thighL')!.radii![0] };
   }
 
@@ -118,6 +120,9 @@ export class Animator {
 
   private cape: { behind: number; r: number } | null = null;
   private flung = [0, 0, 0];
+  private cloth: Cape | null = null;
+  private hang: Hang = { back: [0, 0, 0], low: [new Quaternion(), new Quaternion(), new Quaternion()], tall: 1, sit: 0, legs: [] };
+  set plainCape(on: boolean) { if (this.cloth) this.cloth.simple = on; }
 
   private pushed(c: { behind: number; r: number }, s: 'L' | 'R'): number {
     const { rig } = this, shoulder = rig.rest(`arm${s}`), at = knee.set(0, 0, 0), turn = q1.identity();
@@ -130,6 +135,19 @@ export class Animator {
       most = Math.max(most, (Math.atan2(-at.z, -at.y) + Math.asin(clamp((c.r - c.behind) / Math.hypot(at.y, at.z), -1, 1))) * smoothstep(0.05, -0.02, at.y));
     }
     return Math.min(most, 1.1);
+  }
+
+  private legs: (Leg & { s: string })[] = [];
+  private stride(): Leg[] {
+    const { rig } = this, hips = rig.bone('hips');
+    for (const leg of this.legs) {
+      const { s } = leg, upper = rig.bone(`thigh${s}`), lower = rig.bone(`shin${s}`);
+      qUpper.copy(hips.quaternion);
+      leg.hip.copy(upper.position).applyQuaternion(qUpper).add(hips.position);
+      leg.knee.copy(lower.position).applyQuaternion(qUpper.multiply(upper.quaternion)).add(leg.hip);
+      leg.ankle.copy(rig.bone(`foot${s}`).position).applyQuaternion(qUpper.multiply(lower.quaternion)).add(leg.knee);
+    }
+    return this.legs;
   }
 
   private draw(k: number): void {
@@ -171,7 +189,7 @@ export class Animator {
     bendTail(joints, t.rest, q1, this.laid);
   }
 
-  update(dt: number, m: Motion): void {
+  update(dt: number, m: Motion, place: Place | null = null): void {
     const { rig, spec } = this;
     this.time += dt;
     const t = this.time;
@@ -285,17 +303,17 @@ export class Animator {
     }
 
     if (this.cape) {
-      const tall = lerp(1, (spec.seatRise + rig.rest('cape').y - rig.rest('thighL').y) / (rig.rest('cape').y - capeHem(legs)), sit), all = this.flung;
+      const hem = capeHem(legs.ankle, legs.shin), top = rig.rest('thighL').y, all = this.flung;
       all[1] = Math.max(this.pushed(this.cape, 'L') * (1 - sit), all[1] * (1 - damp(5, dt)));
       all[2] = Math.max(this.pushed(this.cape, 'R') * (1 - sit), all[2] * (1 - damp(5, dt)));
       all[0] = Math.max(all[1], all[2]) * 0.6;
-      const hangs = qCape.copy(qHips).invert().slerp(q2.identity(), 1 - sit).premultiply(q1.copy(rig.bone('spine').quaternion).multiply(rig.bone('chest').quaternion).invert());
-      CAPE.forEach((s, i) => {
-        const back = Math.max(all[i], all[0] * 0.8), low = rig.bone(`cape${s}`);
-        rot(back, 0, 0, rig.bone(`flap${s}`).quaternion);
-        low.quaternion.setFromAxisAngle(ACROSS, -back).multiply(hangs).multiply(rot(Math.max(swept, back * 0.4) * (1 - sit), 0, 0, q2));
-        low.scale.y = tall;
-      });
+      const upright = q1.copy(rig.bone('spine').quaternion).multiply(rig.bone('chest').quaternion).invert().multiply(q2.copy(qHips).invert().slerp(qFoot.identity(), 1 - sit)), h = this.hang;
+      h.tall = lerp(1, spec.seatRise / (top - hem), sit); h.sit = sit;
+      for (const i of [0, 1, 2] as const) {
+        const back = Math.max(all[i], all[0] * 0.8);
+        h.back[i] = back;
+        h.low[i].setFromAxisAngle(ACROSS, -back).multiply(upright).multiply(rot(Math.max(swept, back * 0.4) * (1 - sit), 0, 0, q2));
+      }
     }
     if (this.skirt) {
       const mid = rig.bone('between'), flat = (1 - SETTLED) * sit;
@@ -342,6 +360,11 @@ export class Animator {
       hips.position.applyAxisAngle(UP, this.spun * k);
       hips.quaternion.premultiply(q1.setFromAxisAngle(UP, this.spun * k));
     } else this.spun = 0;
+
+    if (this.cloth) {
+      this.hang.legs = sit > 0.99 ? [] : this.stride();
+      this.cloth.update(dt, this.hang, place);
+    }
 
     this.blinkIn -= dt;
     if (this.blinkIn < -0.2) this.blinkIn = 2 + 3.5 * Math.abs(Math.sin(t * 12.9898));

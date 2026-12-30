@@ -112,10 +112,10 @@ export class Character {
   update(dt: number, motion: Motion): void {
     const lift = motion.seated && motion.seat ? motion.seat.y + this.spec.seatRise - this.rig.rest('thighL').y : 0;
     this.lift += (lift - this.lift) * damp(7, dt);
-    if (!this.stepped) this.animator.update(dt, motion);
+    if (!this.stepped) this.animator.update(dt, motion, this.group);
     else {
       this.pending += dt;
-      if (this.pending >= 1 / 12) { this.animator.update(this.pending, motion); this.pending = 0; }
+      if (this.pending >= 1 / 12) { this.animator.update(this.pending, motion, this.group); this.pending = 0; }
     }
     this.holder.settle();
     this.creases.forEach((c, i) => {
@@ -136,6 +136,7 @@ export class Character {
     const far = metres > FAR;
     if (far === this.far) return;
     this.far = far;
+    this.animator.plainCape = far;
     this.coat.thin(far);
     for (const { mesh, full, light } of this.detail) mesh.geometry = far ? light : full;
   }
