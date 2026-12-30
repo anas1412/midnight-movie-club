@@ -139,7 +139,9 @@ How many people come, how long they stay and what they do is counted by a Cloudf
 
 To see the numbers, open that address in a browser and enter the key. It shows who is there now, people a day, a week and a month, who came back, hours in the house, rooms, and what people spend their time on.
 
-- A person is a keyed hash of network address and browser. The address, the browser and the room code themselves are never stored, and nothing is kept in the player's browser. The same person on another network or browser is counted again, and two people with the same browser on one network count as one.
+- Whoever is signed in is one person on any device, and is listed by the name of the account, with the days they came, when they were last there, their time in the house and what they do most. For this `api/auth/me` gives them a pass signed with `VISIT_PASS_SECRET`: put the same long random string on Vercel and on the Worker (`npx wrangler secret put VISIT_PASS_SECRET -c visits.jsonc`). Without it, or with a pass that is not right, they are counted as below.
+- Anyone else is a keyed hash of network address and browser, so the same person on another network or browser is counted again, and two people with the same browser on one network count as one. Somebody new who then signs in is counted once.
+- The address, the browser, the room code and the sign-in id themselves are never stored. What is kept is described in `public/privacy.html`: change it with this.
 - A goodbye can get lost; whoever has been silent for 11 minutes is counted as gone.
 - Numbers are kept for 400 days. Days begin at midnight UTC.
 - It stops counting for the day at about 40,000 database writes, and the page says so, because the free plan's 100,000 a day are shared with the server that lets people into rooms.

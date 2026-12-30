@@ -7,6 +7,7 @@ declare module '*/api/_user.mjs' {
   export const USER_COOKIE: string;
   export function seal(user: User, secret: string): string;
   export function roomPass(): string | null;
+  export function visitPass(user: { id: string; name: string }): string | null;
   export function whoIs(req: { headers: Record<string, string | undefined> }): User | null;
 }
 declare module '*/api/wardrobe.mjs' {

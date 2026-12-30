@@ -23,6 +23,13 @@ export function roomPass() {
   return `${until}.${createHmac('sha256', secret).update(`room:${until}`).digest('base64url')}`;
 }
 
+export function visitPass({ id, name }) {
+  const secret = process.env.VISIT_PASS_SECRET?.trim();
+  if (!secret) return null;
+  const text = Buffer.from(JSON.stringify({ id, name: [...name].slice(0, 60).join(''), until: Date.now() + PASS_STAYS * 1000 })).toString('base64url');
+  return `${text}.${createHmac('sha256', secret).update(`visit:${text}`).digest('base64url')}`;
+}
+
 export function seal(user, secret) {
   const text = Buffer.from(JSON.stringify({ id: user.id, name: user.name, until: Date.now() + STAYS * 1000 })).toString('base64url');
   return `${text}.${sign(secret, text)}`;

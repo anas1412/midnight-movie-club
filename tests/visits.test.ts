@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { countVisit, EVERY, toServer, Visit, type Doing, type Look } from '../src/net/visits';
 
 const MINUTE = 60_000;
-interface Told { page: string; room: string; spent: Partial<Record<Doing, number>>; leaving: boolean }
-let now: number, look: Look, told: Told[], visit: Visit;
+interface Told { page: string; room: string; spent: Partial<Record<Doing, number>>; leaving: boolean; pass?: string }
+let now: number, look: Look, known: boolean, told: Told[], visit: Visit;
 beforeEach(() => {
-  now = 1000; told = []; look = { room: '', doing: [], here: true };
-  visit = new Visit(() => look, (body, leaving) => { const said = JSON.parse(body) as Told; expect(said.leaving).toBe(leaving); told.push(said); }, () => now);
+  now = 1000; told = []; known = true; look = { room: '', doing: [], here: true, who: '', pass: '' };
+  visit = new Visit(() => (known ? look : null), (body, leaving) => { const said = JSON.parse(body) as Told; expect(said.leaving).toBe(leaving); told.push(said); }, () => now);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const pass = (ms: number): void => { for (let gone = 0; gone < ms; gone += 5000) { now += 5000; visit.glance(); } };
@@ -40,12 +40,29 @@ describe('telling the club about a visit', () => {
     visit.leave(); expect(total('house')).toBe(600);
   });
   it('says goodbye once, with the last seconds, and nothing after it', () => {
-    visit.glance(); look = { room: 'ABC234', doing: ['house'], here: true }; now += 20_000; visit.leave(); visit.leave(); pass(EVERY);
+    visit.glance(); look = { ...look, room: 'ABC234', doing: ['house'] }; now += 20_000; visit.leave(); visit.leave(); pass(EVERY);
     expect(told.filter((t) => t.leaving)).toHaveLength(1); expect(told.at(-1)).toMatchObject({ room: '', leaving: true }); expect(total('house')).toBe(20);
   });
   it('says so when a page that was left is shown again, without the time in between', () => {
     look.doing = ['house']; visit.glance(); visit.back(); expect(told).toHaveLength(1);
     visit.leave(); const n = told.length; now += MINUTE; visit.back(); expect(told).toHaveLength(n + 1); expect(told.at(-1)!.leaving).toBe(false); expect(total('house')).toBe(0);
+  });
+});
+
+describe('telling the club who it is', () => {
+  it('waits until it is known whether somebody is signed in, and says nothing for whoever leaves before', () => {
+    known = false; pass(20_000); visit.leave(); expect(told).toEqual([]); visit.back(); expect(told).toEqual([]);
+    known = true; look.pass = 'sealed'; look.who = 'google:1'; visit.glance(); expect(told).toMatchObject([{ pass: 'sealed' }]);
+  });
+  it('shows the pass of whoever signs in at once, and none before', () => {
+    visit.glance(); expect(told[0]).not.toHaveProperty('pass'); look.who = 'google:1'; look.pass = 'one'; pass(5000);
+    expect(told.map((t) => t.pass)).toEqual([undefined, 'one']); look.pass = 'one again'; pass(5000); expect(told).toHaveLength(2);
+  });
+  it('gives the time spent to whoever spent it when somebody else signs in', () => {
+    look.who = 'google:1'; look.pass = 'one'; look.doing = ['house']; visit.glance(); pass(60_000);
+    look.who = 'discord:2'; look.pass = 'two'; look.doing = []; pass(5000); look.doing = ['house']; pass(20_000); visit.leave();
+    const of = (p: string): number => told.filter((t) => t.pass === p).reduce((n, t) => n + (t.spent.house ?? 0), 0);
+    expect([of('one'), of('two')]).toEqual([60, 20]);
   });
 });
 

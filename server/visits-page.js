@@ -26,9 +26,12 @@ button[aria-pressed=true] { background: var(--ink); color: var(--back); }
 .column i { display: block; width: 70%; max-width: 24px; }
 .column i:first-of-type { border-radius: 4px 4px 0 0; }
 .column span { position: absolute; top: 100%; margin-top: 5px; color: var(--soft); font-size: 12px; white-space: nowrap; }
-.bars { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin-top: 12px; }
+.bars { display: grid; grid-template-columns: max-content max-content 1fr; gap: 8px 14px; align-items: center; margin-top: 12px; }
 .bar { white-space: nowrap; display: flex; align-items: center; gap: 8px; }
-.bar i { height: 16px; min-width: 2px; background: var(--back-again); border-radius: 0 4px 4px 0; }
+.bar i { flex: none; height: 16px; min-width: 2px; background: var(--back-again); border-radius: 0 4px 4px 0; }
+.here { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #0aac23; margin-right: 6px; }
+#members-table td, #members-table th { text-align: left; vertical-align: top; }
+#members-table td:last-child { white-space: normal; min-width: 240px; }
 #tip { position: fixed; pointer-events: none; background: #000; border: 1px solid var(--line); border-radius: 7px; padding: 8px 11px; font-size: 13px; white-space: pre-line; z-index: 2; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -44,6 +47,10 @@ const NAMES = { house: 'In the house', room: 'In a shared room', video: 'Watchin
 const long = (s) => s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
 const date = (day) => new Date(day + 'T00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 let days = 30, key = localStorage.getItem('key') || '', asked = 0;
+
+const DOORS = { google: 'Google', discord: 'Discord' };
+const ago = (at) => { const s = Math.max(0, (Date.now() - at) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : date(new Date(at).toISOString().slice(0, 10)); };
+const crowd = (n) => n + (n === 1 ? ' person' : ' people');
 
 function hint(e, text) {
   const tip = $('tip');
@@ -78,11 +85,18 @@ function draw(r) {
   columns('hours', r.days, [{ of: (d) => d.seconds / 3600, colour: 'var(--back-again)' }], (d) => long(d.seconds) + ' in the house\\n' + d.inside + ' people went in\\n' + d.rooms + ' rooms, ' + d.shared + ' with company', false);
   const most = Math.max(1, ...r.doing.map((d) => d.seconds));
   $('doing').replaceChildren(...r.doing.flatMap((d) => {
-    const bar = make('div', undefined, 'bar'), fill = make('i'); fill.style.width = d.seconds / most * 80 + '%';
-    bar.append(fill, make('span', long(d.seconds))); hint(bar, NAMES[d.what] + '\\n' + long(d.seconds) + '\\n' + d.people + (d.people === 1 ? ' person' : ' people'));
-    return [make('span', NAMES[d.what] || d.what), bar];
+    const bar = make('div', undefined, 'bar'), fill = make('i'); fill.style.width = 'calc((100% - 64px) * ' + d.seconds / most + ')';
+    bar.append(fill, make('span', long(d.seconds))); hint(bar, NAMES[d.what] + '\\n' + long(d.seconds) + '\\n' + crowd(d.people));
+    return [make('span', NAMES[d.what] || d.what), make('span', crowd(d.people), 'soft'), bar];
   }));
   $('nothing').hidden = r.doing.length > 0;
+  $('members').replaceChildren(...r.members.map((m) => {
+    const row = make('tr'), now = make('td'), of = (what) => m.doing.find((d) => d.what === what)?.seconds || 0, most = m.doing.filter((d) => d.what !== 'house' && d.what !== 'room').slice(0, 3);
+    if (m.here) now.append(make('i', undefined, 'here'), 'Here now'); else now.textContent = ago(m.last);
+    row.append(make('td', m.name), make('td', DOORS[m.door] || m.door), now, make('td', String(m.days)), make('td', long(of('house'))), make('td', most.map((d) => NAMES[d.what] + ' ' + long(d.seconds)).join(', ') || '–'));
+    return row;
+  }));
+  $('nobody').hidden = r.members.length > 0;
   $('full').hidden = !r.full;
   $('table').replaceChildren(...[...r.days].reverse().map((d) => { const row = make('tr'); row.append(...[date(d.day), d.people, d.fresh, d.inside, long(d.seconds), d.rooms, d.shared].map((v) => make('td', String(v)))); return row; }));
 }
@@ -117,8 +131,9 @@ const BODY = `
 <section><h2>People each day</h2><div><span class="key"><i style="background:var(--fresh)"></i>New</span><span class="key"><i style="background:var(--back-again)"></i>Been before</span></div><div id="people" class="plot"></div></section>
 <section><h2>Hours in the house each day</h2><div class="soft">Everyone's time added together</div><div id="hours" class="plot"></div></section>
 <section><h2>What people do</h2><div class="soft">Time spent, everyone added together. Things overlap: someone can watch with a drink.</div><div id="doing" class="bars"></div><p id="nothing" class="soft">Nobody has gone in yet.</p></section>
+<section><h2>Who has been here</h2><div class="soft">People who signed in, whoever is here now first</div><div class="scroll"><table id="members-table"><thead><tr><th>Name</th><th>Signs in with</th><th>Last seen</th><th>Days</th><th>Time in the house</th><th>Does most</th></tr></thead><tbody id="members"></tbody></table></div><p id="nobody" class="soft">Nobody signed in on these days.</p></section>
 <section><details><summary>Every day in numbers</summary><div class="scroll"><table><thead><tr><th>Day (UTC)</th><th>People</th><th>New</th><th>Went in</th><th>Time in the house</th><th>Rooms</th><th>With company</th></tr></thead><tbody id="table"></tbody></table></div></details></section>
-<p class="soft">A person here is one browser on one network. Someone who changes phone, browser or network is counted again.</p>
+<p class="soft">Whoever signs in is one person on any device. Someone who only looks at the front door is counted by browser and network, so again when either changes.</p>
 </div></main><div id="tip" hidden></div>`;
 
 export function page() {

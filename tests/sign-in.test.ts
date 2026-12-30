@@ -168,6 +168,13 @@ describe('the pass to the rooms', () => {
     expect((await call('me', {}, { headers: { cookie } })).data.pass).toMatch(/^\d{13}\.[\w-]{43}$/);
     expect((await call('me')).data).not.toHaveProperty('pass');
   });
+  it('comes with one for counting visits, to the same people and only once the site has the secret for it', async () => {
+    expect((await call('me', {}, { headers: { cookie } })).data).not.toHaveProperty('visit');
+    vi.stubEnv('VISIT_PASS_SECRET', 'shared');
+    const { data } = await call('me', {}, { headers: { cookie } });
+    expect(data.visit).toMatch(/^[\w-]+\.[\w-]{43}$/); expect(data).not.toHaveProperty('pass'); expect(readStanding(data).visit).toBe(data.visit); expect(readStanding({ visit: 7 }).visit).toBe('');
+    expect((await call('me')).data).not.toHaveProperty('visit');
+  });
   it('is asked for once an hour, and again after somebody else has signed in', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     let n = 0;
@@ -238,12 +245,12 @@ describe('the page', () => {
     await a.look();
     vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
     await a.look();
-    expect(heard).toEqual([{ user: null, doors: [] }, { user: null, doors: [] }]);
+    expect(heard).toEqual([{ user: null, doors: [], visit: '' }, { user: null, doors: [], visit: '' }]);
   });
   it('lets nobody through the door who has not signed in, unless there is no sign-in here at all', () => {
-    expect(mayEnter({ user: null, doors: ['discord'] })).toBe(false);
-    expect(mayEnter({ user: { id: 'google:42', name: 'Edna' }, doors: ['discord'] })).toBe(true);
-    expect(mayEnter({ user: null, doors: [] })).toBe(true);
+    expect(mayEnter({ user: null, doors: ['discord'], visit: '' })).toBe(false);
+    expect(mayEnter({ user: { id: 'google:42', name: 'Edna' }, doors: ['discord'], visit: '' })).toBe(true);
+    expect(mayEnter({ user: null, doors: [], visit: '' })).toBe(true);
   });
   it('does not decide who may come in before the server has answered', async () => {
     standing = { user: null, doors: ['google'] };
@@ -265,7 +272,7 @@ describe('the page', () => {
     forgetPass();
   });
   it('takes only what it knows from the answer', () => {
-    for (const odd of [null, 'x', {}, { user: { id: 1, name: 'E' }, doors: 'google' }, { user: { id: 'google:1' } }]) expect(readStanding(odd)).toEqual({ user: null, doors: [] });
+    for (const odd of [null, 'x', {}, { user: { id: 1, name: 'E' }, doors: 'google' }, { user: { id: 'google:1' } }]) expect(readStanding(odd)).toEqual({ user: null, doors: [], visit: '' });
     expect(readStanding({ doors: ['google', 'myspace', 'discord'] }).doors).toEqual(['google', 'discord']);
   });
   it.each([['Edna', 'Edna'], ['Edna  Mode', 'Edna Mode'], ['Anna Maria de la Cruz', 'Anna Maria de'], ['Maximilian Alexander', 'Maximilian'], ['Bartholomewsonson', 'Bartholomewson'], ['Edna Marigolds Mode', 'Edna Marigolds'], ['', '']])('a name too long for the plate, %s, is cut between words: %s', (name, shown) => {

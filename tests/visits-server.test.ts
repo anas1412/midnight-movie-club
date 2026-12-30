@@ -1,27 +1,29 @@
 import live from '../server/visits.jsonc?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeStorage, only } from './fake-worker';
+import { visitPass } from '../api/_user.mjs';
 
 vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
 // @ts-expect-error
-const { default: server, Visits, household, read } = await import('../server/visits.js');
+const { default: server, Visits, holder, household, read } = await import('../server/visits.js');
 
-const HOME = 'https://club.test', KEY = 'a key nobody can guess', MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const HOME = 'https://club.test', KEY = 'a key nobody can guess', SHARED = 'known to the page and the counter', MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 interface Day { day: string; people: number; fresh: number; inside: number; seconds: number; rooms: number; shared: number }
-interface Report { now: { people: number; rooms: number }; today: number; week: number; month: number; ever: number; span: { people: number; back: number }; days: Day[]; doing: { what: string; people: number; seconds: number }[]; full: boolean }
+interface Report { now: { people: number; rooms: number }; today: number; week: number; month: number; ever: number; span: { people: number; back: number }; days: Day[]; doing: { what: string; people: number; seconds: number }[]; members: { name: string; door: string; last: number; here: boolean; days: number; doing: { what: string; seconds: number }[] }[]; full: boolean }
 let storage: FakeStorage, env: Record<string, unknown>, book: { alarm(): Promise<void>; one(q: string, ...a: unknown[]): Record<string, unknown>; all(q: string, ...a: unknown[]): Record<string, unknown>[] };
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2027, 0, 10, 12), toFake: ['Date'] });
-  storage = new FakeStorage(); env = { ALLOWED_ORIGINS: `${HOME}, https://other.test`, STATS_KEY: KEY };
+  storage = new FakeStorage(); env = { ALLOWED_ORIGINS: `${HOME}, https://other.test`, STATS_KEY: KEY, VISIT_PASS_SECRET: SHARED };
   book = new Visits({ storage }, env); env.VISITS = only(book);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 const later = (ms: number): void => { vi.setSystemTime(Date.now() + ms); };
 const get = (path: string, headers: Record<string, string> = {}, method = 'GET'): Promise<Response> => server.fetch(new Request(`https://visits.test${path}`, { method, headers }), env);
 const post = (body: string, headers: Record<string, string> = {}): Promise<Response> => server.fetch(new Request('https://visits.test/visit', { method: 'POST', body, headers: { Origin: HOME, 'Content-Length': String(body.length), ...headers } }), env);
 const sheet = (n: number): string => n.toString(16).padStart(32, '0');
 const visit = async (who: number, more: object = {}, page = who): Promise<void> => { expect((await post(JSON.stringify({ page: sheet(page), room: '', spent: {}, leaving: false, ...more }), { 'CF-Connecting-IP': `9.9.9.${who}`, 'User-Agent': 'Firefox' })).status).toBe(204); };
+const passOf = (id: string, name: string, secret = SHARED): string => { vi.stubEnv('VISIT_PASS_SECRET', secret); return visitPass({ id, name })!; };
 const report = async (days = 30): Promise<Report> => { const res = await get(`/report?days=${days}`, { Authorization: `Bearer ${KEY}` }); expect(res.status).toBe(200); return res.json() as Promise<Report>; };
 const spent = async (what: string): Promise<number> => (await report()).doing.find((d) => d.what === what)?.seconds ?? 0;
 
@@ -52,7 +54,7 @@ describe('the door of the visits', () => {
 
 describe('reading a visit', () => {
   it('keeps the seconds of things there are to do, and nothing else', () => {
-    expect(read(JSON.stringify({ page: sheet(1), room: 'ABC234', spent: { house: 5, piano: -1, cards: 1.5, drinks: '9', 'x\'; DROP': 5 }, leaving: 'yes' }))).toEqual({ page: sheet(1), room: 'ABC234', spent: { house: 5 }, leaving: false });
+    expect(read(JSON.stringify({ page: sheet(1), room: 'ABC234', spent: { house: 5, piano: -1, cards: 1.5, drinks: '9', 'x\'; DROP': 5 }, leaving: 'yes' }))).toEqual({ page: sheet(1), room: 'ABC234', spent: { house: 5 }, leaving: false, pass: '' });
   });
   it('takes all the addresses one home has in the new internet for one', () => {
     expect(household('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2'); expect(household('2001:0db8:0001:0002::1')).toBe('2001:db8:1:2');
@@ -77,13 +79,51 @@ describe('counting people', () => {
   });
   it('keeps nobody\'s address, browser or room code', async () => {
     await visit(1, { room: 'ABC234' });
-    const all = JSON.stringify(['visitors', 'spent', 'rooms', 'pages'].map((t) => book.all(`SELECT * FROM ${t}`)));
+    const all = JSON.stringify(['visitors', 'spent', 'rooms', 'open_pages'].map((t) => book.all(`SELECT * FROM ${t}`)));
     expect(all).not.toMatch(/9\.9\.9|Firefox|ABC234/); expect(book.one('SELECT id FROM visitors').id).toMatch(/^[0-9a-f]{16}$/);
   });
   it('tells people apart by browser as well as by address', async () => {
     const body = JSON.stringify({ page: sheet(1), room: '' });
     for (const [ip, ua] of [['1.1.1.1', 'A'], ['1.1.1.1', 'B'], ['2.2.2.2', 'A'], ['1.1.1.1', 'A']]) await post(body, { 'CF-Connecting-IP': ip, 'User-Agent': ua });
     expect((await report()).ever).toBe(3);
+  });
+});
+
+describe('people who signed in', () => {
+  const edna = { pass: '' }, omar = { pass: '' };
+  beforeEach(() => { edna.pass = passOf('google:42', 'Édna 🦊'); omar.pass = passOf('discord:7', 'Omar'); });
+  it('are listed by name with what they did, whoever is there now first', async () => {
+    await visit(1, { ...edna, spent: { house: 200, piano: 50, cards: 90 } }); later(HOUR); await visit(2, { ...omar, spent: { house: 10 } }); await visit(2, { ...omar, leaving: true }); await visit(1, { ...edna, spent: { house: 100 } }); later(MINUTE); await visit(2, { ...omar, leaving: true });
+    const { members } = await report(); expect(members).toEqual([
+      { name: 'Édna 🦊', door: 'google', last: Date.now() - MINUTE, here: true, days: 1, doing: [{ what: 'house', seconds: 300 }, { what: 'cards', seconds: 90 }, { what: 'piano', seconds: 50 }] },
+      { name: 'Omar', door: 'discord', last: Date.now(), here: false, days: 1, doing: [{ what: 'house', seconds: 10 }] },
+    ]);
+    later(12 * MINUTE); expect((await report()).members.some((m) => m.here)).toBe(false);
+  });
+  it('are one person on every device, and take their newest name', async () => {
+    await visit(1, edna); await visit(2, edna); later(DAY); await visit(3, { pass: passOf('google:42', 'Edna B') }); const r = await report();
+    expect([r.ever, r.members.length, r.members[0].name, r.members[0].days]).toEqual([1, 1, 'Edna B', 2]);
+  });
+  it('are not counted a second time for having stood at the door first', async () => {
+    await visit(1); expect((await report()).ever).toBe(1); await visit(1, edna); expect((await report()).ever).toBe(1); expect((await report()).today).toBe(1);
+    await visit(1, omar); expect((await report()).ever).toBe(2);
+  });
+  it('take nothing from somebody nameless who has been inside, or came on another day', async () => {
+    await visit(1, { spent: { house: 20 } }); await visit(1, edna); expect((await report()).ever).toBe(2);
+    await visit(2); later(DAY); await visit(2, omar); expect((await report()).ever).toBe(4);
+  });
+  it('are believed only with a pass from the page, and not for ever', async () => {
+    for (const pass of ['', 'x', 'x.y', `${edna.pass}x`, edna.pass.replace(/^./, 'x'), passOf('google:42', 'Edna', 'another secret'), 7]) await visit(1, { pass });
+    expect((await report()).members).toEqual([]); expect(await holder(env, edna.pass)).toEqual({ id: 'google:42', name: 'Édna 🦊' });
+    expect(await holder({}, edna.pass)).toBeNull(); later(7 * DAY - MINUTE); expect(await holder(env, edna.pass)).not.toBeNull(); later(2 * MINUTE); expect(await holder(env, edna.pass)).toBeNull();
+  });
+  it('get no pass without a secret, and never a very long name', () => {
+    vi.stubEnv('VISIT_PASS_SECRET', ''); expect(visitPass({ id: 'google:42', name: 'Edna' })).toBeNull();
+    const [text] = passOf('google:42', '🦊'.repeat(500)).split('.'); expect([...(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)))) as { name: string }).name]).toHaveLength(60);
+  });
+  it('are kept without their sign-in id, leave the list of the days they were not there, and are forgotten in the end', async () => {
+    await visit(1, edna); expect(JSON.stringify(book.all('SELECT * FROM members'))).not.toContain('google:42'); later(8 * DAY); expect((await report(7)).members).toEqual([]); expect((await report(30)).members).toHaveLength(1);
+    later(393 * DAY); await book.alarm(); expect(book.all('SELECT * FROM members')).toEqual([]);
   });
 });
 
@@ -124,6 +164,6 @@ describe('forgetting', () => {
   it('looks in every day, and lets go of what is older than 400 days', async () => {
     await visit(1, { room: 'ABC234' }); expect(storage.alarm).toBe(Date.now() + DAY); const first = storage.alarm; later(HOUR); await visit(2); expect(storage.alarm).toBe(first);
     later(399 * DAY); await visit(2); await book.alarm(); expect((await report()).ever).toBe(2); expect(book.all('SELECT * FROM rooms')).toHaveLength(1); expect(storage.alarm).toBe(Date.now() + DAY);
-    later(2 * DAY); await book.alarm(); expect((await report()).ever).toBe(1); expect(book.all('SELECT * FROM rooms')).toHaveLength(0); expect(book.all("SELECT * FROM spent WHERE day < '2028'")).toHaveLength(0); expect(book.all('SELECT * FROM pages')).toHaveLength(0); expect(book.all('SELECT * FROM writes')).toHaveLength(0);
+    later(2 * DAY); await book.alarm(); expect((await report()).ever).toBe(1); expect(book.all('SELECT * FROM rooms')).toHaveLength(0); expect(book.all("SELECT * FROM spent WHERE day < '2028'")).toHaveLength(0); expect(book.all('SELECT * FROM open_pages')).toHaveLength(0); expect(book.all('SELECT * FROM writes')).toHaveLength(0);
   });
 });

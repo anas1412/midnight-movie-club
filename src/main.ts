@@ -1718,12 +1718,13 @@ step = (dt, time) => {
 engine.start();
 const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
 countVisit(() => {
+  if (!account.known) return null;
   const inside = state.current !== 'title', joined = session.online && session.me >= 0, upstairs = inside && level === roomLevel, kind = cinema.reel?.clip.kind, held = player.hold?.what;
   const doing: Record<Doing, boolean> = {
     house: inside, room: inside && joined, video: upstairs && (kind === 'film' || kind === 'link'), youtube: upstairs && kind === 'youtube', share: upstairs && share.active, channels: inside && tuning,
     mic: joined && voice.micOn, piano: held === 'piano', cards: pastimes.atCards, drinks: held === 'glass' || held === 'mix', food: held === 'snack', books: held === 'book',
   };
-  return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined };
+  return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
 });
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 

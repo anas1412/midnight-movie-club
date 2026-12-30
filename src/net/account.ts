@@ -3,16 +3,17 @@ import { forgetPass } from './room-pass';
 
 export type Door = 'google' | 'discord';
 export interface User { id: string; name: string }
-export interface Standing { user: User | null; doors: Door[] }
+export interface Standing { user: User | null; doors: Door[]; visit: string }
 
-const NOBODY: Standing = { user: null, doors: [] };
+const NOBODY: Standing = { user: null, doors: [], visit: '' };
 const isDoor = (d: unknown): d is Door => d === 'google' || d === 'discord';
 
 export function readStanding(data: unknown): Standing {
-  const { user, doors } = (data ?? {}) as { user?: Partial<User> | null; doors?: unknown };
+  const { user, doors, visit } = (data ?? {}) as { user?: Partial<User> | null; doors?: unknown; visit?: unknown };
   return {
     user: typeof user?.id === 'string' && typeof user.name === 'string' ? { id: user.id, name: user.name } : null,
     doors: Array.isArray(doors) ? doors.filter(isDoor) : [],
+    visit: typeof visit === 'string' ? visit : '',
   };
 }
 
