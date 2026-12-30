@@ -6,7 +6,7 @@ let hear: Set<(e: unknown) => void>, tube: Tube;
 const PLAYING = 1, PAUSED = 2;
 const frame = (): FakeFrame => FakeFrame.all.at(-1)!;
 const inPage = (): FakeFrame[] => FakeFrame.all.filter((f) => !f.removed);
-const says = (playerState: number): void => { for (const f of hear) f({ source: frame().contentWindow, data: JSON.stringify({ event: 'infoDelivery', info: { playerState } }) }); };
+const says = (playerState: number, currentTime?: number): void => { for (const f of hear) f({ source: frame().contentWindow, data: JSON.stringify({ event: 'infoDelivery', info: { playerState, currentTime } }) }); };
 
 beforeEach(() => {
   vi.useFakeTimers(); fakePage(); hear = new Set();
@@ -39,5 +39,31 @@ describe('the television, when something comes on the big screen', () => {
   it('is paused again when it starts by itself', () => {
     tube.setOn(true); says(PLAYING); tube.setOn(false); says(PAUSED); frame().told = [];
     says(PLAYING); expect(frame().orders('pauseVideo')).toHaveLength(1);
+  });
+});
+
+describe('the television, turned to another channel', () => {
+  const logged = (what: string): unknown[] => tube.log.filter((l) => l.what === what).map((l) => l.value);
+  const listening = (): number => frame().told.filter((m) => m.event === 'listening').length;
+
+  it('knows nothing of the last channel, and asks the new one to speak', () => {
+    tube.setOn(true); says(PLAYING, 40); expect([tube.playing, tube.time]).toEqual([true, 40]);
+    tube.tune('second'); expect([tube.playing, tube.time]).toEqual([false, -1]);
+    frame().told = []; vi.advanceTimersByTime(1500); expect(listening()).toBe(1);
+  });
+  it('knows nothing of the last channel when it was turned while it was off', () => {
+    tube.setOn(true); says(PLAYING, 40); tube.setOn(false); tube.tune('second'); tube.setOn(true);
+    expect([tube.playing, tube.time]).toEqual([false, -1]);
+    vi.advanceTimersByTime(1500); expect(listening()).toBe(1);
+  });
+  it('is asked to play before it is loaded anew, even when the last channel had been asked already', () => {
+    tube.setOn(true); says(PLAYING, 40);
+    vi.advanceTimersByTime(10_500); expect(logged('stalled')).toHaveLength(1);
+    tube.tune('second');
+    vi.advanceTimersByTime(9000); expect([logged('stalled').length, logged('reload').length]).toEqual([2, 0]);
+  });
+  it('does not wait longer for the new channel because the last one had to be loaded anew', () => {
+    tube.setOn(true); vi.advanceTimersByTime(18_000); expect(logged('reload')).toEqual([1]);
+    tube.tune('second'); vi.advanceTimersByTime(18_000); expect(logged('reload')).toEqual([1, 1]);
   });
 });
