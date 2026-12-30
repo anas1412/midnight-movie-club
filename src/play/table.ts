@@ -1,4 +1,4 @@
-import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
 import { damp, seeded } from '../core/math';
 import type { Materials } from '../render/materials/library';
 import { ANGLES, CHIPS, JACK, onTable, SHOE, SPENT, TRAY } from '../world/props/jack-table';
@@ -57,6 +57,8 @@ export function chipsOf(worth: number, change = false): number[] {
   return out;
 }
 
+export const gilded = (): MeshStandardMaterial => new MeshStandardMaterial({ metalness: 0.75, roughness: 0.32, envMapIntensity: 3 });
+
 export class CardTable {
   readonly group = new Group();
   mine = -1;
@@ -81,11 +83,14 @@ export class CardTable {
   private at = '';
   private clock = 0;
   private one = new Object3D();
+  private plain: Material;
+  private gold: Material | null = null;
+  private minted = false;
 
   constructor(mats: Materials) {
     this.group.userData.dynamic = true;
     this.group.position.set(JACK.x, JACK.top, JACK.z); this.group.rotation.y = JACK.yaw;
-    this.chips = new InstancedMesh(new CylinderGeometry(0.019, 0.019, CHIP - 0.0003, 20), mats.felt(0xffffff), MOST_CHIPS);
+    this.chips = new InstancedMesh(new CylinderGeometry(0.019, 0.019, CHIP - 0.0003, 20), (this.plain = mats.felt(0xffffff)), MOST_CHIPS);
     this.chips.count = 0; this.chips.frustumCulled = false; this.chips.castShadow = true;
     for (let i = 0; i < MOST_CHIPS; i++) this.chips.setColorAt(i, WHITE);
     this.spent = new Mesh(box(52, 52), this.look);
@@ -111,6 +116,7 @@ export class CardTable {
     this.group.add(this.chips, this.spent, this.kit, this.glass.group);
   }
 
+  mint(on: boolean): void { this.minted = on; this.chips.material = on ? (this.gold ??= gilded()) : this.plain; }
   get settling(): boolean { return this.quiet > 0; }
   get shut(): boolean { return this.placard.shut; }
   fold(): void { this.placard.shut = !this.placard.shut; }
@@ -239,7 +245,7 @@ export class CardTable {
     const put = (kind: number, x: number, y: number, z: number, turn: number): void => {
       if (n >= MOST_CHIPS) return;
       this.one.position.set(x, y, z); this.one.rotation.y = turn; this.one.updateMatrix();
-      this.chips.setMatrixAt(n, this.one.matrix); this.chips.setColorAt(n++, COLORS[kind]);
+      this.chips.setMatrixAt(n, this.one.matrix); this.chips.setColorAt(n++, (this.minted ? MINTED : COLORS)[kind]);
     };
     this.piles = this.piles.filter((p) => {
       const k = damp(8, dt), far = Math.hypot(p.toX - p.x, p.toZ - p.z);
@@ -262,4 +268,4 @@ export class CardTable {
     if (this.chips.instanceColor) this.chips.instanceColor.needsUpdate = true;
   }
 }
-const UP = new Vector3(0, 1, 0), ALONG = new Vector3(0, 0, 1), roll = new Quaternion(), WHITE = new Color(0xffffff), HALO = new Color(0xffd27a), COLORS = CHIPS.map((c) => new Color(c.color));
+const UP = new Vector3(0, 1, 0), ALONG = new Vector3(0, 0, 1), roll = new Quaternion(), WHITE = new Color(0xffffff), HALO = new Color(0xffd27a), COLORS = CHIPS.map((c) => new Color(c.color)), MINTED = [0xffd76a, 0xe0a63c, 0xc07a3a].map((c) => new Color(c));

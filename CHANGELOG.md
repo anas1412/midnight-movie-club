@@ -27,6 +27,7 @@ Everyone in a room has to refresh the page after this update.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
 
 - Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. The shop under the stairs is where to spend them.
+- Blackjack and roulette for your own coins, if you are 18 or older and signed in. Alone at a table and between games, C changes the free chips for coins and back again; the chips turn to gold, and whoever joins you plays for theirs. Bets are 10 to 50, and nobody can lose more than 200 in a day. The server deals the cards and spins the wheel, so nobody's browser can cheat. The books on both tables have the rules.
 - A shop hidden under the hall stairs. Find the panel with three brass balls and push it. The spider behind the counter sells four outfits for coins: the Ringmaster, the Phantom, Opening Night and the Golden Reel. Anybody may try them on. What you buy is yours on every guest, and waits for you at the mirror.
 
 ### Changed

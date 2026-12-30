@@ -2,13 +2,14 @@ import type { Ray, Vector3 } from 'three';
 import type { Action } from '../core/bindings';
 import type { Player } from '../player/controller';
 import type { Seat } from '../player/seats';
+import type { Bank } from './cointable';
 import type { Session } from '../net/session';
 import type { Materials } from '../render/materials/library';
 import type { GamesRoom } from '../world/games';
 import type { HouseSounds } from '../world/sounds';
 
 export interface GameHouse {
-  mats: Materials; session: Session; sounds: HouseSounds;
+  mats: Materials; session: Session; sounds: HouseSounds; bank: Bank;
   players: readonly Player[];
   me(): Player;
   seats: readonly Seat[];

@@ -171,7 +171,7 @@ it('tells other browsers what is in the hands, and trusts nothing it cannot be',
   for (const h of [[], ['1'], [1, 2, 3, 4, 5, 6], 'glass', [NaN]]) expect(isMessage(state(h))).toBe(false);
   expect(isMessage({ t: 'notes', by: 1, n: [[60, 0.8, 0], [108, 0, 900]] })).toBe(true);
   for (const n of [[], [[12, 0.5, 0]], [[60, 2, 0]], [[60, 0.5]], [[60.5, 0.5, 0]]]) expect(isMessage({ t: 'notes', by: 1, n })).toBe(false);
-  expect(isMessage({ t: 'play', move: 5 })).toBe(true); expect(isMessage({ t: 'play', move: 6 })).toBe(false);
+  expect(isMessage({ t: 'play', move: 5 })).toBe(true); expect(isMessage({ t: 'play', move: 8 })).toBe(false);
   expect(isMessage({ t: 'table', table: { hand: 1, sides: [null, null, null, null], house: [60], hidden: false, turn: -1 } })).toBe(false);
 });
 

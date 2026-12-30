@@ -32,6 +32,7 @@ import { fetchSong, SONGS, type Stroke } from './songs';
 import type { Match } from './legs';
 import type { Wheel } from './wheel';
 import { emptySpread, lying, Waiter, type Dish as Laying, type Spread, type Thing } from './spread';
+import type { Bank } from './cointable';
 import type { Game, GameHouse } from './game';
 
 export function tellHold(h: Hold | null): number[] | undefined {
@@ -69,7 +70,7 @@ const ANSWER = 3;
 const known = (d: Laying): boolean => !!(d.what === 'glass' ? DRINKS : TREATS)[d.which];
 
 export interface House {
-  canvas: HTMLElement; scene: Scene; mats: Materials; hud: Hud; input: Input; session: Session; sounds: HouseSounds;
+  canvas: HTMLElement; scene: Scene; mats: Materials; hud: Hud; input: Input; session: Session; sounds: HouseSounds; bank: Bank;
   players: readonly Player[];
   me(): Player;
   seats: readonly Seat[];
@@ -125,7 +126,7 @@ export class Pastimes {
     const at = (x: number, z: number): Seat => h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     this.stool = at(STOOL.x, STOOL.z);
     this.readers = [at(WING.x, WING.z), at(NOOK.x, NOOK.z)];
-    const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), room: h.games };
+    const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, bank: h.bank, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), room: h.games };
     this.jack = new Blackjack(gaming, () => this.keeper);
     this.roulette = new Roulette(gaming, () => this.keeper);
     this.darts = new Darts(gaming, () => this.keeper);
