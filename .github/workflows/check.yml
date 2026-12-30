@@ -61,10 +61,14 @@ jobs:
       - run: npm ci
       - run: npm run meet
 
-  playtest:
-    name: The game is played in a browser
+  halves:
+    name: The game is played ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [downstairs, upstairs]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -73,10 +77,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run playtest -- --software
+      - run: npm run playtest -- --software --part=${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playtest
+          name: playtest-${{ matrix.part }}
           path: playtest/
           if-no-files-found: ignore
+
+  playtest:
+    name: The game is played in a browser
+    needs: halves
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.halves.result }}" = success
