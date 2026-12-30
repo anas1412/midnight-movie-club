@@ -3,7 +3,11 @@ import { BOOKS } from '../src/play/books';
 import { Dealer, isTable, isTwentyOne, mayAt, pack, PURSE, STAKE, total } from '../src/play/cards';
 import { DRINKS, liquid } from '../src/play/drinks';
 import { NOISES, noise } from '../src/play/noises';
-import { HIGHEST, isBlack, keyAt, KEY_OF, KEY_WIDTH, line, LOWEST, NOTE_OF, noteOf, string, TUNES } from '../src/play/piano';
+import { noteUnder, PER_PAGE, SPREAD, whereInMusic, whereSong } from '../src/play/grand';
+import { clockOf, fetchSong, SONGS, strokesOf } from '../src/play/songs';
+import { BLACK_KEY, WHITE_KEY } from '../src/world/props/piano';
+import { brightness, RECORDINGS } from '../src/world/sounds';
+import { HIGHEST, isBlack, keyAt, KEY_OF, KEY_WIDTH, LOWEST, madeFrom, nameOf, NOTE_OF, noteOf, OCTAVES, RECORDED, string } from '../src/play/piano';
 import { hearHold, MENUS, nameOfHold, tellHold } from '../src/play/pastimes';
 import { TREATS } from '../src/play/snacks';
 import { typeset } from '../src/play/reader';
@@ -91,16 +95,47 @@ describe('the piano', () => {
       expect(Math.abs(s[s.length - 1])).toBeLessThan(0.001);
     }
   });
-  it('reads music', () => {
+  it('knows notes by name, and names them on the keys', () => {
     expect(noteOf('C4')).toBe(60); expect(noteOf('A4')).toBe(69); expect(noteOf('Bb3')).toBe(58);
-    expect(line('C4:1 -:.5 E4+G4:2')).toEqual([[0, 60, 1], [1.5, 64, 2], [1.5, 67, 2]]);
+    expect([60, 61, 69, 71, 24].map(nameOf)).toEqual(['C4', 'C\u266f4', 'A4', 'B4', 'C1']);
   });
-  it('keeps both hands of every tune to the same length, on the piano', () => {
-    for (const t of TUNES) {
-      for (const [, n] of t.notes) { expect(n).toBeGreaterThanOrEqual(21); expect(n).toBeLessThanOrEqual(108); }
-      const end = (low: boolean): number => Math.max(...t.notes.filter(([, n]) => n < 60 === low).map(([at, , held]) => at + held));
-      expect(Math.abs(end(true) - end(false)), t.name).toBeLessThanOrEqual(1);
+  it('has a recorded string within a tone of every note the keys can reach', () => {
+    expect([...RECORDINGS].sort((a, b) => a - b)).toEqual(Array.from({ length: (RECORDED.to - RECORDED.from) / 3 + 1 }, (_, i) => RECORDED.from + i * 3));
+    for (let n = 21; n <= 108; n++) expect(RECORDINGS, String(n)).toContain(madeFrom(n));
+    for (let n = RECORDED.from; n <= RECORDED.to; n++) expect(Math.abs(madeFrom(n) - n), String(n)).toBeLessThanOrEqual(1);
+    expect(LOWEST - OCTAVES * 12).toBeGreaterThanOrEqual(21); expect(HIGHEST + OCTAVES * 12).toBeLessThanOrEqual(108);
+  });
+  it('is played where it is touched: a white key in front, and the black one between two at the back', () => {
+    for (let n = 21; n <= 108; n++) { const black = isBlack(n), { z, long } = black ? BLACK_KEY : WHITE_KEY; expect(noteUnder(keyAt(n), black ? z : z + long / 2 - 0.01), String(n)).toBe(n); }
+    expect(noteUnder(keyAt(60), WHITE_KEY.z + 0.2)).toBeNull(); expect(noteUnder(2, WHITE_KEY.z)).toBeNull();
+  });
+  it('sounds brighter the harder it is struck', () => { for (let h = 0.1; h <= 1; h += 0.1) expect(brightness(h)).toBeGreaterThan(brightness(h - 0.1)); });
+});
+
+describe('the songbook', () => {
+  it('has fifteen songs at least, each once', () => { expect(SONGS.length).toBeGreaterThanOrEqual(15); expect(new Set(SONGS.map((s) => s.id)).size).toBe(SONGS.length); expect(new Set(SONGS.map((s) => s.name)).size).toBe(SONGS.length); });
+  it('reads a sheet as strokes in order, letting a key go before it is struck again', () => {
+    expect(strokesOf([0, 60, 500, 50, 500, 60, 250, 80])).toEqual([[0, 60, 0.5], [0.5, 60, 0], [0.5, 60, 0.8], [0.75, 60, 0]]);
+  });
+  it('has a line of its own on the two pages for every song', () => {
+    const at = SONGS.map((_, i) => whereSong(i)); expect(new Set(at.map(({ page, y }) => `${page} ${y}`)).size).toBe(SONGS.length);
+    for (const { page, y } of at) { expect([0, 1]).toContain(page); expect(y).toBeLessThan(960); } expect(PER_PAGE * 2).toBeGreaterThanOrEqual(SONGS.length);
+  });
+  it('follows the music line by line, then page by page', () => {
+    expect(whereInMusic(-0.3)).toEqual({ spread: 0, page: 0, system: 0, along: 0 }); expect(whereInMusic(6)).toEqual({ spread: 0, page: 0, system: 1, along: 0.5 });
+    expect(whereInMusic(16)).toMatchObject({ spread: 0, page: 1, system: 0 }); expect(whereInMusic(SPREAD)).toMatchObject({ spread: 1, page: 0, system: 0 });
+  });
+  it('says how long a song is', () => { expect(clockOf(65.9)).toBe('1:05'); expect(clockOf(0)).toBe('0:00'); });
+  it.each(SONGS.map((s) => [s.name, s] as const))('can play %s on this piano, at the length it says', async (_, song) => {
+    const strokes = await fetchSong(song), down = new Set<number>(); let was = 0;
+    expect(strokes.length).toBeGreaterThan(100);
+    for (const [at, n, hard] of strokes) {
+      expect(at).toBeGreaterThanOrEqual(was); was = at;
+      expect(n).toBeGreaterThanOrEqual(21); expect(n).toBeLessThanOrEqual(108); expect(hard).toBeLessThanOrEqual(1);
+      if (hard) { expect(down.has(n), `${n} at ${at}`).toBe(false); down.add(n); } else expect(down.delete(n), `${n} at ${at}`).toBe(true);
     }
+    expect(down.size).toBe(0);
+    expect(Math.abs(was - song.seconds)).toBeLessThan(6);
   });
 });
 

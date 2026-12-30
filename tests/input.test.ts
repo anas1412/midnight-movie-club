@@ -53,6 +53,12 @@ describe('the keys', () => {
     for (const held of ['ctrlKey', 'metaKey', 'altKey']) { keys.length = 0; down('KeyE', { [held]: true }); up('KeyE'); expect(keys, held).toEqual(['KeyE false false']); }
     did.length = 0; down('KeyW'); expect(did).toEqual(['forward']);
   });
+  it('do nothing but play while somebody sits at the piano, not even with Alt or Ctrl held', () => {
+    input.taken = (code) => code === 'KeyE'; input.alone = true;
+    expect(down('KeyE')).toBe(true); expect(down('AltLeft', { altKey: true })).toBe(true); expect(down('KeyV', { ctrlKey: true })).toBe(false); expect(down('KeyW')).toBe(false);
+    expect(did).toEqual([]); expect(input.axis()).toEqual({ x: 0, z: 0 });
+    input.alone = false; down('KeyW'); expect(did).toEqual(['forward']);
+  });
   it('tell which keyboard this is as soon as one gives it away', () => {
     const layouts: string[] = []; input.onLayoutHint((l) => layouts.push(l));
     down('KeyW', { key: 'z' }); down('KeyW', { key: 'w' }); down('KeyX', { key: 'x' }); expect(layouts).toEqual(['azerty', 'qwerty']);

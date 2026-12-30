@@ -31,9 +31,9 @@ export function string(note: number, rate: number): Float32Array<ArrayBuffer> {
   for (let i = 0; i < n; i++) out[i] *= 0.8 / most;
   return out;
 }
-export const madeFrom = (note: number): number => Math.round(note / 3) * 3;
-
-export interface Tune { name: string; by: string; beat: number; notes: readonly (readonly [number, number, number])[] }
+export const RECORDED = { from: 30, to: 96 };
+export const madeFrom = (note: number): number => Math.min(RECORDED.to, Math.max(RECORDED.from, Math.round(note / 3) * 3));
+export const OCTAVES = 2;
 
 const STEPS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export function noteOf(name: string): number {
@@ -41,33 +41,4 @@ export function noteOf(name: string): number {
   if (!m) throw new Error(`Not a note: ${name}`);
   return 12 * (Number(m[3]) + 1) + STEPS[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
 }
-export function line(text: string, from = 0): [number, number, number][] {
-  const out: [number, number, number][] = [];
-  let at = from;
-  for (const word of text.trim().split(/\s+/)) {
-    const [names, long] = word.split(':'), beats = Number(long);
-    if (!(beats > 0)) throw new Error(`No length: ${word}`);
-    if (names !== '-') for (const n of names.split('+')) out.push([at, noteOf(n), beats]);
-    at += beats;
-  }
-  return out;
-}
-const tune = (name: string, by: string, beat: number, right: string, left: string, pickup = 0): Tune => ({ name, by, beat, notes: [...line(right), ...line(left, pickup)].sort((a, b) => a[0] - b[0] || b[1] - a[1]) });
-
-export const TUNES: readonly Tune[] = [
-  tune('F\u00fcr Elise', 'Beethoven, 1810', 0.36,
-    `E5:.5 D#5:.5 E5:.5 D#5:.5 E5:.5 B4:.5 D5:.5 C5:.5 A4:1 -:.5 C4:.5 E4:.5 A4:.5 B4:1 -:.5 E4:.5 G#4:.5 B4:.5 C5:1 -:.5 E4:.5
-     E5:.5 D#5:.5 E5:.5 D#5:.5 E5:.5 B4:.5 D5:.5 C5:.5 A4:1 -:.5 C4:.5 E4:.5 A4:.5 B4:1 -:.5 E4:.5 C5:.5 B4:.5 A4:2`,
-    `-:3 A2:.5 E3:.5 A3:.5 -:1.5 E2:.5 E3:.5 G#3:.5 -:1.5 A2:.5 E3:.5 A3:.5 -:1.5
-     -:3 A2:.5 E3:.5 A3:.5 -:1.5 E2:.5 E3:.5 G#3:.5 -:1.5 A2:.5 E3:.5 A3:1`, 1),
-  tune('Auld Lang Syne', 'Scottish', 0.6,
-    `C4:1 F4:1.5 F4:.5 F4:1 A4:1 G4:1.5 F4:.5 G4:1 A4:1 F4:1.5 F4:.5 A4:1 C5:1 D5:3 D5:1
-     C5:1.5 A4:.5 A4:1 F4:1 G4:1.5 F4:.5 G4:1 A4:1 F4:1.5 D4:.5 D4:1 C4:1 F4:3`,
-    `F2+A3:2 F2+A3:2 C3+Bb3:2 C3+Bb3:2 F2+A3:2 F3+A3:2 Bb2+F3:4
-     F2+A3:2 F2+A3:2 C3+Bb3:2 C3+Bb3:2 Bb2+F3:2 C3+E3:2 F2+A3:3`, 1),
-  tune('Ode to Joy', 'Beethoven, 1824', 0.5,
-    `E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 E4:1.5 D4:.5 D4:2
-     E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 D4:1.5 C4:.5 C4:2`,
-    `C3+G3:4 G2+G3:4 C3+G3:4 G2+F3:4 C3+G3:4 G2+G3:4 C3+G3:2 G2+F3:2 G2+F3:2 C3+E3:2`),
-];
-export const lengthOf = (t: Tune): number => Math.max(...t.notes.map(([at, , held]) => at + held)) * t.beat;
+export const nameOf = (note: number): string => `${['C', 'C\u266f', 'D', 'E\u266d', 'E', 'F', 'F\u266f', 'G', 'A\u266d', 'A', 'B\u266d', 'B'][note % 12]}${Math.floor(note / 12) - 1}`;

@@ -34,6 +34,10 @@ The set in the corner plays YouTube live streams. The list is in [`src/show/chan
 
 In the game, walk up to the set and press the interact key; left and right turn the knobs. Everyone in a shared room sees the same channel. A channel that has gone off the air is skipped. While a video or a shared screen is on the big screen, the set is off and cannot be turned; it comes back by itself afterwards.
 
+## The piano
+
+The pieces it plays by itself are listed in [`src/play/songs.ts`](src/play/songs.ts), and each has a sheet in `src/play/songs/`: numbers in fours, being the milliseconds since the note before, the note (60 is middle C), how long it is held in milliseconds, and how hard it is struck out of 100. Use only music that is in the public domain, from an edition that is too. Where the present ones come from is in [`src/play/songs/SOURCES.md`](src/play/songs/SOURCES.md), and the recorded strings in [`src/assets/sounds/SOURCES.md`](src/assets/sounds/SOURCES.md).
+
 ## Film and voices
 
 Videos from people's own computers are kept by a Cloudflare Worker of their own, `server/films.js`, in an R2 bucket. It is set up once, from `server/`, on an account with R2 switched on:

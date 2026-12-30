@@ -1,4 +1,4 @@
-import { Scene, Vector3 } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hold } from '../src/characters/holding';
 import { SIP } from '../src/characters/holding';
@@ -9,6 +9,7 @@ import { MOVES, type Table } from '../src/play/cards';
 import { DRINKS, SIPS } from '../src/play/drinks';
 import { STANDS } from '../src/play/giving';
 import { NOTE_OF } from '../src/play/piano';
+import { SONGS } from '../src/play/songs';
 import { TREATS } from '../src/play/snacks';
 import { ARCH, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
 import { CARDS, SHELVES, STOOL, WING } from '../src/world/parlour';
@@ -18,6 +19,19 @@ vi.mock('../src/play/reader', async () => {
   return { Reader: class { group = new Group(); at = { page: 1, of: 3 }; open(): void { this.at.page = 1; } turn(by: number): boolean { const to = this.at.page + by; if (to < 1 || to > 3) return false; this.at.page = to; return true; } place(): void {} } };
 });
 vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); view = 0; onCard = (): void => {}; show(): void {} update(): void {} } }; });
+const grand = vi.hoisted(() => ({ made: null as unknown as Fake, under: null as unknown }));
+interface Fake { lit: Set<number>; songs: number[]; book: [boolean, number]; octave: number; shown: boolean; pages: number[] }
+vi.mock('../src/play/grand', async () => {
+  const { Group } = await import('three');
+  return { Grand: class implements Fake {
+    group = new Group(); lit = new Set<number>(); songs: number[] = []; book: [boolean, number] = [false, 0]; octave = 0; shown = false; pages: number[] = [];
+    constructor() { grand.made = this; }
+    light(n: number, on: boolean): void { if (on) this.lit.add(n); else this.lit.delete(n); }
+    still(): void { this.lit.clear(); } label(): void {} update(): void {} show(on: boolean): void { this.shown = on; }
+    playing(i: number): void { this.songs.push(i); } progress(t: number): void { this.pages.push(t); } open(on: boolean, at: number): void { this.book = [on, at]; } reach(by: number): void { this.octave = by; }
+    under(): unknown { return grand.under; }
+  } };
+});
 const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
 
 class Body {
@@ -35,19 +49,21 @@ function house(online = false, isHost = true) {
   const players = ['Fox', 'Owl', 'Cat'].map((n) => new Body(n)); players[1].x = 50; players[2].x = -50;
   const it = {
     players, me: players[0], up: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false,
-    noises: [] as string[], struck: [] as number[], off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], locks: 0, unlocks: 0, lit: new Set<number>(),
+    noises: [] as string[], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
     session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); } },
-    input: { taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
-    piano: {} as { press(n: number): void; release(n: number): void; tune(i: number): void; leave(): void },
+    input: { alone: false, taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
     p: null as unknown as InstanceType<typeof Pastimes>,
     act: (...a: Action[]): boolean[] => a.map((x) => it.p.act(x, null)),
     go: (s: number, dt = 0.05): void => { for (let t = 0; t < s; t += dt) { vi.advanceTimersByTime(dt * 1000); it.p.update(dt); } },
   };
+  const listen = (name: string, f: (e: unknown) => void): void => { it.page.set(name, [...(it.page.get(name) ?? []), f]); };
+  vi.stubGlobal('addEventListener', listen);
   it.p = new Pastimes({
-    scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [stool, near, far, wing], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
-    hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; }, mountPiano: (h: never) => { it.piano = h; return { light: (n: number, on: boolean) => { if (on) it.lit.add(n); else it.lit.delete(n); }, playing: () => {} }; } },
-    sounds: { noise: (n: string) => { it.noises.push(n); }, note: (n: number) => { it.struck.push(n); return { off: () => { it.off++; } }; } },
+    canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [stool, near, far, wing], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
+    hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
+    sounds: { noise: (n: string) => { it.noises.push(n); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
+  it.keys = grand.made;
   return it;
 }
 type House = ReturnType<typeof house>;
@@ -157,14 +173,48 @@ describe('the piano', () => {
     h.input.taken!('Escape', true, false); expect([h.me.seat, h.me.hold, h.playing, h.p.busy, h.locks]).toEqual([null, null, false, false, 1]);
   });
   it('sounds a note from press to release, once however long it is held, and lets the others hear it', () => {
-    const { taken } = h.input; expect([taken!(key, true, false), taken!(key, true, true), taken!('Enter', true, false)]).toEqual([true, true, false]); expect(h.struck).toEqual([n]); expect([...h.lit]).toEqual([n]);
-    taken!(key, false, false); expect(h.off).toBe(1); expect(h.lit.size).toBe(0); h.go(0.1); expect(h.sent.map(([a, hard]) => [a, hard > 0])).toEqual([[n, true], [n, false]]); h.go(0.2); expect(h.sent).toHaveLength(2);
+    const { taken } = h.input; expect([taken!(key, true, false), taken!(key, true, true)]).toEqual([true, true]); expect(h.struck).toEqual([n]); expect([...h.keys.lit]).toEqual([n]);
+    taken!(key, false, false); expect(h.off).toBe(1); expect(h.keys.lit.size).toBe(0); h.go(0.1); expect(h.sent.map(([a, hard]) => [a, hard > 0])).toEqual([[n, true], [n, false]]); h.go(0.2); expect(h.sent).toHaveLength(2);
   });
   it('is silent once they have left, and gives the keys back', () => { h.input.taken!(key, true, false); h.me.seat = null; h.go(0.05); expect(h.off).toBe(1); expect(h.input.taken!(key, true, false)).toBe(false); });
-  it('plays a tune to its end, or until a key is touched, or the tune is chosen again', () => {
-    h.piano.tune(0); h.go(3); expect(h.struck.length).toBeGreaterThan(2); h.piano.tune(0); expect(h.lit.size).toBe(0); const had = h.struck.length; h.go(3); expect(h.struck).toHaveLength(had);
-    h.piano.tune(1); h.go(2); h.input.taken!(key, true, false); const then = h.struck.length; expect([...h.lit]).toEqual([n]); h.go(3); expect(h.struck).toHaveLength(then);
+  const taps = (...codes: string[]): void => { for (const c of codes) { h.input.taken!(c, true, false); h.input.taken!(c, false, false); } };
+  const arrives = async (i: number): Promise<void> => { h.p['playTune'](i); vi.useRealTimers(); await vi.dynamicImportSettled(); await new Promise((r) => setTimeout(r, 20)); vi.useFakeTimers(); };
+  it('takes every key for itself but the browser\'s own F keys, and gives them back', () => {
+    expect(h.input.alone).toBe(true); expect(h.keys.shown).toBe(true); for (const c of ['Enter', 'KeyF', 'KeyA', 'Space', 'Tab', 'Backquote']) expect(h.input.taken!(c, true, false), c).toBe(true);
+    expect(h.input.taken!('F5', true, false)).toBe(false); taps('Escape', 'Escape'); expect(h.input.alone).toBe(false); expect(h.keys.shown).toBe(false);
   });
+  it('is only sat at in the house, not in the menu', () => { h.up = true; h.go(0.05); expect([h.p.mouse, h.input.alone]).toEqual([false, false]); h.up = false; h.go(0.05); expect(h.p.mouse).toBe(true); });
+  it('moves its keys an octave down or up, two at the most, and lets go of what was held', () => {
+    h.input.taken!(key, true, false); taps('ArrowRight'); expect(h.keys.lit.size).toBe(0); taps(key); expect(h.struck.at(-1)).toBe(n + 12); taps('ArrowRight', 'ArrowRight', key); expect([h.struck.at(-1), h.keys.octave]).toEqual([n + 24, 2]);
+    taps('ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', key); expect([h.struck.at(-1), h.keys.octave]).toEqual([n - 24, -2]);
+  });
+  it('lets notes ring for as long as the pedal is down', () => {
+    h.input.taken!('Space', true, false); taps(key); expect([h.off, h.keys.lit.size]).toEqual([0, 0]); h.input.taken!('Space', false, false); expect(h.off).toBe(1);
+    h.input.taken!('Space', true, false); taps(key); h.input.taken!(key, true, false); const off = h.off; h.input.taken!('Space', false, false); expect(h.off).toBe(off); h.input.taken!(key, false, false); expect(h.off).toBe(off + 1);
+  });
+  it('goes quiet when the window loses the keyboard', () => { h.input.taken!('Space', true, false); h.input.taken!(key, true, false); for (const f of h.page.get('blur')!) f({}); expect([h.off, h.keys.lit.size]).toEqual([1, 0]); });
+  it('opens its songbook, turns through it round and round, and plays what is chosen', () => {
+    taps('Tab'); expect(h.keys.book).toEqual([true, 0]); taps('ArrowUp'); expect(h.keys.book).toEqual([true, SONGS.length - 1]); taps('ArrowDown', 'ArrowDown'); expect(h.keys.book).toEqual([true, 1]);
+    taps('Escape'); expect(h.keys.book[0]).toBe(false); expect(h.me.seat).toBe(stool); taps('Tab', 'Enter'); expect(h.keys.book[0]).toBe(false); expect(h.keys.songs.at(-1)).toBe(1); taps('Enter'); expect(h.keys.songs.at(-1)).toBe(-1); taps('Escape'); expect(h.me.seat).toBeNull();
+  });
+  it('plays a song until a key is touched, or it is chosen again, and to its end', async () => {
+    const short = SONGS.findIndex((s) => s.id === 'ode-to-joy'), other = SONGS.findIndex((s) => s.id === 'minuet-in-g');
+    await arrives(short); h.go(3); expect(h.struck.length).toBeGreaterThan(2); h.p['playTune'](short); expect(h.keys.lit.size).toBe(0); const had = h.struck.length; h.go(3); expect(h.struck).toHaveLength(had);
+    await arrives(other); h.go(2); h.input.taken!(key, true, false); const then = h.struck.length; expect([...h.keys.lit]).toEqual([n]); h.go(3); expect(h.struck).toHaveLength(then); h.input.taken!(key, false, false);
+    await arrives(short); h.go(SONGS[short].seconds + 2); expect(h.keys.songs.at(-1)).toBe(-1); expect(h.keys.lit.size).toBe(0);
+  });
+  it('strikes a song\'s notes on the beat, not on the frame, and tells the others all of them', async () => {
+    const i = SONGS.findIndex((s) => s.id === 'ode-to-joy'); await arrives(i); h.sent.length = 0; h.struck.length = 0; h.late.length = 0; h.go(8);
+    expect(h.late.every((l) => l >= 0 && l < 0.051)).toBe(true); expect(h.late.some((l) => l > 0)).toBe(true); expect(h.sent.filter(([, hard]) => hard > 0)).toHaveLength(h.struck.length);
+  });
+  it('is played with the mouse too, sliding from key to key, and its book is turned by a click', () => {
+    const mouse = (name: string, on: unknown): void => { grand.under = on; for (const f of h.page.get(name)!) f({ target: null, clientX: 5, clientY: 5 }); };
+    h.p.place3d(new PerspectiveCamera(), 0.05);
+    const click = (on: unknown): void => { grand.under = on; for (const f of h.page.get('pointerdown')!) f({ target: (h.p as unknown as { h: { canvas: unknown } }).h.canvas, clientX: 5, clientY: 5 }); };
+    click({ note: 64 }); expect([...h.keys.lit]).toEqual([64]); mouse('pointermove', { note: 65 }); expect([...h.keys.lit]).toEqual([65]); mouse('pointerup', null); expect(h.keys.lit.size).toBe(0);
+    mouse('pointermove', { note: 65 }); expect(h.keys.lit.size).toBe(0); click({ key: 'Tab' }); expect(h.keys.book[0]).toBe(true); click({ song: 3 }); expect(h.keys.songs.at(-1)).toBe(3); grand.under = null;
+  });
+  it('is got ready as they come near', () => { const x = house(); x.me.x = STOOL.x + 9; x.go(0.05); expect(x.opened).toBe(0); x.me.x = STOOL.x + 1; x.me.z = STOOL.z; x.go(0.05); expect(x.opened).toBe(1); });
   it('is heard from the others too, a little late and in order', () => { h.p.hearNotes(1, [[60, 1, 0], [64, 1, 200], [60, 0, 300]]); expect(h.struck).toEqual([]); vi.advanceTimersByTime(100); expect(h.struck).toEqual([60]); vi.advanceTimersByTime(400); expect(h.struck).toEqual([60, 64]); expect(h.off).toBe(1); h.p.hearNotes(9, [[60, 1, 0]]); });
 });
 

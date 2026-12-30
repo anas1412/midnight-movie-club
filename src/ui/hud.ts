@@ -2,7 +2,6 @@ import { Vector3, type Camera } from 'three';
 import type { Action, Bindings } from '../core/bindings';
 import { isFullscreen } from '../core/fullscreen';
 import { labelFor, type Layout } from '../core/keyboard-layout';
-import { PianoKeys } from './keys';
 import { icon, type IconName } from './icons';
 import type { MenuActions } from './menu';
 import { Arrival, type ArrivalActions } from './arrival';
@@ -253,15 +252,9 @@ export class Hud {
   }
 
   private held: IconName = 'glass';
-  private piano: PianoKeys | null = null;
-  mountPiano(on: ConstructorParameters<typeof PianoKeys>[1]): PianoKeys {
-    this.piano = new PianoKeys(this.root, on);
-    this.setLayout(this.layout);
-    return this.piano;
-  }
   setPlaying(on: boolean): void {
     this.root.classList.toggle('playing', on);
-    this.piano?.show(on);
+    if (on) this.say('');
   }
 
   setTaught(taught: boolean): void {
@@ -300,7 +293,6 @@ export class Hud {
   setLayout(layout: Layout): void {
     this.layout = layout;
     for (const k of this.keyEls) k.node.textContent = labelFor(this.bindings.primary(k.action), layout);
-    this.piano?.label(layout);
   }
 
   get currentLayout(): Layout {

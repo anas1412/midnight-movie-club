@@ -51,7 +51,10 @@ export const beatOf = (seconds: number): number => Math.floor(seconds - 0.5);
 
 export const callOf = (who: string): string => `call-${who.toLowerCase()}`;
 export const FILES = Object.entries(import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url] as const);
-const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9, piano: 0.8, small: 0.5 };
+const STRINGS = Object.entries(import.meta.glob<string>('../assets/sounds/piano/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [Number(path.slice(path.lastIndexOf('/') + 1, -4)), url] as const);
+export const RECORDINGS = STRINGS.map(([n]) => n);
+export const brightness = (hard: number): number => 1500 + 16000 * hard ** 1.6;
+const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9, piano: 0.9, small: 0.5 };
 const DURING = { clock: 0.3, strike: 0, door: 0.6, clap: 1, call: 1, piano: 0.5, small: 0.5 };
 const ALL = 0.4;
 const STROKE = 1.65;
@@ -118,16 +121,16 @@ export class HouseSounds {
     return { gain: c.much * distant(d), pitch: c.pitch, pan: ((dx * right.x + dz * right.z) / Math.max(d, 0.8)) * 0.7 };
   }
 
-  private at(name: string, spot: Spot, level: number, during: number, rate = 1, zone = mostly(whereabouts(spot))): { source: AudioBufferSourceNode; gain: GainNode } | null {
+  private at(name: string, spot: Spot, level: number, during: number, rate = 1, late = 0, bright = CLEAR): { source: AudioBufferSourceNode; gain: GainNode } | null {
     const buffer = this.buffers.get(name);
     if (!this.awake || !buffer) return null;
-    const h = this.heard(spot, zone), gain = h.gain * level * (1 - this.ear.film * (1 - during));
+    const h = this.heard(spot, mostly(whereabouts(spot))), gain = h.gain * level * (1 - this.ear.film * (1 - during));
     if (gain < 0.002) return null;
     const p = this.way(), b = new AudioBufferSourceNode(this.ctx!, { buffer, playbackRate: rate });
-    p.into.frequency.value = h.pitch; p.gain.gain.value = gain; p.pan.pan.value = h.pan;
+    p.into.frequency.value = Math.min(h.pitch, bright); p.gain.gain.value = gain; p.pan.pan.value = h.pan;
     b.connect(p.into);
     b.onended = () => p.pan.disconnect();
-    b.start();
+    b.start(late && this.ctx!.currentTime + late);
     return { source: b, gain: p.gain };
   }
 
@@ -173,11 +176,20 @@ export class HouseSounds {
   }
   static readonly noises = NOISES;
 
-  note(n: number, hard: number, spot: Spot): { off(): void } | null {
-    const made = madeFrom(n);
-    this.give(`string${made}`, (rate) => string(made, rate));
-    const s = this.at(`string${made}`, spot, LEVEL.piano * hard ** 1.4, DURING.piano, 2 ** ((n - made) / 12));
-    return s && { off: () => { const t = this.ctx!.currentTime; s.gain.gain.setTargetAtTime(0, t, 0.11); s.source.stop(t + 0.8); } };
+  private opened = false;
+  openPiano(): void {
+    if (this.opened || !this.ctx) return;
+    this.opened = true;
+    const ctx = this.ctx;
+    for (const [n, url] of STRINGS) void fetch(url).then(async (r) => { if (r.ok) this.buffers.set(`piano${n}`, await ctx.decodeAudioData(await r.arrayBuffer())); }).catch(() => {});
+  }
+
+  note(n: number, hard: number, spot: Spot, late = 0): { off(late?: number): void } | null {
+    this.openPiano();
+    const made = madeFrom(n), real = this.buffers.has(`piano${made}`);
+    if (!real) this.give(`string${made}`, (rate) => string(made, rate));
+    const s = this.at(`${real ? 'piano' : 'string'}${made}`, spot, LEVEL.piano * hard ** 1.1, DURING.piano, 2 ** ((n - made) / 12), late, brightness(hard));
+    return s && { off: (after = 0) => { const t = this.ctx!.currentTime + after; s.gain.gain.setTargetAtTime(0, t, 0.11); s.source.stop(t + 0.8); } };
   }
 
   update(ear: Listener, seconds: number, now: Date): void {

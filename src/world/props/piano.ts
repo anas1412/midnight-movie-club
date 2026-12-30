@@ -1,12 +1,17 @@
-import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Shape } from 'three';
+import { CylinderGeometry, ExtrudeGeometry, Group, Shape } from 'three';
 import { add, frame, mould, rbox, turned, worldUV } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { pad, piping, rim } from '../../render/upholstery';
 import { PALETTE, type Prop } from '../prop';
 
+const DEEP = 0.36, KEY_TOP = 0.72;
+export const KEY_LEVEL = { white: KEY_TOP + 0.014, black: KEY_TOP + 0.03 };
+export const WHITE_KEY = { z: DEEP + 0.155, long: 0.15 }, BLACK_KEY = { z: DEEP + 0.125, long: 0.095, wide: 0.012 };
+export const STAND = { x: 0.108, y: 1.037, z: DEEP + 0.036, wide: 0.212, high: 0.262 };
+
 export function piano(mats: Materials): Prop {
-  const g = new Group(), W = 1.46, D = 0.36, H = 1.26, KEYS = 0.72;
-  const case_ = mats.wood(PALETTE.walnut, 1), dark = mats.wood(PALETTE.soot, 1), brass = mats.brass, ivory = mats.paper, ebony = mats.bakelite;
+  const g = new Group(), W = 1.46, D = DEEP, H = 1.26, KEYS = KEY_TOP;
+  const case_ = mats.wood(PALETTE.walnut, 1), brass = mats.brass, ivory = mats.paper;
   add(g, rbox(W, H - 0.04, D, 0.006), case_, { y: (H - 0.04) / 2 + 0.03, z: D / 2 });
   add(g, mould(W, D, [[0.016, 0.02], [0.016, 0.1], [0.008, 0.112], [0, 0.116]]), case_, { z: D / 2 });
   add(g, mould(W, D, [[0, H - 0.07], [0.008, H - 0.056], [0.01, H - 0.042], [0.026, H - 0.034], [0.034, H - 0.02], [0.034, H - 0.006], [0.028, H], [-0.17, H + 0.001]]), case_, { z: D / 2 });
@@ -30,11 +35,6 @@ export function piano(mats: Materials): Prop {
   for (const s of [-1, 1]) add(g, worldUV(new ExtrudeGeometry(cheek, { depth: 0.07, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1, curveSegments: 8 }).translate(0, 0, -0.035).rotateY(-Math.PI / 2)), case_, { x: s * (W / 2 - 0.045), y: KEYS, z: z0 });
   add(g, rbox(1.3, 0.13, 0.014, 0.004), case_, { y: KEYS + 0.085, z: z0 + 0.026, rx: -0.16 });
   add(g, rbox(0.2, 0.016, 0.002, 0.0005), brass, { y: KEYS + 0.09, z: z0 + 0.034, rx: -0.16, cast: false });
-  const n = 52, kw = 1.224 / n;
-  for (let i = 0; i < n; i++) {
-    add(g, new BoxGeometry(kw - 0.0012, 0.016, 0.15), ivory, { x: (i - (n - 1) / 2) * kw, y: KEYS + 0.006, z: z0 + 0.155, cast: false });
-    if (i < n - 1 && [0, 2, 3, 5, 6].includes(i % 7)) add(g, new BoxGeometry(0.012, 0.018, 0.095), ebony, { x: (i - n / 2 + 1) * kw, y: KEYS + 0.021, z: z0 + 0.125, cast: false });
-  }
   add(g, rbox(1.226, 0.004, 0.012, 0.001), mats.felt(PALETTE.oxblood), { y: KEYS + 0.014, z: z0 + 0.074, cast: false });
   for (const s of [-1, 1]) {
     add(g, turned([[0, 0.04], [0.026, 0.04], [0.03, 0.05], [0.022, 0.07], [0.03, 0.1], [0.042, 0.2], [0.046, 0.3], [0.036, 0.42], [0.028, 0.52], [0.044, 0.54], [0.044, 0.56], [0.03, 0.575], [0.05, 0.61], [0.05, KEYS - 0.08]], 20), case_, { x: s * (W / 2 - 0.05), z: z0 + REACH - 0.06 });
@@ -42,16 +42,6 @@ export function piano(mats: Materials): Prop {
     add(g, rbox(0.045, 0.01, 0.13, 0.004), brass, { x: s * 0.07, y: 0.055, z: z0 + 0.075, rx: 0.1, cast: false });
   }
   add(g, rbox(0.5, 0.012, 0.03, 0.003), case_, { y: 0.9, z: D + 0.03 });
-  for (const s of [-1, 1]) {
-    const p = new Group();
-    p.position.set(s * 0.108, 1.032, D + 0.034); p.rotation.set(-0.08, -s * 0.07, 0);
-    add(p, rbox(0.212, 0.262, 0.0015, 0.0005), ivory, { cast: false });
-    for (let k = 0; k < 5; k++) {
-      for (let l = 0; l < 5; l++) add(p, new BoxGeometry(0.18, 0.0007, 0.0004), dark, { y: 0.1 - k * 0.049 - l * 0.0042, z: 0.0013, cast: false });
-      for (let j = 0; j < 9; j++) { const y = 0.1 - k * 0.049 - ((j * 7 + k * 3) % 5) * 0.0042, x = -0.078 + j * 0.019; add(p, new BoxGeometry(0.0052, 0.0038, 0.0006), dark, { x, y, z: 0.0014, cast: false }); add(p, new BoxGeometry(0.0008, 0.014, 0.0004), dark, { x: x + 0.0022, y: y + 0.007, z: 0.0014, cast: false }); }
-    }
-    g.add(p);
-  }
   add(g, new CylinderGeometry(0.022, 0.062, 0.2, 4).rotateY(Math.PI / 4), mats.wood(PALETTE.mahogany, 0.9), { x: 0.5, y: H + 0.1, z: 0.17 });
   add(g, rbox(0.006, 0.16, 0.002, 0.0005), brass, { x: 0.5, y: H + 0.105, z: 0.205, rx: -0.14, rz: 0.12, cast: false });
   for (let i = 0; i < 4; i++) add(g, rbox(0.24, 0.008, 0.3, 0.002), i % 2 ? ivory : mats.felt([PALETTE.navy, 0, PALETTE.oxblood][i] ?? PALETTE.green), { x: -0.42, y: H + 0.005 + i * 0.0085, z: 0.18, ry: Math.PI / 2 + (i - 1.5) * 0.09 });

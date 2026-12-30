@@ -208,17 +208,8 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hud.running .side { bottom: calc(7em / .8); }
 .watching-idle { cursor: none; }
 
-.piano { position: absolute; left: 50%; bottom: 1.5em; transform: translateX(-50%); width: min(46em, calc(100vw - 2em)); padding: .7em .9em .9em; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
-.hud[data-state='room'] .piano.on { opacity: 1; visibility: visible; pointer-events: auto; }
-.piano-top { display: flex; align-items: center; gap: 1.4em; margin-bottom: .7em; }
-.piano-top .press { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.piano-top .press.lit, .piano-top .press:hover { color: var(--lamp); }
-.piano-leave { margin-left: auto; display: flex; align-items: center; gap: .55em; }
-.piano-keys { position: relative; height: 7.2em; touch-action: none; cursor: pointer; }
-.pk { position: absolute; top: 0; box-sizing: border-box; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding-bottom: .5em; border-radius: 0 0 .3em .3em; background: var(--paper); border: 1px solid #24150e; color: var(--ink); font-weight: 700; font-size: .92em; }
-.pk.black { z-index: 1; height: 60%; background: #1a100b; color: var(--paper); font-size: .78em; }
-.pk.down { background: var(--lamp); color: var(--ink); }
-.hud.playing .bar, .hud.playing .side, .hud.playing .hints { opacity: 0 !important; visibility: hidden; }
+.hud.playing :is(.bar, .side, .hints, .strip, .prompt, .offer) { opacity: 0 !important; visibility: hidden !important; }
+.hud.playing::before { opacity: 0 !important; }
 .dress-more { display: flex; flex-direction: column; }
 .dress .off { display: none; }
 

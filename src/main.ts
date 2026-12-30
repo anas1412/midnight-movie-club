@@ -1297,7 +1297,7 @@ function heed(p: Player): void {
 }
 players.forEach(heed);
 const pastimes: Pastimes = new Pastimes({
-  scene, mats, hud, input, session, sounds, players, me: () => player, seats: hall.seats, near,
+  canvas, scene, mats, hud, input, session, sounds, players, me: () => player, seats: hall.seats, near,
   downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, nameOf,
 });
 state.on(() => { if (state.current !== 'room') pastimes.close(); });

@@ -7,6 +7,8 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- The piano plays 22 pieces by itself, from Für Elise and Clair de Lune to The Entertainer. The book on its stand lists them: Tab opens it, the arrows choose and Enter plays. While a piece plays, its notes are on the page and the keys go down.
+- The letters that play the piano are on its own keys, and the book on the stand explains the rest. The left and right arrows move the letters an octave, Space is the pedal, and the keys and the book can be clicked.
 - A small bar upstairs, standing only, against the wall by the window. It mixes the same eight drinks as the bar below. It has its back to the wall and the whole room before it, and Venus hangs above it.
 - A tenth guest: the Penguin, a gentoo in an officer's coat and cape, who takes short quick steps, shimmies, laughs like the real thing and has a page in the Who's Who.
 - The Penguin's clothes are at everybody's mirror, cut to each guest: the coat with its belt and its cape lined in red, the officer's cap, the black boots, and the silver chain, which goes with any other suit too. The cape swings as you walk, hangs behind you when you sit and leaves your arms free to wave.
@@ -14,6 +16,8 @@ Everyone in a room has to refresh the page after this update.
 - Coins: signed in, you earn one a minute for staying in a public room, up to 180 a day. How many you have is in the top right corner, and The House Book by the fire explains how it works. There is nothing to spend them on yet.
 
 ### Changed
+- The piano sounds like a real one: a recorded concert grand, with every string tuned again, in place of a synthetic tone. It is brighter the harder it is struck.
+- At the piano every other shortcut is off. Alt used to take the mouse away, and Enter opened the chat.
 - The house is arranged by feng shui. In the cinema the two rear sofas have swung out into a horseshoe, so all eight seats see who comes up the stairs and still have the picture before them. By the fire, the green armchair has its back to the wall and the room in front of it.
 - A broad rug lies in the hall under the lantern in place of the narrow runner, palms stand under the stairs, by the fire and by the cinema window, and the sofa cushions are midnight blue.
 - The Great Wave hangs by the front door, The Birth of Venus beside The Kiss in the cinema, and The Scream above the stairwell.
@@ -23,6 +27,7 @@ Everyone in a room has to refresh the page after this update.
 - The person who runs the club can now see which signed-in people have been here, for how long and what they spent the time on. The [privacy policy](https://www.midnightmovie.club/privacy) says exactly what is kept.
 
 ### Fixed
+- A piano piece keeps its time when the picture stutters, and a note no longer hangs when the window loses the keyboard or many are played at once.
 - The small print on the telephone card and in the guest book is dark enough to read. It was thin and pale on the cream paper, and the blanks for the room code were faint too.
 - The television goes quiet when you join a room where something is already on the big screen. It used to keep playing over the film, because it was told to stop before it had finished loading, or was turned to the host's channel after it had stopped. It now stops for a shared screen too.
 

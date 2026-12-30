@@ -1,4 +1,4 @@
-import { Group, Vector3, type Camera, type Scene } from 'three';
+import { Group, Raycaster, Vector2, Vector3, type Camera, type Scene } from 'three';
 import { clamp, damp, lerp } from '../core/math';
 import type { Action } from '../core/bindings';
 import type { Input } from '../core/input';
@@ -9,9 +9,8 @@ import type { Player } from '../player/controller';
 import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
-import { PianoKeys } from '../ui/keys';
 import { ARCH, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, type Counter } from '../world/layout';
-import { BOOKTABLE, CARDS, SHELVES, STOOL, WING } from '../world/parlour';
+import { BOOKTABLE, CARDS, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
 import { BAR } from '../world/props/bar';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
 import type { HouseSounds, Spot } from '../world/sounds';
@@ -19,9 +18,11 @@ import { BOOKS } from './books';
 import { Dealer, emptyTable, mayAt, MOVES, total, type Move, type Table } from './cards';
 import { DRINKS, SIPS } from './drinks';
 import { Giving, NEAR } from './giving';
-import { keyAt, NOTE_OF, TUNES } from './piano';
+import { Grand } from './grand';
+import { HIGHEST, keyAt, LOWEST, NOTE_OF, OCTAVES } from './piano';
 import { Reader } from './reader';
 import { TREATS } from './snacks';
+import { fetchSong, SONGS, type Stroke } from './songs';
 import { CardTable } from './table';
 
 export function tellHold(h: Hold | null): number[] | undefined {
@@ -54,9 +55,10 @@ export const nameOfHold = (h: Hold | null): string => (h?.what === 'glass' ? (DR
 
 type Mode = 'order' | 'coffee' | 'cart' | 'shelf' | 'read' | 'piano' | 'cards';
 type Notes = [number, number, number][];
+const AHEAD = 0.05, BEFORE = 0.3, EARSHOT = 3, MOST_NOTES = 32;
 
 export interface House {
-  scene: Scene; mats: Materials; hud: Hud; input: Input; session: Session; sounds: HouseSounds;
+  canvas: HTMLElement; scene: Scene; mats: Materials; hud: Hud; input: Input; session: Session; sounds: HouseSounds;
   players: readonly Player[];
   me(): Player;
   seats: readonly Seat[];
@@ -77,7 +79,9 @@ export class Pastimes {
   private clock = 0;
   private making: { which: number; t: number } | null = null;
   private reader = new Reader();
-  private keys: PianoKeys;
+  private keys: Grand;
+  private camera: Camera | null = null;
+  private finger: number | null = null;
   private cards: CardTable;
   private dealer = new Dealer();
   private table: Table = emptyTable();
@@ -87,10 +91,15 @@ export class Pastimes {
   private chairs: [Seat, Seat];
   private wing: Seat | null;
   private goals = new Map<Player, [number, number]>();
-  private sounding = new Map<string, { off(): void }>();
+  private sounding = new Map<string, { off(late?: number): void }>();
   private unsent: Notes = [];
   private since = 0;
-  private tune: { i: number; t: number; next: number; ends: [number, number][] } | null = null;
+  private tune: { i: number; t: number; next: number; strokes: readonly Stroke[] | null } | null = null;
+  private book = { open: false, at: 0 };
+  private octave = 0;
+  private fingers = new Map<string, number>();
+  private foot = false;
+  private ringing = new Set<number>();
   private told = new Set<string>();
   private spot = new Vector3();
 
@@ -105,7 +114,13 @@ export class Pastimes {
     on.position.set(CARDS.x, CARDS.top, CARDS.z); on.userData.dynamic = true; on.add(this.cards.group);
     h.scene.add(on, this.reader.group);
     this.cards.onCard = () => h.sounds.noise('card', { x: CARDS.x, y: 0, z: CARDS.z }, 0.5);
-    this.keys = h.hud.mountPiano({ press: (n) => { this.endTune(); this.press(n, 0.8); }, release: (n) => this.release(n), tune: (i) => this.playTune(i), leave: () => this.leavePiano() });
+    this.keys = new Grand(h.mats);
+    this.keys.group.position.set(PIANO.x, 0, GROUND_FLOOR.z0);
+    h.scene.add(this.keys.group);
+    h.canvas.addEventListener('pointerdown', (e) => this.pointed(e, true));
+    addEventListener('pointermove', (e) => this.pointed(e, false));
+    for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, () => this.lift());
+    addEventListener('blur', () => { this.lift(); if (!this.tune) this.quiet(); });
     h.input.taken = (code, down, again) => this.typed(code, down, again);
   }
 
@@ -113,7 +128,7 @@ export class Pastimes {
   get still(): boolean { return isMenu(this.mode) || this.mode === 'shelf' || this.mode === 'read' || this.making !== null; }
   get mouse(): boolean { return this.mode === 'piano'; }
   get atCards(): boolean { return this.mode === 'cards'; }
-  get eyes(): boolean { return this.mode === 'read' || this.mode === 'cards'; }
+  get eyes(): boolean { return this.mode === 'read' || this.mode === 'piano' || this.mode === 'cards'; }
 
   shot(from: Vector3, at: Vector3): boolean {
     const me = this.h.me();
@@ -125,6 +140,13 @@ export class Pastimes {
     if (this.mode === 'cards') {
       const near = this.side() ? 1 : -1;
       from.set(CARDS.x, CARDS.top + 0.66, CARDS.z + near * 0.5); at.set(CARDS.x, CARDS.top, CARDS.z + near * 0.2);
+      return true;
+    }
+    if (this.mode === 'piano') {
+      const { z0 } = GROUND_FLOOR, x = PIANO.x + (this.tune ? 0 : keyAt((LOWEST + HIGHEST) / 2 + this.octave * 12) * 0.8);
+      if (this.book.open) { from.set(PIANO.x, 1.09, z0 + 0.83); at.set(PIANO.x, 1.037, z0 + 0.39); }
+      else if (this.tune) { from.set(x, 1.36, z0 + 1.24); at.set(x, 0.91, z0 + 0.45); }
+      else { from.set(x, 1.27, z0 + 0.96); at.set(lerp(x, PIANO.x, 0.3), 0.905, z0 + 0.45); }
       return true;
     }
     if (this.mode === 'coffee' || (this.making && DRINKS[this.making.which].hot)) {
@@ -277,7 +299,7 @@ export class Pastimes {
   }
 
   close(): void {
-    if (this.mode === 'piano') { this.endTune(); for (const n of [...this.down]) this.release(n); this.h.hud.setPlaying(false); }
+    if (this.mode === 'piano') { this.endTune(); this.quiet(); this.openBook(false); this.h.input.alone = false; this.keys.show(false); this.h.canvas.style.cursor = ''; this.h.hud.setPlaying(false); }
     else if (this.mode) this.h.hud.setChooser(null);
     this.mode = null;
   }
@@ -337,13 +359,54 @@ export class Pastimes {
   private down = new Set<number>();
   private typed(code: string, down: boolean, again: boolean): boolean {
     if (this.mode !== 'piano') return false;
-    if (code === 'Escape') { if (down && !again) this.leavePiano(); return true; }
+    if (/^F\d+$/.test(code)) return false;
+    if (code === 'Space') { if (!again) this.pedal(down); return true; }
     const n = NOTE_OF.get(code);
-    if (n === undefined) return code !== 'Enter' && code !== 'NumpadEnter';
+    if (n !== undefined) {
+      if (down && !again) { this.endTune(); this.fingers.set(code, n + this.octave * 12); this.press(n + this.octave * 12, 0.8); }
+      if (!down) { this.release(this.fingers.get(code) ?? n); this.fingers.delete(code); }
+      return true;
+    }
+    if (!down) return true;
+    if (this.book.open && (code === 'ArrowUp' || code === 'ArrowDown')) { this.book.at = (this.book.at + (code === 'ArrowUp' ? SONGS.length - 1 : 1)) % SONGS.length; this.keys.open(true, this.book.at); return true; }
     if (again) return true;
-    if (down) { this.endTune(); this.press(n, 0.8); } else this.release(n);
+    if (code === 'Escape') { if (this.book.open) this.openBook(false); else this.leavePiano(); }
+    else if (code === 'Tab') this.openBook(!this.book.open);
+    else if (code === 'ArrowLeft') this.reach(this.octave - 1);
+    else if (code === 'ArrowRight') this.reach(this.octave + 1);
+    else if (code === 'Enter' || code === 'NumpadEnter') { if (this.book.open) this.playTune(this.book.at); else this.endTune(); }
     return true;
   }
+  private touched(e: PointerEvent): ReturnType<Grand['under']> {
+    if (this.mode !== 'piano' || !this.camera || (e.target !== this.h.canvas && this.finger === null)) return null;
+    const { left, top, width, height } = this.h.canvas.getBoundingClientRect(), ray = new Raycaster();
+    ray.setFromCamera(new Vector2(((e.clientX - left) / width) * 2 - 1, 1 - ((e.clientY - top) / height) * 2), this.camera);
+    return this.keys.under(ray.ray);
+  }
+  private pointed(e: PointerEvent, pressed: boolean): void {
+    if (this.mode !== 'piano') return;
+    const on = this.touched(e);
+    this.h.canvas.style.cursor = on ? 'pointer' : '';
+    if (pressed && on && 'song' in on) this.playTune(on.song);
+    else if (pressed && on && 'key' in on) this.typed(on.key, true, false);
+    else if (on && 'note' in on && (pressed || this.finger !== null) && on.note !== this.finger) { this.lift(); this.endTune(); this.finger = on.note; this.press(on.note, 0.8); }
+  }
+  private lift(): void { if (this.finger !== null) this.release(this.finger); this.finger = null; }
+  private openBook(open: boolean): void { this.book.open = open; this.keys.open(open, this.book.at); }
+  private reach(octave: number): void {
+    if (Math.abs(octave) > OCTAVES) return;
+    this.endTune(); this.quiet();
+    this.octave = octave;
+    this.keys.reach(octave);
+  }
+  private pedal(on: boolean): void {
+    if (this.foot === on || (on && this.mode !== 'piano')) return;
+    this.foot = on;
+    if (on) return;
+    for (const n of this.ringing) this.damp(n);
+    this.ringing.clear();
+  }
+  private quiet(): void { this.pedal(false); this.fingers.clear(); for (const n of [...this.down]) this.release(n); }
   private leavePiano(): void {
     if (this.mode !== 'piano') return;
     this.close();
@@ -351,30 +414,36 @@ export class Pastimes {
     this.h.me().interact();
     this.h.input.lock();
   }
-  private press(n: number, hard: number): void {
+  private press(n: number, hard: number, late = 0): void {
     if (this.down.has(n)) return;
     this.down.add(n);
-    this.keys.light(n, true);
-    this.strike(this.h.me(), n, hard);
-    this.queue(n, hard);
+    this.ringing.delete(n);
+    this.strike(this.h.me(), n, hard, late);
+    this.queue(n, hard, late);
   }
-  private release(n: number): void {
+  private release(n: number, late = 0): void {
     if (!this.down.delete(n)) return;
     this.keys.light(n, false);
-    this.strike(this.h.me(), n, 0);
-    this.queue(n, 0);
+    if (this.foot && !this.tune) this.ringing.add(n); else this.damp(n, late);
   }
-  private queue(n: number, hard: number): void {
+  private damp(n: number, late = 0): void {
+    this.strike(this.h.me(), n, 0, late);
+    this.queue(n, 0, late);
+  }
+  private queue(n: number, hard: number, late: number): void {
     const now = performance.now();
+    if (this.unsent.length >= MOST_NOTES) this.send();
     if (!this.unsent.length) this.since = now;
-    if (this.unsent.length < 32) this.unsent.push([n, hard, Math.min(1000, Math.round(now - this.since))]);
+    this.unsent.push([n, hard, Math.min(1000, Math.round(now - this.since + late * 1000))]);
   }
-  private strike(p: Player, n: number, hard: number): void {
+  private send(): void { this.h.session.playNotes(this.unsent); this.unsent = []; }
+  private strike(p: Player, n: number, hard: number, late = 0): void {
     const id = `${p.character.name}:${n}`;
-    if (!hard) { this.sounding.get(id)?.off(); this.sounding.delete(id); return; }
+    this.keys.light(n, hard > 0);
+    if (!hard) { this.sounding.get(id)?.off(late); this.sounding.delete(id); return; }
     if (!this.h.near(p)) return;
-    this.sounding.get(id)?.off();
-    const s = this.h.sounds.note(n, hard, { x: STOOL.x, y: 0, z: GROUND_FLOOR.z0 + 0.3 });
+    this.sounding.get(id)?.off(late);
+    const s = this.h.sounds.note(n, hard, { x: STOOL.x, y: 0, z: GROUND_FLOOR.z0 + 0.3 }, late);
     if (s) this.sounding.set(id, s); else this.sounding.delete(id);
     if (p.hold?.what !== 'piano') return;
     const x = clamp(-keyAt(n), -0.42, 0.42), to = this.goals.get(p) ?? [...p.hold.at] as [number, number], i = Math.abs(x - to[0]) <= Math.abs(x - to[1]) ? 0 : 1;
@@ -390,29 +459,30 @@ export class Pastimes {
   private playTune(i: number): void {
     const same = this.tune?.i === i;
     this.endTune();
-    if (same) return;
-    this.tune = { i, t: -0.3, next: 0, ends: [] };
+    this.book.at = i;
+    if (same) { this.keys.open(this.book.open, i); return; }
+    this.quiet();
+    this.openBook(false);
+    const tune = this.tune = { i, t: -BEFORE, next: 0, strokes: null as readonly Stroke[] | null };
     this.keys.playing(i);
+    fetchSong(SONGS[i]).then((strokes) => { tune.strokes = strokes; if (this.tune === tune) this.keys.playing(i, strokes); }, () => { if (this.tune === tune) { this.endTune(); this.h.hud.say('The piano cannot find that music. Try again'); } });
   }
   private endTune(): void {
     if (!this.tune) return;
-    for (const [, n] of this.tune.ends) this.release(n);
+    for (const n of [...this.down]) this.release(n);
     this.tune = null;
     this.keys.playing(-1);
   }
   private tuneOn(dt: number): void {
     const s = this.tune;
-    if (!s) return;
-    const t = TUNES[s.i];
+    if (!s?.strokes) return;
     s.t += dt;
-    s.ends = s.ends.filter(([at, n]) => { if (s.t < at) return true; this.release(n); return false; });
-    while (s.next < t.notes.length && t.notes[s.next][0] * t.beat <= s.t) {
-      const [at, n, held] = t.notes[s.next++];
-      s.ends = s.ends.filter(([, m]) => { if (m !== n) return true; this.release(m); return false; });
-      this.press(n, n < 60 ? 0.5 : 0.75);
-      s.ends.push([(at + held * 0.94) * t.beat, n]);
+    while (s.next < s.strokes.length && s.strokes[s.next][0] <= s.t + AHEAD) {
+      const [at, n, hard] = s.strokes[s.next++], late = Math.max(0, at - s.t);
+      if (hard) this.press(n, hard, late); else this.release(n, late);
     }
-    if (s.next >= t.notes.length && !s.ends.length) this.endTune();
+    if (this.tune) this.keys.progress(s.t);
+    if (s.next >= s.strokes.length) this.endTune();
   }
 
   private get keeper(): boolean { return !this.h.session.online || this.h.session.isHost; }
@@ -445,7 +515,7 @@ export class Pastimes {
   }
 
   update(dt: number): void {
-    const { me, hud, session, sounds } = this.h, p = me();
+    const { me, hud, sounds } = this.h, p = me();
     if (p !== this.who) { p.hold = this.who.hold; this.who.hold = null; this.who = p; }
     this.clock += dt;
     for (const q of this.h.players) if (q !== p && q.hold) {
@@ -493,13 +563,17 @@ export class Pastimes {
     this.seen = by ?? -1;
     hud.setHolding(this.mode || this.making ? null : h?.what === 'glass' ? 'Sip' : h?.what === 'snack' ? 'Eat' : h?.what === 'book' ? 'Read' : null, h?.what === 'book' ? 'book' : h?.what === 'snack' ? 'food' : h?.what === 'glass' && DRINKS[h.which].hot ? 'cup' : 'glass', h?.what === 'book' ? 'Put it back' : 'Put it down', to === null ? '' : this.giving.to !== null ? 'Keep it' : `Give to ${this.h.nameOf(to)}`);
 
-    if (p.seat === this.stool) {
-      if (this.mode !== 'piano') { this.close(); this.mode = 'piano'; p.hold = { what: 'piano', at: [0.22, -0.22], down: [0, 0] }; hud.setPlaying(true); this.h.input.unlock(); }
+    if (this.h.downstairs() && Math.hypot(p.x - STOOL.x, p.z - STOOL.z) < EARSHOT) sounds.openPiano();
+    if (p.seat === this.stool && this.h.downstairs()) {
+      if (this.mode !== 'piano') { this.close(); this.mode = 'piano'; p.hold = { what: 'piano', at: [0.22, -0.22], down: [0, 0] }; this.h.input.alone = true; this.keys.label(hud.currentLayout); this.keys.show(true); hud.setPlaying(true); this.h.input.unlock(); }
     } else if (this.mode === 'piano' || (h?.what === 'piano')) { this.close(); p.hold = null; }
     if (this.side() >= 0) { if (this.mode !== 'cards') { this.close(); this.mode = 'cards'; this.hearTable(this.table); } } else if (this.mode === 'cards') this.close();
 
     this.tuneOn(dt);
-    if (this.unsent.length && performance.now() - this.since > 45) { session.playNotes(this.unsent); this.unsent = []; }
+    if (this.mode === 'piano') this.keys.label(hud.currentLayout);
+    if (!this.h.players.some((q) => q.hold?.what === 'piano')) this.keys.still();
+    this.keys.update(dt);
+    if (this.unsent.length && performance.now() - this.since > 45) this.send();
     for (const one of this.h.players) if (one.hold?.what === 'piano') {
       const to = this.goals.get(one);
       for (const i of [0, 1] as const) { if (to) one.hold.at[i] = lerp(one.hold.at[i], to[i], damp(22, dt)); one.hold.down[i] = Math.max(0, one.hold.down[i] - dt * 4); }
@@ -523,6 +597,7 @@ export class Pastimes {
   }
 
   place3d(camera: Camera, dt: number): void {
+    this.camera = camera;
     this.reader.place(camera, dt, this.mode === 'read');
     const by = this.offered(), q = by === null ? null : this.h.players[by];
     if (!q) { this.h.hud.setOffer(null, null, camera); return; }

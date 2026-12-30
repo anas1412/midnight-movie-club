@@ -1,6 +1,6 @@
 # Where the sounds come from
 
-All from freesound.org under Creative Commons 0 (public domain). Cut, levelled and turned into MP3.
+All but the piano are from freesound.org under Creative Commons 0 (public domain). Cut, levelled and turned into MP3.
 
 | Files | Freesound sound |
 | --- | --- |
@@ -17,3 +17,7 @@ All from freesound.org under Creative Commons 0 (public domain). Cut, levelled a
 | call-owl | 465697 |
 | call-dragon | 85568 |
 | call-penguin | 150873, two calls from a colony on Gourdin Island |
+
+## The piano
+
+`piano/` holds 23 strings of the Salamander Grand Piano V3 by Alexander Holm, under [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/). Its name has to stay in the game: it is in the book Songs for the Piano. Changed for the game: one strength of stroke, one channel, shortened, levelled, tuned again and turned into MP3. A file is named by its note, 60 being middle C.

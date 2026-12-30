@@ -1,5 +1,6 @@
 import { DRINKS } from './drinks';
-import { KEY_OF, noteOf, TUNES } from './piano';
+import { KEY_OF, noteOf } from './piano';
+import { SONGS } from './songs';
 
 export interface Book { title: string; about: string; color: number; text: readonly string[] }
 
@@ -27,8 +28,8 @@ export const BOOKS: readonly Book[] = [
       'Through the arch. Stand at the counter, choose a drink and it is mixed for you. Carry it anywhere in the house. [KeyR] takes a sip and [KeyX] puts the glass down. The small bar upstairs, by the window, pours the same.',
       'Two guests with a glass each should not stand about in silence. [Digit5] raises yours.',
       '# The piano',
-      'Sit on the green stool and the keyboard in front of you becomes the piano. Everyone in the house hears what you play, so choose your moment.',
-      'If you cannot play, the piano can. Ask it for a tune and look modest.',
+      'Sit on the green stool and the piano takes over your keyboard. Its keys show which letter plays them, and the book on its stand explains the rest. Everyone in the house hears you, so choose your moment.',
+      'If you cannot play, the piano can. Choose a song in the book on the stand and look modest.',
       '# The card table',
       'Under the green lamp by the front window. The game is Twenty-one, and the house deals. One can play. Two is better.',
       '# Your coins',
@@ -74,7 +75,8 @@ export const BOOKS: readonly Book[] = [
       keysOf('C4 F4 F4 F4 A4 / G4 F4 G4 A4 / F4 F4 A4 C5 D5 /'), keysOf('D5 C5 A4 A4 F4 / G4 F4 G4 A4 / F4 D4 D4 C4 F4'),
       '# F\u00fcr Elise', 'Beethoven, 1810. Everyone knows the start. Nobody knows the rest.',
       keysOf('E5 D#5 E5 D#5 E5 B4 D5 C5 A4 /'), keysOf('C4 E4 A4 B4 / E4 G#4 B4 C5'),
-      '# And by itself', `The piano also knows ${TUNES.map((t) => t.name).join(', ')}. Sit down and ask.`,
+      '# And by itself', `The piano knows ${SONGS.length} pieces by heart, from ${SONGS[0].name} to ${SONGS[SONGS.length - 1].name}. The book on its stand lists them all.`,
+      '# Its voice', 'What you hear is the Salamander Grand Piano, a concert grand recorded note by note by Alexander Holm. It is used under the licence Creative Commons Attribution 3.0. The notes were shortened and tuned again for this house.',
     ],
   },
   {

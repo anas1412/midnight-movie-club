@@ -33,6 +33,7 @@ export class Input {
     if (hint) for (const fn of this.layoutListeners) fn(hint);
     if (!e.ctrlKey && !e.metaKey && !e.altKey && this.taken?.(e.code, true, e.repeat)) { e.preventDefault(); return; }
     const action = this.bindings.actionFor(e.code);
+    if (this.alone) { if (action === 'mouse') e.preventDefault(); return; }
     if (!action) return;
     if (e.code === 'Tab' || e.code.startsWith('Arrow') || e.code === 'Space' || action === 'mouse' || e.altKey) e.preventDefault();
     if (e.repeat) return;
@@ -41,6 +42,7 @@ export class Input {
     if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text') e.preventDefault();
   };
 
+  alone = false;
   taken: ((code: string, down: boolean, again: boolean) => boolean) | null = null;
 
   private onKeyUp = (e: KeyboardEvent): void => {
