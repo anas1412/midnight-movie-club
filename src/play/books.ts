@@ -184,6 +184,30 @@ export const BOOKS: readonly Book[] = [
     ],
   },
   {
+    title: 'How to Play the Midnight Bell', about: 'One arm, three reels, and exactly what it keeps', color: 0x3b2a5c,
+    text: [
+      '# The idea',
+      'Put something in, pull the lever, and three reels turn. When they stop, only the middle line counts. If it is on the card, the cup rings.',
+      '# A pull',
+      'Stand before the machine. [KeyA] and [KeyD] choose your bet: 10, 20 or 50. [KeyE] pulls the lever, or click on it. The reels stop one after another, from left to right. The space bar takes you away.',
+      'One plays and the others watch. They see the same reels as you.',
+      '# What it gives',
+      'For each 10 you put in: three moons give 1,000, three bars 400, three bells 200, three plums 140 and three oranges 100.',
+      'Cherries count from the left. One on the first reel gives 20, and two on the first two give 50. A lemon gives nothing, ever.',
+      'What you put in is gone when you pull, so 20 for 10 means that you are 10 better off.',
+      '# The odds',
+      'Every reel has twenty stops, and every stop is as likely as the next. That makes 8,000 ways for them to stand. One of the 8,000 is three moons.',
+      'Something comes back about once in four pulls, and mostly it is a single cherry. The card on the machine gives the odds of every line.',
+      'Of every 100 put in, the machine gives back 96 and keeps 4. In the 1920s many kept 25 and told nobody.',
+      '# What it does not know',
+      'It is never due. It does not remember the last pull, your bet, or how long you have stood there. A moon just above the line is not nearly a win. It is a moon in the wrong place.',
+      '# Chips and coins',
+      'It plays for the chips of the day. [KeyC] changes to your own coins, and back again. For coins you must be 18 and signed in, and you can lose 200 in a day at all the games together.',
+      'The house draws the reels before they stop, and pays then too. If you walk away while they turn, what you won is still yours.',
+      'This is the quickest game in the house, and so the quickest way to be out of chips. The roulette keeps less.',
+    ],
+  },
+  {
     title: 'How to Play Darts', about: 'What to aim at, and how to stop', color: 0x2a3f5e,
     text: [
       '# The idea',
@@ -214,5 +238,6 @@ export const BOOKS: readonly Book[] = [
   },
 ];
 export const DARTS_RULES = BOOKS.findIndex((b) => b.title === 'How to Play Darts');
+export const SLOTS_RULES = BOOKS.findIndex((b) => b.title === 'How to Play the Midnight Bell');
 export const ROULETTE = BOOKS.findIndex((b) => b.title === 'How to Play Roulette');
 export const BLACKJACK = BOOKS.findIndex((b) => b.title === 'How to Play Blackjack');
