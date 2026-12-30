@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { page } from './visits-page.js';
 
 const DAY = 86400e3, KEEP = 400 * DAY, SILENT = 11 * 60e3, SLACK = 30, FIRST = 330;
-const PAGES = 12, WRITES = 40_000, LONGEST = 3000, LISTED = 200;
+const PAGES = 12, WRITES = 40_000, LONGEST = 2000, LISTED = 200;
 const DOING = ['house', 'room', 'video', 'youtube', 'share', 'channels', 'mic', 'piano', 'cards', 'drinks', 'food', 'books'];
 
 const origins = (env) => (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
