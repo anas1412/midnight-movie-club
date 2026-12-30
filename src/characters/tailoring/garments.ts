@@ -1,5 +1,6 @@
 import type { V3 } from '../sdf';
 import { mirrored, type Cloth, type Pt, type SheetOptions } from './cloth';
+import { capeHem, capePull } from '../cape';
 import { Vector3 } from 'three';
 import { line, mix, ramp, type Bolt, type Button, type Cutter, type TorsoCut } from './cutter';
 import type { Fabric, Wear } from './wear';
@@ -352,7 +353,7 @@ export function chained(t: Cutter, c: Cloth, e: number, over: number, bow: boole
 
 export const capeStand = (arm: number): number => arm + 0.045;
 export function cape(t: Cutter, w: NonNullable<Wear['cape']>, bolt: Bolt, e: number): void {
-  const { form, neck, neckR, under, hip, leg, arm, rig } = t.fig, yN = form.level(neck).y + 0.006, S = arm.shoulder, yS = S.y - 0.005, hem = leg.ankle + (leg.knee - leg.ankle) * 0.55;
+  const { form, neck, neckR, under, leg, arm, rig } = t.fig, yN = form.level(neck).y + 0.006, S = arm.shoulder, yS = S.y - 0.005, hem = capeHem(leg.ankle, leg.knee - leg.ankle);
   const r0 = neckR + 0.022, tail = rig.has('tail0') ? rig.rest('tail0').y + 0.05 : 0, breast = form.level(under);
   const wide = S.x + arm.r[0] + e + 0.022, back = breast.b + e + 0.02, front = breast.f + e + 0.016;
   const N = t.steps(yN - hem, 28, t.cell * 2), M = t.steps(0.7, 36, t.cell * 1.7), TOP = 0.26, tube = arm.r[0] + 0.03;
@@ -373,11 +374,9 @@ export function cape(t: Cutter, w: NonNullable<Wear['cape']>, bolt: Bolt, e: num
     const g = Math.atan2(max(y, 0.2 * tube), min(z, 0));
     return [p[0], p[1] + sin(g) * short, p[2] + cos(g) * short];
   };
-  const yH = form.level(hip).y;
-  const pull = (p: V3): Pt['w'] => {
-    const x = abs(p[0]), sd = p[0] > 0 ? 'L' : 'R', out = 0.5 * ramp(S.x * 0.72, wide, x) * ramp(S.y, S.y + arm.r[0], p[1]), hung = ramp(S.y + arm.r[0], S.y - 0.02, p[1]);
-    const low = ramp(yH + 0.09, yH - 0.05, p[1]), side = ramp(0.02, S.x * 0.85, x) * hung, mid = hung - side;
-    return [['chest', (1 - hung) * (1 - out)], [`arm${sd}`, (1 - hung) * out], ['flap', mid * (1 - low)], ['cape', mid * low], [`flap${sd}`, side * (1 - low)], [`cape${sd}`, side * low]];
+  const pull = (p: V3, a: number): Pt['w'] => {
+    const x = abs(p[0]), sd = p[0] >= 0 ? 'L' : 'R', out = 0.5 * ramp(S.x * 0.72, wide, x) * ramp(S.y, S.y + arm.r[0], p[1]);
+    return [[`arm${sd}`, out], ...capePull(a, p[1], sd, S.y, hem, arm.r[0]).map(([bone, w]): [string, number] => [bone, w * (1 - out)])];
   };
   const sheetOf = (lift: number): Pt[][] => radius.map((row, i) => {
     let along = 0, was: V3 | null = null;
@@ -387,7 +386,7 @@ export function cape(t: Cutter, w: NonNullable<Wear['cape']>, bolt: Bolt, e: num
       if (was) along += hypot(p[0] - was[0], p[2] - was[2]);
       was = p;
       const top = 1 - min(1, (i / N) / TOP);
-      return { p, n: [sin(a1), top * 1.6 + 0.05, cos(a1)] as V3, uv: [along, y] as [number, number], w: pull(at(0)) };
+      return { p, n: [sin(a1), top * 1.6 + 0.05, cos(a1)] as V3, uv: [along, y] as [number, number], w: pull(at(0), a) };
     });
   });
   t.pair(bolt(w.cloth), sheetOf(0), { borders: ['none', 'free', 'free', tail > hem ? 'free' : 'none'], thick: 0.0026 });

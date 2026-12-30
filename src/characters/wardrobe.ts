@@ -1,5 +1,6 @@
 import { CAST } from './cast';
-import { capeBones, skirtBones } from './cast/build';
+import { capeBone, capeBones, capeHem } from './cape';
+import { skirtBones } from './cast/build';
 import { CAME_IN, HATS } from './cast/millinery';
 import { onFace, type FaceWear } from './cast/extras';
 import { PIECES, WARES, WHOLE, type Piece, type Ware } from './pieces';
@@ -118,6 +119,6 @@ export function dressed(i: number, look: Look = CAME_AS): CharacterSpec {
     const { ankle, shin, thigh, hipWidth } = own.legs;
     spec.bones = [...own.bones, ...skirtBones(hipWidth, ankle + shin + thigh, ankle + shin)];
   }
-  if (wear.cape && !own.bones.some((b) => b.name === 'cape')) spec.bones = [...spec.bones, ...capeBones(own.legs.ankle + own.legs.shin + own.legs.thigh, own.bones.find((b) => b.name === 'armL')!.pos)];
+  if (wear.cape && !own.bones.some((b) => b.name === capeBone(1, 0))) spec.bones = [...spec.bones, ...capeBones(own.bones.find((b) => b.name === 'armL')!.pos, capeHem(own.legs.ankle, own.legs.shin))];
   return spec;
 }
