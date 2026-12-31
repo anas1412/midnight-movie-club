@@ -12,6 +12,7 @@ import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, GAMES, GROUND_FLOOR, HALL, MIRROR, P
 import { COUNTER, FORM, KEEPER, NOOK_END, SHOP, shopInSight } from '../src/world/shop';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
 import { BEFORE_DESK } from '../src/play/desk';
+import { ASIDE, BEFORE, LINE } from '../src/play/darts';
 import { BANDITS, BOOKLET, STOOLS, TANK } from '../src/world/games';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { chairAt } from '../src/world/props/jack-table';
@@ -103,6 +104,13 @@ it('keeps the way in to the games room open from the door to the far wall, with 
   const { door, z0, z1 } = GAMES, left = door.x - door.w / 2, right = door.x + door.w / 2;
   expect(below.boxes.filter((b) => !b.wall && b.minZ < z1 && b.maxZ > z0 && b.maxX > left && b.minX < right)).toEqual([]);
   expect(below.seats.filter((s) => s.z < z1 && s.x > left - 0.2 && s.x < right + 0.2)).toEqual([]);
+});
+
+it('stands the one who throws just behind the brass line, the one who waits aside and further back, and the one who fetches the darts within reach of the board', () => {
+  const brass = GAMES.z1 - DARTS.throw; expect(LINE.x).toBe(DARTS.x); expect(brass - LINE.z).toBeGreaterThan(0); expect(brass - LINE.z).toBeLessThan(0.2);
+  expect(LINE.x - ASIDE.x).toBeGreaterThan(1); expect(LINE.z - ASIDE.z).toBeGreaterThan(0.5); expect(ASIDE.x).toBeGreaterThan(GAMES.door.x + GAMES.door.w / 2 + 0.4);
+  expect(Math.abs(BEFORE.x - DARTS.x)).toBeLessThan(0.2); expect(BEFORE.x).toBeGreaterThan(DARTS.x); expect(GAMES.z1 - BEFORE.z).toBeGreaterThan(0.5); expect(GAMES.z1 - BEFORE.z).toBeLessThan(0.9);
+  for (const [, r] of guests) { const walked = ground(below, r); for (const at of [LINE, ASIDE, BEFORE]) expect(Math.min(...walked.map((p) => Math.hypot(p.x - at.x, p.z - at.z)))).toBeLessThan(0.06); }
 });
 
 it('stands the two slot machines as far from the games room door as each other', () => {
