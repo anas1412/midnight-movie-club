@@ -7,7 +7,7 @@ import { Tables } from './tables.js';
 
 export { Tables };
 
-const MINUTE = 60_000, LONGEST = 4, GAP = LONGEST * MINUTE, DAY = 86_400_000, MOST = 180;
+const MINUTE = 60_000, LONGEST = 4, GAP = LONGEST * MINUTE, DAY = 86_400_000, MOST = 200;
 
 const STAYING = `?2 - seen BETWEEN 0 AND ${GAP}`;
 const TODAY = 'CASE WHEN day = ?3 THEN today ELSE 0 END';

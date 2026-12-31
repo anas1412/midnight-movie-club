@@ -41,7 +41,7 @@ export const BOOKS: readonly Book[] = [
       'The armchair by the front window is for whoever has had enough.',
       '# Your coins',
       'The house pays its guests for their company: every minute you stay while the door is open to everyone it draws one, two or three coins for you. Half the time it is one, 35 times in a hundred it is two, and 15 times it is three. Every minute is a new draw. Behind a private door it pays nothing.',
-      'At 180 coins, which takes about two hours, the purse is shut until the next day. The house is generous. It is not a fool.',
+      'At 200 coins, which takes about two hours, the purse is shut until the next day. The house is generous. It is not a fool.',
       'You can bet them in the games room, if you are 18. The book at each game says how. Two hundred lost in one day is where the house stops you.',
       'What else they buy is not in this book. Ask whoever keeps the panel under the stairs. Look for three brass balls.',
       '# The mirror',

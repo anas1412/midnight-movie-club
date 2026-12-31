@@ -53,7 +53,7 @@ describe('staying in a public room', () => {
     luck(99, 0, 50, 0); await stay(); luck(99, 0, 50, 0); expect(await stay(3 * MINUTE)).toBe(6); luck(50); expect(await stay(MINUTE)).toBe(8); expect(await stay(MINUTE - 1)).toBe(8);
   });
   it('is as lucky as it says, over many minutes', () => { vi.restoreAllMocks(); const times = [0, 0, 0, 0]; for (let i = 0; i < 20_000; i++) times[wage()]++; [0, 0.5, 0.35, 0.15].forEach((want, k) => expect(Math.abs(times[k] / 20_000 - want)).toBeLessThan(0.025)); });
-  it('pays no more than 180 a day, even when the last draw is three', async () => { luck(99); await stay(); await evening(58); luck(50); await stay(2 * MINUTE); luck(99); expect(await stay(MINUTE)).toBe(180); expect(await stay(MINUTE)).toBe(180); });
+  it('pays no more than 200 a day, even when the last draw is three', async () => { luck(99); await stay(); await evening(66); expect(await stay(MINUTE)).toBe(200); expect(await stay(MINUTE)).toBe(200); });
   it('loses no part of a minute between two messages', async () => {
     await stay(); expect(await stay(90_000)).toBe(1); expect(await stay(90_000)).toBe(3);
   });
@@ -66,13 +66,13 @@ describe('staying in a public room', () => {
   it('earns once, however many pages are open', async () => {
     await stay(); await stay(MINUTE); await stay(); expect(await stay()).toBe(1);
   });
-  it('stops at 180 a day, and begins again at midnight', async () => {
-    await stay(); expect(await evening(178)).toBe(178); expect(await evening(20)).toBe(180);
-    vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); await stay(); expect(await stay(2 * MINUTE)).toBe(182);
+  it('stops at 200 a day, and begins again at midnight', async () => {
+    await stay(); expect(await evening(198)).toBe(198); expect(await evening(20)).toBe(200);
+    vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); await stay(); expect(await stay(2 * MINUTE)).toBe(202);
   });
   it('says when the most of the day is reached, and no longer the day after', async () => {
-    const look = async (): Promise<unknown> => (await worker('/look', { who: EDNA.id })).json(); await stay(); await evening(178); expect(await look()).toEqual({ coins: 178, owned: [] });
-    await stay(2 * MINUTE); expect(await look()).toEqual({ coins: 180, owned: [], full: true }); vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); expect(await look()).toEqual({ coins: 180, owned: [] });
+    const look = async (): Promise<unknown> => (await worker('/look', { who: EDNA.id })).json(); await stay(); await evening(198); expect(await look()).toEqual({ coins: 198, owned: [] });
+    await stay(2 * MINUTE); expect(await look()).toEqual({ coins: 200, owned: [], full: true }); vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); expect(await look()).toEqual({ coins: 200, owned: [] });
   });
   it('keeps the coins of two people apart', async () => {
     await stay(); await stay(0, BOB.id); await stay(2 * MINUTE); expect(await stay(MINUTE, BOB.id)).toBe(3);
@@ -180,7 +180,7 @@ describe('the coins on the screen', () => {
     await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); d1.broken = true; await wait(EVERY); expect(purse.coins).toBe(1);
   });
   it('come with a sign once the day has given all it gives, which goes at midnight even behind a private door, and with whoever signs out', async () => {
-    const signs: boolean[] = [], p = new Purse((_, __, full) => { signs.push(full); }, () => clock); await stay(); await evening(180);
+    const signs: boolean[] = [], p = new Purse((_, __, full) => { signs.push(full); }, () => clock); await stay(); await evening(200);
     await p.opens(EDNA); expect(signs).toEqual([false, true]); p.counts(150); expect(signs.at(-1)).toBe(true); await p.glance(''); expect(signs.at(-1)).toBe(true);
     vi.setSystemTime(Date.UTC(2027, 0, 11, 0, 1)); await p.glance(''); expect(signs.at(-1)).toBe(false);
     vi.setSystemTime(Date.UTC(2027, 0, 10, 23)); await p.opens(null); await p.opens(EDNA); expect(signs.at(-1)).toBe(true); signIn(null); await p.opens(null); expect(signs.at(-1)).toBe(false);

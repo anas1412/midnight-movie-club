@@ -97,7 +97,7 @@ Without them, or when the database does not answer, clothes stay in the browser 
 
 ## Coins
 
-Whoever is signed in earns one to three coins for each minute in a public room, drawn afresh on the server every minute (`server/wages.js`: 50% one, 35% two, 15% three), up to 180 a day (days begin at midnight UTC), alone or not, and sees them in the top right corner. Private rooms earn nothing. They cannot be bought.
+Whoever is signed in earns one to three coins for each minute in a public room, drawn afresh on the server every minute (`server/wages.js`: 50% one, 35% two, 15% three), up to 200 a day (days begin at midnight UTC), alone or not, and sees them in the top right corner. Private rooms earn nothing. They cannot be bought.
 
 They are spent in the shop under the hall stairs, behind the panel with three brass balls. It sells four whole outfits (`OUTFITS`) and single pieces (`SINGLES`), which anybody may try on. An outfit includes the pieces that belong to it. The prices are in `server/pieces.js`, which the page and the Worker share, and only the Worker's count: it takes the coins and writes down the owner in one step, in the table `bought`. What somebody has left is what they earned (`purses.coins`) minus what they paid (`bought.paid`). Something new to sell needs a price there, its place in `src/characters/pieces.ts` (and in `src/characters/wardrobe.ts` if it can be worn by itself), a line for the shopkeeper in `src/play/counter.ts` and its pictures; deploy the Worker as well.
 
