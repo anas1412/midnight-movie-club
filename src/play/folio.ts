@@ -229,9 +229,10 @@ export abstract class Folio<Stock> {
     this.draw();
   }
 
-  press(): void {
+  press(): boolean {
     const s = this.spots.find((o) => o.id === this.at);
     if (s && !s.off) this.run(s.deed);
+    return s !== undefined;
   }
 
   point(x: number, y: number, camera: PerspectiveCamera): boolean {

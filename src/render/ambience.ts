@@ -1,6 +1,6 @@
 import { Color, type AmbientLight, type Light, type Node, type Scene } from 'three/webgpu';
 import { color, float, Fn, max, mix, normalWorld, pmremTexture, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
-import { UP, WELL } from '../world/layout';
+import { HALL, UP, WELL } from '../world/layout';
 
 const HALF = 4.5, FRONT_WALL = 4, CEILING = UP + 3.1;
 const HALL_CEILING = 3.1;
@@ -12,6 +12,8 @@ const inside = outside.oneMinus();
 export const outdoors = outside;
 const well = smoothstep(-0.5, 0, x.sub(WELL.x0)).mul(smoothstep(-0.5, 0, z.sub(WELL.z0)));
 const upstairs = mix(smoothstep(HALL_CEILING, UP, y), smoothstep(UP - 1.3, UP + 1.1, y), well);
+
+const nook = smoothstep(HALL.x0 - 0.16, HALL.x0 - 0.02, x).oneMinus().mul(smoothstep(-0.8, 0.6, z));
 
 const house = uniform(1);
 const door = uniform(0);
@@ -39,7 +41,7 @@ export function placeLights(at: { hall: Light; porch: Light; moon: Light; lamps:
   const step = door.mul(smoothstep(FRONT_WALL, FRONT_WALL + 2.5, z).oneMinus());
   const doorway = smoothstep(FRONT_WALL - 0.8, FRONT_WALL + 0.3, z);
   shine(at.hall, mix(upstairs.oneMinus(), step, outside));
-  shine(at.porch, mix(max(outside, door.mul(doorway)), inside.mul(upstairs.oneMinus()), shop));
+  shine(at.porch, mix(max(outside, door.mul(doorway)), inside.mul(upstairs.oneMinus()).mul(nook), shop));
   shine(at.moon, max(outside, door.mul(doorway).mul(0.5)));
   for (const lamp of at.lamps) shine(lamp, inside);
   shine(at.spill, inside.mul(upstairs));

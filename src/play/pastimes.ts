@@ -15,7 +15,8 @@ import { FEEDER } from '../world/props/aquarium';
 import { CHESS, CHESS_RULES } from '../world/props/chess-table';
 import { DESK } from '../world/props/cashier';
 import { WHEEL } from '../world/props/wheel-table';
-import { BOOKTABLE, NOOK, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
+import { BOOKTABLE, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
+import { atCounter } from '../world/shop';
 import { BAR } from '../world/props/bar';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
 import type { HouseSounds, Spot } from '../world/sounds';
@@ -121,7 +122,7 @@ export class Pastimes {
   private kept = true;
   private who: Player;
   private stool: Seat;
-  private readers: Seat[];
+  private armchair: Seat;
   private goals = new Map<Player, [number, number]>();
   private sounding = new Map<string, { off(late?: number): void }>();
   private unsent: Notes = [];
@@ -139,7 +140,7 @@ export class Pastimes {
     this.who = h.me();
     const at = (x: number, z: number): Seat => h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     this.stool = at(STOOL.x, STOOL.z);
-    this.readers = [at(WING.x, WING.z), at(NOOK.x, NOOK.z)];
+    this.armchair = at(WING.x, WING.z);
     const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, bank: h.bank, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), wide: () => h.canvas.clientWidth / Math.max(1, h.canvas.clientHeight), room: h.games };
     this.jack = new Blackjack(gaming, () => this.keeper);
     this.roulette = new Roulette(gaming, () => this.keeper);
@@ -263,7 +264,7 @@ export class Pastimes {
       { is: 'cart' as const, x: clamp(p.x, POPCORN.x - 0.25, POPCORN.x + 0.25), z: POPCORN.z - 0.5, reach: 0.95 },
     ] : [
       counter,
-      { is: 'shelves' as const, x: SHELVES.x, z: clamp(p.z, SHELVES.z - 0.7, SHELVES.z + 0.7), reach: 1.25 },
+      ...(atCounter(p) ? [] : [{ is: 'shelves' as const, x: SHELVES.x, z: clamp(p.z, SHELVES.z - 0.7, SHELVES.z + 0.7), reach: 1.25 }]),
       { is: 'pile' as const, x: BOOKTABLE.x, z: BOOKTABLE.z, reach: 0.85 },
       { is: 'rules' as const, x: BOOKLET.x, z: BOOKLET.z, reach: 0.85 },
       { is: 'chessrules' as const, ...CHESS_RULES, reach: 0.85 },
@@ -340,7 +341,7 @@ export class Pastimes {
       else if (h?.what === 'glass') { if (h.left <= 0.02) hud.say(DRINKS[h.which].hot ? 'Your cup is empty. The coffee machine will make another' : 'Your glass is empty. The bar will pour another'); else if (h.sip === null && h.toast === null) p.hold = { ...h, sip: 0 }; }
       else if (h?.what === 'book') this.read();
       else if (this.h.downstairs() && p.seat && Math.abs(p.seat.x - ARCH.x) < 1 && p.seat.z < GROUND_FLOOR.z0 + 1.1) this.begin('order');
-      else if (this.h.downstairs() && p.seat && this.readers.includes(p.seat)) this.begin('shelf');
+      else if (this.h.downstairs() && p.seat === this.armchair) this.begin('shelf');
       else return false;
       return true;
     }

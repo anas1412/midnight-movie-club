@@ -45,6 +45,14 @@ export function panel(mats: Materials, g: Group, x0: number, x1: number, foot: n
   add(g, relief(outline, CARVED), mats.wood(PALETTE.walnut), { cast: false });
 }
 
+export function endWall(mats: Materials, g: Group, width: number, height: number): void {
+  const trim = mats.wood(PALETTE.mahogany);
+  add(g, rbox(width, height, 0.022, 0.004), mats.wood(PALETTE.walnut), { x: width / 2, y: height / 2, z: -0.013 });
+  add(g, rbox(width, 0.16, 0.04, 0.012), trim, { x: width / 2, y: 0.08, z: 0.02, cast: false });
+  add(g, rbox(width, 0.06, 0.055, 0.014), trim, { x: width / 2, y: 0.985, z: 0.0275, cast: false });
+  panel(mats, g, 0.09, width - 0.09, 0.23, () => 0.89); panel(mats, g, 0.09, width - 0.09, 1.08, () => 2.1); panel(mats, g, 0.09, width - 0.09, 2.2, () => height - 0.12);
+}
+
 export function flightSide(mats: Materials, g: Group, length: number, y0: number, y1: number, ceiling = Infinity): void {
   const trim = mats.wood(PALETTE.mahogany);
   const under = (x: number): number => y0 + ((y1 - y0) * x) / length;
@@ -56,6 +64,7 @@ export function flightSide(mats: Materials, g: Group, length: number, y0: number
   const gap = 0.09, n = Math.max(1, Math.round(length / 0.7)), wide = (length - gap) / n;
   const line = (x: number): number => Math.min(under(x), ceiling) - WIDE - gap * 0.7;
   const tall = y0 > 1.3;
+  if (tall) add(g, board([[0, 0], [length, 0], [length, under(length) - WIDE / 2], [0, y0 - WIDE / 2]], 0.02), mats.wood(PALETTE.walnut), { z: -0.022 });
   if (tall) add(g, rbox(length, 0.06, 0.055, 0.014), trim, { x: length / 2, y: 0.985, z: 0.0275, cast: false });
   for (let i = 0; i < n; i++) {
     const x0 = gap + i * wide, x1 = x0 + wide - gap;

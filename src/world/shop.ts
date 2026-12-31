@@ -1,123 +1,171 @@
-import { AdditiveBlending, BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, MeshBasicNodeMaterial, PlaneGeometry, Shape, SphereGeometry, TubeGeometry, Vector3, type Object3D } from 'three/webgpu';
-import { color, exp, mix, sin, smoothstep as smooth, time, uniform, uv } from 'three/tsl';
-import { clamp, smoothstep } from '../core/math';
-import { add, rbox, turned, worldUV } from '../render/geometry';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Object3D } from 'three/webgpu';
+import { color, exp, float, length, smoothstep as smooth, uv, vec2 } from 'three/tsl';
+import { add, frame, mould, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
-import { STAIRS, UP } from './layout';
-import { mergeStatic } from '../render/merge';
-import { panel, relief } from './props/spandrel';
 import { PALETTE } from './prop';
+import { wall } from './room';
+import type { Box } from './colliders';
+import { GAMES, GROUND_FLOOR, HALL, PARTITION, UP } from './layout';
+
+export const NOOK_END = { x: -3.63, z: 3.72 };
+export const KEEPER = { x: 0, y: 0.11, z: -0.38, yaw: Math.PI };
+export const COUNTER = { deep: 0.98, y: 0.83 }, FORM = { x: -0.58, z: -1.32 }, RAIL = { y: 0.57 };
+const CASE = 0.6;
+export const SMALL = { coins: { x: 0.24, z: -0.88 }, notice: { x: 0.4, z: -0.82 }, ledger: { x: 0, z: -0.87 } };
+export const SHOP_LAMP = { x: NOOK_END.x, y: 1.72, z: NOOK_END.z - 1.2, color: 0xffc480, power: 2.4, reach: 4.5 };
+export const SHOP = { x: NOOK_END.x, half: 0.82, stand: { x: NOOK_END.x, z: 1.46 }, near: 1.25, top: { x: NOOK_END.x, y: 0.95, z: NOOK_END.z - COUNTER.deep } };
+export const SHOP_BOXES: Box[] = [
+  { minX: GROUND_FLOOR.x0 - 0.05, maxX: HALL.x0 - PARTITION + 0.05, minZ: NOOK_END.z - COUNTER.deep, maxZ: GROUND_FLOOR.z1 + 0.05, height: 2.6 },
+  { minX: NOOK_END.x + FORM.x - 0.24, maxX: NOOK_END.x + FORM.x + 0.24, minZ: NOOK_END.z + FORM.z - 0.24, maxZ: NOOK_END.z + FORM.z + 0.24, height: 1.2 },
+];
+export const atCounter = ({ x, z }: { x: number; z: number }): boolean => Math.abs(x - SHOP.x) < SHOP.half + 0.1 && z > SHOP.near;
+export const shopInSight = ({ x, y, z }: { x: number; y: number; z: number }): boolean => y < UP && x > GROUND_FLOOR.x0 && z > GAMES.z1 && z < GROUND_FLOOR.z1 && (x < HALL.x0 - PARTITION || (z < HALL.z0 && x < 0));
 
 type P = [number, number];
-const LONG = 2.6, MID = UP / 2, WIDE = 0.17, GAP = 0.09, EACH = (LONG - GAP) / 4;
-const HATCH = { from: GAP / 2 + EACH, seam: GAP / 2 + EACH * 2, to: GAP / 2 + EACH * 3 };
-const WIDE_OPEN = 1.5;
-export const SHOP = { x: STAIRS.second.x0 - HATCH.seam, half: EACH, stand: { x: STAIRS.second.x0 - HATCH.seam, z: 1.72 }, near: 1.6, balls: { x: STAIRS.second.x0 - HATCH.seam - EACH / 2, y: 0.985, z: STAIRS.second.z0 - 0.06 } };
-const under = (x: number): number => MID + (MID * x) / LONG;
-const slab = (pts: P[], thick: number): ExtrudeGeometry => { const s = new Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return worldUV(new ExtrudeGeometry(s, { depth: thick, bevelEnabled: false })); };
+const wire = (pts: Vector3[], r: number, n = 10): TubeGeometry => new TubeGeometry(new CatmullRomCurve3(pts), n, r, 6);
+const rod = (a: Vector3, b: Vector3, r: number): BufferGeometry => { const o = new Group(); o.position.copy(a).lerp(b, 0.5); o.lookAt(b); o.updateMatrix(); return new CylinderGeometry(r, r, a.distanceTo(b), 10).rotateX(Math.PI / 2).applyMatrix4(o.matrix); };
+const live = <T extends Object3D>(o: T): T => { o.userData.dynamic = true; return o; };
 
-export const FORM = { x: 1.77, z: 3.42 }, LAMP = { x: 2.1, y: 1.93, z: 3.3 }, SHELF = { x: 2.27, y: 1.63, z: 3.88 };
-export const KEEPER = { x: 2.4, y: 0.11, z: 3.61, yaw: Math.PI - 0.12 };
-export const SHOP_LAMP = { x: LAMP.x, y: LAMP.y - 0.03, z: LAMP.z, color: 0xffc480, power: 2.6, reach: 4.5 };
-
-const HINGE = 0.066, REED = 0.021, CLEAR = 0.004, FLOOR = 0.006;
-const swing = (open: number, late: number): number => { const t = clamp((open - 0.2 - late) / 0.72, 0, 1); return 0.045 * smoothstep(0.07 + late, 0.13 + late, open) + (WIDE_OPEN - 0.045) * t * t * (3 - 2 * t); };
-
-export function shopFront(mats: Materials, g: Group): (open: number) => void {
-  const trim = mats.wood(PALETTE.mahogany), wall = mats.wood(PALETTE.walnut), inner = mats.wood(0x1d3a3a, 0.4), dark = mats.wood(PALETTE.soot, 0.2), top = (x: number): number => under(x) - WIDE - CLEAR, line = (x: number): number => top(x) - GAP * 0.7;
-  add(g, slab([[0, under(0) - WIDE], [LONG, 3.4 - WIDE], [LONG, 3.4], [0, under(0)]], 0.026), trim, { cast: false });
-  add(g, relief([[0, under(0) - WIDE], [LONG, 3.4 - WIDE], [LONG, 3.4 - WIDE + 0.05], [0, under(0) - WIDE + 0.05]], [[0, 0], [0, 0.058], [0.004, 0.068], [0.012, 0.072], [0.018, 0.068], [0.022, 0.05]]), trim, { cast: false });
-  const bay = (to: Object3D, i: number, dx: number, dz: number, from: number): void => {
-    const a = GAP / 2 + i * EACH, x0 = i ? a : 0, x1 = i === 3 ? LONG : a + EACH, all = new Group(), foot = from ? FLOOR : 0;
-    all.position.set(-dx, 0, -dz); to.add(all);
-    const lo = x0 + from, hi = x1 - from;
-    add(all, slab([[lo, foot], [hi, foot], [hi, top(hi)], [lo, top(lo)]], 0.022), wall, { z: -0.022 });
-    add(all, relief([[lo, foot], [hi, foot], [hi, 0.17], [lo, 0.17]], [[0, 0], [0, 0.034], [0.004, 0.04], [0.02, 0.04]]), trim, { cast: false });
-    add(all, relief([[lo, 0.945], [hi, 0.945], [hi, 1.025], [lo, 1.025]], [[0, 0], [0, 0.026], [0.008, 0.038], [0.016, 0.04], [0.022, 0.054], [0.03, 0.057]]), trim, { cast: false });
-    for (const x of [lo, hi - REED]) if (x > 0 && x + REED < LONG) add(all, relief([[x, foot], [x + REED, foot], [x + REED, top(x + REED)], [x, top(x)]], [[0, 0], [0, 0.05], [0.0025, 0.0575], [0.0065, 0.0625], [0.0095, 0.064]]), wall, { cast: false });
-    const x2 = a + GAP / 2, x3 = a + EACH - GAP / 2;
-    panel(mats, all, x2, x3, 0.23, () => 0.89); panel(mats, all, x2, x3, 1.08, line);
-    if (!from) return;
-    const back = new Group(); back.position.z = -0.022; back.rotation.y = Math.PI; all.add(back);
-    add(back, relief([[-hi, foot], [-lo, foot], [-lo, top(lo)], [-hi, top(hi)]], [[0, 0], [0, 0.003], [0.05, 0.003], [0.056, 0.0005]]), inner, { cast: false });
-  };
-  bay(g, 0, 0, 0, 0); bay(g, 3, 0, 0, 0);
-  for (const [x, w] of [[HATCH.from, 0.03], [HATCH.to, 0.03]]) add(g, slab([[x - w, 0], [x + w / 2, 0], [x + w / 2, top(x + w / 2) + 0.05], [x - w, top(x - w) + 0.05]], 0.02), dark, { z: -0.046, cast: false });
-  add(g, relief([[HATCH.from - 0.03, under(HATCH.from - 0.03) - 0.4], [HATCH.to + 0.03, under(HATCH.to + 0.03) - 0.4], [HATCH.to + 0.03, under(HATCH.to + 0.03) - 0.05], [HATCH.from - 0.03, under(HATCH.from - 0.03) - 0.05]], [[0, 0], [0, 0.016], [0.006, 0.02], [0.012, 0.016], [0.016, 0.016]]), trim, { z: -0.046, cast: false });
-  const leaves = ([[1, HATCH.from], [2, HATCH.to]] as const).map(([i, pivot]) => {
-    const leaf = new Group();
-    bay(leaf, i, pivot, HINGE, 0.0008);
-    if (i === 2) add(leaf, slab([[HATCH.seam - 0.02, FLOOR], [HATCH.seam + 0.02, FLOOR], [HATCH.seam + 0.02, top(HATCH.seam) - 0.03], [HATCH.seam - 0.02, top(HATCH.seam) - 0.03]], 0.012), dark, { x: -pivot, z: -0.036 - HINGE, cast: false });
-    mergeStatic(leaf);
-    leaf.position.set(pivot, 0, HINGE); leaf.userData.swings = true; g.add(leaf);
-    return leaf;
+function reach(poly: P[], c: P, a: number): number {
+  let best = Infinity; const dx = Math.cos(a), dy = Math.sin(a);
+  poly.forEach(([x, y], i) => {
+    const [u, v] = poly[(i + 1) % poly.length], ex = u - x, ey = v - y, det = ex * dy - ey * dx;
+    if (Math.abs(det) < 1e-9) return;
+    const t = (ex * (y - c[1]) - ey * (x - c[0])) / det, s = (dx * (y - c[1]) - dy * (x - c[0])) / det;
+    if (t > 1e-3 && s >= -1e-4 && s <= 1.0001) best = Math.min(best, t);
   });
-  const pins = new Group(); pins.position.set(HATCH.seam + EACH / 2 - HATCH.to, 0.985, 0.057 - HINGE); pins.userData.dynamic = true; leaves[1].add(pins);
-  add(pins, turned([[0, 0], [0.046, 0], [0.046, 0.003], [0.041, 0.006], [0.037, 0.0035], [0, 0.0035]], 40), mats.brass, { rx: Math.PI / 2, cast: false });
-  const balls = new Group(); pins.add(balls);
-  for (const [x, y] of [[-0.0165, 0.0095], [0.0165, 0.0095], [0, -0.019]]) add(balls, new SphereGeometry(0.0125, 24, 16), mats.brass, { x, y, z: 0.008, cast: false });
-
-  const sign = new Group(), arm = 0.37, high = under(HATCH.seam) - 0.085; sign.position.set(HATCH.seam, high, 0); g.add(sign);
-  add(sign, turned([[0, 0], [0.04, 0], [0.04, 0.005], [0.03, 0.012], [0.012, 0.016], [0, 0.016]], 32), mats.brass, { rx: Math.PI / 2, z: 0.026, cast: false });
-  add(sign, new CylinderGeometry(0.0065, 0.0065, arm - 0.02, 12), mats.iron, { rx: Math.PI / 2, z: 0.026 + arm / 2 });
-  add(sign, new SphereGeometry(0.012, 16, 12), mats.brass, { z: arm + 0.022, cast: false });
-  const curl = (r: number, turns: number, from: number): TubeGeometry => new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 40 }, (_, k) => { const t = k / 39, a = from + t * turns * Math.PI * 2, q = r * (1 - 0.78 * t); return new Vector3(0, Math.sin(a) * q, Math.cos(a) * q); })), 70, 0.004, 8);
-  add(sign, curl(0.05, 1.4, Math.PI / 2), mats.iron, { y: -0.056, z: 0.1 }); add(sign, curl(0.034, 1.3, Math.PI / 2), mats.iron, { y: -0.04, z: 0.19 });
-  const hung = new Group(); hung.position.set(0, -0.006, arm - 0.01); hung.userData.dynamic = true; sign.add(hung);
-  for (const [x, drop] of [[-0.062, 0.1], [0.062, 0.1], [0, 0.185]]) {
-    add(hung, new CylinderGeometry(0.0022, 0.0022, drop - 0.04, 8), mats.brass, { x, y: -0.016 - (drop - 0.04) / 2, cast: false });
-    add(hung, new SphereGeometry(0.042, 32, 24), mats.brass, { x, y: -drop - 0.012 });
+  return best;
+}
+function web(mats: Materials, g: Group, poly: P[], c: P, angles: number[], rings: number[], z: number, r: number): void {
+  const sag = 0.1;
+  const long = angles.map((a) => reach(poly, c, a)), at = (i: number, d: number): Vector3 => new Vector3(c[0] + Math.cos(angles[i]) * d, c[1] + Math.sin(angles[i]) * d, z);
+  angles.forEach((_, i) => { if (long[i] < 50) add(g, rod(at(i, 0.012), at(i, long[i]), r), mats.brass, { cast: false }); });
+  for (const ring of rings) for (let i = 0; i < angles.length; i++) {
+    const j = (i + 1) % angles.length, a = Math.min(ring, long[i]), b = Math.min(ring, long[j]);
+    if (a >= long[i] - 0.01 && b >= long[j] - 0.01) continue;
+    const p = at(i, a), q = at(j, b), m = p.clone().lerp(q, 0.5), home = new Vector3(c[0], c[1], z);
+    m.lerp(home, sag);
+    add(g, wire([p, p.clone().lerp(q, 0.25).lerp(home, sag * 0.72), m, p.clone().lerp(q, 0.75).lerp(home, sag * 0.72), q], r * 0.72, 12), mats.brass, { cast: false });
   }
-  add(hung, new CylinderGeometry(0.005, 0.005, 0.15, 10), mats.brass, { y: -0.016, rz: Math.PI / 2, cast: false });
-  for (const x of [-0.075, 0.075]) add(hung, new SphereGeometry(0.009, 12, 10), mats.brass, { x, y: -0.016, cast: false });
-
-  const wide = uniform(0), across = uv().x.sub(0.5).abs().mul(2), away = uv().y.oneMinus(), beat = sin(time.mul(1.7)).mul(0.08).add(sin(time.mul(4.3).add(1)).mul(0.05)).add(0.87);
-  const step = smooth(0.0, 0.16, sin(time.mul(0.37)).sub(uv().x.sub(0.5).mul(1.5)).abs()).mul(0.75).add(0.25);
-  const slit = exp(away.mul(-34)).mul(smooth(0.42, 0.62, across).oneMinus()).mul(beat).mul(step).mul(0.9);
-  const pool = smooth(away.mul(0.1).add(0.3), away.mul(0.42).add(0.6), across).oneMinus().mul(exp(away.mul(-2.6))).mul(smooth(0.7, 1, away).oneMinus()).mul(0.42);
-  const lit = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending });
-  lit.colorNode = color(0xff9a45).mul(mix(slit, pool, wide));
-  const floor = add(g, new PlaneGeometry((HATCH.to - HATCH.from) * 1.75, 1.9).rotateX(-Math.PI / 2), lit, { x: HATCH.seam, y: 0.016, z: 0.95 - 0.01, cast: false, receive: false });
-  floor.userData.dynamic = true; floor.renderOrder = 2;
-  const crack = add(g, new PlaneGeometry(HATCH.to - HATCH.from - 0.01, FLOOR), mats.glow(0xffa94e, 2.2), { x: HATCH.seam, y: FLOOR / 2, z: -0.02, cast: false, receive: false }); crack.userData.dynamic = true;
-  return (open) => {
-    leaves[1].rotation.y = swing(open, 0); leaves[0].rotation.y = -swing(open, 0.05);
-    balls.position.z = -0.007 * smoothstep(0, 0.04, open) * (1 - smoothstep(0.1, 0.2, open));
-    hung.rotation.x = Math.sin(open * 21) * 0.16 * smoothstep(0.02, 0.12, open) * (1 - open) ** 1.4;
-    wide.value = smoothstep(0.1, 0.75, open);
-    crack.visible = open < 0.08;
-  };
 }
 
-export function endWall(mats: Materials, g: Group, width: number, height: number): void {
-  const trim = mats.wood(PALETTE.mahogany);
-  add(g, rbox(width, height, 0.022, 0.004), mats.wood(PALETTE.walnut), { x: width / 2, y: height / 2, z: -0.013 });
-  add(g, rbox(width, 0.16, 0.04, 0.012), trim, { x: width / 2, y: 0.08, z: 0.02, cast: false });
-  add(g, rbox(width, 0.06, 0.055, 0.014), trim, { x: width / 2, y: 0.985, z: 0.0275, cast: false });
-  panel(mats, g, 0.09, width - 0.09, 0.23, () => 0.89); panel(mats, g, 0.09, width - 0.09, 1.08, () => 2.1); panel(mats, g, 0.09, width - 0.09, 2.2, () => height - 0.12);
+const halo = (tint: number, power: number): MeshBasicNodeMaterial => {
+  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending });
+  const d = length(vec2(uv().x.sub(0.5).mul(2), uv().y.sub(0.5).mul(2)));
+  m.colorNode = color(tint).mul(exp(d.mul(d).mul(-2.6))).mul(smooth(float(1), float(0.6), d)).mul(power);
+  return m;
+};
+
+const pane = (tint: number): MeshBasicNodeMaterial => {
+  const m = new MeshBasicNodeMaterial(), d = length(uv().sub(0.5)).mul(2);
+  m.colorNode = color(tint).mul(float(1).sub(d.mul(d).mul(0.68)));
+  return m;
+};
+
+const SPRING = 1.76, INNER = 0.42, OUTER = 0.56, LEG = 0.49, FRONT = -0.6, WING = { from: LEG, to: 0.86, under: 1.9, top: 2.08 };
+
+function lettering(text: string, r: number, tall: number): Group {
+  const w = r * 2 + tall * 2, h = r + tall, c = document.createElement('canvas'), g = c.getContext('2d')!, k = 1600, W = (c.width = Math.round(w * k)), H = (c.height = Math.round(h * k));
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic 700 ${Math.round(tall * k)}px Georgia, "Times New Roman", serif`; g.fillStyle = '#f1cf83';
+  const wide = [...text].map((l) => g.measureText(l).width / k), all = wide.reduce((a, b) => a + b, 0);
+  let a = -all / 2 / r;
+  [...text].forEach((l, i) => {
+    a += wide[i] / 2 / r;
+    g.save(); g.translate(W / 2 + Math.sin(a) * r * k, H - Math.cos(a) * r * k); g.rotate(a); g.fillText(l, 0, 0); g.restore();
+    a += wide[i] / 2 / r;
+  });
+  const map = new CanvasTexture(c), out = live(new Group()); map.colorSpace = SRGBColorSpace; map.anisotropy = 8;
+  add(out, new PlaneGeometry(w, h).translate(0, h / 2, 0).rotateY(Math.PI), new MeshStandardMaterial({ map, transparent: true, roughness: 0.35, metalness: 0.35, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.5 }), { cast: false, receive: false });
+  return out;
 }
 
-const X0 = STAIRS.second.x1, X1 = STAIRS.second.x0, Z1 = 4.0;
-const ceil = (x: number): number => MID + (MID * (X1 - x)) / LONG - 0.385;
-export const COUNTER = { x0: 1.98, x1: 2.86, z0: 3.07, z1: 3.33, y: 0.83 };
+const arc = (r: number, from: number, to: number, n = 40): P[] => Array.from({ length: n + 1 }, (_, i) => { const a = from + ((to - from) * i) / n; return [Math.cos(a) * r, SPRING + Math.sin(a) * r]; });
+const cutOut = (outline: P[], deep: number): BufferGeometry => { const s = new Shape(); outline.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath(); return worldUV(new ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelOffset: -0.004, bevelSegments: 2 })); };
 
-export function shopInside(mats: Materials, g: Group): void {
-  const teal = mats.wood(0x1d3a3a, 0.4), dark = mats.wood(PALETTE.walnut, 0.8), red = mats.wood(PALETTE.mahogany, 0.9), { brass } = mats;
-  const back = slab([[X0 + 0.02, 0], [X1, 0], [X1, ceil(X1)], [X0 + 0.02, ceil(X0)]], 0.012); add(g, back, teal, { z: Z1 - 0.034, cast: false });
-  for (let x = X0 + 0.16; x < X1; x += 0.14) add(g, rbox(0.006, ceil(x) - 0.02, 0.008, 0.002), dark, { x, y: ceil(x) / 2, z: Z1 - 0.036, cast: false });
-  add(g, new BoxGeometry(0.012, 1.5, 1), teal, { x: X1 - 0.01, y: 0.75, z: 3.5, cast: false });
-  const long = Math.hypot(LONG, MID), roof = add(g, worldUV(new BoxGeometry(long, 0.02, 0.945)), mats.plaster, { x: (X0 + X1) / 2, y: (ceil(X0) + ceil(X1)) / 2, z: 3.5275, rz: -Math.atan2(MID, LONG) }); roof.castShadow = false;
-  const { x0, x1, z0, z1, y } = COUNTER, w = x1 - x0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  add(g, rbox(w - 0.04, y - 0.03, z1 - z0 - 0.05, 0.006), dark, { x: cx, y: (y - 0.03) / 2, z: cz + 0.01 });
-  add(g, rbox(w, 0.032, z1 - z0, 0.01), red, { x: cx, y: y - 0.016, z: cz });
-  for (let i = 0; i < 2; i++) { const px = x0 + 0.04 + (w - 0.08) * (i + 0.5) / 2; add(g, rbox(0.34, 0.56, 0.014, 0.008), red, { x: px, y: 0.42, z: z0 + 0.03, cast: false }); add(g, rbox(0.27, 0.49, 0.014, 0.01), dark, { x: px, y: 0.42, z: z0 + 0.024, cast: false }); }
-  add(g, new CylinderGeometry(0.008, 0.008, w - 0.06, 10), brass, { x: cx, y: 0.09, z: z0 - 0.0, rz: Math.PI / 2, cast: false });
-  const tray = turned([[0, 0.002], [0.05, 0.002], [0.062, 0.01], [0.066, 0.01], [0.054, 0], [0, 0]], 32); add(g, tray, brass, { x: 2.2, y, z: 3.17 });
-  add(g, new CylinderGeometry(0.008, 0.008, 0.66, 10), brass, { x: 1.27, y: 1.66, z: 3.72, rz: Math.PI / 2 });
-  add(g, rbox(0.86, 0.022, 0.2, 0.005), red, { x: 2.27, y: 1.63, z: 3.88 });
-  for (const x of [1.92, 2.62]) add(g, rbox(0.016, 0.1, 0.14, 0.004), brass, { x, y: 1.57, z: 3.9, cast: false });
-  const st = turned([[0, 0], [0.16, 0], [0.17, 0.012], [0.165, 0.03], [0.05, 0.045], [0.022, 0.07], [0.016, 0.12], [0.016, 1.0], [0, 1.0]], 32); add(g, st, dark, { x: FORM.x, z: FORM.z });
-  add(g, new CylinderGeometry(0.0045, 0.0045, 0.34, 8), brass, { x: LAMP.x, y: LAMP.y + 0.23, z: LAMP.z, cast: false });
-  add(g, turned([[0.02, 0.075], [0.05, 0.06], [0.1, 0.01], [0.105, 0], [0.098, 0], [0.046, 0.054], [0.02, 0.068]], 32), brass, { x: LAMP.x, y: LAMP.y, z: LAMP.z, cast: false });
-  add(g, new SphereGeometry(0.028, 16, 12), mats.glow(0xffc070, 2.4), { x: LAMP.x, y: LAMP.y + 0.012, z: LAMP.z, cast: false, receive: false });
+const RAISED = [[0.014, 0], [0.014, 0.007], [0.007, 0.012], [0, 0.005], [0, -0.004]] as [number, number][];
+const CORNICE = [[0, -0.045], [0.006, -0.03], [0.012, -0.024], [0.014, 0], [0.022, 0.012], [0.036, 0.03], [0.056, 0.044], [0.062, 0.05], [0.062, 0.066], [-0.05, 0.066]] as [number, number][];
+
+function cupboard(mats: Materials, g: Group, x0: number, x1: number, z: number, doors: number): void {
+  const wood = mats.wood(PALETTE.walnut, 0.8), trim = mats.wood(PALETTE.mahogany, 0.8), { brass } = mats, clear = new MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.03, roughness: 0.04, envMapIntensity: 1.6, depthWrite: false });
+  const x = (x0 + x1) / 2, w = x1 - x0, deep = FRONT - z, mid = z + deep / 2, floor = CASE - 0.02, top = COUNTER.y;
+  add(g, rbox(w, floor, deep, 0.004), wood, { x, y: floor / 2, z: mid });
+  add(g, rbox(w + 0.004, 0.16, deep + 0.03, 0.01), trim, { x, y: 0.08, z: mid - 0.012 });
+  const each = (w - 0.03) / doors;
+  for (let i = 0; i < doors; i++) {
+    const at = x0 + 0.015 + each * (i + 0.5), h = floor - 0.21, y = 0.185 + h / 2;
+    add(g, rbox(each - 0.012, h, 0.016, 0.003), wood, { x: at, y, z: z - 0.004 });
+    add(g, frame(each - 0.14, h - 0.12, RAISED).rotateY(Math.PI), wood, { x: at, y, z: z - 0.012, cast: false });
+    add(g, rbox(each - 0.18, h - 0.16, 0.009, 0.0045), wood, { x: at, y, z: z - 0.012, cast: false });
+    add(g, turned([[0, 0], [0.007, 0], [0.006, 0.01], [0.014, 0.018], [0.013, 0.026], [0, 0.03]], 12), brass, { x: at + (doors > 1 ? (i ? -1 : 1) : -Math.sign(x)) * (each / 2 - 0.035), y: y + 0.03, z: z - 0.011, rx: -Math.PI / 2, cast: false });
+  }
+  add(g, rbox(w + 0.004, 0.022, deep + 0.016, 0.006), trim, { x, y: floor + 0.004, z: mid - 0.006, cast: false });
+  add(g, rbox(w - 0.02, 0.012, deep - 0.02, 0.004), mats.felt(PALETTE.green), { x, y: CASE - 0.004, z: mid, cast: false });
+  add(g, rbox(w, top - CASE - 0.02, 0.014, 0.003), wood, { x, y: (top + CASE) / 2 - 0.01, z: FRONT - 0.007, cast: false });
+  for (const at of [x0 + 0.008, x1 - 0.008]) add(g, rbox(0.014, top - CASE - 0.01, 0.014, 0.003), brass, { x: at, y: (top + CASE) / 2 - 0.01, z: z + 0.008, cast: false });
+  for (const [dz, wide] of [[z + 0.012, 0.036], [FRONT - 0.03, 0.06]]) add(g, rbox(w + 0.006, 0.024, wide, 0.006), trim, { x, y: top - 0.012, z: dz });
+  for (const at of [x0 + 0.015, x1 - 0.015]) add(g, rbox(0.03, 0.024, deep, 0.006), trim, { x: at, y: top - 0.012, z: mid });
+  add(g, new BoxGeometry(w - 0.06, 0.006, 0.01), mats.glow(0xffc684, 1.3), { x, y: top - 0.028, z: z + 0.024, cast: false, receive: false });
+  for (const pane of [new BoxGeometry(w - 0.03, top - CASE - 0.024, 0.003).translate(x, (top + CASE) / 2 - 0.012, z + 0.006), new BoxGeometry(w - 0.05, 0.004, deep - 0.05).translate(x, top - 0.004, mid)]) live(add(g, pane, clear, { cast: false, receive: false }));
+}
+
+export const HATS_AT = [{ x: -0.665, y: CASE + 0.003, z: -0.75 }, { x: 0.02, y: CASE + 0.003, z: -0.79 }, { x: 0.665, y: CASE + 0.003, z: -0.75 }];
+export const HUNG_AT = [{ x: -0.67, z: -0.38, turn: 0.2 }, { x: 0.77, z: -0.2, turn: 0 }, { x: -0.76, z: -0.18, turn: 0.2 }, { x: 0.67, z: -0.4, turn: 0.2 }];
+
+export function buildShop(mats: Materials, g: Group): void {
+  const { brass } = mats, all = new Group(); g.add(all); all.position.set(NOOK_END.x, 0, NOOK_END.z);
+  const wood = mats.wood(PALETTE.walnut, 0.8), shade = mats.glow(0xe9b878, 0.95);
+  const back = wall(mats, 1.76, undefined, HALL.height); back.rotation.y = Math.PI; back.position.z = 0.03; all.add(back);
+  live(add(all, new PlaneGeometry(1.5, 1.5).rotateY(Math.PI), halo(0xffa040, 0.24), { y: 1.36, z: -0.03, cast: false, receive: false }));
+
+  cupboard(mats, all, -0.47, 0.47, -COUNTER.deep + 0.02, 2);
+  for (const s of [-1, 1]) {
+    const mid = s * (WING.from + WING.to) / 2, wide = WING.to - WING.from;
+    cupboard(mats, all, Math.min(s * 0.47, s * 0.86), Math.max(s * 0.47, s * 0.86), -COUNTER.deep + 0.09, 1);
+    add(all, rbox(wide, WING.top, 0.012, 0.003), mats.felt(PALETTE.green), { x: mid, y: WING.top / 2, z: -0.075, cast: false });
+    add(all, rbox(0.022, WING.top, -FRONT - 0.03, 0.003), wood, { x: s * (LEG - 0.011), y: WING.top / 2, z: FRONT / 2 - 0.015 });
+    add(all, rbox(0.022, WING.top, -FRONT - 0.03, 0.003), wood, { x: s * (WING.to - 0.03), y: WING.top / 2, z: FRONT / 2 - 0.015, cast: false });
+    add(all, rbox(0.045, WING.top - COUNTER.y, 0.05, 0.004), wood, { x: s * (WING.to - 0.02), y: (WING.top + COUNTER.y) / 2, z: FRONT - 0.02 });
+    add(all, rbox(wide, WING.top - WING.under, 0.05, 0.004), wood, { x: mid, y: (WING.top + WING.under) / 2, z: FRONT - 0.02 });
+    add(all, frame(wide - 0.12, WING.top - WING.under - 0.09, RAISED).rotateY(Math.PI), wood, { x: mid + s * 0.012, y: (WING.top + WING.under) / 2 - 0.012, z: FRONT - 0.044, cast: false });
+    add(all, rbox(wide, 0.03, -FRONT, 0.004), wood, { x: mid, y: WING.top + 0.01, z: FRONT / 2 - 0.02 });
+    add(all, mould(0.28, -FRONT, CORNICE.map(([o, y]) => [o, WING.top + y])), wood, { x: s * 0.7, z: FRONT / 2 - 0.045 });
+    add(all, new BoxGeometry(wide - 0.08, 0.008, 0.014), mats.glow(0xffc684, 1.3), { x: mid, y: WING.under + 0.006, z: FRONT + 0.03, cast: false, receive: false });
+    add(all, new CylinderGeometry(0.007, 0.007, wide - 0.04, 10), brass, { x: mid, y: 1.68, z: -0.3, rz: Math.PI / 2 });
+    for (const dx of [-0.017, 0, 0.017]) add(all, turned([[0.0075, COUNTER.y + 0.1], [0.0075, SPRING - 0.1]], 8), wood, { x: s * 0.455 + dx, z: FRONT - 0.081, cast: false });
+    add(all, rbox(0.084, 0.09, 0.1, 0.005), wood, { x: s * 0.455, y: COUNTER.y + 0.045, z: FRONT - 0.04 });
+    add(all, rbox(0.17, 0.05, 0.11, 0.008), wood, { x: s * 0.485, y: SPRING - 0.03, z: FRONT - 0.045 });
+    add(all, rbox(0.18, 0.014, 0.12, 0.004), brass, { x: s * 0.485, y: SPRING - 0.062, z: FRONT - 0.045, cast: false });
+    const lamp = new Group(); lamp.position.set(s * 0.455, 1.42, FRONT - 0.09); all.add(lamp);
+    add(lamp, turned([[0, 0], [0.03, 0], [0.033, 0.008], [0.02, 0.016], [0, 0.018]], 20), brass, { rx: -Math.PI / 2, cast: false });
+    add(lamp, wire([new Vector3(0, 0, 0), new Vector3(0, -0.03, -0.05), new Vector3(0, -0.02, -0.095), new Vector3(0, 0.04, -0.1)], 0.005, 14), brass, { cast: false });
+    add(lamp, new CylinderGeometry(0.012, 0.017, 0.04, 12), brass, { y: 0.05, z: -0.1, cast: false });
+    add(lamp, new CylinderGeometry(0.036, 0.062, 0.085, 24, 1, true), shade, { y: 0.115, z: -0.1, cast: false, receive: false });
+    add(lamp, new CylinderGeometry(0.0625, 0.0625, 0.006, 24, 1, true), mats.velvet(PALETTE.oxblood), { y: 0.074, z: -0.1, cast: false });
+    const boxes: [number, number, number, number][] = s < 0 ? [[0.14, 0.14, PALETTE.green, -0.7], [0.105, 0.1, PALETTE.cream, -0.68]] : [[0.13, 0.17, PALETTE.oxblood, 0.7]];
+    let y = WING.top + 0.066;
+    for (const [r, h, tint, x] of boxes) {
+      add(all, new CylinderGeometry(r, r, h, 40), mats.felt(tint), { x, y: y + h / 2, z: -0.45 });
+      add(all, turned([[0, h - 0.035], [r + 0.006, h - 0.035], [r + 0.006, h + 0.002], [r, h + 0.006], [0, h + 0.006]], 40), mats.felt(tint), { x, y, z: -0.45 });
+      add(all, new CylinderGeometry(r + 0.007, r + 0.007, 0.012, 40, 1, true), brass, { x, y: y + h - 0.018, z: -0.45, cast: false });
+      y += h + 0.006;
+    }
+  }
+
+  const flank: P[] = [[OUTER, SPRING - 0.06], [LEG, SPRING - 0.06], [LEG, COUNTER.y]], mirror = (pts: P[]): P[] => pts.map(([x, y]): P => [-x, y]).reverse();
+  add(all, cutOut([...mirror(flank), ...arc(OUTER, Math.PI, 0), ...flank, [INNER, COUNTER.y], ...arc(INNER, 0, Math.PI), [-INNER, COUNTER.y]], 0.07), wood, { z: FRONT - 0.075 });
+  for (const [r, thick] of [[INNER + 0.012, 0.006], [OUTER - 0.012, 0.006]]) add(all, new TorusGeometry(r, thick, 8, 64, Math.PI), brass, { y: SPRING, z: FRONT - 0.079, cast: false });
+  const name = lettering('The Spider & the Fly', (INNER + OUTER) / 2 - 0.002, 0.092); name.position.set(0, SPRING, FRONT - 0.082); all.add(name);
+  add(all, rbox(INNER * 2 + 0.02, 0.05, 0.06, 0.008), wood, { y: SPRING - 0.025, z: FRONT - 0.04 });
+  add(all, rbox(INNER * 2 + 0.02, 0.01, 0.066, 0.003), brass, { y: SPRING - 0.052, z: FRONT - 0.04, cast: false });
+  const SECTORS = 9;
+  const panes = [pane(0xf0a548), pane(0xc4591c)];
+  for (let i = 0; i < SECTORS; i++) live(add(all, new CircleGeometry(INNER, 6, (i / SECTORS) * Math.PI, Math.PI / SECTORS).rotateY(Math.PI), panes[i % 2], { y: SPRING, z: FRONT - 0.03, cast: false, receive: false }));
+  web(mats, all, arc(INNER, 0, Math.PI, 36), [0, SPRING + 0.001], Array.from({ length: SECTORS + 1 }, (_, i) => (i / SECTORS) * Math.PI), [0.08, 0.14, 0.205, 0.275, 0.35], FRONT - 0.036, 0.004);
+
+  const thread = 0.2, drop = live(new Group()); drop.position.set(0.3, SPRING - 0.05, FRONT - 0.05); all.add(drop);
+  add(drop, new CylinderGeometry(0.0013, 0.0013, thread, 6), brass, { y: -thread / 2, cast: false }); add(drop, new SphereGeometry(0.02, 20, 16).scale(1, 1.25, 0.9), brass, { y: -thread }); add(drop, new SphereGeometry(0.012, 16, 12), brass, { y: -thread - 0.032 });
+  for (const s of [1, -1]) for (let i = 0; i < 4; i++) { const q = 0.7 - i * 0.45; add(drop, wire([[0, -thread - 0.016, 0], [s * 0.028, -thread - 0.016 + q * 0.042, 0.003], [s * 0.047, -thread - 0.025 + q * 0.075, 0], [s * 0.05, -thread - 0.042 + q * 0.11, -0.003]].map((p) => new Vector3(p[0], p[1], p[2])), 0.0022, 12), brass, { cast: false }); }
+  const { x, z } = FORM;
+  add(all, turned([[0, 0], [0.25, 0], [0.26, 0.01], [0.26, 0.05], [0.25, 0.06], [0, 0.06]], 48), wood, { x, z }); add(all, new TorusGeometry(0.259, 0.006, 8, 64).rotateX(Math.PI / 2), brass, { x, y: 0.045, z, cast: false });
+  add(all, turned([[0, 0.06], [0.1, 0.06], [0.04, 0.08], [0.012, 0.12], [0.012, 1.0], [0, 1.0]], 32), brass, { x, z });
 }

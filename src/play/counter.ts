@@ -2,7 +2,7 @@ import type { Action } from '../core/bindings';
 import { WARES, type Ware, type WareId } from '../characters/pieces';
 
 export const LINES = {
-  first: 'You found the door. Clever. Now find your purse.',
+  first: 'Come closer. I don’t bite. Not customers, anyway.',
   again: 'Back so soon. I do have that effect.',
   on: 'Shoulders back. There. It knows who it belongs to.',
   counting: 'Let me count that.',

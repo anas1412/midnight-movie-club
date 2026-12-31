@@ -1,6 +1,6 @@
-import { CylinderGeometry, Group, SpotLight, type Object3D, type Texture } from 'three';
+import { Group, SpotLight, type Object3D, type Texture } from 'three';
 import type { Seat } from '../player/seats';
-import { add, rbox, turned } from '../render/geometry';
+import { add, rbox } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { PANELLING, type Box } from './colliders';
 import { ARCH, GAMES, GROUND_FLOOR, HALL, PARTITION } from './layout';
@@ -23,7 +23,6 @@ export interface Parlour {
   burn(time: number): void;
 }
 
-export const NOOK = { x: -3.86, z: 2.98, yaw: Math.PI - 0.45 }, LAMP = { x: -3.05, z: 3.55 };
 export const HEARTH = { x: GROUND_FLOOR.x0, z: -2.78 };
 export const WING = { x: -2.72, z: -3.36, yaw: 0.12 }, BOOKTABLE = { x: -1.76, z: -3.68 };
 export const PIANO = { x: -0.72 };
@@ -72,8 +71,6 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   round.position.set(PIANO.x, 1.86, z0);
   group.add(round);
   place(bookshelf(mats), SHELVES.x, SHELVES.z, Math.PI / 2, into);
-  place(wingback(mats), NOOK.x, NOOK.z, NOOK.yaw, into);
-  place(bookTable(mats), LAMP.x, LAMP.z, 0.4, into);
 
   const front = new Group(), street = new Group();
   front.position.set(-3.62, 0, z1); front.rotation.y = Math.PI;
@@ -82,16 +79,6 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   group.add(front, street);
 
   for (const at of [LAID.bar, LAID.hearth, LAID.nook]) carpet(group, carpets, at.which, at.width, at);
-
-  const LOW = 1.72, lamp = new Group();
-  lamp.position.set(LAMP.x, 0, LAMP.z);
-  add(lamp, turned([[0, H - 0.03], [0.03, H - 0.028], [0.05, H - 0.012], [0.05, H]], 18), mats.brass, { cast: false });
-  add(lamp, new CylinderGeometry(0.004, 0.004, H - LOW - 0.2, 6), mats.brass, { y: (H + LOW + 0.16) / 2, cast: false });
-  add(lamp, turned([[0.2, LOW], [0.205, LOW + 0.006], [0.19, LOW + 0.05], [0.14, LOW + 0.105], [0.06, LOW + 0.14], [0.03, LOW + 0.145]], 32), mats.leather(0x0f3d25), { cast: false });
-  add(lamp, turned([[0.03, LOW + 0.14], [0.06, LOW + 0.135], [0.138, LOW + 0.1], [0.186, LOW + 0.048], [0.2, LOW]], 32), mats.glow(0xffdca0, 0.9), { cast: false, receive: false });
-  add(lamp, turned([[0, LOW + 0.13], [0.034, LOW + 0.138], [0.03, LOW + 0.16], [0.014, LOW + 0.185], [0.01, LOW + 0.2], [0, LOW + 0.2]], 16), mats.brass, { cast: false });
-  add(lamp, turned([[0, LOW + 0.035], [0.022, LOW + 0.045], [0.028, LOW + 0.07], [0.016, LOW + 0.1], [0, LOW + 0.13]], 14), mats.glow(0xffe2b0, 2), { cast: false, receive: false });
-  group.add(lamp);
 
   const spot = (parent: Object3D, at: [number, number, number], to: [number, number, number], angle: number, reach: number, colour: number, intensity: number): Parlour['bulbs'][number] => {
     const light = new SpotLight(colour, 0, reach, angle, 0.7, 2);
@@ -103,7 +90,6 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
     bulbs: [
       spot(group, [HEARTH.x + FIRE.z, FIRE.y, HEARTH.z], [HEARTH.x + 2, 0.55, HEARTH.z], 1.35, 7, 0xff8a3a, 9),
       spot(group, [HEARTH.x + 1.05, 0.5, HEARTH.z], [HEARTH.x, 0.9, HEARTH.z], 1.2, 5, 0xffa050, 2.4),
-      spot(group, [LAMP.x, LOW + 0.07, LAMP.z], [LAMP.x, 0, LAMP.z], 1.12, 5, AMBER, 9),
       ...[-0.8, 0, 0.8].map((x) => spot(group, [ARCH.x + x, 2.22, z0 + 0.3], [ARCH.x + x, 1.1, z0 + 0.14], 1.1, 5, AMBER, 0.9)),
       spot(group, [ARCH.x, 2.9, z0 + 1.25], [ARCH.x, 0, z0 + 0.85], 1.1, 6, AMBER, 7),
     ],

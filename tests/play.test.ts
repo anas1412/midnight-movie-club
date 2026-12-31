@@ -22,7 +22,8 @@ import { Bandit, emptySlots, KEEPS, PRIZES, PULLS, STRIPS, type Pulls, type Slot
 import { tellPull } from '../src/play/slots';
 import { dartAt, emptyMatch, Marker, ORDERS, type Match, type Order } from '../src/play/legs';
 import { WHEEL } from '../src/world/props/wheel-table';
-import { NOOK, SHELVES, STOOL, WING } from '../src/world/parlour';
+import { SHELVES, STOOL, WING } from '../src/world/parlour';
+import { SHOP } from '../src/world/shop';
 import { chairAt, JACK } from '../src/world/props/jack-table';
 import { chessChair } from '../src/world/props/chess-table';
 
@@ -70,7 +71,7 @@ class Body {
   eyes(v: Vector3): void { v.set(this.x, 1.5, this.z); }
 }
 const seat = (x: number, z: number): Seat => ({ x, z, yaw: 0 }) as unknown as Seat;
-const boardside = [0, 1].map((i) => seat(chessChair(i).x, chessChair(i).z)), stool = seat(STOOL.x, STOOL.z), chairs = [0, 1, 2, 3].map((i) => seat(chairAt(i).x, chairAt(i).z)), stools = STOOLS.map((s) => seat(s.x, s.z)), bench = seat(BANDITS[0].seat.x, BANDITS[0].seat.z), bench2 = seat(BANDITS[1].seat.x, BANDITS[1].seat.z), wing = seat(WING.x, WING.z), nook = seat(NOOK.x, NOOK.z);
+const boardside = [0, 1].map((i) => seat(chessChair(i).x, chessChair(i).z)), stool = seat(STOOL.x, STOOL.z), chairs = [0, 1, 2, 3].map((i) => seat(chairAt(i).x, chairAt(i).z)), stools = STOOLS.map((s) => seat(s.x, s.z)), bench = seat(BANDITS[0].seat.x, BANDITS[0].seat.z), bench2 = seat(BANDITS[1].seat.x, BANDITS[1].seat.z), wing = seat(WING.x, WING.z);
 
 class Cashier {
   signedIn = true; grown = true; away = false; coins = 100; may = 100; v = 1; counted: number[] = []; plays_: Play[] = []; rest: number | null = null;
@@ -126,7 +127,7 @@ function house(online = false, isHost = true) {
   const listen = (name: string, f: (e: unknown) => void): void => { it.page.set(name, [...(it.page.get(name) ?? []), f]); };
   vi.stubGlobal('addEventListener', listen);
   it.p = new Pastimes({
-    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, bench2, stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, elsewhere: () => it.elsewhere, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: { tank: { pull: (k: number) => { it.chain = k; }, sprinkle: () => { it.portions++; } }, }, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
+    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, bench2, stool, ...chairs, ...stools, wing, ...boardside], me: () => it.me, elsewhere: () => it.elsewhere, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: { tank: { pull: (k: number) => { it.chain = k; }, sprinkle: () => { it.portions++; } }, }, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
     sounds: { noise: (n: string, ...how: unknown[]) => { it.noises.push(n); it.heard.push([n, ...how]); }, run: (...how: unknown[]) => { it.heard.push(how); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
@@ -233,6 +234,10 @@ describe('a book', () => {
   it('is put away for a drink, a snack, a dance, a jump, and whatever the house has them do outside of this', () => {
     h.me.hold = book; toBar(); h.act('interact'); expect(kept()).toBe(false); h = house(); h.me.hold = book; toCoffee(); h.act('interact'); expect(kept()).toBe(false);
     h = house(); h.me.hold = book; h.me.emoting = { what: 'dance' }; expect(kept()).toBe(false); h = house(); h.me.hold = book; h.me.jumping = 0; expect(kept()).toBe(false); h = house(); h.me.hold = book; h.elsewhere = true; expect(kept()).toBe(false);
+  });
+  it('leaves E to the spider for whoever stands at her counter, though the shelf is in reach', () => {
+    h.me.x = SHOP.stand.x; h.me.z = SHOP.stand.z; expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact')).toEqual([false]); expect(h.p.busy).toBe(false);
+    h.me.z = SHOP.near - 0.05; expect(h.p.prompt(null)!.text).toBe('Take a book');
   });
   it('ends the dance of whoever takes one', () => { h.me.emoting = { what: 'dance' }; h.me.x = SHELVES.x + 0.5; h.me.z = SHELVES.z; h.act('interact', 'interact'); expect(kept()).toBe(true); expect(h.me.emoting).toBeNull(); });
   it('is not offered to somebody whose hands are wanted, though a glass is, and a glass stays through all of it', () => {

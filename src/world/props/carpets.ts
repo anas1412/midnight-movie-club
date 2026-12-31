@@ -19,7 +19,7 @@ export const LAID = {
   bar: { which: 'runner', width: 1.1, x: -0.9, z: -2.05, lengthwise: true },
   cinema: { which: 'rug', width: 4.2, x: 0, z: -0.5, lengthwise: true },
   hearth: { which: 'deerTree', width: 1.15, x: -3.2, z: -2.45 },
-  nook: { which: 'dagestan', width: 1.05, x: -3.55, z: 2.2, yaw: Math.PI - 0.45 },
+  nook: { which: 'dagestan', width: 1.05, x: -3.5, z: 1.95 },
   blackjack: { which: 'turkmen', width: 2.55, x: -2.006, z: -9.114, lengthwise: true },
   gamesDoor: { which: 'doorRug', width: 1.25, x: 0.74, z: -5.75 },
 } as const;

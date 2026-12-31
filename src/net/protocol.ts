@@ -21,7 +21,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 43;
+export const PROTOCOL = 44;
 
 export const NAME_LIMIT = 14;
 

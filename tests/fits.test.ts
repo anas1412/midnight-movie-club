@@ -8,8 +8,8 @@ import type { Materials } from '../src/render/materials/library';
 import { quality } from '../src/render/quality';
 import { overlaps, pushOut, type Bounds, type Box } from '../src/world/colliders';
 import { buildHall, GROUND_BOUNDS, propAt, PROPS, type PropName } from '../src/world/hall';
-import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, DOOR, GAMES, GROUND_FLOOR, HALL, MIRROR, POPCORN, SPAWN, STAIRS } from '../src/world/layout';
-import { COUNTER, FORM, KEEPER, SHOP } from '../src/world/shop';
+import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, GAMES, GROUND_FLOOR, HALL, MIRROR, PARTITION, POPCORN, SPAWN, STAIRS, UP } from '../src/world/layout';
+import { COUNTER, FORM, KEEPER, NOOK_END, SHOP, shopInSight } from '../src/world/shop';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
 import { BEFORE_DESK } from '../src/play/desk';
 import { BANDITS, BOOKLET, STOOLS, TANK } from '../src/world/games';
@@ -63,7 +63,7 @@ describe.each(guests)('the %s', (_name, r) => {
     const { book, phone, board } = PROPS;
     for (const [what, x, z, reach] of [
       ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the board of public rooms', board.stand.x, board.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
-      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the panel under the stairs', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
+      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the counter of the shop', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
       ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', BEFORE_DESK.x, BEFORE_DESK.z, 0.1], ...BANDITS.map(({ book }, i) => [`the rules of slot machine ${i + 1}`, book.x, book.z, 0.52] as const), ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
@@ -110,10 +110,17 @@ it('has no furniture standing inside other furniture downstairs', () => {
   expect(CLOCK.x).toBeGreaterThan(STAIRS.second.x1 + 0.3); expect(CLOCK.x).toBeLessThan(STAIRS.second.x0 - 0.3);
 });
 
-it('has the shop under the stairs, out of reach of the front door, and lets nobody walk into it', () => {
-  expect(SHOP.x - SHOP.half - 0.1).toBeGreaterThan(DOOR.w * 0.8 + 0.3);
-  expect(SHOP.x + SHOP.half).toBeLessThan(STAIRS.second.x0); expect(SHOP.x - SHOP.half).toBeGreaterThan(CLOCK.x + 0.3);
-  for (const p of [KEEPER, FORM, { x: COUNTER.x0, z: COUNTER.z1 }]) { expect(p.z).toBeGreaterThan(STAIRS.second.z0); expect(p.z).toBeLessThan(STAIRS.second.z1); expect(below.boxes.some((b) => p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ)).toBe(true); }
+it('has the shop at the end of the reading nook, wall to wall, and lets nobody walk into it or behind it', () => {
+  expect(SHOP.x - SHOP.half).toBeGreaterThan(GROUND_FLOOR.x0); expect(SHOP.x + SHOP.half).toBeLessThan(HALL.x0 - PARTITION); expect(SHOP.stand.z).toBeGreaterThan(SHOP.near);
+  const inside = (x: number, z: number): boolean => below.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
+  for (const p of [KEEPER, FORM]) expect(inside(NOOK_END.x + p.x, NOOK_END.z + p.z)).toBe(true);
+  for (const x of [GROUND_FLOOR.x0 + 0.02, SHOP.x, HALL.x0 - PARTITION - 0.02]) expect(inside(x, NOOK_END.z - 0.5)).toBe(true);
+  for (const [, r] of guests) expect(ground(below, r).filter((p) => p.x < HALL.x0 - PARTITION && p.z > NOOK_END.z - COUNTER.deep)).toEqual([]);
+});
+
+it('keeps the shopkeeper in sight from all over the nook and from the way in to it, and never draws her for the street, the hall, the games room or upstairs', () => {
+  for (const [x, z] of [[SHOP.x, SHOP.stand.z], [SHOP.x, -0.9], [-2.62, -2.8], [-0.3, -3.5]]) expect(shopInSight({ x, y: 1.4, z })).toBe(true);
+  for (const [x, y, z] of [[-1, 1.4, 1], [1, 1.4, -2], [-3.6, 1.4, -6], [SHOP.x, 1.4, 6], [-6, 1.4, 1], [SHOP.x, UP + 1.4, 1]]) expect(shopInSight({ x, y, z })).toBe(false);
 });
 
 it('leaves half a metre free on both sides of the board, before the telephone and the guest book', () => {

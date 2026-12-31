@@ -80,7 +80,7 @@ describe('staying in a public room', () => {
   });
 });
 
-describe('the shop under the stairs', () => {
+describe('the spider\u2019s shop', () => {
   interface Bag { coins: number; owned: string[] }
   const buy = async (piece: unknown, who = EDNA.id): Promise<Bag> => (await worker('/buy', { who, piece })).json() as Promise<Bag>;
   const saved = (coins: number, who = EDNA.id): void => { d1.db.exec(`INSERT INTO purses (door, coins, seen, day, today) VALUES ('${who}', ${coins}, 0, 0, 0)`); };

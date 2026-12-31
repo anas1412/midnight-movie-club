@@ -11,10 +11,9 @@ import { clamp } from '../core/math';
 import { add, rbox } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
-import { COUNTER, FORM, KEEPER, SHELF } from './shop';
+import { COUNTER, FORM, HATS_AT, HUNG_AT, KEEPER, NOOK_END, RAIL, SMALL } from './shop';
 
-const CELL = 0.014, RACCOON = 3, KNOB = 0x4a2f1e;
-const RAIL = { x: 1.27, y: 0.55, z: 3.72, apart: 0.19 };
+const CELL = 0.014, RACCOON = 3, KNOB = 0x4a2f1e, PLINTH = 0.06;
 
 function sewn(what: PieceId, built: BuiltCharacter, mats: Materials, short: boolean): Group {
   const spec = stockSpec(what), rig = new Rig(spec.bones), out = new Group(), flex = creaseData(bends(rig));
@@ -68,20 +67,21 @@ export class ShopStock {
 
   constructor(private mats: Materials, private quality: Quality) {
     const { group } = this, { brass } = mats, wood = mats.wood(KNOB, 0.9);
+    group.position.set(NOOK_END.x, 0, NOOK_END.z);
     group.visible = false;
     group.userData.dynamic = true;
-    add(group, new CylinderGeometry(0.04, 0.047, 0.1, 24), mats.felt(0xcdb891), { x: FORM.x, y: 1.05, z: FORM.z });
-    add(group, new CylinderGeometry(0.042, 0.042, 0.012, 24), wood, { x: FORM.x, y: 1.105, z: FORM.z });
-    add(group, new SphereGeometry(0.018, 16, 12), wood, { x: FORM.x, y: 1.125, z: FORM.z });
+    add(group, new CylinderGeometry(0.04, 0.047, 0.1, 24), mats.felt(0xcdb891), { x: FORM.x, y: PLINTH + 1.05, z: FORM.z });
+    add(group, new CylinderGeometry(0.042, 0.042, 0.012, 24), wood, { x: FORM.x, y: PLINTH + 1.105, z: FORM.z });
+    add(group, new SphereGeometry(0.018, 16, 12), wood, { x: FORM.x, y: PLINTH + 1.125, z: FORM.z });
     const says = notice(['No haggling.', 'I have eight eyes on you.']);
-    says.position.set(2.66, COUNTER.y + 0.05, 3.13);
+    says.position.set(SMALL.notice.x, COUNTER.y + 0.05, SMALL.notice.z);
     says.rotation.set(0, Math.PI, 0); says.rotateX(-0.25);
     group.add(says, this.coins);
-    const ledger = new Group(); ledger.position.set(2.43, COUNTER.y, 3.17); ledger.rotation.y = Math.PI + 0.1; group.add(ledger);
+    const ledger = new Group(); ledger.position.set(SMALL.ledger.x, COUNTER.y, SMALL.ledger.z); ledger.rotation.y = Math.PI + 0.1; group.add(ledger);
     add(ledger, rbox(0.25, 0.006, 0.17, 0.002), mats.leather(0x123230), { y: 0.003 });
     for (const side of [-1, 1]) add(ledger, rbox(0.116, 0.012, 0.158, 0.004), mats.paper, { x: side * 0.0595, y: 0.011, rz: side * -0.035 });
     add(ledger, rbox(0.012, 0.0015, 0.2, 0.0005), mats.velvet(0x7a1a1a), { x: 0.004, y: 0.0185, z: 0.02, cast: false });
-    [12, 9, 11, 7, 12, 5].forEach((n, i) => { for (let k = 0; k < n; k++) add(this.coins, new CylinderGeometry(0.016, 0.016, 0.0034, 28), brass, { x: 2.168 + (i % 3) * 0.036 + Math.sin(k * 2.1) * 0.0012, y: COUNTER.y + 0.0048 + k * 0.0036, z: 3.155 + Math.floor(i / 3) * 0.036 + Math.cos(k * 1.7) * 0.0012 }); });
+    [12, 9, 11, 7, 12, 5].forEach((n, i) => { for (let k = 0; k < n; k++) add(this.coins, new CylinderGeometry(0.016, 0.016, 0.0034, 28), brass, { x: SMALL.coins.x - 0.036 + (i % 3) * 0.036 + Math.sin(k * 2.1) * 0.0012, y: COUNTER.y + 0.0048 + k * 0.0036, z: SMALL.coins.z - 0.018 + Math.floor(i / 3) * 0.036 + Math.cos(k * 1.7) * 0.0012 }); });
     this.coins.visible = false;
   }
 
@@ -93,15 +93,16 @@ export class ShopStock {
     this.keeper = keeper;
     for (const [i, { id }] of PIECES.entries()) {
       const b = await make(id, CELL), shown = sewn(id, b, mats, false), hung = sewn(id, b, mats, true);
-      shown.position.set(FORM.x, 0.06, FORM.z); shown.rotation.y = Math.PI + 0.12;
-      hung.position.set(RAIL.x + (i - 1.5) * RAIL.apart * 0.75, RAIL.y, RAIL.z); hung.rotation.y = -Math.PI / 2 + 0.5;
+      shown.position.set(FORM.x, PLINTH + 0.06, FORM.z); shown.rotation.y = Math.PI + 0.12;
+      const peg = HUNG_AT[i % HUNG_AT.length];
+      hung.position.set(peg.x, RAIL.y, peg.z); hung.rotation.y = Math.sign(peg.x) * (Math.PI / 2 + peg.turn);
       group.add(shown, hung);
       this.outfits.set(id, { shown, hung });
       this.show(this.on);
     }
-    [...new Set(PIECES.map((p) => p.hat).filter(Boolean))].forEach((name, i, all) => {
-      const h = hatFor(name, mats);
-      h.position.set(SHELF.x + (i - (all.length - 1) / 2) * 0.28, SHELF.y + 0.012, SHELF.z - 0.01); h.rotation.y = Math.PI - 0.15;
+    [...new Set(PIECES.map((p) => p.hat).filter(Boolean))].slice(0, HATS_AT.length).forEach((name, i) => {
+      const h = hatFor(name, mats), at = HATS_AT[i];
+      h.position.set(at.x, at.y + 0.002, at.z); h.rotation.y = Math.PI - 0.15;
       group.add(h);
     });
   }
@@ -114,14 +115,14 @@ export class ShopStock {
   says(line: string): void { this.speaking = 0.6 + line.length * 0.045; }
   pays(): void { this.coins.visible = true; }
 
-  update(dt: number, open: number, eyes: Vector3): void {
-    this.group.visible = open > 0.01;
-    if (!this.group.visible) { this.coins.visible = false; return; }
+  update(dt: number, seen: boolean, eyes: Vector3): void {
+    this.group.visible = seen;
+    if (!seen) { this.coins.visible = false; return; }
     this.time += dt;
     this.speaking = Math.max(0, this.speaking - dt);
     const { keeper } = this;
     if (!keeper) return;
-    const head = keeper.group.position.y + keeper.rig.rest('head').y, dx = eyes.x - KEEPER.x, dz = eyes.z - KEEPER.z, far = Math.hypot(dx, dz);
+    const head = keeper.group.position.y + keeper.rig.rest('head').y, dx = eyes.x - NOOK_END.x - KEEPER.x, dz = eyes.z - NOOK_END.z - KEEPER.z, far = Math.hypot(dx, dz);
     const turn = Math.atan2(dx, dz) - KEEPER.yaw, talking = this.speaking > 0 ? 0.35 + 0.3 * Math.sin(this.time * 17) + 0.2 * Math.sin(this.time * 7.3) : 0;
     keeper.update(Math.min(dt, 0.1), { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.7, 0.7), gazePitch: clamp(Math.atan2(head + 0.12 - eyes.y, far), -0.3, 0.3), talking });
   }

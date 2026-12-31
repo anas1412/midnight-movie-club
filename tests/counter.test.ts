@@ -15,8 +15,8 @@ beforeEach(() => {
   });
 });
 
-describe('the counter under the stairs', () => {
-  it('does nothing until its door is open, and greets a known face otherwise than a new one', () => {
+describe('the counter of the spider\u2019s shop', () => {
+  it('does nothing until somebody is at it, and greets a known face otherwise than a new one', () => {
     expect(counter.act('interact')).toBe(false); counter.pick(second); counter.press(second); expect([counter.ware.id, wearing]).toEqual([first, null]);
     counter.enter(); expect(counter.line).toBe(LINES.first); counter.leave(); counter.enter(); expect(counter.line).toBe(LINES.again);
   });

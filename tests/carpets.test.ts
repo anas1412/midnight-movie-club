@@ -1,7 +1,7 @@
-import { Group, Mesh, Texture } from 'three';
+import { Box3, Group, Mesh, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carpet, CARPETS, LAID, type CarpetImages } from '../src/world/props/carpets';
-import { NOOK } from '../src/world/parlour';
+import { COUNTER, NOOK_END, SHOP } from '../src/world/shop';
 
 describe('the carpets', () => {
   it('each lie with the pattern as it was woven, not stretched', () => {
@@ -28,9 +28,10 @@ describe('the carpets', () => {
     expect(new Set(laid).size).toBe(laid.length);
   });
 
-  it('lie square to the armchair in the reading corner, turned as it is', () => {
+  it('lie straight before the counter of the shop, clear of it', () => {
     const g = new Group(), images = Object.fromEntries(Object.keys(CARPETS).map((which) => [which, new Texture()])) as CarpetImages;
     carpet(g, images, LAID.nook.which, LAID.nook.width, LAID.nook);
-    expect(g.children[0].rotation.y).toBeCloseTo(NOOK.yaw);
+    expect(g.children[0].rotation.y).toBeCloseTo(0); expect(Math.abs(LAID.nook.x - SHOP.x)).toBeLessThan(0.2);
+    expect(new Box3().setFromObject(g).max.z).toBeLessThan(NOOK_END.z - COUNTER.deep + 0.05);
   });
 });

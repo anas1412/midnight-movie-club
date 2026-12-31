@@ -31,7 +31,7 @@ it('is written again only when something in it changes', () => {
   book.show(shelf({ line: LINES.short }), ''); expect(written.join(' ')).toContain(LINES.short); written = []; book.show(shelf({ line: LINES.short, coins: 301 }), ''); expect(written).toContain('You have 301');
 });
 it('picks with the keys what they walk to, and puts on what they press', () => {
-  const book = ledger(); book.show(shelf(), ''); book.move('right'); book.move('right'); book.press();
+  const book = ledger(); book.show(shelf(), ''); expect(book.press()).toBe(false); book.move('right'); book.move('right'); expect(book.press()).toBe(true);
   expect(did).toEqual([['picks', 'ringmaster'], ['picks', 'phantom'], ['presses', 'phantom']]);
 });
 it('leafs through her ledger with a rustle, and stops at the covers', () => { const book = ledger(); book.show(shelf(), ''); expect(book.turn(-1)).toBe(false); expect(book.turn(1)).toBe(true); expect(did).toEqual([['rustle']]); });
