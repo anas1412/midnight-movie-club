@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- On a phone or a tablet the page now says at once that the club is made for a computer, and gives the link to open there: send it to yourself or copy it. An invitation keeps its room. It used to load the whole house and then leave you at a door that only a keyboard opens. Laptops with a touchscreen get the house as before.
 - A second slot machine stands on the other side of the games room door, with a green top, its own seat and its own rules, so two can play at once. It gives and keeps exactly what the first one does.
 - You can feed the goldfish. Stand at the aquarium in the games room and press E: you pull the chain of the new brass feeder on top, the flakes fall in, float, soften and sink, and the fish race each other for them. Everyone in the room sees it. It is free, and after four portions the fish have had enough for a while.
 

@@ -3,6 +3,7 @@ import type { Action } from '../core/bindings';
 import { cleanName, NAME_LIMIT } from '../net/protocol';
 import { calledAs, mayEnter, nameToShow, nickOf, type Standing, type User } from '../net/account';
 import type { PlateText } from '../world/nameplate';
+import { PAPERS } from './papers';
 import type { AccountStrip } from './account';
 
 export interface ArrivalActions {
@@ -21,7 +22,6 @@ export interface ArrivalPlaces {
 }
 
 const at = new Vector3();
-export const PAPERS = [['./privacy', 'Privacy'], ['./terms', 'Terms']] as const;
 
 export class Arrival {
   private root: HTMLElement;

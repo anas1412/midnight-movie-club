@@ -28,6 +28,10 @@ Then open http://127.0.0.1:5173.
 
 GitHub runs the same checks on every push to `main` and on every pull request. Vercel builds each push to `main` at once but puts it live only when three of the four jobs in `.github/workflows/check.yml` pass. The fourth, "Tests notice when the new code is broken", only reports. Vercel knows the three by name, so one that is renamed or removed there has to be changed in the Vercel project too, under Build and Deployment, Deployment Checks. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
+## Phones and tablets
+
+The house needs a keyboard and a mouse. `src/start.ts` looks at the device first: a phone or a tablet gets a note with the link (`src/ui/elsewhere.ts`, about 40 KB), and none of the house is fetched. Who counts as one is in `src/core/handheld.ts`; Windows and ChromeOS never do, so laptops with a touchscreen come in.
+
 ## Gramophone channels
 
 The gramophone in the cinema plays the sound of YouTube live streams, without their picture. The list is in [`src/show/channels.json`](src/show/channels.json): one entry per channel, a `name` and a `link` (any YouTube link to the video, or its id). Change it, push, and the next build has the new list.
