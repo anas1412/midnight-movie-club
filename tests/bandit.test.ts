@@ -46,6 +46,9 @@ describe('a win', () => {
     const moons = win(0, 1000, [0, 0, 0]), bells = win(2, 200, [3, 2, 3]), none = win(-1, 0, [1, 1, 1]);
     expect(moons.bell).toBeCloseTo(CHEERS[0], 0); expect(bells.bell).toBeCloseTo(CHEERS[2], 0); expect([moons.from, bells.from].every((t) => t >= 0 && t < 0.05)).toBe(true); expect([moons.pours, bells.pours]).toEqual([0, 0]); expect(none).toEqual({ bell: 0, from: -1, pours: 0, fed: 1 }); expect([moons.fed, bells.fed]).toEqual([1, 1]);
   });
+  it('frames the row that counts in red, and in gold only over the pictures that won', () => {
+    const cherry = STRIPS[0].indexOf('cherry'), plain = STRIPS[1].findIndex((f) => f !== 'cherry'), { v, go } = make(), gold = (): boolean[] => v.rows.map((m) => m.color.g > 0.5); go(0.1); expect(gold()).toEqual([false, false, false]); v.show(pulled(1, [cherry, plain, 0], 20)); go(DOWN + 0.5); expect(gold()).toEqual([false, false, false]); go(DONE + 0.2); expect(gold()).toEqual([true, false, false]); go(CHEERS[6] + 1); expect(gold()).toEqual([false, false, false]);
+  });
   it('lets a cherry drop its coins without a bell', () => { const cherry = STRIPS[0].indexOf('cherry'), plain = STRIPS[1].findIndex((f) => f !== 'cherry'), won = win(6, 20, [cherry, plain, 0]); expect(won.bell).toBe(0); expect(won.pours).toBeGreaterThan(0); });
   it('has its lamps all along the edge of the front, and the same on both sides', () => { const all = lampsAt(); all.forEach((a, i) => { const b = all[all.length - 1 - i]; expect(a.x).toBeCloseTo(-b.x, 6); expect(a.y).toBeCloseTo(b.y, 6); expect(Math.abs(a.x)).toBeLessThan(MACHINE.w / 2); expect(a.y).toBeLessThan(MACHINE.h); }); });
 });

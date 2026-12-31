@@ -193,7 +193,7 @@ export const BOOKS: readonly Book[] = [
       'One plays and the others watch. They see the same reels as you.',
       '# What it gives',
       'For each coin you put in: three moons give 100, three bars 40, three bells 20, three plums 14 and three oranges 10.',
-      'Cherries count from the left. One on the first reel gives 2, and two on the first two give 5. A lemon gives nothing, ever.',
+      'A cherry only counts from the left. One on the left reel gives 2, and one on each of the first two gives 5. An empty box on the card means that any picture will do there. A lemon gives nothing, ever.',
       'What you put in is gone when you pull, so 2 for 1 means that you are 1 better off.',
       '# The odds',
       'Every reel has twenty stops, and every stop is as likely as the next. That makes 8,000 ways for them to stand. One of the 8,000 is three moons.',

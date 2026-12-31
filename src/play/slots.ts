@@ -10,7 +10,7 @@ import { BanditView, CHEERS, type Tone } from './banditview';
 import { CoinTable, counting, tellTrouble } from './cointable';
 import type { Game, GameHouse } from './game';
 import { amount, toBet } from './pays';
-import { Bandit, emptySlots, isSlots, mayPull, PULLS, STAKES, type Pulls, type Slots } from './reels';
+import { Bandit, emptySlots, isSlots, mayPull, PULLS, shownAt, STAKES, type Pulls, type Slots } from './reels';
 
 export const BESIDE_BANDIT = 0.9;
 const WIDE = Math.tan((52 * Math.PI) / 360), SEEN = 0.355;
@@ -22,7 +22,7 @@ export function tellPull(m: Slots, prize: number | null, held: number | null = n
   const [s] = m.sides;
   if (!s) return { head: 'One moment', lines: [] };
   const lines = [toBet(s.chips, held)];
-  if (prize !== null && s.bet !== null) return s.back ? { head: `You win ${s.back.toLocaleString('en')}!`, lines, tone: 'win' } : { head: 'No win', lines, tone: 'lose' };
+  if (prize !== null && s.bet !== null) return s.back ? { head: `You win ${s.back.toLocaleString('en')}!`, lines, tone: 'win' } : { head: 'No win', lines: shownAt(m.stops).includes('cherry') ? ['A cherry must be on the left to win'] : lines, tone: 'lose' };
   return { head: 'Pull the lever', lines };
 }
 export function pullPlates(m: Slots, who: number, at: number, busy: boolean, again: boolean, key: (a: Action) => string): (Engraving | null)[] {

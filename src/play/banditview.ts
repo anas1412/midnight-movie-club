@@ -1,4 +1,4 @@
-import { CanvasTexture, CylinderGeometry, Group, InstancedMesh, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, BufferAttribute, BufferGeometry, CircleGeometry, Color, MeshBasicMaterial, SphereGeometry, type Material, type Vector3 } from 'three';
+import { CanvasTexture, CylinderGeometry, Group, InstancedMesh, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, BufferAttribute, BufferGeometry, CircleGeometry, Color, MeshBasicMaterial, SphereGeometry, Path, Shape, ShapeGeometry, Vector2, type Material, type Vector3 } from 'three';
 import { clamp, lerp, seeded, smoothstep } from '../core/math';
 import { add, rbox, turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -11,7 +11,7 @@ const { PI, sin, cos, exp, min, max } = Math, STEP = (PI * 2) / PLACES;
 export const DOWN = 0.5, UP_AGAIN = 0.7, STOPS_AT = [1.5, 2.3, 3.1] as const, DONE = STOPS_AT[2] + 0.3;
 const SWEEP = 1.42, REST = 0.1, IN_CUP = 60, MOST_COINS = 160, EACH = 0.055, POURS = 4.5, FALLS = 0.32, SPILLS = 0.6, LIES = 5;
 export const CHEERS = [10, 7, 5, 3, 3, 2, 2] as const;
-const COIN = 0.0122, PITCH = 0.0248, SHADE = 0.0222, BELLS = 5;
+const COIN = 0.0122, PITCH = 0.0248, SHADE = 0.0222, BELLS = 5, COUNTS = 0xc21a26;
 
 export function reelAt(from: number, stop: number, reel: number, t: number): number {
   const ends = STOPS_AT[reel], turns = 3 + reel * 2, to = stop * STEP, start = ((from % (PI * 2)) + PI * 2) % (PI * 2), way = ((to - start) % (PI * 2) + PI * 2) % (PI * 2) + turns * PI * 2;
@@ -102,6 +102,7 @@ export class BanditView {
   private each = EACH;
   private drained = 0;
   private lit = '';
+  readonly rows: MeshBasicMaterial[];
   private tint = new Color();
   private poured = 0;
   private paid = Infinity;
@@ -158,6 +159,11 @@ export class BanditView {
     const flat = (w: number, h: number, look: Material, x: number, y: number, z: number): void => { const m = new Mesh(new PlaneGeometry(w, h), look); m.position.set(x, y, z); this.machine.add(m); };
     for (const k of [-1, 0, 1]) { const tall = reel.tall / 2 - SHADE; for (const s of [-1, 1]) flat(reel.wide, tall, dim, k * reel.apart, reel.y + s * (SHADE + tall / 2), F - 0.012); flat(reel.wide, reel.tall, pane, k * reel.apart, reel.y, F - 0.004); }
     for (const s of [-1, 1]) flat(tube.w, tube.h, pane, s * tube.x, reel.y, F - 0.004);
+    this.rows = [0, 1, 2].map((i) => {
+      const w = reel.wide / 2 - 0.0012, h = SHADE + 0.0008, edge = 0.0024, line = new Shape([[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => new Vector2(x, y)));
+      line.holes.push(new Path([[-w + edge, -h + edge], [-w + edge, h - edge], [w - edge, h - edge], [w - edge, -h + edge]].map(([x, y]) => new Vector2(x, y))));
+      const m = new Mesh(new ShapeGeometry(line), new MeshBasicMaterial({ color: COUNTS })); m.position.set((i - 1) * reel.apart, reel.y, F - 0.003); this.machine.add(m); return m.material;
+    });
     const bulbs = lampsAt();
     this.lamps = new InstancedMesh(new SphereGeometry(0.0047, 12, 8), new MeshBasicMaterial({ color: 0xffffff }), bulbs.length); this.lamps.frustumCulled = false; this.machine.add(this.lamps);
     bulbs.forEach(({ x, y }, i) => { this.one.position.set(x, y, F + 0.0035); this.one.rotation.set(0, 0, 0); this.one.scale.setScalar(1); this.one.updateMatrix(); this.lamps.setMatrixAt(i, this.one.matrix); });
@@ -209,8 +215,12 @@ export class BanditView {
       PRIZES.forEach((p, i) => {
         const col = i < 4 ? 0 : 1, row = i < 4 ? i : i - 4, x = 34 + col * (W / 2 - 14), y = 172 + row * 138 + (col ? 60 : 0), wide = W / 2 - 54;
         if (i === this.won) { g.fillStyle = '#f0c14b'; g.beginPath(); g.roundRect(x - 2, y - 66, wide + 4, 132, 14); g.fill(); g.strokeStyle = WINE; g.lineWidth = 6; g.stroke(); }
-        const shown = p.row.filter((f) => f !== null); shown.forEach((f, k) => drawFruit(g, f, x + 68 + k * 126, y, f === 'bar' ? 112 : 132));
-        g.textAlign = 'right'; g.fillStyle = i === this.won ? WINE : INK; fitted(g, (p.times * stake).toLocaleString('en'), x + wide - 14, y + 4, 118, wide - 60 - shown.length * 126); g.textAlign = 'center';
+        p.row.forEach((f, k) => {
+          const cx = x + 68 + k * 126;
+          if (f) return drawFruit(g, f, cx, y, f === 'bar' ? 112 : 132);
+          g.save(); g.setLineDash([13, 11]); g.lineWidth = 5; g.strokeStyle = 'rgba(36, 21, 14, 0.65)'; g.beginPath(); g.roundRect(cx - 47, y - 47, 94, 94, 14); g.stroke(); g.restore();
+        });
+        g.textAlign = 'right'; g.fillStyle = i === this.won ? WINE : INK; fitted(g, (p.times * stake).toLocaleString('en'), x + wide - 14, y + 4, 118, wide - 60 - p.row.length * 126); g.textAlign = 'center';
       });
     });
   }
@@ -255,6 +265,7 @@ export class BanditView {
     this.onJackpot?.(this.belled && this.cheer > 0, CHEERS[max(0, this.won)] - this.cheer);
     const wins = this.won >= 0 && this.cheer > 0, beat = 0.5 + 0.5 * sin(this.clock * 11);
     this.sharp.forEach((m, i) => { m.emissiveIntensity = wins && PRIZES[this.won].row[i] ? 0.45 + 0.75 * beat : 0.42; });
+    this.rows.forEach((m, i) => { if (this.won >= 0 && this.cheer > 0 && PRIZES[this.won].row[i]) m.color.setRGB(1, 0.62, 0.08).multiplyScalar(0.9 + 0.4 * beat); else m.color.setHex(COUNTS); });
     this.ball.emissiveIntensity = this.beckons && !this.busy ? 0.35 + 0.35 * sin(this.clock * 4) : 0;
     const empty = this.won === 0 && this.cheer > 0 ? 1 : 0;
     if (Math.abs(empty - this.drained) > 0.001) { this.drained += (empty - this.drained) * (1 - exp(-1.6 * dt)); this.heap(); }

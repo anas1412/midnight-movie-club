@@ -17,7 +17,8 @@ import { emptySpread, isSpread, lying, PLACES, type Dish, type Spread } from '..
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
 import { BANDIT_BOOK, BANDIT_SEAT, BOOKLET, DARTS_BOOK, STOOLS, WHEEL_BOOK } from '../src/world/games';
 import { ASKS, Croupier, ROLL, SPOTS, staked, type Asked, type Wheel } from '../src/play/wheel';
-import { Bandit, KEEPS, PRIZES, PULLS, type Pulls, type Slots } from '../src/play/reels';
+import { Bandit, emptySlots, KEEPS, PRIZES, PULLS, STRIPS, type Pulls, type Slots } from '../src/play/reels';
+import { tellPull } from '../src/play/slots';
 import { dartAt, emptyMatch, Marker, ORDERS, type Match, type Order } from '../src/play/legs';
 import { WHEEL } from '../src/world/props/wheel-table';
 import { NOOK, SHELVES, STOOL, WING } from '../src/world/parlour';
@@ -394,12 +395,16 @@ describe('the slot machine', () => {
     v.onWhirl(3, 0.5); v.onWhirl(1, 2.4); v.onWhirl(0, 9); v.onJackpot(true, 1); v.onJackpot(false, 4); const [full, last, still, bell, quiet] = h.heard; expect([full, last, still, bell, quiet].map((x) => [x[0], x[3], x[4]])).toEqual([['whirr', 0.5, true], ['whirr', 2.4, true], ['whirr', 9, false], ['jackpot', 1, true], ['jackpot', 4, false]]); expect(full[2] as number).toBeGreaterThan(last[2] as number);
     expect(BOOKS.find((b) => b.title === 'How to Play the Midnight Bell')!.text.join(' ')).toContain('YleArkisto');
   });
+  it('says why a cherry that is not on the left wins nothing, and gives no reason when there is none to give', () => {
+    const [left, middle, right] = STRIPS, lost = (stops: [number, number, number]): string[] => [...tellPull({ ...emptySlots(), pull: 1, stops, sides: [{ who: 0, chips: 9, ready: false, bet: 1, back: 0 }] }, -1).lines], why = ['A cherry must be on the left to win'];
+    const orange = left.indexOf('orange'), moon = right.indexOf('moon'), bell = middle.indexOf('bell'); expect(lost([orange, middle.indexOf('cherry'), moon])).toEqual(why); expect(lost([orange, bell, right.indexOf('cherry')])).toEqual(why); expect(lost([orange, bell, moon])).toEqual(['You have 9 coins to bet']);
+  });
   it('does with a click what the plate or the lever says', async () => {
     stand(h); await soon(h); (h.p as unknown as { camera: unknown }).camera = new PerspectiveCamera(); const click = async (on: string | number | null): Promise<void> => { arm.made.on = on; h.page.get('pointerdown')!.forEach((f) => f({ target: (h.p as unknown as { h: { canvas: unknown } }).h.canvas, clientX: 5, clientY: 5, button: 0 })); await soon(h); };
     await click(null); expect(h.bank.bandit.state.pull).toBe(0); await click(1); expect(arm.made.plates[1]!.says).toBe('Bet 5'); await click('lever'); expect(h.bank.bandit.state.sides[0]!.bet).toBe(5); arm.made.stops(0, 500); await click(2); expect(last(h).sides[0]).toBeNull();
   });
   it('has the hands of whoever sits there on its table, and one on the lever while it goes down', () => { h = house(true, true); const p = h.players[1]; p.x = bench.x; p.z = bench.z; h.p.askedPull(1, PULLS.indexOf('join'), 0); h.go(0.2); expect((p.hands as unknown as { busy: boolean }).busy).toBe(false); arm.made.busy = true; h.go(0.3); expect((p.hands as unknown as { busy: boolean }).busy).toBe(true); p.x = 40; h.go(0.05); expect(p.hands).toBeNull(); expect(last(h).sides[0]).toBeNull(); });
-  it('lowers the bet by itself to what is left, so nobody has to work it out', async () => { h.bank.may = 60; h.bank.bandit = new Bandit(() => [1, 1, 1]); stand(h); await soon(h); h.act('left'); expect(arm.made.plates[1]!.says).toBe('Bet 50'); h.act('interact'); await soon(h); arm.made.stops(-1, 0); expect(arm.made.said).toEqual({ head: 'No win', lines: ['You can bet 10 more today'], tone: 'lose' }); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(1); expect(arm.made.said!.head).toBe('Pull the lever'); expect(arm.made.plates[1]!.says).toBe('Bet 10'); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(2); });
+  it('lowers the bet by itself to what is left, so nobody has to work it out', async () => { h.bank.may = 60; h.bank.bandit = new Bandit(() => [1, 2, 3]); stand(h); await soon(h); h.act('left'); expect(arm.made.plates[1]!.says).toBe('Bet 50'); h.act('interact'); await soon(h); arm.made.stops(-1, 0); expect(arm.made.said).toEqual({ head: 'No win', lines: ['You can bet 10 more today'], tone: 'lose' }); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(1); expect(arm.made.said!.head).toBe('Pull the lever'); expect(arm.made.plates[1]!.says).toBe('Bet 10'); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(2); });
   it('is for one at a time, kept by the host, who listens only to those before it', () => {
     h = house(true, true); h.p.askedPull(1, 0, 0); expect(h.slots).toEqual([]); h.players[1].x = bench.x; h.players[1].z = bench.z; h.p.askedPull(1, 0, 0); expect(last(h).sides[0]!.who).toBe(1); h.slots.length = 0; h.p.arrived(2); expect(h.slots.map(([, to]) => to)).toEqual([2]);
   });
