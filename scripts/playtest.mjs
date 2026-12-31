@@ -135,7 +135,7 @@ if (doors && await arrive()) {
   }
   if (part !== 'downstairs') {
     await stand(4, -0.2, 0);
-    await longStep('W takes them up the first stairs', () => key('KeyW', true), "g.level === 'stairs' && g.player.z > 3.3", 30);
+    await longStep('W takes them up the first stairs', () => key('KeyW', true), "g.level === 'stairs' && g.player.z > 3.55", 30);
     await longStep('and, turning on the landing, up to the cinema', () => ask('(g.view.yaw = Math.PI / 2, true)'), "g.level === 'cinema'", 30);
     await key('KeyW', false);
     await ask("(g.player.hold = { what: 'glass', which: 0, left: 0.8, sip: null, toast: null }, true)"); await stand(0, -0.05, Math.PI);
