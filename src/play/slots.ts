@@ -86,7 +86,7 @@ export class SlotMachine implements Game {
   asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && PULLS[what] !== 'spin' && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
 
   act(action: Action): boolean {
-    if (action === 'jump' || action === 'back') { this.leave(); this.h.me().interact(); return true; }
+    if (action === 'jump') { this.leave(); this.h.me().interact(); return true; }
     if (action === 'left' || action === 'right') { if (!this.view.busy) { this.bet = (this.bet + (action === 'left' ? STAKES.length - 1 : 1)) % STAKES.length; this.prize = null; this.view.lists(STAKES[this.bet]); this.say(); } return true; }
     if (action !== 'interact') return false;
     if (this.coins.trouble(this.who) === 'age') void this.coins.ask('grown', this.who); else this.pull();

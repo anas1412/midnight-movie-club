@@ -86,7 +86,7 @@ export class Counter {
 
   act(action: Action): boolean {
     if (!this.open) return false;
-    if (action === 'drop' || action === 'pause') { this.leave(); return true; }
+    if (action === 'jump' || action === 'pause') { this.leave(); return true; }
     if (this.busy) return true;
     if (action === 'interact') this.wear();
     else if (action === 'use') void this.pay();

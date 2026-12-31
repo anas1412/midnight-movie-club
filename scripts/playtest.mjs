@@ -98,6 +98,8 @@ if (doors && await arrive()) {
     await step('and lands', nothing, '!g.player.aloft');
     await stand(2.55, -3.1, Math.PI);
     await step('E at the bar opens its list', () => press('KeyE'), 'g.pastimes.still');
+    await step('Space leaves it, without a jump', () => press('Space'), '!g.pastimes.busy && !g.player.aloft');
+    await step('E opens it again', () => press('KeyE'), 'g.pastimes.still');
     await longStep('E again mixes a drink', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
     await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
     await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
@@ -132,14 +134,14 @@ if (doors && await arrive()) {
     await step('and E takes the same drink back', () => press('KeyE'), "g.player.hold?.what === 'glass' && g.player.hold.left === 0.8");
     await ask('(g.player.hold = null, true)');
     await step('E sits down in the chair before them', async () => { await ask('(() => { const s = g.player.seats[0], yaw = s.yaw; g.player.standAt(s.x + Math.sin(yaw) * 0.95, s.z + Math.cos(yaw) * 0.95, yaw + Math.PI); g.view.yaw = yaw; return true; })()'); await press('KeyE'); }, 'g.player.seat === g.player.seats[0] && !g.player.underWay');
-    await step('E gets up', () => press('KeyE'), 'g.player.seat === null && !g.player.underWay');
+    await step('Space gets up', () => press('Space'), 'g.player.seat === null && !g.player.underWay');
     await step('E at the gramophone turns its channels', async () => { await ask('(g.toGramophone(), true)'); await press('KeyE'); }, 'g.tuning');
     await step('it is let go of when something comes on the big screen', () => ask('(g.share.watch(new MediaStream()), true)'), 'g.share.active && !g.tuning');
     await step('and cannot be turned while that is on', () => press('KeyE'), 'g.share.active && !g.tuning');
     await step('it can be turned again once the big screen is free', async () => { await ask('(g.share.stop(), g.toGramophone(), true)'); await press('KeyE'); }, '!g.share.active && g.tuning');
     await step('N there turns it off', () => press('KeyN'), 'g.tuning && !g.music');
     await step('turning the channel turns it on again', () => press('ArrowRight'), 'g.tuning && g.music');
-    await step('E lets go of it', () => press('KeyE'), '!g.tuning');
+    await step('Space lets go of it', () => press('Space'), '!g.tuning');
     await step('T opens sharing', () => press('KeyT'), 'g.shareBox.open');
     await step('Escape shuts it again', () => press('Escape'), "!g.shareBox.open && g.state.current === 'room'");
     await step('Escape opens the menu', () => press('Escape'), "g.state.current === 'paused'");

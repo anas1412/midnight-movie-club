@@ -27,7 +27,7 @@ describe('the counter under the stairs', () => {
   it('lets anybody try a thing on, change it for the next one, and leaves with it on nobody', async () => {
     signedIn = false; counter.enter(); await press('interact'); expect(wearing).toBe(first);
     counter.pick(second); expect(wearing).toBe(second); await press('interact'); expect(wearing).toBeNull();
-    await press('interact'); expect(counter.act('drop')).toBe(true); expect([wearing, counter.open, kept]).toEqual([null, false, []]);
+    await press('interact'); expect(counter.act('drop')).toBe(true); expect(counter.open).toBe(true); expect(counter.act('jump')).toBe(true); expect([wearing, counter.open, kept]).toEqual([null, false, []]);
   });
   it('puts on what is pressed in the ledger, and takes it off when it is pressed again', () => {
     counter.enter(); counter.press(second); expect([wearing, counter.line]).toEqual([second, ABOUT[second]]); counter.press(third); expect(wearing).toBe(third); counter.press(third); expect([wearing, counter.on]).toEqual([null, false]);
@@ -47,7 +47,7 @@ describe('the counter under the stairs', () => {
   });
   it('still gives them what they paid for when they walk away while she counts', async () => {
     let done = (): void => {}; wait = new Promise((r) => { done = r; });
-    counter.enter(); await press('use', 'drop'); expect(counter.open).toBe(false); done(); await press(); expect(kept).toEqual([first]); expect(counter.on).toBe(false);
+    counter.enter(); await press('use', 'jump'); expect(counter.open).toBe(false); done(); await press(); expect(kept).toEqual([first]); expect(counter.on).toBe(false);
   });
   it('says why it does not sell: no name, too few coins, or no answer', async () => {
     counter.enter(); signedIn = false; await press('use'); expect([asked.length, counter.line]).toEqual([0, LINES.stranger]);

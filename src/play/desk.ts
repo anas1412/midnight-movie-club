@@ -66,7 +66,7 @@ export class Desk implements Game {
   }
 
   act(action: Action): boolean {
-    if (action === 'back' || action === 'jump') { this.leave(); return true; }
+    if (action === 'jump') { this.leave(); return true; }
     if (action !== 'interact') return false;
     if (this.young) { this.h.sounds.noise('bell', { x: CASHIER.x + 0.6, y: DESK.top, z: CASHIER.z }, 0.3); void this.ask('grown'); }
     return true;

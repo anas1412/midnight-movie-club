@@ -7,6 +7,9 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Changed
+- The same keys everywhere. Space leaves whatever you are at: the bars, the coffee, the cart, the bookshelf, an open book, the table before the screen, the gramophone, the mirror, the coin shop, and every chair and sofa. E no longer gets you up, and S and X no longer leave anything. At the mirror Space goes with the new clothes on and X puts the old ones back. Only the piano keeps Space for its pedal, and a film you are watching keeps it for pause.
+- At blackjack C doubles your bet, where it was X. X now only ever puts something back or calls it off.
+- V at the darts says that it hides the help, in the same words as at the other games.
 - Space puts the telephone down and steps away from the guest book and the room board, and each of them says so. It used to press the line that was lit, which could open a room by accident.
 - You can jump on the stairs too, standing, walking or running, up or down, and everyone in the room sees it. Feet now stand on the steps, also when you walk or stand still, where they used to sink into them.
 - A book goes back by itself as soon as your hands are wanted: at every game, the piano, the bar, the mirror, the shop and the gramophone, and when you dance, wave or jump. You keep it while you read, walk or sit, and you can still give it to somebody. A drink stays in your hand at the games, and at darts the spare darts no longer float beside it.

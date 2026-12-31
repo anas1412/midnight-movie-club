@@ -112,7 +112,7 @@ describe('the slate', () => {
   const says = (k: Marker, who = 4, hint = true): ReturnType<typeof tellDarts> => tellDarts(k.match, who, hint, (i) => ({ 4: 'Fox', 7: 'Owl' })[i] ?? 'Cat', (a) => ({ interact: 'E', use: 'R', view: 'V', jump: 'Space', forward: 'W', left: 'A', back: 'S', right: 'D' })[a as string]!);
   it('invites whoever passes while nobody plays, and shows them the game when somebody does', () => { expect(says(new Marker())).toMatchObject({ head: 'Darts', visit: 'Stand at the brass line', sides: [] }); expect(says(alone(), 9).keys).toHaveLength(1); expect(says(two(), 9).keys).toEqual([]); expect(says(two(), 9).sides.map((s) => s.name)).toEqual(['Fox', 'Owl']); });
   it('says what to aim for and how to finish, unless they would rather not know', () => {
-    expect(says(alone()).advice).toBe('Hit the blue spot'); expect(says(alone(501, 40)).advice).toBe('Hit the blue and you win!'); expect(says(two(), 7).advice).toBe(''); expect(says(alone(), 4, false).advice).toBe(''); expect(says(alone(), 4, false).keys.map((k) => k.says)).toContain('Show the blue spot');
+    expect(says(alone()).advice).toBe('Hit the blue spot'); expect(says(alone(501, 40)).advice).toBe('Hit the blue and you win!'); expect(says(two(), 7).advice).toBe(''); expect(says(alone(), 4, false).advice).toBe(''); expect(says(alone(), 4, false).keys.map((k) => k.says)).toContain('Show the help');
     const k = alone(501, 100); throws(k, 4, 'T20'); expect(says(k).visit).toBe('60'); expect(says(k).advice).toBe('Hit the blue and you win!'); expect(says(k).sides[0]).toMatchObject({ name: 'You', left: '40', on: true });
   });
   it('explains a bust, and says who won', () => {

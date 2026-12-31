@@ -457,7 +457,7 @@ const outfitter = new Outfitter({
   done: () => confirmDressing(),
   back: () => cancelDressing(),
   rustle: () => sounds.noise('page', player.character.group.position, 0.5),
-  key: (what) => labelFor(input.bindings.primary(what === 'done' ? 'use' : 'drop'), hud.currentLayout),
+  key: (what) => labelFor(input.bindings.primary(what === 'done' ? 'jump' : 'drop'), hud.currentLayout),
   guest: (i) => {
     if (!dressing || dressing.asked || (i !== dressing.from && taken.has(i))) return;
     dressing.row = 0;
@@ -502,7 +502,7 @@ const stock = new ShopStock(mats, quality), ledger = new Ledger({
   pays: () => counter.act('use'),
   leaves: () => counter.leave(),
   rustle: () => sounds.noise('page', player.character.group.position, 0.5),
-  key: (what) => labelFor(input.bindings.primary(what === 'try' ? 'interact' : what === 'pay' ? 'use' : 'drop'), hud.currentLayout),
+  key: (what) => labelFor(input.bindings.primary(what === 'try' ? 'interact' : what === 'pay' ? 'use' : 'jump'), hud.currentLayout),
 });
 scene.add(stock.group, ledger.group);
 let shopSpin = 0;
@@ -1213,7 +1213,7 @@ const atGramophone = (): boolean => {
   const seat = player.seatInReach();
   return !seat || looksAt(player, view.yaw, gramophoneAt, seat);
 };
-const showTuning = (): void => hud.setChooser({ label: music ? `Channel ${channel + 1} of ${CHANNELS.length}` : 'Off', name: CHANNELS[channel].name, confirm: 'Done', wide: true, more: [{ action: 'music', text: music ? 'Turn it off' : 'Turn it on' }] });
+const showTuning = (): void => hud.setChooser({ label: music ? `Channel ${channel + 1} of ${CHANNELS.length}` : 'Off', name: CHANNELS[channel].name, confirm: '', leave: 'Step away', wide: true, more: [{ action: 'music', text: music ? 'Turn it off' : 'Turn it on' }] });
 const playMusic = (on: boolean): void => {
   music = on;
   if (tuning) showTuning();
@@ -1481,7 +1481,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 const isEmote = (action: Action): action is Emote => (EMOTES as readonly string[]).includes(action);
 const act = (action: Action): void => {
-  if (action === 'pause' && (wheel.isOpen || dances.isOpen)) { wheel.close(); dances.close(); return; }
+  if ((action === 'pause' || action === 'jump') && (wheel.isOpen || dances.isOpen)) { wheel.close(); dances.close(); return; }
   if (using) return;
   if (action === 'fullscreen') { void toggleFullscreen(); return; }
   if (shareBox.open && (action === 'pause' || action === 'share')) { shareBox.close(); return; }
@@ -1521,18 +1521,18 @@ const act = (action: Action): void => {
     if (action === 'left') turnChannel(-1);
     else if (action === 'right') turnChannel(1);
     else if (action === 'music') playMusic(!music);
-    else if (action === 'interact' || action === 'back') stopTuning();
+    else if (action === 'jump') stopTuning();
     return;
   }
   if (dressing) {
     if (action === 'left' || action === 'right' || action === 'forward' || action === 'back') outfitter.move(action);
     else if (action === 'interact' || action === 'chat') outfitter.press();
-    else if (action === 'use') confirmDressing();
+    else if (action === 'jump') confirmDressing();
     else if (action === 'drop') cancelDressing();
     return;
   }
   if (action === 'interact') {
-    if (leanIn || player.aloft) return;
+    if (leanIn || player.aloft || player.seat) return;
     const prop = atProp();
     if (prop) startUsing(prop);
     else if (atMirror()) startDressing();
@@ -1541,7 +1541,7 @@ const act = (action: Action): void => {
     else if (atGramophone()) startTuning();
     else player.interact();
   }
-  else if (action === 'jump') { if (!leanIn && !walk) player.jump(); }
+  else if (action === 'jump') { if (leanIn) act('view'); else if (player.seat) player.interact(); else if (!walk) player.jump(); }
   else if (action === 'emotes') { if (!walk) { dances.close(); wheel.open(); } }
   else if (isEmote(action)) {
     if (action !== 'dance') { if (!walk) player.emote(action); }
