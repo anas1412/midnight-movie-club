@@ -197,7 +197,7 @@ export class Chessboard implements Game {
     from.copy(this.view.world(0, s * z, y)); at.copy(this.view.world(0, s * far));
   }
 
-  sit(): void { this.there = true; this.view.sits(this.side); this.view.stand(this.lowered = this.low ? 1 : 0); this.cursor = this.picked = -1; this.view.write(this.line, this.names); this.said = ''; this.show(); }
+  sit(): void { this.there = true; this.view.sits(this.side); this.lowered = this.low ? 1 : 0; this.cursor = this.picked = -1; this.view.write(this.line, this.names); this.said = ''; this.show(); }
   leave(): void { this.coins.leave(); this.trying = null; this.gone = ''; this.there = false; this.picked = this.cursor = -1; this.into = null; this.sure = 0; this.thinking = ''; this.view.mark(NOTHING); this.view.say(null, []); }
   takeOver(): void { this.arbiter.load(this.base); }
   arrived(i: number): void { if (this.base.game || this.base.sides.some((s) => s)) this.h.session.showChess(this.base, i); }
@@ -292,7 +292,7 @@ export class Chessboard implements Game {
     if (m.on) { const i = turnOf(m); this.left[i] = Math.max(0, this.left[i] - dt); }
     this.view.time({ left: this.left, turn: m.on ? turnOf(m) : -1, on: m.on, fell: m.ends && (m.ends.how === 'time' || m.ends.how === 'unwinnable') ? turnOf(m) : -1 });
     if (this.there) {
-      if (this.lowered !== +this.low) this.view.stand(smoothstep(0, 1, this.lowered = clamp(this.lowered + (this.low ? dt : -dt) / LOWERS, 0, 1)));
+      if (this.lowered !== +this.low) this.lowered = clamp(this.lowered + (this.low ? dt : -dt) / LOWERS, 0, 1);
       const way = (Object.keys(WAYS) as (keyof typeof WAYS)[]).find((a) => this.h.held(a));
       if (!way || this.into || !this.open) this.holding = 0; else if (this.holding > 0 && (this.holding -= dt) <= 0) { this.step(way); this.holding = AGAIN; }
       if (this.sure > 0) this.sure -= dt;

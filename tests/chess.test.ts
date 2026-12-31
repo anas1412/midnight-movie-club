@@ -133,14 +133,14 @@ describe('the card beside the board', () => {
   });
 });
 
-const seen = vi.hoisted(() => ({ made: null as unknown as { shown: { cursor: number; picked: number; can: number[]; free: number[]; advice: number; into: { kind: string } | null }; said: { head: string } | null; fell: number; folded: boolean; square: number; plate: number; low: number; plates: ({ says: string; keys: string[]; lit: boolean } | null)[] } }));
+const seen = vi.hoisted(() => ({ made: null as unknown as { shown: { cursor: number; picked: number; can: number[]; free: number[]; advice: number; into: { kind: string } | null }; said: { head: string } | null; fell: number; folded: boolean; square: number; plate: number; plates: ({ says: string; keys: string[]; lit: boolean } | null)[] } }));
 vi.mock('../src/play/chessview', async () => {
   const { Group, Vector3: V } = await import('three');
   return { NOTHING: { cursor: -1, picked: -1, can: [], free: [], advice: -1, into: null }, ChessView: class {
-    group = new Group(); onPiece = null; shown = {} as never; said = null; fell = -1; folded = false; moving = false; square = -1; plate = -1; low = 0;
+    group = new Group(); onPiece = null; shown = {} as never; said = null; fell = -1; folded = false; moving = false; square = -1; plate = -1;
     constructor() { seen.made = this; }
     world(x: number, z: number, y = 0): unknown { return new V(x, y, z); } at(): unknown { return new V(); } lever(): unknown { return new V(); }
-    show(): void { this.fell = -1; } topple(i: number): void { this.fell = i; } mark(s: never): void { this.shown = s; } time(): void {} sits(): void {} stand(low: number): void { this.low = low; } bet(): void {} pot(): unknown { return new V(); } say(s: never, p: never): void { this.said = s; this.plates = p; } plates = []; write(): void {} update(): void {} tabbed(): boolean { return false; } fold(): void { this.folded = !this.folded; }
+    show(): void { this.fell = -1; } topple(i: number): void { this.fell = i; } mark(s: never): void { this.shown = s; } time(): void {} sits(): void {} bet(): void {} pot(): unknown { return new V(); } say(s: never, p: never): void { this.said = s; this.plates = p; } plates = []; write(): void {} update(): void {} tabbed(): boolean { return false; } fold(): void { this.folded = !this.folded; }
     under(): unknown { return { square: this.square, plate: this.plate }; }
   } };
 });
@@ -187,8 +187,8 @@ describe('at the board', () => {
   });
   it('is seen from above first, and one key or plate brings the view down and back up without touching the game', async () => {
     const r = room(), from = new Vector3(), at = new Vector3(), high = (): number => { r.board.shot(from, at); return from.y; }; await r.both(); await r.act('interact'); await r.asks(1, 'ready'); await r.asks(0, 'move', mv('e2e4')); await r.asks(1, 'move', mv('e7e5'));
-    expect(high()).toBeCloseTo(0.54); expect(seen.made.plates[4]).toEqual({ keys: ['C'], says: 'Change view', lit: true }); await r.click('d2'); await r.act('drop', 'subtitles'); expect(high()).toBeCloseTo(0.54); r.go(0.2); expect(high()).toBeLessThan(0.5); expect(high()).toBeGreaterThan(0.33); r.go(1); expect(high()).toBeCloseTo(0.32); expect(seen.made.low).toBe(1); expect(seen.made.shown.picked).toBe(squareOf('d2')); expect(seen.made.said!.head).toBe('Give up?');
-    r.board.leave(); r.board.sit(); expect(high()).toBeCloseTo(0.32); seen.made.plate = 4; r.board.point(new Ray(), true, false); r.go(1); expect(high()).toBeCloseTo(0.54); expect(seen.made.low).toBe(0);
+    expect(high()).toBeCloseTo(0.54); expect(seen.made.plates[4]).toEqual({ keys: ['C'], says: 'Change view', lit: true }); await r.click('d2'); await r.act('drop', 'subtitles'); expect(high()).toBeCloseTo(0.54); r.go(0.2); expect(high()).toBeLessThan(0.5); expect(high()).toBeGreaterThan(0.33); r.go(1); expect(high()).toBeCloseTo(0.32); expect(seen.made.shown.picked).toBe(squareOf('d2')); expect(seen.made.said!.head).toBe('Give up?');
+    r.board.leave(); r.board.sit(); expect(high()).toBeCloseTo(0.32); seen.made.plate = 4; r.board.point(new Ray(), true, false); r.go(1); expect(high()).toBeCloseTo(0.54);
   });
   it('listens only to those who sit at it, and never lets two play without the server', async () => { const r = room(); r.sit(); r.board.asked(1, ASKS.indexOf('move'), mv('e2e4')); expect(r.shows.at(-1)!.moves).toEqual([]); r.owl.seat = chairs[1]; r.go(0.1); for (const i of [0, 1]) r.board.asked(i, ASKS.indexOf('ready')); expect(r.shows.at(-1)).toMatchObject({ on: false, sides: [{ ready: false }, { ready: false }] }); });
 });
@@ -203,12 +203,14 @@ describe('the two chairs', () => {
 describe('the two views of the board', () => {
   const screens = [16 / 9, 16 / 10, 4 / 3, 21 / 9], brows = [0.117, 0.146, 0.214];
   it('keep every key, the whole help card and the far king on the screen, for every guest and shape of window', () => {
-    for (const low of [0, 0.5, 1]) for (const brow of brows) for (const wide of screens) { const look = lookFrom(low, brow), zoom = zoomFor(look, wide); for (const p of mustShow(look)) { const { x, y } = onScreen(look, p, wide, zoom); expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(0.98); } }
+    for (const low of [0, 0.5, 1]) for (const brow of brows) for (const wide of screens) { const look = lookFrom(low, brow), zoom = zoomFor(look, wide); for (const p of mustShow()) { const { x, y } = onScreen(look, p, wide, zoom); expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(0.98); } }
   });
   it('place things on the screen where the camera does', () => {
-    for (const low of [0, 1]) { const look = lookFrom(low), c = new PerspectiveCamera(52, 1.6, 0.05, 50); c.zoom = 1.04; c.updateProjectionMatrix(); c.position.set(0, look.y, look.z); c.lookAt(0, 0, look.at); c.updateMatrixWorld(); for (const p of mustShow(look)) { const v = new Vector3(...p).project(c), at = onScreen(look, p, 1.6, 1.04); expect(at.x).toBeCloseTo(v.x); expect(at.y).toBeCloseTo(v.y); } }
+    for (const low of [0, 1]) { const look = lookFrom(low), c = new PerspectiveCamera(52, 1.6, 0.05, 50); c.zoom = 1.04; c.updateProjectionMatrix(); c.position.set(0, look.y, look.z); c.lookAt(0, 0, look.at); c.updateMatrixWorld(); for (const p of mustShow()) { const v = new Vector3(...p).project(c), at = onScreen(look, p, 1.6, 1.04); expect(at.x).toBeCloseTo(v.x); expect(at.y).toBeCloseTo(v.y); } }
   });
-  it('leave the card and the keys clear of the board and of each other', () => {
-    const rim = CHESS.square * 4 + 0.034; expect(ROW - DEEP / 2).toBeGreaterThan(rim); for (const low of [0, 1]) { const { card } = lookFrom(low); expect(card.x - (CARD.w / 2) * Math.cos(CARD.yaw)).toBeGreaterThan(rim); expect(card.z + (CARD.w / 2) * Math.sin(CARD.yaw)).toBeLessThan(ROW - DEEP / 2); }
+  it('leave the board, the keys, the help card, the score sheet and the booklet each a place of their own on the table, with the card behind the rest', () => {
+    const rim = CHESS.square * 4 + 0.034, half = CARD.w / 2 + 0.004, sheet = { x: -CHESS.pad, w: 0.109, d: 0.15 }, book = { x: -CHESS.book, w: 0.165, d: 0.12 };
+    expect(ROW - DEEP / 2).toBeGreaterThan(rim); expect(CARD.x - half).toBeGreaterThan(rim); expect(CARD.x + half).toBeLessThan(CHESS.w / 2); expect(CARD.z - CARD.h * Math.sin(CARD.lean)).toBeGreaterThan(-CHESS.d / 2 + 0.1);
+    for (const lies of [sheet, book]) expect(CARD.z + 0.006).toBeLessThan(-lies.d / 2 - 0.01); expect(sheet.x + sheet.w / 2).toBeLessThan(book.x - book.w / 2); expect(sheet.x - 0.066).toBeGreaterThan(rim); expect(book.x + book.w / 2).toBeLessThan(CHESS.w / 2);
   });
 });

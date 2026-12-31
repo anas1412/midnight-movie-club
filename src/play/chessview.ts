@@ -7,7 +7,7 @@ import { CHESS } from '../world/props/chess-table';
 import { BASE, CARVED, TALL } from '../world/props/chessmen';
 import { drawn, INK, Placard, Plate, SERIF, type Engraving, type Saying } from '../world/props/signs';
 import { kingOf, inCheck, KINDS, men, now, rankOf, fileOf, start, unpack, written, type Kind, type Line, type Man } from './chess';
-import { CARD, DEEP, GAP, lookFrom, PLATES, ROW, wideRow } from './chesslook';
+import { CARD, DEEP, GAP, PLATES, ROW, wideRow } from './chesslook';
 import { LONG, LETS_GO } from '../characters/hands';
 
 const S = CHESS.square, HALF = S * 4, LIFTS = LONG.place * 0.28, LANDS = LONG.place * LETS_GO, DROPPED = LANDS + 0.05, CLEARED = 0.5, ARC = 0.075, SAME = 10;
@@ -159,8 +159,7 @@ export class ChessView {
   mark(shown: Shown): void { this.shown = shown; }
   time(h: Hour): void { this.hour = h; }
 
-  sits(chair: number): void { this.reader = chair === 0 ? PI : 0; this.kit.rotation.y = chair === 0 ? PI : 0; this.pad.mesh.rotation.y = chair === 0 ? PI : 0; this.stand(0); }
-  stand(low: number): void { const side = this.reader ? 1 : -1, { card } = lookFrom(low), { position, rotation } = this.placard.group; position.set(side * card.x, 0, card.z); rotation.y = -side * CARD.yaw; }
+  sits(chair: number): void { this.reader = chair === 0 ? PI : 0; this.kit.rotation.y = chair === 0 ? PI : 0; this.pad.mesh.rotation.y = chair === 0 ? PI : 0; this.placard.group.position.set((chair ? -1 : 1) * CARD.x, 0, CARD.z); }
   say(saying: Saying | null, plates: readonly (Engraving | null)[]): void {
     this.kit.visible = saying !== null;
     if (!saying) return;
