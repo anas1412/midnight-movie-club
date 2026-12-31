@@ -32,6 +32,7 @@ export interface Game {
   shot(from: Vector3, at: Vector3): void;
   sit(): void;
   leave(): void;
+  rest?(): void;
   takeOver(): void;
   arrived(i: number): void;
   asked?(by: number, move: number, x?: number, y?: number): void;

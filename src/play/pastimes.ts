@@ -95,6 +95,7 @@ export interface House {
   nameOf(i: number): string;
   elsewhere(): boolean;
   tended(): boolean;
+  paused(): boolean;
 }
 
 export class Pastimes {
@@ -399,6 +400,7 @@ export class Pastimes {
     if (h?.what === 'book') this.h.hud.setChooser({ name: `${page} of ${of}`, confirm: '', leave: 'Close the book', more: [{ action: 'drop', text: 'Put it back' }] });
   }
 
+  pause(): void { if (this.mode === 'cards') this.game?.rest?.(); else this.close(); }
   close(): void {
     if (this.mode === 'piano') { this.endTune(); this.quiet(); this.openBook(false); this.h.input.alone = false; this.keys.show(false); this.h.canvas.style.cursor = ''; this.h.hud.setPlaying(false); }
     else if (this.mode === 'cards') { for (const g of this.games) g.leave(); this.h.canvas.style.cursor = ''; this.h.hud.setGaming(false); }
@@ -729,7 +731,7 @@ export class Pastimes {
     if (p.seat === this.stool && this.h.downstairs()) {
       if (this.mode !== 'piano') { this.close(); this.mode = 'piano'; p.hold = { what: 'piano', at: [0.22, -0.22], down: [0, 0] }; this.h.input.alone = true; this.keys.label(hud.currentLayout); this.keys.show(true); hud.setPlaying(true); this.h.input.unlock(); }
     } else if (this.mode === 'piano' || (h?.what === 'piano')) { this.close(); p.hold = null; }
-    if (this.game && this.h.downstairs()) { if (this.mode !== 'cards' || this.on !== this.game) { this.close(); this.mode = 'cards'; this.on = this.game; hud.setGaming(true); this.game.sit(); if (this.game.mouse) this.h.input.unlock(); } } else if (this.mode === 'cards') this.close();
+    if (this.game && (this.h.downstairs() || (this.mode === 'cards' && this.h.paused()))) { if (this.mode !== 'cards' || this.on !== this.game) { this.close(); this.mode = 'cards'; this.on = this.game; hud.setGaming(true); this.game.sit(); if (this.game.mouse) this.h.input.unlock(); } } else if (this.mode === 'cards') this.close();
     if (p.hold?.what === 'book' && this.handsWanted) p.hold = null;
 
     this.tuneOn(dt);

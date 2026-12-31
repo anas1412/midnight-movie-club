@@ -142,6 +142,7 @@ export class Darts implements Game {
     return action in WAYS;
   }
   press(down: boolean): void { this.pressed = down; if (down) this.begin(); }
+  rest(): void { this.held = -1; this.pressed = this.early = false; }
   look(dx: number, dy: number): void {
     const k = MOUSE / (this.zoom / CALM.far);
     this.move(dx * k, -dy * k);

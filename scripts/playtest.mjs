@@ -133,6 +133,9 @@ if (doors && await arrive()) {
     await step('Space leaves the line', () => press('Space'), '!g.pastimes.busy');
     await step('E sits down at the chess table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 2.24, b.z + 5.53) < Math.hypot(a.x + 2.24, a.z + 5.53) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.chess.playing && !g.player.underWay && g.pastimes.chess.match.sides.some((s) => s)');
     await step('the keys move a pawn, and the house answers', async () => { for (const k of ['KeyW', 'KeyE', 'KeyW', 'KeyW', 'KeyE']) await press(k); }, 'g.pastimes.chess.match.moves.length === 2 && !g.pastimes.chess.view.moving', 30);
+    await step('Escape opens the menu over the game of chess, with the row of keys below it', () => press('Escape'), "g.state.current === 'paused' && g.pastimes.chess.playing && g.pastimes.chess.there && getComputedStyle(document.querySelector('.bar')).visibility === 'visible'");
+    await step('and Escape goes back to the same game', () => press('Escape'), "g.state.current === 'room' && g.pastimes.chess.there && g.pastimes.chess.match.moves.length === 2 && !document.pointerLockElement");
+    await step('which goes on', async () => { for (const k of ['KeyS', 'KeyS', 'KeyA', 'KeyE', 'KeyW', 'KeyW', 'KeyE']) await press(k); }, 'g.pastimes.chess.match.moves.length === 4 && !g.pastimes.chess.view.moving', 30);
     await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
     await stand(0, 3.4, 0);
     await longStep('E at the front door walks them out to the street', () => press('KeyE'), "g.state.current === 'title' && !g.walk && g.player.z > 4.5", 30);

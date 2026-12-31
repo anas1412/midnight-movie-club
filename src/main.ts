@@ -1471,9 +1471,9 @@ const pastimes: Pastimes = new Pastimes({
   bank: { get signedIn() { return purse.signedIn; }, get room() { return session.online && session.me >= 0 ? session.code : ''; }, plays(play) { return purse.plays({ ...play, room: this.room! }); }, counts: (coins) => purse.counts(coins), lays: (coins) => purse.lays(coins) },
   me: () => player, seats: hall.seats, near,
   downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, games: hall.games, nameOf,
-  tended: () => staff.tends, elsewhere: () => dressing !== null || counter.open || tuning || using !== null || leanIn || shareBox.open,
+  tended: () => staff.tends, paused: () => state.current === 'paused', elsewhere: () => dressing !== null || counter.open || tuning || using !== null || leanIn || shareBox.open,
 });
-state.on(() => { if (state.current !== 'room') pastimes.close(); });
+state.on(() => { if (state.current === 'paused') pastimes.pause(); else if (state.current !== 'room') pastimes.close(); });
 const right = new Vector3();
 const listen = (time: number): void => {
   right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -1497,6 +1497,7 @@ input.enabled = false;
 
 const carryOn = (): void => {
   state.go('room');
+  if (pastimes.mouse) return;
   input.lock();
   window.setTimeout(() => { if (state.current === 'room' && !input.locked && !using) hud.say('Click to look around'); }, 400);
 };
