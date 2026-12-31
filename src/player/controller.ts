@@ -68,6 +68,19 @@ export class Player {
     this.x = spawn.x; this.z = spawn.z; this.yaw = spawn.yaw;
   }
 
+  private placed = false;
+
+  hear(remote: NonNullable<Player['remote']>): void {
+    if (!this.placed) { this.x = remote.x; this.z = remote.z; this.yaw = remote.yaw; this.floor = remote.y; }
+    this.placed = true;
+    this.remote = remote;
+  }
+
+  standInFor(other: Player): void {
+    this.standAt(other.x, other.z, other.yaw);
+    this.placed = other.placed;
+  }
+
   setPresent(present: boolean): void {
     if (this.present === present) return;
     this.present = present;
@@ -76,7 +89,7 @@ export class Player {
     this.character.leaveCard();
     this.setSeat(null);
     this.hold = null;
-    this.remote = null; this.leap = null; this.heard = undefined; this.doing = null; this.seen = undefined;
+    this.remote = null; this.placed = false; this.leap = null; this.heard = undefined; this.doing = null; this.seen = undefined;
     this.speed = 0; this.rising = 0;
     this.x = this.spawn.x; this.z = this.spawn.z; this.yaw = this.spawn.yaw;
   }
@@ -395,7 +408,7 @@ export class Player {
     }
     this.character.place(this.x, this.z, this.yaw, this.floor + this.off);
     this.character.update(dt, m);
-    this.character.group.visible = true;
+    this.character.group.visible = this.active || this.placed;
     if (!this.active) return;
     this.character.anchor(eye);
     if (this.view.firstPerson) { eye.x += Math.sin(this.yaw) * this.character.brow; eye.z += Math.cos(this.yaw) * this.character.brow; }

@@ -1204,7 +1204,7 @@ const session = new Session(players.length, {
       return;
     }
     if (to === from) return;
-    players[to].standAt(players[from].x, players[from].z, players[from].yaw);
+    players[to].standInFor(players[from]);
     voice.move(from, to);
     voice.set(to, voiceOf(to));
     if (dressing && players[to] === player) { taken.add(to); nextGuest(1); }
@@ -1222,7 +1222,7 @@ const session = new Session(players.length, {
     p.hold = hearHold(s.h, p.hold);
     pastimes.hearGiving(s.i, s.o, s.k);
     void redress(s.i, lookOf(s.w, s.a));
-    p.remote = { x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et!, dance: s.d === undefined ? undefined : DANCES[s.d] } : undefined };
+    p.hear({ x: s.x, z: s.z, yaw: s.yaw, gazeYaw: s.gy, gazePitch: s.gp, y: s.y, jump: s.j, emote: s.e !== undefined && EMOTES[s.e] ? { what: EMOTES[s.e], t: s.et!, dance: s.d === undefined ? undefined : DANCES[s.d] } : undefined });
     p.setSeat(s.seat >= 0 ? allSeats[s.seat] ?? null : null);
   },
   screen: (stream) => { if (stream) { cinema.giveWay(); share.watch(stream); } else if (!share.own) share.stop(); },

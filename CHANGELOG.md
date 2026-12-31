@@ -46,6 +46,7 @@ Everyone in a room has to refresh the page after this update.
 - At the wheel, R right after E turns it even when the server is slow to answer.
 
 ### Fixed
+- Coming in by an invitation no longer shows everybody who is already there crowding the front door and rushing to their places. They are where they really are from the first moment you see them.
 - The picture no longer stands still for seconds as the loading screen fades. The screen now waits until the graphics card has really drawn the street, and the house behind the door is prepared a few surfaces at a time.
 - V at the slot machine and the cashier no longer turns to a blank wall and holds you there. V only watches the big screen upstairs, where it is.
 - A room code typed at the telephone takes the letters printed on your keys, on an AZERTY keyboard too.
