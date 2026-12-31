@@ -29,6 +29,7 @@ export interface Motion {
   tailLift?: number;
   touch?: Touch | null;
   jump?: number | null;
+  tread?: { floor: number; at: (x: number, z: number) => number } | null;
   emote?: Doing | null;
   hold?: Hold | null;
   hands?: Hands | null;
@@ -44,6 +45,7 @@ const RECLINE = -0.14;
 const SETTLED = 0.2;
 const DIP = 0.045;
 const TIPTOE = 0.6;
+const SETTLE = 14, PLANT = 40, SWING = 24, AHEAD = 0.05, LOST = 0.5, NUDGE = 0.015;
 
 export class Animator {
   private time = 0;
@@ -82,6 +84,25 @@ export class Animator {
   }
 
   private foot: { y: number; z: number; r: number }[];
+
+  private footing: [number, number] = [NaN, NaN];
+  private nudge: [number, number] = [0, 0];
+  private step = 0;
+  get raised(): number { return this.step; }
+
+  private tread(dt: number, m: Motion, place: Place, soles: readonly { x: number; z: number; swings: boolean }[]): void {
+    const { floor, at } = m.tread!, { x, z } = place.position, s = Math.sin(place.rotation.y), c = Math.cos(place.rotation.y);
+    const under = (lx: number, lz: number): number => at(x + lx * c + lz * s, z - lx * s + lz * c);
+    const heel = Math.min(...this.foot.map((p) => p.z)), toe = Math.max(...this.foot.map((p) => p.z));
+    soles.forEach((p, i) => {
+      const y = Math.max(under(p.x, p.z), under(p.x, p.z + toe * 0.66), p.swings ? under(p.x, p.z + toe + AHEAD) : -Infinity), was = this.footing[i];
+      this.footing[i] = Math.abs(y - was) < LOST ? lerp(was, y, damp(p.swings ? SWING : PLANT, dt)) : y;
+      let by = 0;
+      if (!p.swings) for (const way of [-1, 1]) while (Math.abs(by) < toe * 0.5 && under(p.x, p.z + by + (way < 0 ? toe : heel)) > y + 0.01) by += way * NUDGE;
+      this.nudge[i] = lerp(this.nudge[i], by, damp(SETTLE, dt));
+    });
+    this.step = lerp(this.step, Math.min(...this.footing) - floor, damp(SETTLE, dt));
+  }
 
   private toeDrop(tip: number): number {
     let low = 0;
@@ -216,8 +237,16 @@ export class Animator {
     const legs = spec.legs, long = legs.thigh + legs.shin, sink = (j.bend * (0.22 - moving * 0.08) - j.wind * moving * 0.07) * long, tiptoe = j.toes ? this.toeDrop(j.toes * TIPTOE) : 0;
     const standY = rest.y - step * (walk * 0.025 - (walk * 0.02 + run * 0.02) * Math.cos(2 * ph)) + 0.003 * breath - sink + tiptoe;
     const sitY = (m.seat?.y ?? 0) + spec.seatRise + (rest.y - rig.rest('thighL').y);
-    const hips = rig.bone('hips');
-    hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit), 0);
+    const hips = rig.bone('hips'), down = TAU * duty, treads = m.tread && place && !m.seated ? m.tread : null;
+    const stepping = ([1, -1] as const).map((side) => {
+      const f = (ph + (side === 1 ? 0 : Math.PI) + TAU - Math.PI * (0.5 - duty)) % TAU, u = (f - down) / (TAU - down);
+      return f < down
+        ? { x: side * legs.hipWidth, z: stride * (1 - (2 * f) / down) * walk, lift: 0, pitch: 0, swings: false }
+        : { x: side * legs.hipWidth, z: -stride * Math.cos(Math.PI * u) * walk, lift: Math.sin(Math.PI * u) * step * (0.05 + 0.03 * m.speed), pitch: step * (0.45 + 0.35 * run) * Math.sin(TAU * u), swings: walk > 0.1 };
+    });
+    if (treads) this.tread(dt, m, place!, dance ? stepping.map(() => ({ x: 0, z: 0, swings: false })) : stepping);
+    else { this.step = lerp(this.step, 0, damp(SETTLE, dt)); this.footing[0] = this.footing[1] = NaN; this.nudge[0] = this.nudge[1] = 0; }
+    hips.position.set(walk * 0.014 * Math.sin(ph), lerp(standY, sitY, sit) + this.step * (1 - sit), 0);
     const fold = j.bend * 0.3 + j.air * (0.08 + moving * 0.1);
     rot(RECLINE * sit + walk * 0.07 + run * 0.13 + fold + (dance ? dance.pitch * k : 0), walk * 0.1 * Math.sin(ph) + (dance ? dance.yaw * k : 0), walk * 0.04 * Math.cos(ph) + (dance ? dance.roll * k : 0), qHips);
     if (dance) this.stand(dance, k, hips.position);
@@ -260,27 +289,29 @@ export class Animator {
     for (const side of [1, -1] as const) {
       const s = side === 1 ? 'L' : 'R';
       hip.copy(rig.rest(`thigh${s}`)).sub(rest).applyQuaternion(qHips).add(hips.position);
-      const down = TAU * duty, f = (ph + (side === 1 ? 0 : Math.PI) + TAU - Math.PI * (0.5 - duty)) % TAU;
-      let z: number, lift = 0, pitch = 0;
-      if (f < down) z = stride * (1 - (2 * f) / down);
-      else {
-        const u = (f - down) / (TAU - down);
-        z = -stride * Math.cos(Math.PI * u);
-        lift = Math.sin(Math.PI * u) * step * (0.05 + 0.03 * m.speed);
-        pitch = step * (0.45 + 0.35 * run) * Math.sin(TAU * u);
-      }
-      target.set(side * legs.hipWidth, legs.ankle + lift * walk + tiptoe, z * walk);
+      const i = side === 1 ? 0 : 1, { z, lift, pitch } = stepping[i];
+      target.set(side * legs.hipWidth, legs.ankle + lift * walk + tiptoe, z + this.nudge[i]);
       const front = side === this.lead;
       if (j.air) {
         v.set(side * legs.hipWidth, legs.ankle + long * lerp(front ? 0.27 : 0.21, front ? 0.24 : 0.26, moving), long * lerp(front ? -0.12 : -0.2, front ? 0.42 : -0.52, moving));
         target.lerp(v, j.air);
+      }
+      const point = j.toes * TIPTOE * (1 - j.air) + j.air * (0.35 + 0.4 * j.drift + (front ? -0.15 : 0.35) * moving);
+      const rel = treads ? lerp(this.footing[i] - treads.floor, this.step, j.air) : this.step;
+      target.y += rel;
+      if (treads && j.air) {
+        const yaw = place!.rotation.y, sn = Math.sin(yaw), cs = Math.cos(yaw), { x: px, y: py, z: pz } = place!.position;
+        for (const p of this.foot) {
+          const lz = target.z + p.z * Math.cos(point) + p.y * Math.sin(point), low = treads.at(px + target.x * cs + lz * sn, pz - target.x * sn + lz * cs) - py + p.r - p.y * Math.cos(point) + p.z * Math.sin(point);
+          target.y = Math.max(target.y, low);
+        }
       }
       v.set(side * (legs.hipWidth + 0.015), hip.y - 0.045, hip.z + (legs.thigh + legs.shin) * 0.93);
       target.lerp(v, sit);
       pole.set(0, sit, 1);
       const at = dance?.feet[side === 1 ? 0 : 1];
       if (at) {
-        target.lerp(this.placed(side, at), k);
+        target.lerp(this.placed(side, at).setY(v.y + rel), k);
         pole.x = Math.sin(at.turn * k);
       }
       solveLeg(hip, target, pole, legs.thigh, legs.shin, qUpper, qLower);
@@ -296,7 +327,6 @@ export class Animator {
           bone.scale.z = 1 - flat; bone.position.set(0, 0, (r + 0.018) * flat); bone.quaternion.identity();
         }
       }
-      const point = j.toes * TIPTOE * (1 - j.air) + j.air * (0.35 + 0.4 * j.drift + (front ? -0.15 : 0.35) * moving);
       if (at) qFoot.setFromEuler(e.set(lerp(pitch * walk + point, at.pitch, k), at.turn * k, 0, 'YXZ'));
       else rot(lerp(pitch * walk + point, -1.15, sit), 0, 0, qFoot);
       rig.bone(`foot${s}`).quaternion.copy(q1.copy(qLower).invert()).multiply(qFoot);

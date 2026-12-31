@@ -39,6 +39,7 @@ export class Character {
   private animator: Animator;
   private holder: Holder;
   private lift = 0;
+  private climbed = 0;
   private pending = 0;
   private coat: Coat;
   private detail: { mesh: SkinnedMesh; full: BufferGeometry; light: BufferGeometry }[] = [];
@@ -117,6 +118,7 @@ export class Character {
       this.pending += dt;
       if (this.pending >= 1 / 12) { this.animator.update(this.pending, motion, this.group); this.pending = 0; }
     }
+    this.climbed += (this.animator.raised - this.climbed) * damp(5, dt);
     this.holder.settle();
     this.creases.forEach((c, i) => {
       const bent = 2 * Math.acos(Math.min(1, Math.abs(this.rig.bone(c.bone).quaternion.w)));
@@ -171,6 +173,6 @@ export class Character {
   }
 
   anchor(out: Vector3): Vector3 {
-    return out.set(this.group.position.x, this.group.position.y + this.rig.rest('head').y + EYES + this.lift, this.group.position.z);
+    return out.set(this.group.position.x, this.group.position.y + this.rig.rest('head').y + EYES + this.lift + this.climbed, this.group.position.z);
   }
 }
