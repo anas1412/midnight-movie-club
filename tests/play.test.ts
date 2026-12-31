@@ -146,9 +146,9 @@ const toMiniBar = (): void => { h.up = true; h.me.floor = 3.4; h.me.x = COUNTERS
 const glass = (more = {}): Hold => ({ what: 'glass', which: 0, left: 1, sip: null, toast: null, ...more });
 
 describe('the bar', () => {
-  it('serves only those who stand at it', () => {
+  it('serves only those who are at it, and says so', () => {
     expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact')).toEqual([false]); expect(h.p.busy).toBe(false);
-    toBar(); expect(h.p.prompt(null)!.text).toBe('Order a drink'); h.me.seat = wing; expect(h.p.prompt(null)).toBeNull();
+    toBar(); expect(h.p.prompt(null)!.text).toBe('Order a drink'); h.me.seat = stool; expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact')).toEqual([false]);
     h.me.seat = null; h.up = true; expect(h.p.prompt(null)).toBeNull();
   });
   it('shows its drinks one after another, round and round, and never a coffee', () => {
@@ -179,7 +179,7 @@ describe('the bar', () => {
   });
   it('does not keep them waiting for ever for somebody whose page has stopped', () => { toBar(); h.act('interact', 'interact'); for (let i = 0; i < 24; i++) { h.players[1].hold = { what: 'order', which: 1, t: 3, reach: 0, at: new Vector3(), has: false }; h.go(1); } expect(h.me.hold).toMatchObject({ what: 'glass' }); });
   it('steps them up to the counter between the stools, and leaves those on a stool where they are', () => {
-    toBar(); h.me.x += 0.9; h.act('interact'); const [to] = h.me.steps as { x: number; z: number }[]; for (const s of BAR_STOOLS) expect(Math.abs(to.x - s.x)).toBeGreaterThan(0.17 + 0.3); expect(to.z - 0.3).toBeGreaterThan(COUNTERS.below.z + BAR.d); h.act('jump'); h.me.steps = []; h.me.seat = seat(BAR_STOOLS[0].x, BAR_STOOLS[0].z); h.act('use'); expect(h.chooser!.confirm).toBe('Order'); expect(h.me.steps).toEqual([]);
+    toBar(); h.me.x += 0.9; h.act('interact'); const [to] = h.me.steps as { x: number; z: number }[]; for (const s of BAR_STOOLS) expect(Math.abs(to.x - s.x)).toBeGreaterThan(0.17 + 0.3); expect(to.z - 0.3).toBeGreaterThan(COUNTERS.below.z + BAR.d); h.act('jump'); h.me.steps = []; h.me.seat = seat(BAR_STOOLS[0].x, BAR_STOOLS[0].z); h.act('interact'); expect(h.chooser!.confirm).toBe('Order'); expect(h.me.steps).toEqual([]);
   });
   it('is left with the space bar only: S is for walking', () => { toBar(); h.act('interact'); expect(h.act('back')).toEqual([true]); expect(h.p.busy).toBe(true); h.act('jump'); expect(h.p.busy).toBe(false); });
   it('lets them step away with nothing', () => { toBar(); h.act('interact', 'jump'); h.go(1); expect([h.chooser, h.me.hold, h.p.busy]).toEqual([null, null, false]); });
@@ -669,7 +669,13 @@ describe('what is held, told to the others', () => {
 
 describe('served where they sit', () => {
   it('a drink on the bar\'s own stools and a book in the wing chair, and nothing anywhere else', () => {
-    h.me.seat = seat(BAR_STOOLS[1].x, BAR_STOOLS[1].z); expect(h.act('use')).toEqual([true]); expect(h.chooser!.confirm).toBe('Order'); h.act('jump'); h.me.seat = wing; h.act('use'); expect(h.chooser!.name).toBe(BOOKS[0].title); h.act('jump'); h.me.seat = seat(ARCH.x + 5, 0); expect(h.act('use')).toEqual([false]); expect(h.p.busy).toBe(false);
+    for (const at of BAR_STOOLS) {
+      h.me.x = at.x; h.me.z = at.z; h.me.seat = seat(at.x, at.z); const sign = h.p.prompt(null)!; expect(sign.text).toBe('Order a drink'); expect(Math.abs(sign.at.x - at.x)).toBeLessThan(0.6); expect(sign.at.z).toBeLessThan(at.z);
+      h.act('interact'); expect(h.chooser!.confirm).toBe('Order'); expect(h.p.prompt(null)).toBeNull(); h.act('interact'); h.go(12); expect(h.me.hold).toMatchObject({ what: 'glass', left: 1 }); expect(h.me.seat).toMatchObject({ x: at.x }); expect(h.me.steps).toEqual([]);
+      h.me.hold = glass({ left: 0 }); h.act('use'); expect(h.said.at(-1)).toContain('empty'); h.act('interact', 'interact'); h.go(12); expect(h.me.hold).toMatchObject({ what: 'glass', left: 1 }); h.me.hold = null;
+    }
+    h.me.x = wing.x; h.me.z = wing.z; h.me.seat = wing; expect(h.p.prompt(null)!.text).toBe('Take a book'); h.act('interact'); expect(h.chooser!.name).toBe(BOOKS[0].title); h.act('jump');
+    h.me.seat = seat(ARCH.x + 5, 0); expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact', 'use')).toEqual([false, false]); h.up = true; h.me.seat = seat(BAR_STOOLS[0].x, BAR_STOOLS[0].z); expect(h.p.prompt(null)).toBeNull(); expect(h.p.busy).toBe(false);
   });
   it('and somebody by the shelf who looks at a chair is offered the chair', () => { h.me.x = SHELVES.x + 1; h.me.z = SHELVES.z; const chair = seat(SHELVES.x + 2, SHELVES.z), shelf = Math.atan2(h.me.x - SHELVES.x, 0); h.look = shelf; expect(h.p.prompt(chair)!.text).toBe('Take a book'); h.look = shelf + Math.PI; expect(h.p.prompt(chair)).toBeNull(); });
   it('with the last thing they had already chosen', () => { toBar(); h.me.hold = glass({ which: MENUS.order[2].which }); h.act('interact'); expect(h.chooser!.name).toBe(DRINKS[MENUS.order[2].which].name); });

@@ -9,7 +9,7 @@ import type { Player } from '../player/controller';
 import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
-import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
+import { COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
 import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER, BANDITS, TANK } from '../world/games';
 import { FEEDER } from '../world/props/aquarium';
 import { CHESS, CHESS_RULES } from '../world/props/chess-table';
@@ -265,7 +265,8 @@ export class Pastimes {
 
   private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'slotrules' | 'chessrules' | 'desk' | 'tank' | null {
     const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs(), bar = up ? COUNTERS.above : COUNTERS.below;
-    if (this.busy || p.seat || !(up || downstairs())) return null;
+    if (this.busy || !(up || downstairs())) return null;
+    if (p.seat) return !downstairs() ? null : Math.abs(p.seat.x - bar.x) < 1 && p.seat.z < bar.z + 1.1 ? 'bar' : p.seat === this.armchair ? 'pile' : null;
     const counter = { is: 'bar' as const, ...this.along(bar, 0.4), reach: bar.reach };
     const spots = (up ? [
       ...(this.dish() || lying(this.spread).length ? [{ is: 'tray' as const, x: clamp(p.x, COCKTAIL.x - COCKTAIL.w / 2, COCKTAIL.x + COCKTAIL.w / 2), z: clamp(p.z, COCKTAIL.z - COCKTAIL.d / 2, COCKTAIL.z + COCKTAIL.d / 2), reach: 0.8 }] : []),
@@ -351,8 +352,6 @@ export class Pastimes {
       if (h?.what === 'snack') { if (h.bite === null) p.hold = { ...h, bite: 0 }; }
       else if (h?.what === 'glass') { if (h.left <= 0.02) hud.say(DRINKS[h.which].hot ? 'Your cup is empty. The coffee machine will make another' : 'Your glass is empty. The bar will pour another'); else if (h.sip === null && h.toast === null) p.hold = { ...h, sip: 0 }; }
       else if (h?.what === 'book') this.read();
-      else if (this.h.downstairs() && p.seat && Math.abs(p.seat.x - ARCH.x) < 1 && p.seat.z < COUNTERS.below.z + 1.1) this.begin('order');
-      else if (this.h.downstairs() && p.seat === this.armchair) this.begin('shelf');
       else return false;
       return true;
     }

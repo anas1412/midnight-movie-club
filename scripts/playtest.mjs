@@ -102,6 +102,10 @@ if (doors && await arrive()) {
     await longStep('E again orders a drink, and it is served', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
     await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
     await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
+    await step('a stool at the bar', () => ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x - 1.75, b.z + 2.7) < Math.hypot(a.x - 1.75, a.z + 2.7) ? b : a)); g.player.sitOn(s); return true; })()'), 'g.player.seat && g.player.seat.x < 2');
+    await step('E orders from the stool too', () => press('KeyE'), 'g.pastimes.still && g.player.seat');
+    await step('Space leaves the list and keeps the stool', () => press('Space'), '!g.pastimes.busy && g.player.seat');
+    await step('Space again stands up', () => press('Space'), '!g.player.seat');
     await step('E sits down at the blackjack table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 1.8, b.z + 9.7) < Math.hypot(a.x + 1.8, a.z + 9.7) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay');
     await step('nobody plays without a name', nothing, "g.pastimes.jack.view.placard.said.includes('Sign in to play') && g.pastimes.jack.table.hand === 0");
     await step('signed in, they are asked for their age', () => ask(`(void g.purse.opens({ id: '${cashier.who}' }), true)`), "g.pastimes.jack.view.placard.said.includes('Are you 18 or older?')");
