@@ -73,6 +73,7 @@ export class Player {
     this.present = present;
     this.character.group.visible = present;
     if (present) return;
+    this.character.leaveCard();
     this.setSeat(null);
     this.hold = null;
     this.remote = null; this.leap = null; this.heard = undefined; this.doing = null; this.seen = undefined;

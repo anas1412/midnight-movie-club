@@ -1,6 +1,7 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, type Material, type Object3D } from 'three';
+import { BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYER } from './layers';
+import { weld } from './weld';
 
 const EMPTY = new BufferGeometry();
 
@@ -48,9 +49,8 @@ export function castAsOne(root: Object3D): void {
     if (o.userData.dynamic) return;
     const m = o as Mesh;
     if (m.isMesh && m.castShadow && !('isSkinnedMesh' in m)) {
-      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-      const part = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(src.getAttribute('position').array), 3));
-      parts.push(part.applyMatrix4(m.matrixWorld.clone().premultiply(toRoot)));
+      const part = new BufferGeometry().setAttribute('position', m.geometry.getAttribute('position')).setIndex(m.geometry.index);
+      parts.push(weld(part).applyMatrix4(m.matrixWorld.clone().premultiply(toRoot)));
       m.castShadow = false;
     }
     for (const child of o.children) visit(child);

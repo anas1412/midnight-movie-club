@@ -6,7 +6,7 @@ import { cellOf, CLOTH, isRed, ORDER, paintOf, WHEEL } from '../../play/cloth';
 import { BOWL, DIAMONDS, STEP } from '../../play/spin';
 import { seeded } from '../../core/math';
 import { PALETTE, type Prop } from '../prop';
-import { drawn, FELT, GOLD, SERIF } from './signs';
+import { drawn, redrawn, FELT, GOLD, SERIF } from './signs';
 
 export { cellOf, CLOTH, isRed, ORDER, paintOf, WHEEL } from '../../play/cloth';
 
@@ -145,7 +145,7 @@ export function lastSpins(mats: Materials): { object: Group; show(numbers: reado
       c.fillStyle = '#fff3d6'; c.font = `700 150px ${SERIF}`; c.fillText(String(n), x + wide / 2, y + high / 2 + 8);
     }
   };
-  const map = drawn(W, H, paint([]));
+  const map = redrawn(W, H, paint([]));
   add(face, new PlaneGeometry(w - 0.016, h - 0.014), new MeshStandardMaterial({ roughness: 0.6, map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.5 }), { y: h / 2, z: 0.0002, cast: false });
   return { object: g, show(numbers) { paint(numbers)((map.image as HTMLCanvasElement).getContext('2d')!); map.needsUpdate = true; } };
 }

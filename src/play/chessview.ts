@@ -5,7 +5,7 @@ import type { Materials } from '../render/materials/library';
 import { askew, changeFor, Chips, nudged } from '../world/props/chips';
 import { CHESS } from '../world/props/chess-table';
 import { BASE, CARVED, TALL } from '../world/props/chessmen';
-import { drawn, INK, Placard, Plate, SERIF, type Engraving, type Saying } from '../world/props/signs';
+import { drawn, redrawn, INK, Placard, Plate, SERIF, type Engraving, type Saying } from '../world/props/signs';
 import { kingOf, inCheck, KINDS, men, now, rankOf, fileOf, start, unpack, written, type Kind, type Line, type Man } from './chess';
 import { CARD, DEEP, GAP, PLATES, ROW, wideRow } from './chesslook';
 import { LONG, LETS_GO } from '../characters/hands';
@@ -86,7 +86,7 @@ export class ChessView {
     this.group.add(this.labels, this.kit);
     this.dials(mats);
     this.group.add(this.chips.mesh);
-    const paper = drawn(560, 780, () => {}), sheet = new Mesh(new PlaneGeometry(0.105, 0.146).rotateX(-PI / 2), new MeshStandardMaterial({ map: paper, roughness: 0.9 }));
+    const paper = redrawn(560, 780, () => {}), sheet = new Mesh(new PlaneGeometry(0.105, 0.146).rotateX(-PI / 2), new MeshStandardMaterial({ map: paper, roughness: 0.9 }));
     sheet.position.set(CHESS.pad, 0.0052, 0); sheet.receiveShadow = true; this.pad = { mesh: sheet, map: paper };
     const back = new Group(); back.position.set(CHESS.pad, 0, 0); add(back, new PlaneGeometry(0.109, 0.15).rotateX(-PI / 2), mats.paper, { y: 0.0045, cast: false }); add(back, new CylinderGeometry(0.0028, 0.0028, 0.12, 10).rotateX(PI / 2), mats.brass, { x: 0.063, y: 0.003, cast: false });
     for (let i = 0; i < 4; i++) add(back, new PlaneGeometry(0.109, 0.15).rotateX(-PI / 2), mats.paper, { y: 0.0006 + i * 0.001, cast: false });

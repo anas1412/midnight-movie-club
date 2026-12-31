@@ -2,19 +2,13 @@ import { CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Pl
 import { add, rbox } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import type { Dial } from '../../play/clock';
+import { drawn } from '../../render/once';
 import { PALETTE } from '../prop';
 
 export const GOLD = '#d9b25a', FELT = '#17442f', INK = '#24150e', WINE = '#7a1420', CREAM = '#efe4c8';
 export const SERIF = 'Georgia, "Times New Roman", serif';
 
-export function drawn(w: number, h: number, paint: (g: CanvasRenderingContext2D, w: number, h: number) => void): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = Math.round(w); c.height = Math.round(h);
-  paint(c.getContext('2d')!, Math.round(w), Math.round(h));
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
+export { drawn, redrawn } from '../../render/once';
 export function fitted(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, room: number, weight = '700'): void {
   g.font = `${weight} ${size}px ${SERIF}`;
   const wide = g.measureText(text).width;

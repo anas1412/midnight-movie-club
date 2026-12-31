@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import { lights, normalize, normalViewGeometry, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { DataUtils } from 'three';
+import { letGo } from './once';
 import { unwrap, PAD, type Atlas } from './lightmap-uv';
 
 export const dimmer = uniform(1);
@@ -204,6 +205,7 @@ export async function useBakedLight(renderer: WebGPURenderer, room: LightRoom, u
   map.wrapS = map.wrapT = ClampToEdgeWrapping;
   map.generateMipmaps = false;
   map.needsUpdate = true;
+  letGo(map);
   const texel = texture(map, uv(1));
   const light = texel.rgb.add(vec3(...head.tone).mul(texel.a).mul(dimmer));
   const liveLights = lights(live);

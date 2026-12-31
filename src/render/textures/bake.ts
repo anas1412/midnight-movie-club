@@ -1,4 +1,5 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, SRGBColorSpace, type Texture } from 'three';
+import { letGo } from '../once';
 
 export interface Texel {
   r: number; g: number; b: number;
@@ -21,7 +22,7 @@ function finish(data: Uint8Array, size: number, srgb: boolean): Texture {
   tex.generateMipmaps = true;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
-  return tex;
+  return letGo(tex);
 }
 
 export interface Baked {

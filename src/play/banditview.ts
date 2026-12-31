@@ -121,7 +121,7 @@ export class BanditView {
     const paper = (map: CanvasTexture): MeshPhysicalMaterial => new MeshPhysicalMaterial({ map, roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.3, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3 });
     const strips = [0, 1, 2].map((i) => drawn(STRIP_WIDE, H, (g) => drawStrip(g, i)));
     this.sharp = strips.map(paper);
-    this.smeared = strips.map((s) => paper(drawn(STRIP_WIDE / 2, H / 4, (g, w, h) => { for (let k = 0; k < 14; k++) { g.globalAlpha = 1 / (k + 1); for (const wrap of [-h, 0, h]) g.drawImage(s.image as HTMLCanvasElement, 0, wrap + (k - 7) * 9, w, h); } })));
+    this.smeared = strips.map((_, i) => paper(drawn(STRIP_WIDE / 2, H / 4, (g, w, h) => { const strip = document.createElement('canvas'); strip.width = STRIP_WIDE; strip.height = H; drawStrip(strip.getContext('2d')!, i); for (let k = 0; k < 14; k++) { g.globalAlpha = 1 / (k + 1); for (const wrap of [-h, 0, h]) g.drawImage(strip, 0, wrap + (k - 7) * 9, w, h); } strip.width = strip.height = 0; })));
     this.reels = [0, 1, 2].map((i) => { const m = new Mesh(shape, this.sharp[i]); m.position.set((i - 1) * reel.apart, reel.y, F - 0.022 - reel.r); m.rotation.x = this.stops[i] * STEP; m.receiveShadow = true; this.machine.add(m); return m; });
 
     this.ball = new MeshPhysicalMaterial({ color: 0x9c1020, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 2.4, emissive: 0xff2a1a, emissiveIntensity: 0 });

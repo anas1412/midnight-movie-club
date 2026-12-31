@@ -127,11 +127,15 @@ export class Character {
     });
   }
 
-  dispose(): void {
-    this.group.removeFromParent();
+  leaveCard(): void {
     for (const { full, light } of this.detail) { full.dispose(); light.dispose(); }
     for (const o of this.own?.bodies ?? []) o.geometry.dispose();
     this.group.traverse((o) => { if (o instanceof Mesh && o.geometry !== BUTTON) (o.geometry as BufferGeometry).dispose(); });
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.leaveCard();
     this.rig.skeleton.dispose();
   }
 

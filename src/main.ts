@@ -33,6 +33,8 @@ import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
 import { castAsOne } from './render/merge';
+import { paintDue } from './render/once';
+import { weld } from './render/weld';
 import type { Fittings } from './world/props/fittings';
 import { SCREEN, showScreen } from './show/screen';
 import { ScreenShare } from './show/share';
@@ -306,6 +308,7 @@ if (baking) {
   hall.fittings.attachBulbs();
   room.fittings.attachBulbs();
   const gas = outside.attachLamps();
+  paintDue(Infinity, (t) => renderer.initTexture(t));
   scene.updateMatrixWorld();
   const shopLamp = new PointLight(SHOP_LAMP.color, 0, SHOP_LAMP.reach, 2);
   shopLamp.position.set(SHOP_LAMP.x, SHOP_LAMP.y, SHOP_LAMP.z);
@@ -342,6 +345,7 @@ if (baking) {
 } else {
   const lit = await Promise.all(lightRooms.map((r) =>
     useBakedLight(renderer, r, `${import.meta.env.BASE_URL}lightmaps/${r.name}.bin`, r.name === 'cinema' ? [lights.fill, screen.spill] : [lights.fill])));
+  for (const { meshes } of lightRooms) for (const { geometry } of meshes) if (!geometry.index) weld(geometry);
   castAsOne(room.group);
   hall.group.traverse((o) => { o.castShadow = false; });
   console.info('Baked light:', lightRooms.map((r, i) => `${r.name} ${lit[i] ? 'baked' : 'live (no bake for this layout)'}`).join(', '));
@@ -1617,6 +1621,7 @@ const seatAt = new Vector3(), leanFrom = new Vector3(), leanAt = new Vector3(0, 
 const NEAR_EYES = 0.55;
 const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const frame = (dt: number, time: number): void => {
+  if (state.current !== 'title') paintDue(walk ? dt : Infinity, (t) => renderer.initTexture(t));
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
   const house = houseLight(showLevel);
   const street = state.current === 'title';
@@ -1852,6 +1857,7 @@ step = (dt, time) => {
     if (steady < 12 && waited < 2) return;
     step = frame;
     arrival = 0;
+    for (const p of players) if (p !== player && !p.present) p.character.leaveCard();
     curtain?.classList.add('gone');
     curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) curtain.remove(); });
     loaded.shown = Math.round(performance.now() - started);

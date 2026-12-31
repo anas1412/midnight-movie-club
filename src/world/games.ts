@@ -1,6 +1,7 @@
 import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, SpotLight, SRGBColorSpace, type Object3D, type Texture, type Vector3 } from 'three';
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
+import { letGo } from '../render/once';
 import type { Materials } from '../render/materials/library';
 import type { Box } from './colliders';
 import { GAMES, GROUND_FLOOR, HALL } from './layout';
@@ -52,6 +53,7 @@ function greened(mats: Materials): Materials {
   for (let i = 0; i < p.length; i += 4) { const r = p[i], q = p[i + 1]; p[i] = r * 0.2 + q * 0.4; p[i + 1] = r * 0.52 + q * 0.4; p[i + 2] = r * 0.34 + q * 0.4; }
   g.putImageData(data, 0, 0);
   const map = new CanvasTexture(c);
+  letGo(map);
   map.flipY = paper.flipY; map.colorSpace = SRGBColorSpace; map.anisotropy = 8; map.wrapS = map.wrapT = RepeatWrapping; map.repeat.copy(paper.repeat);
   return Object.create(mats, { wallpaper: { value: new MeshStandardMaterial({ map, color: 0xb9a596, roughness: 0.88 }) } }) as Materials;
 }

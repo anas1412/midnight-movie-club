@@ -3,7 +3,7 @@ import { RINGS, SECTORS } from '../../play/board';
 import { add, rbox } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
-import { drawn, SERIF } from './signs';
+import { drawn, redrawn, SERIF } from './signs';
 
 export const DARTS = { x: 3.7, y: 1.73, slate: 2.65, throw: 2.37, face: 0.0855 };
 
@@ -56,7 +56,7 @@ export function slate(mats: Materials): Slate {
     for (let i = 0; i < 60; i++) c.fillRect((i * 193) % 1110, (i * 331) % 1500, 260, 14);
     c.globalAlpha = 1;
   };
-  const map: CanvasTexture = drawn(1110, 1500, clean);
+  const map: CanvasTexture = redrawn(1110, 1500, clean);
   add(face, new PlaneGeometry(W, H), new MeshStandardMaterial({ map, roughness: 0.95, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.35 }), { z: 0.016, cast: false });
   return { object: g, write(paint) { const c = (map.image as HTMLCanvasElement).getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); clean(c); paint(c, 1110, 1500); map.needsUpdate = true; } };
 }
