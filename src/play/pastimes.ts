@@ -313,7 +313,7 @@ export class Pastimes {
       else return !['mic', 'chat'].includes(action);
       return true;
     }
-    if (this.mode === 'cards') { const free = this.mouse, done = this.game?.act(action) ?? false; if (free && !this.game) this.h.input.lock(); return done; }
+    if (this.mode === 'cards') { const free = this.mouse, done = (this.game?.act(action) ?? false) || action === 'view'; if (free && !this.game) this.h.input.lock(); return done; }
     if (action === 'interact') {
       const at = this.place(seat);
       if (!at) return false;

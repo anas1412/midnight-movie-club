@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Changed
+- Space puts the telephone down and steps away from the guest book and the room board, and each of them says so. It used to press the line that was lit, which could open a room by accident.
 - You can jump on the stairs too, standing, walking or running, up or down, and everyone in the room sees it. Feet now stand on the steps, also when you walk or stand still, where they used to sink into them.
 - A book goes back by itself as soon as your hands are wanted: at every game, the piano, the bar, the mirror, the shop and the gramophone, and when you dance, wave or jump. You keep it while you read, walk or sit, and you can still give it to somebody. A drink stays in your hand at the games, and at darts the spare darts no longer float beside it.
 - The chess pieces are easier to see. You sit closer to the board, the knights show their side, and C or the plate on the table switches between looking from above and looking low across the table. The help card stands behind the score sheet and the booklet, so nothing on the table lies on anything else.
@@ -27,6 +28,8 @@ Everyone in a room has to refresh the page after this update.
 - At the wheel, R right after E turns it even when the server is slow to answer.
 
 ### Fixed
+- V at the slot machine and the cashier no longer turns to a blank wall and holds you there. V only watches the big screen upstairs, where it is.
+- A room code typed at the telephone takes the letters printed on your keys, on an AZERTY keyboard too.
 - The gramophone starts at the volume you set. It used to play at full volume for a moment when you came in or turned to another channel, and only then went down to yours.
 - The board in the hall shows a new public room by itself. Your own is there as soon as it opens and gone as soon as you close it, and other people's come and go within about five seconds while you stand at the board, where you used to wait up to half a minute or press E.
 - Nobody gets in without signing in, even when the server is slow. When the page could not find out in time who you were, it used to let you in as a stranger, and every table then said "Sign in to play" although you had signed in. Now the door stays shut, the name plate says that the house does not answer yet, and the page asks again by itself until it knows you.

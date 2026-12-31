@@ -1556,6 +1556,7 @@ const act = (action: Action): void => {
   else if (action === 'chat') { if (session.online) chat.open(); else hud.say(ALONE.chat); }
   else if (action === 'music') playMusic(!music);
   else if (action === 'view') {
+    if (level !== roomLevel && !leanIn) { hud.say('The big screen is upstairs'); return; }
     leanIn = !leanIn;
     if (leanIn && cinema.reel && !share.active) freeMouse();
     else if (!leanIn && mouseFree) { mouseFree = false; input.lock(); }

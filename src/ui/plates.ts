@@ -197,6 +197,14 @@ function paintBare(p: Plate): void {
   p.texture.needsUpdate = true;
 }
 
+const leaving = (text: string): string => `Space: ${text.toLowerCase()}`;
+
+export function codeLetter(code: string, key: string): string {
+  if (/^(Digit|Numpad)[0-9]$/.test(code)) return code.slice(-1);
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+  return /^Key[A-Z]$/.test(code) && /^\p{L}$/u.test(key) ? code.slice(-1) : '';
+}
+
 export class Plates {
   private plates: Plate[] = [];
   private note: Plate | null = null;
@@ -274,20 +282,21 @@ export class Plates {
       return;
     }
     if (step === 'code') {
-      if (/^Key[A-Z]$|^Digit[0-9]$|^Numpad[0-9]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (this.code.length < 6) { this.code += e.code.slice(-1); this.show(this.current); }
+      const typed = e.ctrlKey || e.metaKey || e.altKey ? '' : codeLetter(e.code, e.key);
+      if (typed) {
+        if (this.code.length < 6) { this.code += typed; this.show(this.current); }
         e.preventDefault();
         return;
       }
       if (e.code === 'Backspace') { this.code = this.code.slice(0, -1); this.show(this.current); e.preventDefault(); return; }
     }
     const arrows = step === 'code' ? (e.code === 'ArrowUp' ? 'forward' : e.code === 'ArrowDown' ? 'back' : e.code === 'ArrowLeft' ? 'left' : e.code === 'ArrowRight' ? 'right' : undefined) : action;
-    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || (step !== 'code' && action === 'interact')) {
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || (step !== 'code' && action === 'interact')) {
       const chosen = this.choices[this.focus]?.spec.run ?? this.primary;
       chosen?.();
       e.preventDefault();
-    } else if (e.code === 'Escape') {
-      this.act.back();
+    } else if (e.code === 'Escape' || e.code === 'Space') {
+      if (!e.repeat) this.act.back();
       e.preventDefault();
     } else if (step === 'rooms' && (arrows === 'left' || arrows === 'right')) {
       this.act.page(arrows === 'left' ? -1 : 1);
@@ -330,7 +339,7 @@ export class Plates {
       return { specs: [part('info', lines.join('\n'), undefined, span, 0.02 + lines.length * 0.05)], left: true };
     };
     const choose = (text: string, run: () => void, role: Role = 'choice'): { specs: PlateSpec[] } => ({ specs: [part(role, text, run)] });
-    const back = (text = 'Step away'): { specs: PlateSpec[] } => ({ specs: [part('small', text, () => this.act.back(), book ? span : 0.4)] });
+    const back = (text = 'Step away'): { specs: PlateSpec[] } => ({ specs: [part('small', leaving(text), () => this.act.back(), book ? span : 0.4)] });
     if (next.step === 'rest') {
       rows.push(title(next.title), info(next.hint));
     } else if (next.step === 'host') {
@@ -354,7 +363,7 @@ export class Plates {
       rows.push({ specs: [
         ...(turn ? [{ ...part('small', '‹', () => this.act.page(-1), 0.14), key: 'before' }] : []),
         { ...part('small', b.find ? 'Another host' : 'Find a host', find, 0.42), key: 'find' },
-        { ...part('small', 'Step away', () => this.act.back(), turn ? 0.36 : 0.42), key: 'away' },
+        { ...part('small', leaving('Step away'), () => this.act.back(), turn ? 0.36 : 0.42), key: 'away' },
         ...(turn ? [{ ...part('small', '›', () => this.act.page(1), 0.14), key: 'after' }] : []),
       ].map((x) => (turn && x.w > 0.3 ? { ...x, w: 0.32 } : x)) });
     } else if (next.step === 'inside') {
