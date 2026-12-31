@@ -38,3 +38,5 @@ export interface Game {
   point?(ray: Ray, pressed: boolean, other: boolean): boolean;
   update(dt: number, keeper: boolean): void;
 }
+
+export const lastSeen = (p: Player): { x: number; z: number; floor: number } => (p.remote ? { x: p.remote.x, z: p.remote.z, floor: p.remote.y } : p);

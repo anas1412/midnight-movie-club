@@ -6,7 +6,7 @@ import type { Seat } from '../player/seats';
 import type { Engraving, Saying } from '../world/props/signs';
 import { STOOLS } from '../world/games';
 import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
-import type { Game, GameHouse } from './game';
+import { lastSeen, type Game, type GameHouse } from './game';
 import { Gestures } from './gestures';
 import { CoinTable, tellTrouble } from './cointable';
 import { ASKS, Croupier, emptyWheel, isWheel, limitOf, mayAsk, nearestSpot, onSpot, paysOn, raised, sideOf, SPOTS, staked, stepSpot, TOP, type Asked, type Stake, type Wheel } from './wheel';
@@ -100,8 +100,8 @@ export class Roulette implements Game {
     if (!KEPT.includes(what)) { void this.coins.ask(what, this.who, spot); return; }
     if (this.keeping()) { if (this.croupier.ask(this.who, what, spot)) this.tell(); } else this.h.session.askBet(ASKS.indexOf(what), spot);
   }
-  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && KEPT.includes(ASKS[what]) && this.croupier.ask(by, ASKS[what], spot)) this.tell(); }
-  private near(i: number): boolean { const p = this.h.players[i]; return !!p && (p === this.h.me() || p.present) && p.floor < 1 && Math.hypot(p.x - WHEEL.x, p.z - WHEEL.z) < BESIDE_WHEEL; }
+  asked(by: number, what: number, spot = 0): void { if (!this.keeping() || !this.near(by) || !KEPT.includes(ASKS[what])) return; const left = this.croupier.keep((who) => this.near(who)); if (this.croupier.ask(by, ASKS[what], spot) || left) this.tell(); }
+  private near(i: number): boolean { const p = this.h.players[i], at = p && lastSeen(p); return !!p && (p === this.h.me() || p.present) && at.floor < 1 && Math.hypot(at.x - WHEEL.x, at.z - WHEEL.z) < BESIDE_WHEEL; }
 
   act(action: Action): boolean {
     if (action === 'jump') {
@@ -196,7 +196,7 @@ export class Roulette implements Game {
       if (this.read > 0 && (this.read -= dt) <= 0) this.say();
     }
     const { x, z, floor } = this.h.me();
-    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - WHEEL.x, z - WHEEL.z) < 7, this.there && sideOf(this.base, this.who) >= 0 ? this.who : -1, this.held);
+    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - WHEEL.x, z - WHEEL.z) < 7, this.there && !this.h.me().underWay ? this.who : -1, this.held);
     this.gestures.update(dt, this.wheel.sides.flatMap((s) => (s && this.near(s.who) ? [this.h.players[s.who]] : [])));
     this.lean += ((this.wheel.rolling ? 1 : 0) - this.lean) * damp(3, dt);
     this.lean = clamp(this.lean, 0, 1);

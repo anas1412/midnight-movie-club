@@ -8,7 +8,7 @@ import type { Seat } from '../player/seats';
 import type { BanditPlace } from '../world/games';
 import { BanditView, CHEERS, type Tone } from './banditview';
 import { CoinTable, tellTrouble } from './cointable';
-import type { Game, GameHouse } from './game';
+import { lastSeen, type Game, type GameHouse } from './game';
 import { amount, toBet } from './pays';
 import { Bandit, emptySlots, isSlots, mayPull, PULLS, shownAt, STAKES, type Pulls, type Slots } from './reels';
 
@@ -68,7 +68,8 @@ export class SlotMachine implements Game {
   private get who(): number { return this.h.players.indexOf(this.h.me()); }
   get playing(): boolean { return this.h.me().seat === this.seat; }
   at(seat: Seat): boolean { return seat === this.seat; }
-  private near(i: number): boolean { const p = this.h.players[i]; return !!p && (p === this.h.me() || p.present) && p.floor < 1 && Math.hypot(p.x - this.place.seat.x, p.z - this.place.seat.z) < BESIDE_BANDIT; }
+  private near(i: number): boolean { const p = this.h.players[i], at = p && lastSeen(p); return !!p && (p === this.h.me() || p.present) && at.floor < 1 && Math.hypot(at.x - this.place.seat.x, at.z - this.place.seat.z) < BESIDE_BANDIT; }
+  private get settled(): boolean { return this.there && !this.h.me().underWay; }
   private get mine(): boolean { return this.base.sides[0]?.who === this.who; }
 
   sit(): void { this.there = true; this.knock = 0; this.prize = null; this.view.lists(STAKES[this.bet]); this.say(); }
@@ -84,7 +85,7 @@ export class SlotMachine implements Game {
     if (what === 'spin') { void this.coins.ask(what, this.who, spot); return; }
     if (this.keeping()) { if (this.bandit.ask(this.who, what, spot)) this.tell(); } else this.h.session.askPull(this.nth, PULLS.indexOf(what), spot);
   }
-  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && PULLS[what] !== 'spin' && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
+  asked(by: number, what: number, spot = 0): void { if (!this.keeping() || !this.near(by) || PULLS[what] === 'spin') return; const left = this.bandit.keep((who) => this.near(who)); if (this.bandit.ask(by, PULLS[what], spot) || left) this.tell(); }
 
   act(action: Action): boolean {
     if (action === 'jump') { this.leave(); this.h.me().interact(); return true; }
@@ -94,7 +95,7 @@ export class SlotMachine implements Game {
     return true;
   }
   private pull(): void {
-    if (this.view.busy || this.coins.waits || this.h.me().underWay || !this.mine || this.coins.mine < 0) return;
+    if (this.view.busy || this.coins.waits || !this.settled || this.coins.mine < 0) return;
     if (!mayPull(this.machine, this.who, 'spin', this.bet)) { this.prize = null; this.say(); return; }
     this.prize = null; this.late = 0; this.view.start(STAKES[this.bet]); this.coins.tells(); this.coins.lays(STAKES[this.bet]); this.say();
     this.ask('spin', this.bet);
@@ -125,7 +126,7 @@ export class SlotMachine implements Game {
     if (!this.there) return;
     if (this.prize === null) this.afford();
     const { key } = this.h, { who } = this, trouble = this.coins.trouble(who), { busy } = this.view, plates = (m: Slots): (Engraving | null)[] => pullPlates(m, who, this.bet, busy, this.prize !== null, key);
-    this.view.beckons = !busy && !trouble && this.mine;
+    this.view.beckons = !busy && !trouble && this.coins.mine >= 0;
     if (busy) return this.view.say({ head: 'Good luck!', lines: [`${amount(STAKES[this.bet])} in`] }, plates(this.machine));
     if (trouble && this.prize === null) { const [, bet, away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true, best: true } : null, trouble === 'enough' ? bet : null, away]); }
     if (this.coins.mine < 0) return this.view.say(this.coins.waitsFor(who), plates(this.machine));
@@ -139,9 +140,9 @@ export class SlotMachine implements Game {
     if (this.there && !this.mine && !me.underWay && (this.knock -= dt) <= 0) { this.knock = KNOCK; this.ask('join'); }
     if (this.prize !== null && (this.told -= dt) <= 0) { this.prize = null; this.say(); }
     if (this.view.stuck && !this.coins.waits && (this.late += dt) > 0.3) { this.view.letGo(); this.late = 0; this.say(); }
-    this.coins.update(dt, this.base.sides[0] !== null && me.floor < 1 && Math.hypot(me.x - this.place.x, me.z - this.place.z) < 7, this.there && this.mine ? this.who : -1, this.view.busy);
+    this.coins.update(dt, this.base.sides[0] !== null && me.floor < 1 && Math.hypot(me.x - this.place.x, me.z - this.place.z) < 7, this.settled ? this.who : -1, this.view.busy);
     this.view.update(dt);
-    const [s] = this.base.sides, puller = s && this.near(s.who) && !(s.who === this.who && (!this.there || me.underWay)) ? this.h.players[s.who] : null;
+    const [s] = this.base.sides, puller = this.settled ? me : s && s.who !== this.who && this.near(s.who) ? this.h.players[s.who] : null;
     for (const p of [...this.hands.keys()]) if (p !== puller) { p.hands = null; this.hands.delete(p); }
     if (!puller) return;
     let hands = this.hands.get(puller);

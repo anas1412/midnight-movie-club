@@ -434,6 +434,9 @@ describe('the roulette table', () => {
     h.heard.length = 0; for (const pace of [9, 1.4, 0]) ball.onRun(pace, { x: -0.4, z: 0.3 }, 5); expect(h.heard).toEqual([['rim', at, near(0.75), 5, true], ['rim', at, near(0.375), 5, true], ['rim', at, 0, 5, false]]);
     h.heard.length = 0; ball.onHit('diamond', 2); ball.onHit('settle', 0.5); ball.onHit('wood', 0.5); expect(h.heard).toEqual([['diamond', bowl, near(0.8)], ['settle', bowl, near(0.42)], ['fret', bowl, near(0.245)]]);
   });
+  it('is played by a guest even when the host never answers, because their game is in a tab behind another one', async () => {
+    h = house(true, false); h.me.x = STOOLS[0].x; h.me.z = STOOLS[0].z; h.me.seat = stools[0]; h.go(0.05); await soon(h); expect(h.bank.plays_.map((p) => p.what)).toEqual(['join']); await does(h, 'interact'); expect(h.bank.croupier.wheel.sides[0]!.bets).toHaveLength(1);
+  });
   it('has its own rules lying on it', () => { h.me.x = WHEEL_BOOK.x - 0.3; h.me.z = WHEEL_BOOK.z + 0.4; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Roulette') }); });
 });
 
@@ -486,6 +489,14 @@ describe('the slot machine', () => {
   it('does not tell the prize early because somebody pulls at the other one', async () => {
     h = house(true, false); h.players[1].x = bench2.x; h.players[1].z = bench2.z; const at = (who: number, look: number): Slots => ({ ...emptySlots(), look, sides: [{ who, chips: 0, ready: false, bet: null, back: 0 }] });
     stand(h); h.p.hearSlots(0, at(0, 0)); await soon(h); h.bank.coins = 1090; h.act('interact'); await soon(h); h.bank.counted.length = 0; h.bank.twin = new Cashier(); h.bank.twin.coins = 1090; h.p.hearSlots(1, at(1, 7)); await soon(h, 1); expect(h.bank.plays_.at(-1)).toMatchObject({ what: 'look', nth: 1 }); expect(h.bank.counted).toEqual([]);
+  });
+  it('is played by a guest even when the host never answers, because their game is in a tab behind another one', async () => {
+    h = house(true, false); stand(h); await soon(h); expect(h.bank.plays_.map((p) => p.what)).toEqual(['join']); expect(arm.made.said!.head).toBe('Pull the lever'); expect(arm.made.beckons).toBe(true); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(1);
+  });
+  it('is given by a host whose game stands still to whoever sits there now, not to whoever left', () => {
+    h = house(true, true); const [, a, b] = h.players as unknown as { x: number; z: number; remote: unknown }[], tells = (p: typeof a, x: number, y = 0): void => { p.remote = { x, z: bench.z, y }; };
+    tells(a, bench.x); h.p.askedPull(1, 0, PULLS.indexOf('join'), 0); expect(last(h).sides[0]!.who).toBe(1); tells(a, 40); tells(b, bench.x); h.p.askedPull(2, 0, PULLS.indexOf('join'), 0); expect(last(h).sides[0]!.who).toBe(2);
+    tells(a, bench.x, 3); h.slots.length = 0; h.p.askedPull(1, 0, PULLS.indexOf('stir'), 0); expect(h.slots).toEqual([]);
   });
   it('asks for the age first, and stays still when nobody answers', async () => {
     h.bank.grown = false; stand(h); await soon(h); expect(arm.made.said!.head).toBe('Are you 18 or older?'); await does(h, 'interact'); expect(h.bank.bandit.state.pull).toBe(0); expect(arm.made.said!.head).toBe('Pull the lever');

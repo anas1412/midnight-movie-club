@@ -6,7 +6,7 @@ import type { Player } from '../player/controller';
 import { GAMES } from '../world/layout';
 import { DARTS } from '../world/props/dartboard';
 import { chalkUp, DartsView, type Chalked } from './dartsview';
-import type { Game, GameHouse } from './game';
+import { lastSeen, type Game, type GameHouse } from './game';
 import { amount } from './pays';
 import { CoinTable, tellTrouble, type Trouble } from './cointable';
 import { advise, agreeing, bedOf, emptyMatch, FAR, FINE, inPair, isMatch, isOn, Marker, mayOrder, mustFetch, ORDERS, seatOf, spotOf, visit, worth, type Dart, type Match, type Order } from './legs';
@@ -127,7 +127,7 @@ export class Darts implements Game {
   asked(by: number, what: number, x = 0, y = 0): void {
     if (this.keeping() && this.beside(by) && (KEPT.includes(ORDERS[what]) || !inPair(this.base)) && this.marker.order(by, ORDERS[what], x, y)) this.tell();
   }
-  private beside(i: number): boolean { const p = this.h.players[i]; return !!p && (p === this.h.me() || p.present) && !p.seat && p.floor < 1 && Math.hypot(p.x - DARTS.x, p.z - LINE.z) < BESIDE_BOARD; }
+  private beside(i: number): boolean { const p = this.h.players[i], at = p && lastSeen(p); return !!p && (p === this.h.me() || p.present) && !p.seat && at.floor < 1 && Math.hypot(at.x - DARTS.x, at.z - LINE.z) < BESIDE_BOARD; }
 
   act(action: Action): boolean {
     if (action === 'jump') { this.leave(); return true; }
