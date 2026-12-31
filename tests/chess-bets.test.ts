@@ -9,6 +9,8 @@ import type { Seat } from '../src/player/seats';
 import { chessChair } from '../src/world/props/chess-table';
 import { FakeD1, FakeStorage, only } from './fake-worker';
 
+vi.mock('../src/play/pays', async (real) => ({ ...await real<typeof import('../src/play/pays')>(), STAKES: [10, 20, 50] }));
+
 vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
 interface Drawn { said: { head: string; lines: string[]; foot?: string } | null; plates: ({ says: string; lit: boolean } | null)[]; line: { moves: number[] }; bets: number[]; won: number | null; square: number; plate: number }
 const drawn = vi.hoisted(() => [] as unknown[]);

@@ -38,6 +38,7 @@ export class Hud {
   private purse: HTMLElement;
   private purseCount: HTMLElement;
   private purseGain: HTMLElement;
+  private purseFull: HTMLElement;
   private readout: HTMLElement;
   private volume: HTMLInputElement;
   private house: HTMLInputElement;
@@ -187,9 +188,12 @@ export class Hud {
 
     this.purse = el('div', 'purse off', this.root);
     const held = el('div', 'item', this.purse);
-    this.purseGain = el('span', 'purse-gain', held);
     held.append(icon('coins'));
     this.purseCount = el('span', 'purse-count', held);
+    const under = el('div', 'item', this.purse);
+    this.purseGain = el('span', 'purse-gain', under);
+    this.purseFull = el('span', 'purse-full off', under);
+    this.purseFull.textContent = 'Max today';
     this.readout = el('pre', 'readout', this.root);
     this.toast = el('div', 'toast', this.root);
     this.toast.setAttribute('role', 'status');
@@ -266,8 +270,9 @@ export class Hud {
     this.root.classList.toggle('taught', taught);
   }
 
-  setCoins(coins: number | null, gained: number): void {
+  setCoins(coins: number | null, gained: number, full = false): void {
     this.purse.classList.toggle('off', coins === null);
+    this.purseFull.classList.toggle('off', !full);
     if (coins === null) return;
     this.purseCount.textContent = coins.toLocaleString('en');
     this.purseCount.setAttribute('aria-label', coins === 1 ? '1 coin' : `${coins} coins`);

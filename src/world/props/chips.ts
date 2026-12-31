@@ -7,6 +7,7 @@ type Spots = readonly number[];
 export interface Kind { worth: number; body: string; spot: string; ink: string; spots: Spots; own?: boolean }
 
 const round = (n: number, wide: number, twins = 0): Spots => Array.from({ length: n }, (_, i) => (i / n) * Math.PI * 2).flatMap((a) => (twins ? [a - twins, wide, a + twins, wide] : [a, wide]));
+const OWN = [20, 10, 5, 1], GUESTS = 6;
 export const KINDS: readonly Kind[] = [
   { worth: 1000, body: '#1c5a3c', spot: '#e3b95c', ink: '#0a2a1b', spots: round(8, 0.2) },
   { worth: 500, body: '#51296f', spot: '#e6d3ee', ink: '#2a1040', spots: round(4, 0.075, 0.13) },
@@ -15,10 +16,11 @@ export const KINDS: readonly Kind[] = [
   { worth: 20, body: '#c98a1f', spot: '#4a1d14', ink: '#45210a', spots: round(4, 0.09, 0.17) },
   { worth: 10, body: '#a3211f', spot: '#efe3c8', ink: '#560c0d', spots: round(4, 0.24) },
   { worth: 5, body: '#e2d5b4', spot: '#a3352c', ink: '#2a1c12', spots: round(3, 0.2) },
-  ...['#b52f2a', '#2663a6', '#d3a01f', '#74419f', '#23855a', '#cf5f24'].map((body) => ({ worth: 10, body, spot: '#fff6df', ink: '#1d1510', spots: [], own: true })),
+  { worth: 1, body: '#8ab0b8', spot: '#f6efdc', ink: '#17343b', spots: round(8, 0.06) },
+  ...OWN.flatMap((worth) => ['#b52f2a', '#2663a6', '#d3a01f', '#74419f', '#23855a', '#cf5f24'].map((body) => ({ worth, body, spot: '#fff6df', ink: '#1d1510', spots: [], own: true }))),
 ];
-const HOUSE = KINDS.filter((k) => !k.own).length, FLOAT = [0, 0, 3, 2, 2, 3, 0], MOST = 40;
-export const ownTen = (side: number): number => HOUSE + side;
+const HOUSE = KINDS.filter((k) => !k.own).length, FLOAT = [0, 0, 3, 2, 2, 3, 2, 5], MOST = 40;
+export const ownOf = (kind: number, side: number): number => { const at = OWN.indexOf(KINDS[kind].worth); return at < 0 ? kind : HOUSE + at * GUESTS + side; };
 
 export function changeFor(worth: number, spare = false): number[] {
   const out: number[] = [];
@@ -31,7 +33,7 @@ export function changeFor(worth: number, spare = false): number[] {
   return out;
 }
 
-const CELLS = 4, CELL = 384, R = CELL * 0.48, INLAY = 0.73;
+const CELLS = 6, CELL = 384, R = CELL * 0.48, INLAY = 0.73;
 const cellAt = (kind: number): [number, number] => [(kind % CELLS) / CELLS, 1 - (Math.floor(kind / CELLS) + 1) / CELLS];
 
 function moon(c: CanvasRenderingContext2D, r: number): void { c.beginPath(); c.arc(0, 0, r, 0.6, Math.PI * 2 - 0.6); c.arc(r * 0.42, 0, r * 0.74, Math.PI * 2 - 0.95, 0.95, true); c.closePath(); c.fill(); }

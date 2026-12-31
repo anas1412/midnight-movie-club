@@ -5,7 +5,7 @@ import type { Materials } from '../render/materials/library';
 import { MACHINE } from '../world/props/bandit';
 import { drawFruit, drawStrip, STOP_TALL, STRIP_WIDE } from '../world/props/fruit';
 import { CREAM, drawn, fitted, INK, Plate, WINE, type Engraving, type Saying } from '../world/props/signs';
-import { PLACES, PRIZES, prizeOf, WAYS, ALL, KEEPS, type Slots, type Stops } from './reels';
+import { PLACES, PRIZES, prizeOf, WAYS, ALL, KEEPS, STAKES, type Slots, type Stops } from './reels';
 
 const { PI, sin, cos, exp, min, max } = Math, STEP = (PI * 2) / PLACES;
 export const DOWN = 0.5, UP_AGAIN = 0.7, STOPS_AT = [1.5, 2.3, 3.1] as const, DONE = STOPS_AT[2] + 0.3;
@@ -85,7 +85,7 @@ export class BanditView {
   private pulled = -1;
   private wanted = false;
   private due: { stops: Stops; stake: number; back: number } | null = null;
-  private stake = 10;
+  private stake: number = STAKES[0];
   private back = 0;
   private arm = new Group();
   private knob = new Object3D();
@@ -169,7 +169,7 @@ export class BanditView {
     this.kit.position.set(0, 0.03, MACHINE.stand - 0.06); this.kit.rotation.x = 0.5; this.kit.visible = false; this.group.add(this.kit);
     for (const s of [-1, 1]) add(this.kit, rbox(0.196, 0.008, 0.096, 0.003), mats.wood(0x3a1c12, 0.5), { x: s * 0.19, y: -0.005 });
     this.plates = KEYS.map(({ x, z, h }) => { const p = new Plate(0.186, h); p.group.position.set(x, 0.001, z); this.kit.add(p.group); return p; });
-    this.tell(null); this.lists(10);
+    this.tell(null); this.lists(STAKES[0]);
   }
 
   get busy(): boolean { return this.t < DONE || this.due !== null || this.wanted; }
@@ -181,7 +181,7 @@ export class BanditView {
   get gripping(): boolean { return this.wanted || this.due !== null || this.down > 0.02 && this.t < 0.35; }
 
   start(stake: number): void { if (!this.busy) { this.wanted = true; this.puts(stake); } }
-  private puts(stake: number): void { this.fed = stake / 10; this.onPull?.(); this.onFeed?.(); }
+  private puts(stake: number): void { this.fed = STAKES.indexOf(stake as 1) + 1; this.onPull?.(); this.onFeed?.(); }
   letGo(): void { this.wanted = false; }
 
   show(m: Slots): void {
@@ -190,7 +190,7 @@ export class BanditView {
     this.pulled = m.pull;
     if (this.turning) this.finish();
     const [s] = m.sides;
-    this.due = { stops: [...m.stops], stake: s?.bet ?? 10, back: s?.back ?? 0 }; if (!this.wanted) this.puts(this.due.stake); this.wanted = true;
+    this.due = { stops: [...m.stops], stake: s?.bet ?? STAKES[0], back: s?.back ?? 0 }; if (!this.wanted) this.puts(this.due.stake); this.wanted = true;
   }
 
   private finish(): void { this.t = DONE; this.reels.forEach((r, i) => { r.rotation.x = this.stops[i] * STEP; r.material = this.sharp[i]; }); this.settle(); }
@@ -201,7 +201,7 @@ export class BanditView {
     this.onDone?.(prize, this.back);
   }
 
-  private get many(): number { return clamp(Math.round(this.back / 10), 1, MOST_COINS); }
+  private get many(): number { return clamp(Math.round(min(this.back, 20) + max(0, this.back - 20) / 10), 1, MOST_COINS); }
 
   lists(stake: number): void {
     if (!this.turning || this.won < 0) this.awards.write(`${stake}:${this.won}`, (g, W, H) => {

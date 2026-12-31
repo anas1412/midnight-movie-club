@@ -11,7 +11,7 @@ export const isSeen = (v: unknown): v is Seen => {
   const s = v as Seen | null, whole = (n: unknown): boolean => Number.isInteger(n);
   return typeof s === 'object' && s !== null && whole(s.v) && (s.rest === null || (whole(s.rest) && s.rest >= 0)) && whole(s.mine) && typeof s.grown === 'boolean' && whole(s.may) && (s.pair === undefined || typeof s.pair === 'boolean') && s.state !== undefined;
 };
-const BEAT = 20, SOON = 0.35, AGAIN = 4, LEAST = 10, PATIENT = 5;
+const BEAT = 20, SOON = 0.35, AGAIN = 4, LEAST = 1, PATIENT = 5;
 
 export interface Serving<T> {
   game: GameName;
@@ -93,7 +93,7 @@ export class CoinTable<T> {
 export function tellTrouble(why: Trouble, key: (a: Action) => string): Saying {
   if (why === 'age') return { must: true, head: 'Are you 18 or older?', lines: ['Coins are for adults only', `${key('interact')} says yes, I am.`, 'You are asked only once.'] };
   if (why === 'sign') return { must: true, head: 'Sign in to play', lines: ['Every game is played for coins', 'Sign in at the front door,', 'where you choose your name.'] };
-  if (why === 'short') return { must: true, head: 'The purse is empty', lines: ['A bet takes ten coins', 'The house pays one a minute', 'while the door is open to everyone.'] };
+  if (why === 'short') return { must: true, head: 'The purse is empty', lines: ['The smallest bet is one coin', 'The house pays 1 to 3 a minute', 'while the door is open to everyone.'] };
   if (why === 'enough') return { must: true, head: 'Enough for today', lines: ['You have lost 200 coins', 'The house takes no more in one day.', 'Come back tomorrow.'] };
   if (why === 'pair') return { must: true, head: 'Enough between you two', lines: ['100 coins have changed hands', 'More than that in one day', 'the house does not allow.'] };
   return { must: true, head: 'One moment', lines: ['The cashier is not answering', 'Your coins are safe.', 'The house tries again by itself.'] };

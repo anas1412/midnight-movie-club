@@ -56,7 +56,7 @@ describe('the card before the player', () => {
   });
   it('makes one plate glow, the best one, and none for whoever hides the help', () => {
     const glow = (best: 'hit' | 'stand' | null): (boolean | undefined)[] => platesFor(t, 1, false, key as never, best).map((p) => p!.best); expect(glow('hit')).toEqual([true, false, false]); expect(glow('stand')).toEqual([false, true, false]); expect(glow(null)).toEqual([undefined, undefined, undefined]);
-    const idle = platesFor({ ...t, turn: -1 }, 1, false, key as never); expect(idle.map((p) => [p!.says, p!.best])).toEqual([['Play', true], ['Bet 10', false], ['Get up', false]]);
+    const idle = platesFor({ ...t, turn: -1 }, 1, false, key as never); expect(idle.map((p) => [p!.says, p!.best])).toEqual([['Play', true], ['Bet 1', false], ['Get up', false]]);
   });
   it('counts each hand on a tile, and never more of the house than lies open', () => {
     expect(countFor([], null, true)).toBeNull(); expect(countFor([c(9), c(7)], null, true)).toEqual({ points: '16', under: 'YOU', tone: 'plain' }); expect(countFor([c(9), c(7)], null, false)!.under).toBe('');

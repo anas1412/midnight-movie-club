@@ -9,7 +9,8 @@ import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
 import { CoinTable, counting, tellTrouble } from './cointable';
-import { ASKS, CHIP, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, sideOf, SPOTS, staked, stepSpot, type Asked, type Stake, type Wheel } from './wheel';
+import { ASKS, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, onSpot, paysOn, raised, sideOf, SPOTS, staked, stepSpot, type Asked, type Stake, type Wheel } from './wheel';
+import { toBet } from './pays';
 import { WheelView } from './wheelview';
 
 export const STANDS = [-0.635, 0, 0.62].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 1.42 }));
@@ -21,21 +22,21 @@ const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
 const onCloth = (x: number, z: number): Vector3 => new Vector3(WHEEL.x + x, WHEEL.top, WHEEL.z + z);
 export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRed(n) ? 'red' : 'black'}`);
 
-export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string): Saying {
+export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, held: number | null = null): Saying {
   const s = w.sides[sideOf(w, who)], foot = `${key('view')} hides this help`;
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
-  const on = staked(s.bets), purse = `You have ${s.chips} coins to bet. ${foot}`;
+  const on = staked(s.bets), purse = `${toBet(s.chips, held === null ? null : held - on)}. ${foot}`;
   if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: [s.bets.length ? 'Is it yours?' : 'The ball is down'] } : { head: 'Watch the ball', foot, lines: on ? ['You win on the numbers that glow'] : ['You have no bet this time'] };
   if (reading && w.number !== null && s.won !== null) return { head: s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You get your bet back' : `You lose ${-s.won}`, foot: purse, lines: [`The ball fell on ${colourOf(w.number)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
   if (s.ready) return { head: 'You are in', foot: purse, lines: ['Waiting for the others'] };
-  const spot = SPOTS[cursor], pays = paysOn(spot), here = staked(s.bets.filter(([b]) => b === cursor));
-  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * pays}` : on >= MOST ? `${MOST} is the most for one spin` : `Bet ${CHIP} to win ${CHIP * pays}`, on ? `Press ${key('use')} when you are done.` : 'Win if it lands on a glowing number.'] };
+  const spot = SPOTS[cursor], pays = paysOn(spot), here = onSpot(s, cursor), next = raised(s, cursor);
+  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * pays}` : on >= MOST ? `${MOST} is the most for one spin` : `Bet ${next} to win ${next * pays}`, on ? `Press ${key('use')} when you are done.` : 'Win if it lands on a glowing number.'] };
 }
 export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string): Engraving[] {
-  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0;
+  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0, next = s ? raised(s, cursor) : 0, here = s ? onSpot(s, cursor) : 0;
   return [
     { keys: [key('forward'), key('left'), key('back'), key('right')], says: 'Move', lit: !w.rolling && !!s && !s.ready, best: false },
-    { keys: [key('interact')], says: `Bet ${CHIP}`, lit: may('put'), best: !bets && !again && may('put') },
+    { keys: [key('interact')], says: may('put') ? `${here ? 'Raise to' : 'Bet'} ${next}` : here ? `Bet ${here}` : 'Bet', lit: may('put'), best: !bets && !again && may('put') },
     { keys: [key('drop')], says: 'Take back', lit: may('take'), best: false },
     { keys: [key('use')], says: again ? 'Same again' : others ? 'Ready' : 'Spin', lit: may(again ? 'again' : 'ready'), best: (bets || again) && may(again ? 'again' : 'ready') },
     { keys: [key('jump')], says: 'Leave', lit: true, best: false },
@@ -105,12 +106,12 @@ export class Roulette implements Game {
     if (action === 'interact' && this.coins.trouble(this.who) === 'age') { void this.coins.ask('grown', this.who); return true; }
     if (isWay(action)) { this.move(action); this.holding = HOLD; return true; }
     const s = this.wheel.sides[sideOf(this.wheel, this.who)];
-    const want: Asked | null = action === 'interact' ? 'put' : action === 'drop' ? 'take' : action === 'use' ? (s && !s.bets.length && s.before.length ? 'again' : 'ready') : null;
+    const want: Asked | null = action === 'interact' ? 'put' : action === 'drop' ? 'take' : action === 'use' ? (s && !s.bets.length && s.before.length && !this.coins.waits ? 'again' : 'ready') : null;
     if (!want) return false;
     this.want(want);
     return true;
   }
-  private want(what: Asked): void { if (this.coins.mine >= 0 && mayAsk(this.wheel, this.who, what, this.view.cursor)) { this.read = 0; this.ask(what, this.view.cursor); } }
+  private want(what: Asked): void { if (this.coins.mine >= 0 && (mayAsk(this.wheel, this.who, what, this.view.cursor) || (what === 'ready' && this.coins.waits))) { this.read = 0; this.ask(what, this.view.cursor); } }
   private move(way: keyof typeof WAYS): void { this.aim(stepSpot(this.view.cursor, WAYS[way][0], WAYS[way][1])); }
   private aim(spot: number): void {
     if (spot < 0 || (spot === this.view.cursor && !this.read)) return;
@@ -172,7 +173,7 @@ export class Roulette implements Game {
     const { key } = this.h, { who, wheel: w } = this, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short' || trouble === 'enough', away = { keys: [key('jump')], says: 'Leave', lit: true };
     if (trouble && (!broke || (!w.rolling && this.read <= 0 && s && !s.bets.length))) return this.view.say(tellTrouble(trouble, key), [null, trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, away]);
     if (this.coins.mine < 0) return this.view.say(counting, [null, null, null, null, away]);
-    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key), wheelPlates(this.wheel, this.who, this.view.cursor, key));
+    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.held), wheelPlates(this.wheel, this.who, this.view.cursor, key));
   }
 
   update(dt: number, keeper: boolean): void {

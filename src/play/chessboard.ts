@@ -5,7 +5,7 @@ import type { Seat } from '../player/seats';
 import { CHESS, chessChair } from '../world/props/chess-table';
 import { fileOf, INTO, kindOf, now, pack, rankOf, unpack, type Kind, type Line } from './chess';
 import { CoinTable, counting, tellTrouble, type Trouble } from './cointable';
-import { amount } from './pays';
+import { amount, Swing } from './pays';
 import { Arbiter, alone, ASKS, both, chairOf, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from './chessmatch';
 import { ChessView, NOTHING } from './chessview';
 import { chessPlates, tellChess, type Eye } from './chesswords';
@@ -39,6 +39,8 @@ export class Chessboard implements Game {
   readonly mouse = true;
   readonly zoom = 1.04;
   private arbiter = new Arbiter();
+  private betting = new Swing();
+  private timing = new Swing();
   private base: Match = emptyMatch();
   private match: Match = this.base;
   private coins: CoinTable<Match>;
@@ -178,10 +180,10 @@ export class Chessboard implements Game {
     return this.myTurn && (this.own(on.square) || this.ways(this.picked).includes(on.square));
   }
   private plate(i: number, other: boolean): void {
-    const m = this.match;
+    const falls = (swing: Swing, more: Ask, less: Ask): boolean => other || swing.down(mayAsk(this.match, this.side, more), mayAsk(this.match, this.side, less));
     if (this.into && i === 1) this.act('right');
     else if (this.open || this.into || i === 0 || i === 3) this.act(PLATED[i]);
-    else this.act(i === 1 ? (other || !mayAsk(m, this.side, 'more') ? 'left' : 'right') : other || !mayAsk(m, this.side, 'longer') ? 'back' : 'forward');
+    else this.act(i === 1 ? (falls(this.betting, 'more', 'less') ? 'left' : 'right') : falls(this.timing, 'longer', 'shorter') ? 'back' : 'forward');
   }
 
   shot(from: Vector3, at: Vector3): void {

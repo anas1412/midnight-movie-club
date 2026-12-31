@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { rulesOf } from './games/index.js';
 import { HELD, LOSABLE, MOST_FROM_ONE, today } from './holds.js';
 
-const GONE = 60_000, QUIET = 30_000, RETRY = 30_000, LEAST = 10;
+const GONE = 60_000, QUIET = 30_000, RETRY = 30_000, LEAST = 1;
 
 const FUNDS = `SELECT ${HELD} AS coins, ${LOSABLE('?2')} AS losable, (SELECT COUNT(*) FROM grown WHERE door = ?1) AS grown`;
 const STAKE = `INSERT INTO wagers (id, door, staked) SELECT ?3, ?1, ?4 WHERE ${HELD} >= ?4 AND ${LOSABLE('?2')} >= ?4 AND EXISTS (SELECT 1 FROM grown WHERE door = ?1) RETURNING id`;

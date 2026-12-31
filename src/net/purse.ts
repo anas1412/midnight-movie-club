@@ -2,31 +2,35 @@ import type { WareId } from '../characters/pieces';
 import type { Play, Seen } from '../play/cointable';
 import type { User } from './account';
 
-export const EVERY = 2 * 60_000;
+export const EVERY = 61_000;
+const today = (): number => Math.floor(Date.now() / 86_400_000);
 const GUEST = 'mmc.guest';
 
-interface Held { coins: number; who: string; owned?: string[]; table?: Seen }
+interface Held { coins: number; who: string; owned?: string[]; full?: boolean; table?: Seen }
 const isHeld = (v: unknown): v is Held => Number.isInteger((v as Held | null)?.coins) && typeof (v as Held).who === 'string' && ((v as Held).owned === undefined || Array.isArray((v as Held).owned));
 
 export class Purse {
   coins: number | null = null;
+  full = false;
+  private day = 0;
   private who = '';
   private asked = -Infinity;
   private line: Promise<unknown> = Promise.resolve();
 
-  constructor(private show: (coins: number | null, gained: number) => void, private now: () => number = () => performance.now(), private owns: (pieces: readonly string[]) => void = () => {}) { try { localStorage.removeItem(GUEST); } catch {} }
+  constructor(private show: (coins: number | null, gained: number, full: boolean) => void, private now: () => number = () => performance.now(), private owns: (pieces: readonly string[]) => void = () => {}) { try { localStorage.removeItem(GUEST); } catch {} }
 
   get signedIn(): boolean { return this.who !== ''; }
 
   opens(user: User | null): Promise<unknown> {
     const who = user?.id ?? '';
     if (who === this.who) return Promise.resolve();
-    this.who = who; this.asked = -Infinity;
+    this.who = who; this.asked = -Infinity; this.full = false;
     this.holds(null);
     return who ? this.ask() : Promise.resolve();
   }
 
   glance(publicRoom: string): Promise<unknown> {
+    if (this.full && this.day !== today()) { this.full = false; this.show(this.coins, 0, false); }
     if (!publicRoom || !this.who) { this.asked = -Infinity; return Promise.resolve(); }
     if (this.now() - this.asked < EVERY) return Promise.resolve();
     this.asked = this.now();
@@ -52,7 +56,7 @@ export class Purse {
         const answer = await fetch('/api/coins', { ...(about && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who, ...about }) }), signal: AbortSignal.timeout(8000) });
         const held: unknown = answer.ok ? await answer.json() : null;
         if (!isHeld(held) || held.who !== who || who !== this.who) return null;
-        if (!playing) this.holds(held.coins);
+        if (!playing) { this.full = held.full === true; this.day = today(); this.holds(held.coins); }
         if (held.owned) this.owns(held.owned);
         return held;
       } catch { return null; }
@@ -64,6 +68,6 @@ export class Purse {
   private holds(coins: number | null): void {
     const gained = coins !== null && this.coins !== null ? coins - this.coins : 0;
     this.coins = coins;
-    this.show(coins, gained);
+    this.show(coins, gained, this.full);
   }
 }

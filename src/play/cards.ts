@@ -1,5 +1,5 @@
 import { seeded } from '../core/math';
-import { isBacked, type Backed } from './pays';
+import { isBacked, STAKES, type Backed } from './pays';
 
 export type Move = 'deal' | 'hit' | 'stand' | 'double' | 'more' | 'less' | 'stir';
 export const MOVES: readonly Move[] = ['deal', 'hit', 'stand', 'double', 'more', 'less', 'stir'];
@@ -15,7 +15,8 @@ export interface Table extends Backed {
   turn: number;
 }
 
-export const CHAIRS = 4, STAKES = [10, 20, 50] as const;
+export { STAKES };
+export const CHAIRS = 4;
 export const THINKING = 30, WAITING = 15;
 const nobody = (): Table['sides'] => Array.from({ length: CHAIRS }, () => null);
 export const emptyTable = (): Table => ({ hand: 0, sides: nobody(), house: [], hidden: false, turn: -1, look: 0 });
@@ -127,7 +128,7 @@ export class Dealer {
     const house = total(t.house).points;
     for (const s of playing) {
       const mine = total(s.cards).points, back = mine > 21 ? 0
-        : isTwentyOne(s.cards) ? (isTwentyOne(t.house) ? s.bet : s.bet * 2.5)
+        : isTwentyOne(s.cards) ? (isTwentyOne(t.house) ? s.bet : Math.ceil(s.bet * 2.5))
           : isTwentyOne(t.house) ? 0 : house > 21 || mine > house ? s.bet * 2 : mine === house ? s.bet : 0;
       s.chips += back; s.won = back - s.bet;
       while (s.stake > s.chips && s.stake > STAKES[0]) s.stake = STAKES[STAKES.indexOf(s.stake as 10) - 1];

@@ -1,23 +1,23 @@
 import { InstancedMesh, Matrix4, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { changeFor, Chips, KINDS, ownTen } from '../src/world/props/chips';
+import { STAKES } from '../src/play/pays';
+import { changeFor, Chips, KINDS, ownOf } from '../src/world/props/chips';
 
 const worth = (kinds: readonly number[]): number => kinds.reduce((sum, k) => sum + KINDS[k].worth, 0);
 
 describe('the chips', () => {
-  it('make any sum the tables deal in, to the last five', () => {
-    for (let n = 0; n <= 3000; n += 5) for (const spare of [false, true]) expect(worth(changeFor(n, spare)), `${n}`).toBe(n);
-    expect([worth(changeFor(137)), worth(changeFor(4, true))]).toEqual([135, 0]);
+  it('make any sum the tables deal in, to the last coin', () => {
+    for (let n = 0; n <= 3000; n++) for (const spare of [false, true]) expect(worth(changeFor(n, spare)), `${n}`).toBe(n);
   });
-  it('make each bet one chip with its own number on it', () => { for (const bet of [10, 20, 50]) expect(changeFor(bet).map((k) => KINDS[k].worth)).toEqual([bet]); });
+  it('make each bet one chip with its own number on it', () => { for (const bet of STAKES) expect(changeFor(bet).map((k) => KINDS[k].worth)).toEqual([bet]); });
   it('leave a purse with small ones to bet with, however rich it is', () => {
-    for (const n of [200, 1000, 5000]) expect(changeFor(n, true).map((k) => KINDS[k].worth), `${n}`).toEqual(expect.arrayContaining([10, 20, 50]));
-    expect(changeFor(1000, true).map((k) => KINDS[k].worth)).toEqual([500, 100, 100, 100, 50, 50, 20, 20, 20, 10, 10, 10, 10]);
+    for (const n of [200, 1000, 5000]) expect(changeFor(n, true).map((k) => KINDS[k].worth), `${n}`).toEqual(expect.arrayContaining([...STAKES]));
+    expect(changeFor(1000, true).map((k) => KINDS[k].worth)).toEqual([500, 100, 100, 100, 50, 50, 20, 20, 10, 10, 10, 10, 5, 5, 5, 1, 1, 1, 1, 1]);
   });
   it('never fill the table, not even for a fortune', () => { expect(changeFor(1e9).length).toBe(40); });
-  it('tell six guests at the wheel apart, each with a ten of their own', () => {
-    const own = Array.from({ length: 6 }, (_, i) => KINDS[ownTen(i)]); expect(own.map((k) => k.worth)).toEqual([10, 10, 10, 10, 10, 10]); expect(new Set(own.map((k) => k.body)).size).toBe(6);
-    expect(new Set(KINDS.map((k) => k.body)).size).toBe(KINDS.length);
+  it('tell six guests at the wheel apart, each with small chips of their own colour', () => {
+    for (const worth of [1, 5, 10, 20]) { const own = Array.from({ length: 6 }, (_, i) => KINDS[ownOf(changeFor(worth)[0], i)]); expect(own.map((k) => k.worth)).toEqual(Array(6).fill(worth)); expect(new Set(own.map((k) => k.body)).size).toBe(6); }
+    const house = KINDS.filter((k) => !k.own); expect(new Set(house.map((k) => k.body)).size).toBe(house.length); expect(ownOf(changeFor(50)[0], 3)).toBe(changeFor(50)[0]);
   });
 });
 

@@ -9,7 +9,7 @@ import { BANDIT, BANDIT_SEAT } from '../world/games';
 import { BanditView, CHEERS, type Tone } from './banditview';
 import { CoinTable, counting, tellTrouble } from './cointable';
 import type { Game, GameHouse } from './game';
-import { amount } from './pays';
+import { amount, toBet } from './pays';
 import { Bandit, emptySlots, isSlots, mayPull, PULLS, STAKES, type Pulls, type Slots } from './reels';
 
 export const BESIDE_BANDIT = 0.9;
@@ -18,16 +18,16 @@ const KNOCK = 1.5, TELLS = 3.5;
 const { sin, cos } = Math;
 const before = (out: Vector3, x: number, y: number, z: number): Vector3 => out.set(BANDIT.x + x * cos(BANDIT.yaw) + z * sin(BANDIT.yaw), y, BANDIT.z - x * sin(BANDIT.yaw) + z * cos(BANDIT.yaw));
 
-export function tellPull(m: Slots, prize: number | null): Saying & { tone?: Tone } {
+export function tellPull(m: Slots, prize: number | null, held: number | null = null): Saying & { tone?: Tone } {
   const [s] = m.sides;
   if (!s) return { head: 'One moment', lines: [] };
-  const lines = [`You have ${amount(s.chips)} to bet`];
+  const lines = [toBet(s.chips, held)];
   if (prize !== null && s.bet !== null) return s.back ? { head: `You win ${s.back.toLocaleString('en')}!`, lines, tone: 'win' } : { head: 'No win', lines, tone: 'lose' };
   return { head: 'Pull the lever', lines };
 }
 export function pullPlates(m: Slots, who: number, at: number, busy: boolean, again: boolean, key: (a: Action) => string): (Engraving | null)[] {
   return [
-    { keys: [key('interact')], says: again ? 'Pull again' : 'Pull', lit: !busy && mayPull(m, who, 'pull', at), best: true },
+    { keys: [key('interact')], says: again ? 'Pull again' : 'Pull', lit: !busy && mayPull(m, who, 'spin', at), best: true },
     { keys: [key('left'), key('right')], says: `Bet ${STAKES[at]}`, lit: !busy, best: false },
     { keys: [key('jump')], says: 'Get up', lit: true, best: false },
   ];
@@ -81,10 +81,10 @@ export class SlotMachine implements Game {
   arrived(i: number): void { if (this.base.pull || this.base.sides[0]) this.h.session.showSlots(this.base, i); }
 
   private ask(what: Pulls, spot = 0): void {
-    if (what === 'pull') { void this.coins.ask(what, this.who, spot); return; }
+    if (what === 'spin') { void this.coins.ask(what, this.who, spot); return; }
     if (this.keeping()) { if (this.bandit.ask(this.who, what, spot)) this.tell(); } else this.h.session.askPull(PULLS.indexOf(what), spot);
   }
-  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && PULLS[what] !== 'pull' && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
+  asked(by: number, what: number, spot = 0): void { if (this.keeping() && this.near(by) && PULLS[what] !== 'spin' && this.bandit.ask(by, PULLS[what], spot)) this.tell(); }
 
   act(action: Action): boolean {
     if (action === 'jump' || action === 'back') { this.leave(); this.h.me().interact(); return true; }
@@ -95,9 +95,9 @@ export class SlotMachine implements Game {
   }
   private pull(): void {
     if (this.view.busy || this.coins.waits || this.h.me().underWay || !this.mine || this.coins.mine < 0) return;
-    if (!mayPull(this.machine, this.who, 'pull', this.bet)) { this.prize = null; this.say(); return; }
+    if (!mayPull(this.machine, this.who, 'spin', this.bet)) { this.prize = null; this.say(); return; }
     this.prize = null; this.late = 0; this.view.start(STAKES[this.bet]); this.say();
-    this.ask('pull', this.bet);
+    this.ask('spin', this.bet);
   }
   point(ray: Ray, pressed: boolean): boolean {
     const on = this.view.pick(ray.origin, ray.direction);
@@ -129,7 +129,7 @@ export class SlotMachine implements Game {
     if (busy) return this.view.say({ head: 'Good luck!', lines: [`${amount(STAKES[this.bet])} in`] }, plates(this.machine));
     if (trouble && this.prize === null) { const [, bet, away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true, best: true } : null, trouble === 'enough' ? bet : null, away]); }
     if (this.coins.mine < 0) return this.view.say(counting, plates(this.machine));
-    const said = tellPull(this.machine, this.prize);
+    const said = tellPull(this.machine, this.prize, this.coins.held);
     this.view.say(said, plates(this.machine), said.tone);
   }
 

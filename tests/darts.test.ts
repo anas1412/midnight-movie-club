@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ORDERS, advise, bedAt, dartAt, emptyMatch, FAR, finish, FINE, IDLE, FETCHED, isDart, isMatch, longOf, Marker, mayOrder, middleOf, mustFetch, shortOf, spotOf, visit, worth, type Bed, type Match } from '../src/play/legs';
 // @ts-expect-error
 import { PLAYS } from '../server/plays.js';
@@ -6,6 +6,8 @@ import { isMessage } from '../src/net/protocol';
 import { CALM, sagging, swayAt, tellDarts, unsteady } from '../src/play/darts';
 import type { Trouble } from '../src/play/cointable';
 import { RINGS, SECTORS } from '../src/play/board';
+
+vi.mock('../src/play/pays', async (real) => ({ ...await real<typeof import('../src/play/pays')>(), STAKES: [10, 20, 50] }));
 
 const bed = (says: string): Bed => (says === 'Bull' ? { n: 25, times: 2 } : says === '25' ? { n: 25, times: 1 } : says === '0' ? { n: 0, times: 0 } : /^[DT]/.test(says) ? { n: Number(says.slice(1)), times: says[0] === 'D' ? 2 : 3 } : { n: Number(says), times: 1 });
 const spot = (says: string): [number, number] => { if (says === '0') return [2000, 0]; const { x, y } = middleOf(bed(says)); return [Math.round(x * FINE), Math.round(y * FINE)]; };

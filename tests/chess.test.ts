@@ -11,6 +11,8 @@ import type { Play, Seen } from '../src/play/cointable';
 import { CHESS, chessChair } from '../src/world/props/chess-table';
 import { rules } from '../server/games/chess.js';
 
+vi.mock('../src/play/pays', async (real) => ({ ...await real<typeof import('../src/play/pays')>(), STAKES: [10, 20, 50] }));
+
 const mv = (says: string): number => pack({ from: squareOf(says.slice(0, 2)), to: squareOf(says.slice(2, 4)), into: (says[4] as Kind | undefined) ?? null });
 const said = (n: number): string => { const { from, to, into } = unpack(n); return `${nameOf(from)}${nameOf(to)}${into ?? ''}`; };
 const game = (moves: string, from?: string): Line => moves.split(' ').filter(Boolean).reduce((l, m) => { const next = further(l, mv(m)); if (!next) throw new Error(`${m} is not allowed`); return next; }, newLine(from ? fromFen(from) : start()));

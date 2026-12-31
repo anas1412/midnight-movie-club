@@ -4,6 +4,17 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 
 ## 2026-12-31
 
+Everyone in a room has to refresh the page after this update.
+
+### Changed
+- Staying in a public room pays one to three coins a minute instead of always one: half the time it is one, 35 times in a hundred it is two, and 15 times it is three. The house draws again every minute, and the corner shows it as it comes. The coins you get rise under the total, and once you have the most for one day, which is still 180, a small "Max today" stands there until midnight UTC.
+- You can bet a single coin. Every game that takes a bet now starts at 1, and you can go up to 5, 10, 20 or 50. There is a pale blue chip with a 1 on it.
+- At the wheel, E on the same spot raises your bet one step, from 1 up to 50, and X lowers it again. Your small chips are all in a colour of your own, not only the tens.
+- Twenty-one with your first two cards at blackjack still pays three to two, rounded up to a whole coin in your favour: a bet of 1 wins 2.
+- Clicking the bet goes up to the highest and then back down, so the mouse reaches every bet.
+- When the 200 you may lose in a day are what limits you, the wheel and the slot machine say how much you can still bet today, not that it is all you have.
+- At the wheel, R right after E turns it even when the server is slow to answer.
+
 ### Fixed
 - Hiding the help at blackjack, roulette or chess really puts it away. The card used to fall on its face over your keys and cards. Now only a small brass plate stays where it stood, which says which key shows the help again, and you can click it too. What you must know, such as signing in first, is shown even with the help hidden.
 
