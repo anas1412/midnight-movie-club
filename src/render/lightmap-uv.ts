@@ -1,4 +1,4 @@
-import { BufferAttribute, Vector3, type Mesh } from 'three';
+import { BufferAttribute, Matrix4, Vector3, type Mesh } from 'three';
 
 export const PAD = 1;
 
@@ -105,14 +105,29 @@ function texelsOf(ax: number, ay: number, bx: number, by: number, cx: number, cy
   return n;
 }
 
-export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096, detail: (mesh: Mesh) => number = () => 1): Atlas {
-  const charts: Chart[] = [], covered = new Covered(), cells: number[] = [], v = new Vector3();
-  const laid = meshes.map((mesh, mi) => {
+export interface Flat { position: ArrayLike<number>; matrix: number[]; detail: number }
+
+export function flatten(meshes: Mesh[], detail: (mesh: Mesh) => number = () => 1): Flat[] {
+  return meshes.map((mesh) => {
     if (mesh.geometry.index) throw new Error('unwrap: the meshes must be unindexed (render/merge.ts)');
     mesh.updateWorldMatrix(true, false);
-    const pos = mesh.geometry.getAttribute('position'), corners = pos.count, triCount = corners / 3;
-    const wp = new Float64Array(corners * 3), flat = new Float64Array(corners * 2), axis = new Uint8Array(triCount), face = new Float64Array(corners), more = detail(mesh);
-    for (let i = 0; i < corners; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
+    return { position: mesh.geometry.getAttribute('position').array, matrix: mesh.matrixWorld.toArray(), detail: detail(mesh) };
+  });
+}
+
+export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096, detail?: (mesh: Mesh) => number): Atlas {
+  const { atlas, uvs } = spread(flatten(meshes, detail), texelsPerMetre, maxSize);
+  meshes.forEach((m, i) => m.geometry.setAttribute('uv1', new BufferAttribute(uvs[i], 2)));
+  return atlas;
+}
+
+export function spread(shapes: Flat[], texelsPerMetre: number, maxSize = 4096): { atlas: Atlas; uvs: Float32Array[] } {
+  const world = new Matrix4(), charts: Chart[] = [], covered = new Covered(), cells: number[] = [], v = new Vector3();
+  const laid = shapes.map(({ position: pos, matrix, detail: more }, mi) => {
+    world.fromArray(matrix);
+    const corners = pos.length / 3, triCount = corners / 3;
+    const wp = new Float64Array(corners * 3), flat = new Float64Array(corners * 2), axis = new Uint8Array(triCount), face = new Float64Array(corners);
+    for (let i = 0; i < corners; i++) { v.fromArray(pos, i * 3).applyMatrix4(world); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
     for (let t = 0; t < triCount; t++) {
       const o = t * 9, ux = wp[o + 3] - wp[o], uy = wp[o + 4] - wp[o + 1], uz = wp[o + 5] - wp[o + 2], wx = wp[o + 6] - wp[o], wy = wp[o + 7] - wp[o + 1], wz = wp[o + 8] - wp[o + 2];
       const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz);
@@ -182,7 +197,7 @@ export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096, d
     density *= 0.9 * maxSize / Math.max(width, height);
   }
 
-  const uvs = meshes.map((m) => new Float32Array(m.geometry.getAttribute('position').count * 2));
+  const uvs = shapes.map((s) => new Float32Array((s.position.length / 3) * 2));
   for (const k of charts) {
     const out = uvs[k.mesh], { flat, grown } = laid[k.mesh];
     for (let i = k.from; i < k.to; i++) for (let c = grown[i] * 3; c < grown[i] * 3 + 3; c++) {
@@ -190,7 +205,6 @@ export function unwrap(meshes: Mesh[], texelsPerMetre: number, maxSize = 4096, d
       out[c * 2 + 1] = (k.y + PAD + 0.5 + (flat[c * 2 + 1] - k.v0) * density * k.sv) / height;
     }
   }
-  meshes.forEach((m, i) => m.geometry.setAttribute('uv1', new BufferAttribute(uvs[i], 2)));
-  const key = `${width}x${height}@${density.toFixed(3)}:${charts.length}:${meshes.map((m) => m.geometry.getAttribute('position').count).join(',')}`;
-  return { width, height, density, key };
+  const key = `${width}x${height}@${density.toFixed(3)}:${charts.length}:${shapes.map((s) => s.position.length / 3).join(',')}`;
+  return { atlas: { width, height, density, key }, uvs };
 }

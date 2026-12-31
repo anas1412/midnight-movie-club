@@ -32,6 +32,7 @@ export class Arrival {
   private guest: HTMLElement;
   private turners: HTMLElement[] = [];
   private door: HTMLElement;
+  private doorText: HTMLElement;
   private asked = false;
   private written = '';
   private before = '';
@@ -67,7 +68,8 @@ export class Arrival {
     }
     this.door = make('div', 'item arrival-door', this.root);
     key('interact', this.door);
-    this.door.append('Step inside');
+    this.doorText = make('span', '', this.door);
+    this.doorText.textContent = 'Step inside';
     const papers = make('nav', 'arrival-papers', this.root);
     for (const [page, text] of PAPERS) {
       const a = make('a', 'press', papers);
@@ -100,6 +102,10 @@ export class Arrival {
     this.enter.classList.toggle('off', !this.writing || (empty && !own));
     this.note.classList.toggle('lit', missing && !own);
     this.note.classList.toggle('off', !own && !missing && (!this.writing || empty));
+  }
+
+  setOpening(on: boolean): void {
+    this.doorText.textContent = on ? 'The door is being unlocked' : 'Step inside';
   }
 
   get renaming(): boolean {

@@ -50,3 +50,5 @@ export function paintDue(seconds: number, upload: (texture: Texture) => void): v
 }
 
 export const paintingTime = (state: string, dt: number): number => (state === 'title' ? dt : Infinity);
+
+export const stillBlank = (): boolean => waiting.length > 0;

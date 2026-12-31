@@ -1,4 +1,4 @@
-import { RenderPipeline, type Node, type RTTNode, type PassNode, type PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { RenderPipeline, RenderTarget, Vector2, type Node, type RTTNode, type PassNode, type PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { dot, float, Fn, min, mix, pass, renderOutput, rtt, screenSize, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type BloomNode from 'three/addons/tsl/display/BloomNode.js';
@@ -7,7 +7,10 @@ import type { SMAANode } from 'three/addons/tsl/display/SMAANode.js';
 import type { Quality } from './quality';
 import { screenIn, windowIn } from './window';
 
+const size = new Vector2();
+
 export class Post {
+  private wings: RenderTarget | null = null;
   readonly pipeline: RenderPipeline;
   private bloom: BloomNode | null = null;
   private glowStrength = 0.32;
@@ -17,7 +20,7 @@ export class Post {
   private readonly amount = uniform(1);
   private readonly fade = uniform(1);
 
-  constructor(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, quality: Quality) {
+  constructor(private renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, quality: Quality) {
     this.pipeline = new RenderPipeline(renderer);
     const scenePass = pass(scene, camera, { samples: 0 });
     this.scenePass = scenePass;
@@ -55,8 +58,11 @@ export class Post {
     })();
   }
 
-  async compileAsync(renderer: WebGPURenderer): Promise<void> {
-    await this.scenePass.compileAsync(renderer);
+  compileAsync(renderer: WebGPURenderer): Promise<void> {
+    const target = renderer.getRenderTarget(), mrt = renderer.getMRT(), { contextNode } = renderer;
+    const compiled = this.scenePass.compileAsync(renderer);
+    renderer.setRenderTarget(target); renderer.setMRT(mrt); renderer.contextNode = contextNode;
+    return compiled;
   }
 
   dispose(): void {
@@ -74,6 +80,22 @@ export class Post {
   render(amount: number, fade: number): void {
     this.amount.value = amount;
     this.fade.value = fade;
+    this.renderer.setRenderTarget(null); this.renderer.setMRT(null);
     this.pipeline.render();
+  }
+
+  rehearse(): void {
+    const { width, height } = this.renderer.getDrawingBufferSize(size);
+    this.wings ??= new RenderTarget(width, height, { depthBuffer: false });
+    this.wings.setSize(width, height);
+    this.amount.value = this.fade.value = 1;
+    this.renderer.setRenderTarget(this.wings); this.renderer.setMRT(null);
+    this.pipeline.render();
+    this.renderer.setRenderTarget(null);
+  }
+
+  endRehearsals(): void {
+    this.wings?.dispose();
+    this.wings = null;
   }
 }

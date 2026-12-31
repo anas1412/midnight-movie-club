@@ -30,7 +30,7 @@ export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, STOOL = { x: PIANO
 export const BAR_STOOLS = [-0.8, 0.8].map((x) => ({ x: ARCH.x + x, z: COUNTERS.below.z + BAR.d + 0.33 }));
 const SEAM = ARCH.x - BEHIND.half - 0.03;
 
-export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages, seenInside: Texture): Parlour {
+export function* raiseParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages, seenInside: Texture): Generator<void, Parlour> {
   const reflected = reflection(seenInside);
   const { x0, x1, z0, z1 } = GROUND_FLOOR, H = HALL.height;
   const back = HALL.z0 - PARTITION, side = HALL.x0 - PARTITION;
@@ -43,6 +43,7 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
     const w = wall(mats, length, opening, H, undefined, { thick });
     w.position.set(x, 0, z); w.rotation.y = yaw;
     group.add(w);
+  yield;
   }
   const trim = mats.wood(PALETTE.mahogany, 0.8), deep = PARTITION + 0.05, mid = (HALL.z0 + back) / 2;
   for (const s of [-1, 1]) add(group, rbox(0.03, ARCH.h, deep, 0.004), trim, { x: ARCH.x + s * (ARCH.w / 2 - 0.013), y: ARCH.h / 2, z: mid });
@@ -59,21 +60,32 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
 
   const into = { group, boxes, seats };
   const fire = hearth(mats);
+  yield;
   place(fire, HEARTH.x, HEARTH.z, Math.PI / 2, into);
+  yield;
   place(wingback(mats), WING.x, WING.z, WING.yaw, into);
+  yield;
   place(piano(mats), PIANO.x, z0, 0, into);
+  yield;
   place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0, into);
+  yield;
   place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
+  yield;
   const { below } = COUNTERS;
   place(staffedBar(mats, reflected), below.x, below.z, below.yaw, into);
+  yield;
   for (const at of BAR_STOOLS) { const seat = stool(mats); place({ ...seat, seats: seat.seats.map((s) => ({ ...s, from: [0, -0.6] as [number, number] })) }, at.x, at.z, Math.PI, into); }
+  yield;
   const PALM = { x: 4.115, z: -3.55 };
   place(palm(mats, { seed: 5, spread: { x0: ARCH.x + BAR.w / 2 + 0.04 - PALM.x, x1: x1 - PANELLING - PALM.x, z0: z0 + PANELLING - PALM.z } }), PALM.x, PALM.z, 0, into);
+  yield;
   place(palm(mats, { seed: 3, tall: 0.95, spread: { x0: x0 + PANELLING + 4.13, z0: z0 + PANELLING + 3.71, x1: 0.5, z1: 0.18 } }), -4.13, -3.71, 0, into);
+  yield;
   const round = roundMirror(mats, reflected);
   round.position.set(PIANO.x, 1.86, z0);
   group.add(round);
   place(bookshelf(mats), SHELVES.x, SHELVES.z, Math.PI / 2, into);
+  yield;
 
   const front = new Group(), street = new Group();
   front.position.set(-3.62, 0, z1); front.rotation.y = Math.PI;

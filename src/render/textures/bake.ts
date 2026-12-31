@@ -32,6 +32,23 @@ export interface Baked {
   rough: Uint8Array;
 }
 
+const blanks = new WeakMap<Texture, Promise<void>>();
+export const painted = async (textures: Texture[]): Promise<void> => { await Promise.all(textures.map((t) => blanks.get(t))); };
+
+export function laterMaps(): { maps: PBRMaps; fill(b: Baked): void } {
+  const waiting = maps({ size: 1, colour: new Uint8Array(4), normal: new Uint8Array(4), rough: new Uint8Array(4) });
+  let filled = (): void => {};
+  const done = new Promise<void>((r) => { filled = r; });
+  for (const tex of Object.values(waiting) as Texture[]) blanks.set(tex, done);
+  return {
+    maps: waiting,
+    fill(b) {
+      for (const [tex, data] of [[waiting.map, b.colour], [waiting.normalMap, b.normal], [waiting.roughnessMap, b.rough]] as const) { tex.dispose(); tex.image = { data, width: b.size, height: b.size }; tex.needsUpdate = true; letGo(tex); }
+      filled();
+    },
+  };
+}
+
 export function maps(b: Baked): PBRMaps {
   return { map: finish(b.colour, b.size, true), normalMap: finish(b.normal, b.size, false), roughnessMap: finish(b.rough, b.size, false) };
 }

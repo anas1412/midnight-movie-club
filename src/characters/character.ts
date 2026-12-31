@@ -1,5 +1,5 @@
 import { LAYER, reflectedOnly } from '../render/layers';
-import { Box3, Group, Mesh, MeshPhysicalMaterial, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshPhysicalMaterial, SkinnedMesh, Vector3 } from 'three';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
 import { Animator, type Motion } from './animator';
@@ -16,47 +16,66 @@ import type { CharacterSpec } from './spec';
 import { SILVER } from './tailoring/wear';
 import { Holder } from './holding';
 import { browOf, headless } from './own';
-import { putOn } from './worn';
+import { puttingOn } from './worn';
 
 const UP = new Vector3(0, 1, 0);
 const FAR = 3;
 export const EYES = 0.17;
 
+function nobody(): BuiltCharacter {
+  const speck = (): BufferGeometry => {
+    const g = new BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['skinIndex', 4], ['skinWeight', 4]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(3 * size), size));
+    return g.setIndex(new BufferAttribute(new Uint32Array([0, 1, 2]), 1));
+  };
+  return { skin: speck(), fur: speck(), garments: [], fabrics: [], far: { skin: new Uint32Array([0, 1, 2]), fur: new Uint32Array([0, 1, 2]), garments: [] }, buttons: [] };
+}
+
 export class Character {
   readonly group = new Group();
   readonly rig: Rig;
   readonly name: string;
-  readonly buildTime: number;
-  readonly triangles: number;
+  buildTime = 0;
+  triangles = 0;
   readonly radius: number;
   readonly halfWidth: number;
-  readonly tailReach: number;
-  readonly noseReach: number;
-  readonly crown: number;
-  readonly brow: number;
+  tailReach = 0;
+  noseReach = 0;
+  crown = 0;
+  brow = 0;
   standBehind(top: number): void { this.holder.bench = top - this.rig.rest('chest').y; }
   get handSize(): number { return this.holder.grown; }
   get height(): number { return this.rig.rest('head').y + this.crown; }
   stepped = false;
-  private animator: Animator;
-  private holder: Holder;
+  private animator!: Animator;
+  private holder!: Holder;
   private lift = 0;
   private climbed = 0;
   private pending = 0;
-  private coat: Coat;
+  private coat!: Coat;
   private detail: { mesh: SkinnedMesh; full: BufferGeometry; light: BufferGeometry }[] = [];
   private far = false;
-  private creases: Bend[];
-  private flex: Float32Array;
+  private creases!: Bend[];
+  private flex!: Float32Array;
 
-  constructor(private spec: CharacterSpec, mats: Materials, quality: Quality, built?: BuiltCharacter) {
-    const start = performance.now();
+  readonly dressing: Iterator<void>;
+
+  static understudy(spec: CharacterSpec, mats: Materials, quality: Quality): Character {
+    return new Character({ ...spec, wear: {}, paws: { ...spec.paws, claws: [] }, dress: undefined, furLength: 0 }, mats, quality, nobody());
+  }
+
+  constructor(private spec: CharacterSpec, mats: Materials, quality: Quality, built?: BuiltCharacter, unhurried = false) {
     this.name = spec.name;
     this.rig = new Rig(spec.bones);
     this.group.add(this.rig.root);
     this.halfWidth = this.rig.rest('armL').x * 1.42;
     this.radius = radiusOf(this.rig);
-    built ??= buildCharacter(spec, this.rig, quality.bodyCell);
+    this.dressing = this.dressUp(mats, quality, built ?? buildCharacter(spec, this.rig, quality.bodyCell));
+    if (!unhurried) while (!this.dressing.next().done);
+  }
+
+  private *dressUp(mats: Materials, quality: Quality, built: BuiltCharacter): Generator<void, void> {
+    const start = performance.now(), { spec } = this;
     let back = 0, front = 0;
     for (const geo of [built.skin, built.fur, ...built.garments]) {
       const pos = geo.getAttribute('position');
@@ -77,6 +96,7 @@ export class Character {
       this.group.add(mesh);
       this.detail.push({ mesh, full, light: lightCloth[i] });
     });
+    yield;
     const looks = new Map<number, MeshPhysicalMaterial>();
     for (const b of built.buttons) {
       let look = looks.get(b.color);
@@ -88,13 +108,18 @@ export class Character {
       this.rig.bone(b.bone).add(button);
     }
     spec.dress?.(this.rig, mats);
-    putOn(this.rig, spec);
+    yield;
+    yield* puttingOn(this.rig, spec);
+    yield;
     this.group.updateMatrixWorld(true);
     this.crown = new Box3().setFromObject(this.group).max.y - this.group.position.y - this.rig.rest('head').y;
+    yield;
     const face = buildFace(spec, this.rig), { meshes, solid } = mergeRigid(this.rig);
+    yield;
     const cloth = lightCloth.map((geometry, i) => ({ geometry, color: liningColor(built.fabrics[i]), lined: isCloth(built.fabrics[i]) }));
     const { lining, whole } = standIn(this.rig, cloth.filter((c) => c.lined), [...cloth.filter((c) => !c.lined), { geometry: lightSkin }, ...solid]);
     this.group.add(...meshes, lining, whole);
+    yield;
     const reach = reachOf(whole.geometry);
     for (const o of this.group.children) if (o instanceof SkinnedMesh) o.boundingSphere = reach;
     face.setBlink(0);

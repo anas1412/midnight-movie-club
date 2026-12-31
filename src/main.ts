@@ -11,6 +11,9 @@ import { WHOLE } from './characters/pieces';
 import { Outfitter } from './play/outfitter';
 import { offersFor, wornFrom } from './characters/catalogue';
 import { allowed, dressed, lookOf, lookIn, RAILS, sameLook, tellLook, type Look } from './characters/wardrobe';
+import { weavesIn } from './characters/clothes';
+import { painted } from './render/textures/bake';
+import { slowly } from './core/slowly';
 import { Builder } from './core/builder';
 import { Engine } from './core/engine';
 import { toggleFullscreen } from './core/fullscreen';
@@ -33,9 +36,10 @@ import { quality } from './render/quality';
 import { affordable, middle, sharpness } from './render/sharpness';
 import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
-import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
-import { castAsOne } from './render/merge';
-import { paintDue, paintingTime } from './render/once';
+import { bakeRoom, dimmer, prepareAway, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type LightRoom, type RoomName } from './render/lightmap';
+import { castersIn } from './render/merge';
+import { Breather, Chores, handfuls, putAway, reveal } from './render/behind';
+import { paintDue, paintingTime, stillBlank } from './render/once';
 import { weld } from './render/weld';
 import type { Fittings } from './world/props/fittings';
 import { SCREEN, showScreen } from './show/screen';
@@ -85,7 +89,7 @@ import { STREET_VIEW } from './world/street/window';
 import { PARLOUR_VIEW } from './world/props/looking-glass';
 import { photograph } from './render/photograph';
 import { loadPhotos } from './render/photos';
-import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
+import { raiseHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
 import { DOOR, GROUND_FLOOR, HALL, LAYOUT, MIRROR, PORCH, UP, WELL } from './world/layout';
 import { atCounter, KEEPER, NOOK_END, SHOP, SHOP_LAMP, shopInSight } from './world/shop';
 import { ShopStock } from './world/shop-stock';
@@ -96,7 +100,7 @@ import { loadCarpets } from './world/props/carpets';
 import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
-import { buildRoom, ROOM } from './world/room';
+import { raiseRoom, ROOM } from './world/room';
 import { crossing, headroomAt, storeys, tailLiftAt, treadAt } from './world/stairs';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -114,6 +118,20 @@ const progress = (done: number, what: string): void => {
 const loaded: Record<string, number> = { street: 0, house: 0, lastShaders: 0, shown: 0 };
 const mark = (what: string): void => { loaded[what] = Math.round(performance.now() - started); };
 
+const builder = new Builder();
+const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
+const CAST_NAMES = CAST.map((make) => make().name);
+const looksAtFirst = CAST_NAMES.map((name): Look => allowed(lookOf(settings.looks[name]), settings.owned));
+const first = Math.max(0, CAST_NAMES.slice(0, guestCount).indexOf(settings.guest));
+const meshAtDoor = builder.guest(first, looksAtFirst[first], quality.bodyCell);
+const AT_THE_STREET = ['brick', 'plaster', 'setts', 'flags', 'leaves', 'slates', 'grain', 'straw', 'pile'] as const;
+const cloths = Object.fromEntries(([...AT_THE_STREET, 'planks', 'fairisle', 'distemper', 'hide', 'woven', 'worsted', 'herringbone', 'flannel', 'poplin', 'satin', 'quilted', 'knit', 'rib'] as const).map((name) => [name, () => builder.texture(name)]));
+const paintingImages = loadPaintings(import.meta.env.BASE_URL);
+const carpetImages = loadCarpets(import.meta.env.BASE_URL);
+const wallpaperImage = loadWallpaper(import.meta.env.BASE_URL);
+const baking = params.get('bakeLight') === '1';
+const streetPhoto = baking ? Promise.resolve({ street: new Texture(), parlour: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp', parlour: 'lightmaps/parlour.webp' });
+
 const renderer = createRenderer(canvas, params.get('gl') === '1');
 await renderer.init();
 const scene = new Scene();
@@ -121,20 +139,11 @@ const camera = new PerspectiveCamera(52, innerWidth / innerHeight, 0.08, 120);
 camera.layers.enable(LAYER.OWN);
 applyEnvironment(renderer, scene);
 
-const builder = new Builder();
-const roomTextures = (['planks', 'pile', 'hide', 'woven', 'worsted', 'herringbone', 'flannel', 'poplin', 'satin', 'quilted', 'knit', 'fairisle', 'rib'] as const).map((name) => builder.texture(name).then((b) => ({ name, b })));
-const paintingImages = loadPaintings(import.meta.env.BASE_URL);
-const carpetImages = loadCarpets(import.meta.env.BASE_URL);
-const wallpaperImage = loadWallpaper(import.meta.env.BASE_URL);
-const baking = params.get('bakeLight') === '1';
-const streetPhoto = baking ? Promise.resolve({ street: new Texture(), parlour: new Texture() }) : loadPhotos(import.meta.env.BASE_URL, { street: 'lightmaps/window.webp', parlour: 'lightmaps/parlour.webp' });
-const guestCount = Math.max(1, Math.min(CAST.length, Number(params.get('guests')) || CAST.length));
-const CAST_NAMES = CAST.map((make) => make().name);
-const looksAtFirst = CAST_NAMES.map((name): Look => allowed(lookOf(settings.looks[name]), settings.owned));
-const meshed = CAST.slice(0, guestCount).map((_, i) => builder.guest(i, looksAtFirst[i], quality.bodyCell));
+
 
 const papers: { wall?: Texture } = {};
-const mats = createMaterials(papers);
+const mats = createMaterials(papers), woven = mats.provide(cloths);
+woven.start([...AT_THE_STREET, 'woven', ...weavesIn(dressed(first, looksAtFirst[first]))]);
 const lights = houseLights(scene, quality.shadowSize);
 const INNER = HALL.z1;
 const HINGE_X = -DOOR.w / 2;
@@ -145,6 +154,10 @@ scene.add(door.object);
 const outside = buildExterior(mats, lights.porch);
 scene.add(outside.group);
 layFog(scene);
+const screen = showScreen(mats, renderer);
+screen.object.position.set(0, UP, -ROOM.halfDepth);
+scene.add(screen.object);
+placeLights({ ...lights, spill: screen.spill });
 
 const input = new Input(canvas);
 const gpu = new GpuTimer(renderer);
@@ -222,86 +235,139 @@ const streetFrame = (dt: number, time: number): void => {
   streetCamera(dt, time);
   post.render(1, Math.min(1, time * 0.9));
 };
+const chores = new Chores(), breather = new Breather();
+const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
 let step: (dt: number, time: number) => void = streetFrame;
 const engine = new Engine((dt, time) => step(dt, time));
 renderer.info.autoReset = false;
 const resetInfo = (): void => { renderer.info.reset(); requestAnimationFrame(resetInfo); };
 requestAnimationFrame(resetInfo);
 
-const prepareShaders = async (mirror?: MirrorProp): Promise<void> => {
+const prepareShaders = async (roots: Object3D[], mirror?: MirrorProp): Promise<void> => {
   (renderer.info as { calls: number }).calls++;
-  uploadTextures();
-  const hide = revealAll();
-  try {
-    let t0 = performance.now();
-    await post.compileAsync(renderer);
-    loaded.sceneShaders = (loaded.sceneShaders ?? 0) + Math.round(performance.now() - t0);
-    t0 = performance.now();
-    await mirror?.compileAsync(renderer, scene, camera);
-    if (mirror) loaded.mirrorShaders = Math.round(performance.now() - t0);
-  } finally {
-    hide();
-  }
-};
-const revealAll = (): (() => void) => {
-  const shown: Object3D[] = [];
-  const unculled: Object3D[] = [];
-  scene.traverse((o) => {
-    if ((o as { isLight?: boolean }).isLight) return;
-    if (o.userData.drawsAScene) return;
-    if (!o.visible) { o.visible = true; shown.push(o); }
-    if (o.frustumCulled) { o.frustumCulled = false; unculled.push(o); }
-  });
-  return () => {
-    for (const o of shown) o.visible = false;
-    for (const o of unculled) o.frustumCulled = true;
-  };
+  const drawing = (how: () => Promise<void> | undefined): Promise<void> | undefined => { const hide = reveal(roots), drawn = how(); hide(); return drawn; };
+  await drawing(() => post.compileAsync(renderer));
+  await drawing(() => mirror?.compileAsync(renderer, scene, camera));
 };
 const uploaded = new WeakSet<Texture>();
-const uploadTextures = (): void => {
-  scene.traverse((o) => {
+const texturesIn = (roots: Object3D[]): Texture[] => {
+  const found: Texture[] = [];
+  for (const root of roots) root.traverse((o) => {
     const m = (o as Mesh).material;
     if (!m) return;
-    for (const material of Array.isArray(m) ? m : [m]) {
-      for (const value of Object.values(material)) {
-        if ((value as Texture | null)?.isTexture && !uploaded.has(value as Texture)) { uploaded.add(value as Texture); renderer.initTexture(value as Texture); }
-      }
+    for (const material of Array.isArray(m) ? m : [m]) for (const value of Object.values(material)) {
+      if ((value as Texture | null)?.isTexture && !uploaded.has(value as Texture)) { uploaded.add(value as Texture); found.push(value as Texture); }
     }
   });
+  return found;
 };
 
 lightTheNight(0, 1);
 streetCamera(0, 0);
+const nextFrame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 loaded.street = Math.round(performance.now() - started);
 progress(0.12, 'Unlocking the house');
 
-const nextFrame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
-
-for (const { name, b } of await Promise.all(roomTextures)) mats.provide(name, b);
+scene.updateMatrixWorld();
+const lightUp = async (r: LightRoom): Promise<void> => {
+  const baked = await useBakedLight(renderer, r, `${import.meta.env.BASE_URL}lightmaps/${r.name}.bin`, r.name === 'cinema' ? [lights.fill, screen.spill] : [lights.fill]);
+  console.info('Baked light:', r.name, baked ? 'baked' : 'live (no bake for this layout)');
+};
+const outdoors = [prepareRoom('street', [outside.near]), prepareRoom('beyond', [outside.far])];
+if (!baking) {
+  await Promise.all(outdoors.map(lightUp));
+  for (const { meshes } of outdoors) for (const { geometry } of meshes) if (!geometry.index) weld(geometry);
+}
+const dimStreet = (): void => outside.group.traverse((o) => { o.castShadow = false; });
+if (!baking) dimStreet();
+mark('lit');
+const streetReady = prepareShaders([outside.group, door.object]);
+progress(0.4, 'Waking your guest');
+const hallComing = nextFrame().then(async () => {
+  const [paintings, carpets, wallpaper, { parlour }] = await Promise.all([paintingImages, carpetImages, wallpaperImage, streetPhoto]);
+  papers.wall = wallpaper;
+  return slowly(raiseHall(mats, quality, lights.hall, paintings, carpets, parlour), nextFrame);
+});
+const roomComing = hallComing.then(async () => slowly(raiseRoom(mats, quality, lights, await paintingImages, await carpetImages, (await streetPhoto).street), nextFrame));
+const greeter = new Character(dressed(first, looksAtFirst[first]), mats, quality, await meshAtDoor);
+greeter.stepped = settings.stepped;
+scene.add(greeter.group);
+mark('guest');
+await streetReady;
+progress(0.7, 'Lighting the porch');
+const atTheDoor = [outside.group, door.object, greeter.group], pictures = texturesIn(atTheDoor);
+await painted(pictures);
 mark('textures');
-progress(0.2, 'Sweeping the hall');
-await nextFrame();
-const [paintings, carpets, wallpaper, { street: seenOutside, parlour: seenInside }] = await Promise.all([paintingImages, carpetImages, wallpaperImage, streetPhoto]);
-papers.wall = wallpaper;
-const hall = buildHall(mats, quality, lights.hall, paintings, carpets, seenInside);
+for (const t of pictures) renderer.initTexture(t);
+await prepareShaders(atTheDoor);
+loaded.house = Math.round(performance.now() - started);
+
+const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
+const greet = (guest: Character, dt: number): void => {
+  guest.group.visible = true;
+  guest.place(PORCH.x, PORCH.z, Math.atan2(camera.position.x - PORCH.x, camera.position.z - PORCH.z));
+  guest.update(dt, idleMotion);
+};
+const rested = (): boolean => {
+  const now = performance.now();
+  if (breather.rests(now)) return false;
+  queueMicrotask(() => breather.drew(now, cardDone(), () => performance.now()));
+  return true;
+};
+const onlyTheDoor = (): (() => void) => putAway(scene.children.filter((o) => !atTheDoor.includes(o as never)));
+const liftCurtain = (): void => {
+  curtain?.classList.add('gone');
+  curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) curtain.remove(); });
+  loaded.shown = Math.round(performance.now() - started);
+  console.info('Door (ms):', loaded.shown);
+};
+const porchFrame = (dt: number, time: number): void => {
+  chores.one();
+  if (!rested()) return;
+  greet(greeter, dt);
+  const back = onlyTheDoor();
+  streetFrame(dt, time);
+  back();
+};
+if (!baking) {
+  await new Promise<void>((shown) => {
+    let steady = 0, waited = 0;
+    step = (dt, time) => {
+      greet(greeter, dt);
+      const back = onlyTheDoor();
+      streetFrame(0, time);
+      back();
+      progress(1, 'Doors open');
+      waited += dt;
+      steady = dt < 1 / 40 ? steady + 1 : 0;
+      if (steady < 12 && waited < 0.6) return;
+      step = porchFrame;
+      liftCurtain();
+      shown();
+    };
+    engine.start();
+  });
+}
+
+const hall = await hallComing;
+hall.show(baking);
 scene.add(hall.group);
 mark('hall');
-progress(0.25, 'Dusting the cinema');
-await nextFrame();
-const room = buildRoom(mats, quality, lights, paintings, carpets, seenOutside);
+const room = await roomComing;
 room.show(false);
 scene.add(room.group);
 await nextFrame();
-const screen = showScreen(mats, renderer);
-screen.object.position.set(0, UP, -ROOM.halfDepth);
-scene.add(screen.object);
-placeLights({ ...lights, spill: screen.spill });
 scene.updateMatrixWorld();
 mark('room');
 
-const lightRooms = [prepareRoom('hall', [hall.group]), prepareRoom('cinema', [room.group, screen.object]), prepareRoom('street', [outside.near]), prepareRoom('beyond', [outside.far])];
+const INDOORS = { hall: [hall.group], cinema: [room.group, screen.object] };
+const indoorsLater = baking ? [] : (['hall', 'cinema'] as const).map((name) => prepareAway(name, INDOORS[name], (job) => builder.light(job)));
+const meshed = CAST.slice(0, guestCount).map((_, i) => (i === first ? meshAtDoor : builder.guest(i, looksAtFirst[i], quality.bodyCell)));
+void woven.all();
+const standIns = baking ? null : castersIn(room.group);
 mark('unwrap');
 if (baking) {
+  const lightRooms = [prepareRoom('hall', INDOORS.hall), prepareRoom('cinema', INDOORS.cinema), ...outdoors];
   hall.fittings.attachBulbs();
   room.fittings.attachBulbs();
   const gas = outside.attachLamps();
@@ -320,8 +386,8 @@ if (baking) {
   };
   for (const show of [hall.show, room.show, outside.show]) show(true);
   for (const r of lightRooms) {
-    const outdoors = r.name === 'street' || r.name === 'beyond';
-    hall.show(!outdoors); room.show(!outdoors); screen.object.visible = !outdoors;
+    const outside = r.name === 'street' || r.name === 'beyond';
+    hall.show(!outside); room.show(!outside); screen.object.visible = !outside;
     const file = await bakeRoom(renderer, scene, r, sets[r.name]);
     const res = await fetch(`/__bakeLight/${r.name}`, { method: 'POST', body: file });
     console.info('[bake]', r.name, `${r.atlas.width}x${r.atlas.height}`, `${Math.round(file.byteLength / 1024)} KB`, res.ok ? 'saved' : `not saved (${res.status})`);
@@ -340,16 +406,10 @@ if (baking) {
   await keep('parlour', await photograph(renderer, scene, PARLOUR_VIEW));
   console.info('[bake] done: reload without ?bakeLight=1 to play by it');
 } else {
-  const lit = await Promise.all(lightRooms.map((r) =>
-    useBakedLight(renderer, r, `${import.meta.env.BASE_URL}lightmaps/${r.name}.bin`, r.name === 'cinema' ? [lights.fill, screen.spill] : [lights.fill])));
-  for (const { meshes } of lightRooms) for (const { geometry } of meshes) if (!geometry.index) weld(geometry);
-  castAsOne(room.group);
   hall.group.traverse((o) => { o.castShadow = false; });
-  console.info('Baked light:', lightRooms.map((r, i) => `${r.name} ${lit[i] ? 'baked' : 'live (no bake for this layout)'}`).join(', '));
 }
-outside.group.traverse((o) => { o.castShadow = false; });
+hall.show(false);
 mark('light');
-progress(0.38, 'Getting the guests ready');
 
 const LEVELS = storeys(hall, room), { hall: hallLevel, room: roomLevel, stairs: stairsLevel } = LEVELS;
 const view = new FollowCamera(camera, hall.boxes, GROUND_BOUNDS);
@@ -363,18 +423,13 @@ const crossStairs = (to: { x: number; z: number }): void => {
 const OUTSIDE = { x: 0, z: FRONT + 0.6, yaw: Math.PI };
 const players: Player[] = [];
 for (let i = 0; i < guestCount; i++) {
-  const built = await meshed[i];
-  if (i === 0) mark('firstGuestMesh');
-  if (i === guestCount - 1) mark('lastGuestMesh');
   await nextFrame();
-  const guest = new Character(dressed(i, looksAtFirst[i]), mats, quality, built);
+  const guest = i === first ? greeter : Character.understudy(dressed(i, looksAtFirst[i]), mats, quality);
   guest.stepped = settings.stepped;
-  guest.group.visible = false;
-  scene.add(guest.group);
+  guest.group.visible = guest === greeter;
+  if (guest !== greeter) scene.add(guest.group);
   players.push(new Player(guest, input, view, room.boxes, ROOM, room.seats, OUTSIDE));
-  progress(0.38 + 0.45 * ((i + 1) / guestCount), 'Getting the guests ready');
 }
-builder.close();
 mark('guests');
 for (const one of players) {
   one.others = players.filter((p) => p !== one);
@@ -399,9 +454,6 @@ const RESTING: Record<PropName, MenuStep> = {
   board: { step: 'rooms', board: houses, seats: players.length },
 };
 for (const name of Object.keys(plates) as PropName[]) plates[name].show(RESTING[name]);
-progress(0.88, 'Warming up the projector');
-await prepareShaders(hall.mirror);
-loaded.house = Math.round(performance.now() - started);
 
 const choose = (i: number): void => {
   player.active = false;
@@ -824,21 +876,41 @@ const stopUsing = (): void => {
 };
 const tell = (text: string): void => { if (using) plates[using].say(text); else hud.say(text); };
 
+let open = false, knocked = false;
+const here = new Set([first]);
+let heading: { to: number; then: () => void } | null = null;
+const whenHere = (to: number, then: () => void): void => { if (here.has(to)) { heading = null; then(); } else heading = { to, then }; };
+const arrive = async (i: number): Promise<void> => {
+  const built = await meshed[i], look = looksAtFirst[i], p = players[i], into = new Character(dressed(i, look), mats, quality, built, true);
+  await chores.add([() => into.dressing.next().done === true]);
+  if (sameLook(wears[i], look)) {
+    const was = p.character;
+    scene.add(into.group);
+    p.change(into);
+    heed(p);
+    was.dispose();
+  } else into.dispose();
+  here.add(i);
+  if (heading?.to === i) whenHere(i, heading.then);
+};
 const tryDoor = (): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
   if (account.known && mayEnter(account.standing) && settings.name) stepInside(); else hud.arrival.ask();
 };
 const turnArrival = (by: -1 | 1): void => {
   if (walk || state.current !== 'title' || step !== frame || strangerAtDoor()) return;
-  const n = players.length;
+  const n = players.length, to = ((heading?.to ?? players.indexOf(player)) + by + n) % n;
   choseHere = true;
-  wear((players.indexOf(player) + by + n) % n);
-  hud.arrival.setGuest(player.character.name);
-  settings.guest = player.character.name;
-  saveSettings(settings);
+  whenHere(to, () => {
+    wear(to);
+    hud.arrival.setGuest(player.character.name);
+    settings.guest = player.character.name;
+    saveSettings(settings);
+  });
 };
 const stepInside = (): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
+  if (!open) { knocked = true; hud.arrival.setOpening(true); return; }
   session.callMe(settings.name);
   void closet.goesAs(player.character.name);
   input.lock();
@@ -972,7 +1044,7 @@ const showStanding = (): void => { if (account.known) hud.arrival.setStanding(ac
 const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
   showStanding();
   const last = CAST_NAMES.indexOf(guest);
-  if (players[last] && !choseHere && !walk && state.current === 'title') { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); }
+  if (players[last] && !choseHere && !walk && state.current === 'title') whenHere(last, () => { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); });
   const i = players.indexOf(player);
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
@@ -1596,9 +1668,9 @@ const leanFromQ = new Quaternion(), leanToQ = new Quaternion();
 const focus = new Vector3();
 const seatAt = new Vector3(), leanFrom = new Vector3(), leanAt = new Vector3(0, UP + SCREEN.y, -ROOM.halfDepth);
 const NEAR_EYES = 0.55;
-const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const frame = (dt: number, time: number): void => {
   paintDue(paintingTime(state.current, dt), (t) => renderer.initTexture(t));
+  if (!open) { chores.one(); if (!rested()) return; }
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
   const house = houseLight(showLevel);
   const street = state.current === 'title';
@@ -1637,11 +1709,8 @@ const frame = (dt: number, time: number): void => {
     }
   } else if (street) {
     streetCamera(dt, time);
-    const p = player.character;
-    p.group.visible = true;
-    p.place(PORCH.x, PORCH.z, Math.atan2(camera.position.x - PORCH.x, camera.position.z - PORCH.z));
+    greet(player.character, dt);
     player.x = PORCH.x; player.z = PORCH.z;
-    p.update(dt, idleMotion);
     for (const other of players) if (other !== player) other.character.group.visible = false;
   } else {
     const look = input.consumeLook();
@@ -1769,7 +1838,9 @@ const frame = (dt: number, time: number): void => {
   if (!wasBare) {
     hall.mirror.setActive(indoors > 0.01 && upstairs < 0.99, camera);
     if (players.some(({ character: c }) => c.group.visible && c.group.position.y + c.height > UP)) lights.castShadows();
+    const back = open ? null : putAway(backstage);
     post.render(1 - 0.5 * lean, fade);
+    back?.();
   }
   if (readout) {
     const i = renderer.info;
@@ -1777,75 +1848,94 @@ const frame = (dt: number, time: number): void => {
   } else hud.setReadout(null);
 };
 
-const warmLights = (): void => {
-  const hide = revealAll();
-  for (const level of [0, 0.5, 1]) {
+const backstage = scene.children.filter((o) => ![outside.group, door.object, hall.group, room.group, ...players.map((p) => p.character.group)].includes(o as never));
+const HANDFUL = 40;
+const warmUp = (): (() => void)[] => {
+  const draw = (level: number, some?: () => () => void): void => {
+    const hide = reveal([scene]), rest = some?.();
     room.lamps.forEach((l) => l.setLevel(houseLight(level)));
     dimmer.value = houseLight(level);
     screen.update(0, level);
     room.projector.run(level, 0);
     hall.mirror.setActive(true, camera);
-    lights.castShadows();
-    post.render(1, 1);
-  }
-  screen.update(0, 0);
-  room.projector.run(0, 0);
-  hide();
+    if (!some) lights.castShadows();
+    post.rehearse();
+    screen.update(0, 0);
+    room.projector.run(0, 0);
+    rest?.(); hide();
+  };
+  return [...handfuls(scene, HANDFUL, (o) => o.userData.drawsAScene === true).map((some) => () => draw(0, some)), ...[0, 0.5, 1].map((level) => () => draw(level))];
 };
 
-const tryOut = (then: () => void): ((dt: number, time: number) => void) => {
-  const times: number[] = [], began = performance.now();
-  let drawn = 0, asked = false;
-  if (!gpu.available) { afford = 0; resize(); return then; }
-  const pixels = renderer.domElement.width * renderer.domElement.height;
+const tryOut = (): (() => boolean) => {
+  const times: number[] = [];
+  let drawn = 0, asked = false, began = 0;
   return () => {
-    const waited = performance.now() - began;
+    if (!gpu.available) { afford = 0; resize(); return true; }
+    began ||= performance.now();
+    const waited = performance.now() - began, pixels = renderer.domElement.width * renderer.domElement.height;
     if (times.length >= 8 || (times.length >= 3 && waited > 1000) || waited > 4000) {
       afford = times.length ? affordable(pixels, middle(times)) : 0;
       if (sharpness(innerWidth, innerHeight, devicePixelRatio, afford) !== renderer.getPixelRatio()) resize();
       loaded.trial = middle(times) ?? 0;
-      then();
-      return;
+      return true;
     }
-    const hide = revealAll();
+    if (asked) return false;
+    const hide = reveal([scene]);
     camera.position.set(-1, UP + 1.9, 3.4);
     camera.lookAt(0.1, UP + 1.5, -4);
     camera.updateMatrixWorld();
     lights.castShadows();
-    post.render(1, 1);
+    post.rehearse();
     hide();
     drawn++;
-    if (asked) return;
     asked = true;
     const from = drawn;
     renderer.resolveTimestampsAsync('render').then((ms) => { asked = false; if (from > 2 && ms) times.push(ms); }, () => { asked = false; });
+    return false;
   };
 };
 
-step = (dt, time) => {
-  const t0 = performance.now();
-  warmLights();
-  loaded.lastShaders = Math.round(performance.now() - t0);
-  progress(1, 'Doors open');
-  let steady = 0, waited = 0;
-  const settle = (dt: number, time: number): void => {
-    frame(dt, time);
-    waited += dt;
-    steady = dt < 1 / 40 ? steady + 1 : 0;
-    if (steady < 12 && waited < 2) return;
-    step = frame;
-    arrival = 0;
-    for (const p of players) if (p !== player && !p.present) p.character.leaveCard();
-    curtain?.classList.add('gone');
-    curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) curtain.remove(); });
-    loaded.shown = Math.round(performance.now() - started);
-    console.info('Loaded (ms):', loaded);
-    window.setTimeout(() => void fillShop(), 2000);
-  };
-  step = tryOut(() => { loaded.triedOut = Math.round(performance.now() - t0); step = settle; });
-  frame(dt, time);
+const MOMENT = 5;
+const uploadAll = async (roots: Object3D[]): Promise<void> => {
+  const textures = texturesIn(roots);
+  await painted(textures);
+  await chores.add([() => !stillBlank(), () => { for (const from = performance.now(); textures.length && performance.now() - from < MOMENT;) renderer.initTexture(textures.pop()!); return !textures.length; }]);
 };
-engine.start();
+const makeReady = async (): Promise<void> => {
+  const guests = Promise.all(players.map((_, i) => (here.has(i) ? null : arrive(i)))).then(() => mark('guestsHere'));
+  for (const coming of indoorsLater) await lightUp(await coming);
+  standIns?.();
+  mark('indoors');
+  const house = [hall.group, room.group, screen.object];
+  await uploadAll(house);
+  await prepareShaders(house);
+  mark('rooms');
+  await guests;
+  builder.close();
+  await uploadAll([scene]);
+  await prepareShaders([scene], hall.mirror);
+  mark('shaders');
+  await chores.add(warmUp());
+  mark('warm');
+  await chores.add([tryOut()]);
+  post.endRehearsals();
+};
+const openHouse = async (): Promise<void> => {
+  try { await makeReady(); } catch (e) { console.error('The house opens without everything prepared', e); }
+  for (const p of players) if (p !== player && !p.present) p.character.leaveCard();
+  open = true;
+  loaded.open = Math.round(performance.now() - started);
+  console.info('Loaded (ms):', loaded);
+  hud.arrival.setOpening(false);
+  if (knocked) stepInside();
+  window.setTimeout(() => void fillShop(), 2000);
+};
+
+step = frame;
+if (baking) { liftCurtain(); engine.start(); }
+mark('busy');
+void openHouse();
 const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
 countVisit(() => {
   if (!account.known) return null;
@@ -1869,11 +1959,9 @@ const fillShop = async (): Promise<void> => {
 };
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
-const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
-
 Object.assign(window, {
   game: {
-    loaded, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, sounds,
+    loaded, get open() { return open; }, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, sounds,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },

@@ -6,6 +6,7 @@ import { Rig } from '../characters/rig';
 import { packCharacter } from '../characters/transfer';
 import { TEXTURES } from '../render/textures';
 import type { BuildJob, BuildResult } from './builder';
+import { lightWork } from '../render/light-work';
 import { keep, recall, written } from './store';
 
 const scope = self as unknown as { postMessage(m: BuildResult, transfer: Transferable[]): void; onmessage: ((e: MessageEvent<BuildJob | 'close'>) => void) | null; close(): void };
@@ -25,7 +26,7 @@ async function made<T>(key: string, build: () => T, store = true): Promise<T> {
   const kept = VERSION ? await recall<T>(VERSION, key) : undefined;
   if (kept !== undefined) return kept;
   const value = build();
-  if (VERSION && store) await keep(VERSION, key, value);
+  if (VERSION && store) keep(VERSION, key, value);
   return value;
 }
 
@@ -35,6 +36,9 @@ async function run(job: BuildJob | 'close'): Promise<void> {
   if (job.kind === 'texture') {
     const baked = await made(`texture:${job.name}`, () => TEXTURES[job.name]());
     post({ id: job.id, kind: 'texture', baked }, buffersIn(baked));
+  } else if (job.kind === 'light') {
+    const done = lightWork(job.job);
+    post({ id: job.id, kind: 'light', done }, buffersIn(done));
   } else if (job.kind === 'stock') {
     const built = await made(`stock:${job.what}:${job.cell}`, () => { const spec = stockSpec(job.what); return packCharacter(buildCharacter(spec, new Rig(spec.bones), job.cell)).packed; });
     post({ id: job.id, kind: 'stock', built }, buffersIn(built));

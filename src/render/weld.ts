@@ -1,9 +1,11 @@
 import { BufferAttribute, type BufferGeometry } from 'three';
 
-export function weld(geometry: BufferGeometry): BufferGeometry {
-  const names = Object.keys(geometry.attributes), held = names.map((name) => geometry.getAttribute(name) as BufferAttribute);
-  const bits = held.map(({ array: a }) => new Uint32Array(a.buffer, a.byteOffset, a.byteLength / 4)), sizes = held.map((a) => a.itemSize);
-  const count = held[0].count, size = 2 ** Math.ceil(Math.log2(Math.max(8, count * 2))), table = new Int32Array(size).fill(-1), kept = new Uint32Array(count), goes = new Uint32Array(count);
+export type Sides = Record<string, { array: Float32Array; itemSize: number }>;
+export interface Joined { sides: Sides; index: Uint16Array | Uint32Array }
+
+export function join(sides: Sides, index?: ArrayLike<number>): Joined {
+  const held = Object.values(sides), bits = held.map(({ array: a }) => new Uint32Array(a.buffer, a.byteOffset, a.byteLength / 4)), sizes = held.map((a) => a.itemSize);
+  const count = held[0].array.length / sizes[0], size = 2 ** Math.ceil(Math.log2(Math.max(8, count * 2))), table = new Int32Array(size).fill(-1), kept = new Uint32Array(count), goes = new Uint32Array(count);
   let many = 0;
   for (let i = 0; i < count; i++) {
     let h = 0;
@@ -16,12 +18,24 @@ export function weld(geometry: BufferGeometry): BufferGeometry {
       if (same) { goes[i] = k; break; }
     }
   }
-  const index = geometry.index, corners = index ? index.count : count, joined = many > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
-  for (let i = 0; i < corners; i++) joined[i] = goes[index ? index.getX(i) : i];
-  held.forEach((from, a) => {
-    const n = sizes[a], to = new Float32Array(many * n);
-    for (let i = 0; i < many; i++) for (let c = 0; c < n; c++) to[i * n + c] = from.array[kept[i] * n + c];
-    geometry.setAttribute(names[a], new BufferAttribute(to, n));
-  });
-  return geometry.setIndex(new BufferAttribute(joined, 1));
+  const corners = index ? index.length : count, joined = many > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
+  for (let i = 0; i < corners; i++) joined[i] = goes[index ? index[i] : i];
+  return {
+    index: joined,
+    sides: Object.fromEntries(Object.entries(sides).map(([name, { array, itemSize: n }]) => {
+      const to = new Float32Array(many * n);
+      for (let i = 0; i < many; i++) for (let c = 0; c < n; c++) to[i * n + c] = array[kept[i] * n + c];
+      return [name, { array: to, itemSize: n }];
+    })),
+  };
+}
+
+export function wearJoined(geometry: BufferGeometry, { sides, index }: Joined): BufferGeometry {
+  for (const [name, { array, itemSize }] of Object.entries(sides)) geometry.setAttribute(name, new BufferAttribute(array, itemSize));
+  return geometry.setIndex(new BufferAttribute(index, 1));
+}
+
+export function weld(geometry: BufferGeometry): BufferGeometry {
+  const sides = Object.fromEntries(Object.entries(geometry.attributes).map(([name, a]) => [name, { array: a.array as Float32Array, itemSize: a.itemSize }]));
+  return wearJoined(geometry, join(sides, geometry.index?.array));
 }

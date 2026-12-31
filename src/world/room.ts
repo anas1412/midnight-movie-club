@@ -2,7 +2,8 @@ import { BoxGeometry, ExtrudeGeometry, Group, Shape, SpotLight, Vector2, type Am
 import type { Seat } from '../player/seats';
 import { add, rbox, turned, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
-import { mergeStatic } from '../render/merge';
+import { atOnce } from '../core/slowly';
+import { mergeSlowly } from '../render/merge';
 import { shower } from '../render/shown';
 import type { Quality } from '../render/quality';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
@@ -92,7 +93,9 @@ export function place(prop: Prop, x: number, z: number, yaw: number, room: Pick<
   }
 }
 
-export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLights, paintings: PaintingImages, carpets: CarpetImages, street: Texture): Room {
+export const buildRoom = (...given: Parameters<typeof raiseRoom>): Room => atOnce(raiseRoom(...given));
+
+export function* raiseRoom(mats: Materials, _quality: Quality, lights: HouseLights, paintings: PaintingImages, carpets: CarpetImages, street: Texture): Generator<void, Room> {
   const group = new Group();
   group.position.y = UP;
   const { halfWidth: W, halfDepth: D, height: H } = ROOM;
@@ -108,6 +111,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     w.position.set(x, 0, z);
     w.rotation.y = yaw;
     group.add(w);
+  yield;
   }
   carpet(group, carpets, LAID.cinema.which, LAID.cinema.width, LAID.cinema);
 
@@ -115,7 +119,14 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   group.add(fill);
 
   const lamps = lights.lamps.map((pool) => lamp(mats, pool));
-  const gram = gramophone(mats), proj = projector(mats), coffee = coffeeBar(mats), cart = popcornCart(mats);
+  yield;
+  const gram = gramophone(mats), proj = projector(mats);
+  yield;
+  const coffee = coffeeBar(mats);
+  yield;
+  const cart = popcornCart(mats);
+  yield;
+  yield;
   const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, projector: proj, coffee, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
 
   const make: Record<string, () => Prop> = {
@@ -125,9 +136,12 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
     cornerPalm: () => { const at = LAYOUT.find((p) => p.prop === 'cornerPalm')!; return palm(mats, { seed: 5, tall: 1.3, spread: { x1: W - PANELLING - at.x, z0: PANELLING - D - at.z } }); },
     lampA: () => lamps[0], lampB: () => lamps[1], gramophone: () => gram, minibar: () => bar(mats, MINI_BAR),
   };
-  for (const item of LAYOUT) place(make[item.prop](), item.x, item.z, item.yaw, room);
+  for (const item of LAYOUT) { place(make[item.prop](), item.x, item.z, item.yaw, room); yield; }
+  yield;
   place(coffee, COFFEE_BAR.x, COFFEE_BAR.z, Math.PI, room);
+  yield;
   place(cart, POPCORN.x, POPCORN.z, Math.PI, room);
+  yield;
   for (const f of FIXTURES) room.boxes.push(boxAt(f.x, f.z, f.w, f.d, f.h));
   for (const clash of overlaps(room.boxes)) console.warn(`Room layout: colliders ${clash[0]} and ${clash[1]} overlap`);
 
@@ -162,7 +176,7 @@ export function buildRoom(mats: Materials, _quality: Quality, lights: HouseLight
   const extra = [over([COFFEE_BAR.x, 2.75, COFFEE_BAR.z - 0.95], [COFFEE_BAR.x, 0.95, COFFEE_BAR.z - 0.2], 0.75, 5), over([POPCORN.x - 0.08, 1.5, POPCORN.z - 0.75], [POPCORN.x, 0.7, POPCORN.z - 0.4], 1.15, 0.6), over([COUNTERS.above.x + 1, 2.8, COUNTERS.above.z], [COUNTERS.above.x + 0.2, 1.05, COUNTERS.above.z], 0.7, 9)];
   const { attachBulbs } = room.fittings;
   room.fittings.attachBulbs = () => { attachBulbs(); for (const l of extra) group.add(l, l.target); };
-  mergeStatic(group);
+  yield* mergeSlowly(group);
   room.show = shower(group);
   return room;
 }

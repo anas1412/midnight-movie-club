@@ -2,13 +2,14 @@ import { BoxGeometry, Group, type Object3D, type PointLight, type Texture, type 
 import type { Seat } from '../player/seats';
 import { add, rbox, worldUV } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
-import { mergeStatic } from '../render/merge';
+import { atOnce } from '../core/slowly';
+import { mergeSlowly } from '../render/merge';
 import type { Quality } from '../render/quality';
 import { shower } from '../render/shown';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
 import { ARCH, CLOCK, DOORWAY, GAMES, GROUND_FLOOR, HALL, HALL_PALM, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
-import { buildGames, type GamesRoom } from './games';
-import { buildParlour, HEARTH } from './parlour';
+import { raiseGames, type GamesRoom } from './games';
+import { raiseParlour, HEARTH } from './parlour';
 import { PALETTE, type Prop } from './prop';
 import { framed, painting, type Painting, type PaintingImages } from './props/fixtures';
 import { fittings, type Fittings } from './props/fittings';
@@ -67,7 +68,9 @@ export interface Hall {
   show(shown: boolean): void;
 }
 
-export function buildHall(mats: Materials, quality: Quality, lantern: PointLight, paintings: PaintingImages, carpets: CarpetImages, seenInside: Texture): Hall {
+export const buildHall = (...given: Parameters<typeof raiseHall>): Hall => atOnce(raiseHall(...given));
+
+export function* raiseHall(mats: Materials, quality: Quality, lantern: PointLight, paintings: PaintingImages, carpets: CarpetImages, seenInside: Texture): Generator<void, Hall> {
   const group = new Group();
   const { x0, x1, z0, z1, height: H } = HALL;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, width = x1 - x0, depth = z1 - z0, G = GROUND_FLOOR;
@@ -82,11 +85,14 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
     w.position.set(x, 0, z);
     w.rotation.y = yaw;
     group.add(w);
+  yield;
   }
   carpet(group, carpets, LAID.hall.which, LAID.hall.width, LAID.hall);
 
   const boxes: Box[] = [], seats: Seat[] = [];
+  yield;
   stairs(mats, group, boxes);
+  yield;
 
   const mirror = pierGlass(mats, quality.mirror);
   mirror.object.position.set(MIRROR.x, 0, MIRROR.z);
@@ -111,13 +117,20 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   };
   const houses = houseBoard(mats);
   houses.position.set(board.x, 1.62, board.z);
+  yield;
   const tall = clock(mats);
+  yield;
   place(tall, CLOCK.x, CLOCK.z, CLOCK.yaw, { group, boxes, seats });
+  yield;
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
+  yield;
   place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: STAIRS.first.x0 - HALL_PALM.x - 0.03, z1: STAIRS.second.z0 - HALL_PALM.z - 0.03 } }), HALL_PALM.x, HALL_PALM.z, 0, { group, boxes, seats });
-  const parlour = buildParlour(mats, group, boxes, seats, carpets, seenInside), games = buildGames(mats, group, boxes, seats, carpets);
+  yield;
+  yield;
+  const parlour = yield* raiseParlour(mats, group, boxes, seats, carpets, seenInside), games = yield* raiseGames(mats, group, boxes, seats, carpets);
 
   buildShop(mats, group);
+  yield;
   boxes.push(...SHOP_BOXES);
 
   const hang = new Group();
@@ -152,7 +165,8 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
     { minX: G.x0 - 0.2, maxX: GAMES.door.x - GAMES.door.w / 2 + 0.01, minZ: GAMES.z1 - p, maxZ: G.z0 + p, height: H, wall: true },
     { minX: GAMES.door.x + GAMES.door.w / 2 - 0.01, maxX: G.x1 + 0.2, minZ: GAMES.z1 - p, maxZ: G.z0 + p, height: H, wall: true },
   );
-  mergeStatic(group);
+  yield;
+  yield* mergeSlowly(group);
   for (const face of [houses, ...Object.values(faces)]) group.add(face);
   return {
     group, boxes, seats, mirror, faces, fittings: lit, games, show: shower(group),

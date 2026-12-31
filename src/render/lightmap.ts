@@ -5,7 +5,9 @@ import {
 import { lights, normalize, normalViewGeometry, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { DataUtils } from 'three';
 import { letGo } from './once';
-import { unwrap, PAD, type Atlas } from './lightmap-uv';
+import { flatten, unwrap, PAD, type Atlas } from './lightmap-uv';
+import { wearJoined } from './weld';
+import type { LightDone, LightJob } from './light-work';
 
 export const dimmer = uniform(1);
 
@@ -26,10 +28,23 @@ function bakeable(m: Mesh): boolean {
   return true;
 }
 
-export function prepareRoom(name: RoomName, roots: Object3D[]): LightRoom {
+const bakeables = (roots: Object3D[]): Mesh[] => {
   const meshes: Mesh[] = [];
   for (const root of roots) root.traverse((o) => { if (bakeable(o as Mesh)) meshes.push(o as Mesh); });
-  return { name, meshes, atlas: unwrap(meshes, DENSITY[name], undefined, (m) => (m.material as Material).userData.lightDetail ?? 1) };
+  return meshes;
+};
+const detailOf = (m: Mesh): number => (m.material as Material).userData.lightDetail ?? 1;
+
+export function prepareRoom(name: RoomName, roots: Object3D[]): LightRoom {
+  const meshes = bakeables(roots);
+  return { name, meshes, atlas: unwrap(meshes, DENSITY[name], undefined, detailOf) };
+}
+
+export async function prepareAway(name: RoomName, roots: Object3D[], away: (job: LightJob) => Promise<LightDone>): Promise<LightRoom> {
+  const meshes = bakeables(roots), sides = meshes.map(({ geometry }) => Object.fromEntries(Object.entries(geometry.attributes).map(([is, a]) => [is, { array: a.array as Float32Array, itemSize: a.itemSize }])));
+  const { atlas, joined } = await away({ shapes: flatten(meshes, detailOf), density: DENSITY[name], sides });
+  meshes.forEach((m, i) => wearJoined(m.geometry, joined[i]));
+  return { name, meshes, atlas };
 }
 
 const BAKE_LAYER = 3;

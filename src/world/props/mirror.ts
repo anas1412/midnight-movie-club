@@ -117,7 +117,7 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
       glass.visible = on;
       if (on) reflected(camera);
     },
-    async compileAsync(renderer, scene, camera) {
+    compileAsync(renderer, scene, camera) {
       const view = reflected(camera);
       const target = base.getRenderTarget(view);
       const target0 = renderer.getRenderTarget(), mrt0 = renderer.getMRT(), shown = glass.visible;
@@ -125,7 +125,7 @@ export function pierGlass(mats: Materials, pixels: number): MirrorProp {
       renderer.setMRT(null);
       renderer.setRenderTarget(target);
       try {
-        await renderer.compileAsync(scene, view);
+        return renderer.compileAsync(scene, view);
       } finally {
         renderer.setRenderTarget(target0);
         renderer.setMRT(mrt0);

@@ -107,6 +107,14 @@ export function clothMaterial(f: Fabric & { weave: keyof typeof WEAVES }, mats: 
 
 export const liningColor = (f: Fabric): Color => new Color(f.color).multiplyScalar(0.5);
 
+export function weavesIn(spec: unknown, found = new Set<TextureName>()): Set<TextureName> {
+  if (spec && typeof spec === 'object') for (const [key, value] of Object.entries(spec)) {
+    const look = key === 'weave' ? WEAVES[value as keyof typeof WEAVES] : undefined;
+    if (look) found.add(look.map); else weavesIn(value, found);
+  }
+  return found;
+}
+
 export const isCloth = (f: Fabric): boolean => f.weave !== 'gold' && f.weave !== 'pearl';
 
 export function garmentMesh(geometry: BufferGeometry, fabric: Fabric, mats: Materials, skeleton: Skeleton, creases: Float32Array): SkinnedMesh {

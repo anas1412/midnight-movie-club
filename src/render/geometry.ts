@@ -1,15 +1,14 @@
-import { BufferAttribute, BufferGeometry, LatheGeometry, Mesh, Vector2, type Curve, type Material, type Object3D, type Vector3 } from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BoxGeometry, BufferAttribute, BufferGeometry, LatheGeometry, Mesh, Vector2, type Curve, type Material, type Object3D, type Vector3 } from 'three';
 
 export function worldUV<T extends BufferGeometry>(geometry: T, metresPerTile = 1): T {
   const pos = geometry.getAttribute('position');
   if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
-  const nor = geometry.getAttribute('normal');
+  const { array: way } = geometry.getAttribute('normal'), { array: at } = pos;
   const uv = new Float32Array(pos.count * 2);
   const s = 1 / metresPerTile;
   for (let i = 0; i < pos.count; i++) {
-    const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ax = Math.abs(way[i * 3]), ay = Math.abs(way[i * 3 + 1]), az = Math.abs(way[i * 3 + 2]);
+    const x = at[i * 3], y = at[i * 3 + 1], z = at[i * 3 + 2];
     if (ay >= ax && ay >= az) { uv[i * 2] = x * s; uv[i * 2 + 1] = z * s; }
     else if (ax >= az) { uv[i * 2] = z * s; uv[i * 2 + 1] = y * s; }
     else { uv[i * 2] = x * s; uv[i * 2 + 1] = y * s; }
@@ -18,9 +17,31 @@ export function worldUV<T extends BufferGeometry>(geometry: T, metresPerTile = 1
   return geometry;
 }
 
-export function rbox(w: number, h: number, d: number, radius = 0.015, tile = 1): RoundedBoxGeometry {
+interface Rounding { ways: Float64Array; sides: Int8Array }
+const roundings = new Map<number, Rounding>();
+const roundingOf = (segments: number): Rounding => {
+  let of = roundings.get(segments);
+  if (!of) {
+    const parts = segments * 2 + 1, from = new BoxGeometry(1, 1, 1, parts, parts, parts).toNonIndexed().getAttribute('position').array, half = 0.5 / parts;
+    of = { ways: new Float64Array(from.length), sides: Int8Array.from(from, Math.sign) };
+    for (let i = 0; i < from.length; i += 3) {
+      const x = from[i] - of.sides[i] * half, y = from[i + 1] - of.sides[i + 1] * half, z = from[i + 2] - of.sides[i + 2] * half, per = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      of.ways[i] = x * per; of.ways[i + 1] = y * per; of.ways[i + 2] = z * per;
+    }
+    roundings.set(segments, of);
+  }
+  return of;
+};
+
+export function roundedBox(w: number, h: number, d: number, segments: number, radius: number): BufferGeometry {
+  const { ways, sides } = roundingOf(segments), r = Math.min(w / 2, h / 2, d / 2, radius), reach = [w * 0.5 - r, h * 0.5 - r, d * 0.5 - r], at = new Float32Array(ways.length);
+  for (let i = 0; i < at.length; i++) at[i] = reach[i % 3] * sides[i] + ways[i] * r;
+  return new BufferGeometry().setAttribute('position', new BufferAttribute(at, 3)).setAttribute('normal', new BufferAttribute(new Float32Array(ways), 3));
+}
+
+export function rbox(w: number, h: number, d: number, radius = 0.015, tile = 1): BufferGeometry {
   const r = Math.min(radius, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
-  return worldUV(new RoundedBoxGeometry(w, h, d, r > 0.04 ? 4 : r > 0.012 ? 2 : 1, r), tile);
+  return worldUV(roundedBox(w, h, d, r > 0.04 ? 4 : r > 0.012 ? 2 : 1, r), tile);
 }
 
 export function turned(profile: [number, number][], segments = 24): LatheGeometry {

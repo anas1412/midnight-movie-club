@@ -1,9 +1,14 @@
 const DB = 'midnight-movie-club.builds';
 const STORE = 'built';
 
-let opened: Promise<{ db: IDBDatabase; keys: Set<string> } | null> | null = null;
+type Store = { db: IDBDatabase; keys: Set<string> } | null;
+let opened: Promise<Store> | null = null, store: Store | undefined;
 
-function open(version: string): Promise<{ db: IDBDatabase; keys: Set<string> } | null> {
+const PATIENCE = 400;
+const soon = <T>(p: Promise<T>): Promise<T | undefined> => new Promise((done) => { const late = setTimeout(() => done(undefined), PATIENCE); void p.then((v) => { clearTimeout(late); done(v); }); });
+let waited: Promise<unknown> | null = null;
+
+function open(version: string): Promise<Store> {
   opened ??= new Promise((done) => {
     try {
       const req = indexedDB.open(DB, 1);
@@ -24,6 +29,7 @@ function open(version: string): Promise<{ db: IDBDatabase; keys: Set<string> } |
       done(null);
     }
   });
+  void opened.then((s) => { store = s; });
   return opened;
 }
 
@@ -41,12 +47,13 @@ function forgetOthers(db: IDBDatabase, version: string): void {
 }
 
 export async function recall<T>(version: string, key: string): Promise<T | undefined> {
-  const store = await open(version);
+  await (waited ??= soon(open(version)));
   const full = `${version}|${key}`;
-  if (!store?.keys.has(full)) return undefined;
+  const held = store;
+  if (!held?.keys.has(full)) return undefined;
   return new Promise((done) => {
     try {
-      const req = store.db.transaction(STORE, 'readonly').objectStore(STORE).get(full);
+      const req = held.db.transaction(STORE, 'readonly').objectStore(STORE).get(full);
       req.onsuccess = () => done(req.result as T | undefined);
       req.onerror = () => done(undefined);
     } catch {
@@ -57,12 +64,18 @@ export async function recall<T>(version: string, key: string): Promise<T | undef
 
 const writing = new Set<Promise<void>>();
 
-export async function keep(version: string, key: string, value: unknown): Promise<void> {
-  const store = await open(version);
-  if (!store) return;
+export function keep(version: string, key: string, value: unknown): void {
+  if (store) put(store.db, version, key, value);
+  else if (store === undefined) {
+    const copy = structuredClone(value), later: Promise<void> = open(version).then((s) => { if (s) put(s.db, version, key, copy); }).finally(() => writing.delete(later));
+    writing.add(later);
+  }
+}
+
+function put(db: IDBDatabase, version: string, key: string, value: unknown): void {
   const write = new Promise<void>((done) => {
     try {
-      const tx = store.db.transaction(STORE, 'readwrite', { durability: 'relaxed' });
+      const tx = db.transaction(STORE, 'readwrite', { durability: 'relaxed' });
       tx.objectStore(STORE).put(value, `${version}|${key}`);
       tx.oncomplete = tx.onerror = tx.onabort = () => done();
     } catch {

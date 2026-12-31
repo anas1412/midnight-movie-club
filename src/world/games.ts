@@ -65,15 +65,17 @@ function greened(mats: Materials): Materials {
   return Object.create(mats, { wallpaper: { value: new MeshStandardMaterial({ map, color: 0xb9a596, roughness: 0.88 }) } }) as Materials;
 }
 
-export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages): GamesRoom {
+export function* raiseGames(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages): Generator<void, GamesRoom> {
   const { x0, x1, z0, z1, door } = GAMES, H = HALL.height, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0, parlour = GROUND_FLOOR.z0;
   add(group, worldUV(new BoxGeometry(W + 0.3, 0.1, parlour - 0.15 - z0 + 0.15).translate(cx, -0.05, (parlour - 0.15 + z0 - 0.15) / 2), 2), mats.floor, { cast: false });
   add(group, worldUV(new BoxGeometry(W + 0.3, 0.1, D + 0.3).translate(cx, H + 0.05, cz), 2), mats.plaster, { cast: false });
   const green = greened(mats);
+  yield;
   for (const [length, x, z, yaw, opening] of [[W, cx, z0, 0, undefined], [W, cx, z1, Math.PI, { x: cx - door.x, w: door.w, h: door.h }], [D, x0, cz, Math.PI / 2, undefined], [D, x1, cz, -Math.PI / 2, undefined]] as const) {
     const w = wall(green, length, opening, H, undefined, { solid: true });
     w.position.set(x, 0, z); w.rotation.y = yaw;
     group.add(w);
+  yield;
   }
   const trim = mats.wood(PALETTE.mahogany, 0.8), deep = parlour - z1 + 0.06, mid = (parlour + z1) / 2;
   for (const s of [-1, 1]) add(group, rbox(0.03, door.h, deep, 0.004), trim, { x: door.x + s * (door.w / 2 - 0.013), y: door.h / 2, z: mid });
@@ -85,6 +87,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
 
   const into = { group, boxes, seats };
   place(jackTable(mats), JACK.x, JACK.z, JACK.yaw, into);
+  yield;
   const comeRound = (prop: Prop, from: [number, number]): Prop => ({ ...prop, seats: prop.seats.map((s) => ({ ...s, from })) });
   ANGLES.forEach((_, i) => { const c = chairAt(i), side = i < 2 ? 1 : -1; place(comeRound(bentwood(mats, side), [side * BESIDE.x, BESIDE.z]), c.x, c.z, c.yaw, into); });
   const how = booklet(mats, 'Blackjack');
@@ -92,11 +95,14 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const other = booklet(mats, 'Roulette');
   other.position.set(WHEEL_BOOK.x, WHEEL_BOOK.y, WHEEL_BOOK.z); other.rotation.y = 0.25; other.userData.dynamic = true; group.add(other);
   place(wheelTable(mats), WHEEL.x, WHEEL.z, 0, into);
+  yield;
   for (const s of STOOLS) place(comeRound(stool(mats, 0.56), [0, -0.6]), s.x, s.z, 0, into);
+  yield;
   const wheel = rotor(mats);
   wheel.position.set(WHEEL.x + WHEEL.bowl.x, WHEEL.top, WHEEL.z); wheel.rotation.y = 0.3; group.add(wheel);
 
   place(chessTable(mats), CHESS.x, CHESS.z, CHESS.yaw, into);
+  yield;
   for (const i of [0, 1]) { const c = chessChair(i); place(comeRound(bentwood(mats, 1), [0.72, -0.1]), c.x, c.z, c.yaw, into); }
   const fifth = booklet(mats, 'Chess');
   fifth.position.set(CHESS_RULES.x, CHESS.top, CHESS_RULES.z); fifth.rotation.y = CHESS.yaw + Math.PI / 2; fifth.userData.dynamic = true; group.add(fifth);
@@ -109,17 +115,24 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   add(group, new BoxGeometry(0.9, 0.006, 0.045), mats.brass, { x: DARTS.x, y: 0.003, z: z1 - DARTS.throw, cast: false });
   add(group, new BoxGeometry(0.72, 0.005, 2.3), mats.felt(0x2a2320), { x: DARTS.x, y: 0.002, z: z1 - 1.17, cast: false });
 
-  BANDITS.forEach(({ x, z, yaw, seat, book }, i) => {
+  for (const [i, { x, z, yaw, seat, book }] of BANDITS.entries()) {
     place(bandit(mats, i), x, z, yaw, into); place(banditSeat(mats), seat.x, seat.z, 0, into);
     const rules = booklet(mats, 'Slots');
     rules.position.set(book.x, book.y, book.z); rules.rotation.y = Math.PI - 0.08; rules.userData.dynamic = true; group.add(rules);
-  });
+    yield;
+  }
   place(cashier(mats), CASHIER.x, CASHIER.z, Math.PI / 2, into);
+  yield;
   place(futon(mats), SOFA.x, SOFA.z, Math.PI / 2, into);
+  yield;
   const tank = aquarium(mats);
+  yield;
   place(tank, TANK.x, TANK.z, Math.PI / 2, into);
+  yield;
   place(palm(mats, { seed: 4, tall: 1.1, spread: { x1: 0.3, z0: -0.3 } }), 4.05, -10.55, 0, into);
+  yield;
   place(palm(mats, { seed: 9, tall: 0.95, spread: { z1: 0.3 } }), -1.55, -4.86, 0, into);
+  yield;
   for (const at of [LAID.blackjack, LAID.gamesDoor]) carpet(group, carpets, at.which, at.width, at);
 
   const enamel = new MeshPhysicalMaterial({ color: 0x0e4a2c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });

@@ -1,6 +1,8 @@
 import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type ColorRepresentation, type Material, type Texture } from 'three';
-import { maps, type Baked, type PBRMaps } from '../textures/bake';
+import { laterMaps, maps, type Baked, type PBRMaps } from '../textures/bake';
 import { TEXTURES, type TextureName } from '../textures';
+
+export interface Cloths { start(names: Iterable<TextureName>): void; all(): Promise<unknown> }
 
 export interface Materials {
   readonly floor: Material;
@@ -19,17 +21,17 @@ export interface Materials {
   felt(color: ColorRepresentation): Material;
   maps(name: TextureName): PBRMaps;
   glow(color: ColorRepresentation, strength: number): MeshBasicMaterial;
-  provide(name: TextureName, pixels: Baked): void;
+  provide(makers: Partial<Record<TextureName, () => Promise<Baked>>>): Cloths;
 }
 
 export function createMaterials(papers: { wall?: Texture } = {}): Materials {
   const textures = new Map<TextureName, PBRMaps>();
-  const pending = new Map<TextureName, Baked>();
+  const coming = new Map<TextureName, (maps: { fill(b: Baked): void }) => void>();
   const tex = (name: TextureName): PBRMaps => {
     let t = textures.get(name);
     if (!t) {
-      t = maps(pending.get(name) ?? TEXTURES[name]());
-      pending.delete(name);
+      const later = coming.get(name);
+      if (later) { const blank = laterMaps(); later(blank); t = blank.maps; } else t = maps(TEXTURES[name]());
       textures.set(name, t);
     }
     return t;
@@ -76,8 +78,20 @@ export function createMaterials(papers: { wall?: Texture } = {}): Materials {
       m.toneMapped = true;
       return m;
     },
-    provide(name, pixels) {
-      if (!textures.has(name)) pending.set(name, pixels);
+    provide(makers) {
+      const started = new Map<TextureName, Promise<void>>(), each = Object.keys(makers) as TextureName[];
+      const start = (name: TextureName): Promise<void> => {
+        let going = started.get(name);
+        if (!going) {
+          let blank: { fill(b: Baked): void } | null = null, here: Baked | null = null;
+          going = makers[name]!().then((baked) => { if (blank) blank.fill(baked); else here = baked; });
+          started.set(name, going);
+          coming.set(name, (maps) => { if (here) { maps.fill(here); here = null; } else blank = maps; });
+        }
+        return going;
+      };
+      for (const name of each) coming.set(name, (maps) => { void start(name); coming.get(name)!(maps); });
+      return { start: (names) => { for (const name of names) if (makers[name]) void start(name); }, all: () => Promise.all(each.map(start)) };
     },
   };
 }
