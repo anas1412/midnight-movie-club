@@ -5,7 +5,7 @@ import type { Materials } from '../render/materials/library';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
 import { askew, changeFor, Chips, KINDS, nudged, ownTen } from '../world/props/chips';
 import { cellOf, CLOTH, isRed, ORDER, WHEEL } from '../world/props/wheel-table';
-import { BALL, BOWL, handed, seedOf, STEP, thrown, type Knock, type Place, type Throw } from './spin';
+import { BALL, BOWL, CRUISE, handed, seedOf, STEP, thrown, type Knock, type Place, type Throw } from './spin';
 import { CHIP, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './wheel';
 
 export const LINGERS = 1.6;
@@ -37,7 +37,7 @@ export class WheelView {
   onChips: (() => void) | null = null;
   onBall: ((what: 'roll' | 'land') => void) | null = null;
   onHit: ((what: Knock, hard: number) => void) | null = null;
-  onRun: ((pace: number, at: { x: number; z: number }) => void) | null = null;
+  onRun: ((pace: number, at: { x: number; z: number }, since: number) => void) | null = null;
   onSettled: (() => void) | null = null;
   onGather: (() => void) | null = null;
   edge: (who: number) => number = () => 0;
@@ -50,7 +50,7 @@ export class WheelView {
   private rest: Place = { a: 0, r: 0.22, y: BOWL.floor + BALL };
   private heard = 0;
   private drops = 0;
-  private speed = 0;
+  private speed = CRUISE;
   private piles = new Map<string, Pile>();
   private fliers: Flier[] = [];
   private keeps = 0;
@@ -99,9 +99,9 @@ export class WheelView {
     this.wide = wide;
     this.kit.position.x = CLOTH.zero - CLOTH.column * 6; this.kit.rotation.y = Math.PI; this.kit.visible = false;
     this.kit.add(this.placard.group);
-    this.glass = new Sandglass(mats); this.glass.group.position.set(0.13, 0, 0.385); this.glass.group.scale.setScalar(1.25);
+    this.glass = new Sandglass(mats); this.glass.group.position.set(-0.77, 0, 0.4); this.glass.group.scale.setScalar(1.25);
     this.group.add(this.chips.mesh, this.lit, this.ball, this.streak, this.marker, this.ring, this.kit, this.glass.group);
-    this.ball.visible = false; this.ring.visible = false;
+    this.ring.visible = false;
   }
   private wide: number[];
 
@@ -186,7 +186,7 @@ export class WheelView {
     for (const [key, pile] of this.piles) if (key.startsWith('+')) { const i = Number(key.slice(1).split(':')[0]); for (const kind of pile.kinds) this.send(kind, pile, this.purse(i), null); this.piles.delete(key); }
     this.onChips?.(); this.onSettled?.();
   }
-  private stops(): void { this.streak.visible = false; this.onRun?.(0, { x: WHEEL.bowl.x, z: 0 }); }
+  private stops(): void { this.streak.visible = false; this.onRun?.(0, { x: WHEEL.bowl.x, z: 0 }, 0); }
   private lay(n: number): void {
     this.stops();
     this.spin = null; this.t = 99; this.lies = n;
@@ -205,17 +205,13 @@ export class WheelView {
 
   update(dt: number): void {
     this.clock += dt;
-    const w = this.wheel, busy = !!w?.sides.some((s) => s);
+    const w = this.wheel;
     const { spin } = this, before = this.t;
     if (this.t >= 0) this.t += dt;
     if (spin && before < spin.down) { this.rotor.rotation.y = -handed(this.t, this.from, this.pushed, spin); this.speed = -spin.turning(this.t); }
-    else { this.speed += ((busy ? 0.5 : 0) - this.speed) * damp(COASTS, dt); this.rotor.rotation.y += this.speed * dt; }
+    else { this.speed += (CRUISE - this.speed) * damp(COASTS, dt); this.rotor.rotation.y += this.speed * dt; }
     if (spin && before < spin.down) this.runs(spin); else this.streak.visible = false;
-    if (this.t >= 0) {
-      const b = spin && this.t < spin.down ? spin.ball(this.t) : { ...this.rest, a: this.rest.a - this.rotor.rotation.y };
-      this.ball.visible = true;
-      this.ball.position.copy(place(b, this.at));
-    }
+    this.ball.position.copy(place(spin && this.t < spin.down ? spin.ball(this.t) : { ...this.rest, a: this.rest.a - this.rotor.rotation.y }, this.at));
     if (spin && before < spin.down && this.t >= spin.down) { this.onBall?.('land'); this.mark(this.lies); this.onSettled?.(); }
     if (this.drops > 0) { this.drops = Math.max(0, this.drops - dt * 3.2); this.marker.position.y = 0.001 + 0.16 * this.drops ** 2; }
     if (this.keeps > 0) { this.keeps -= dt; if (this.keeps <= 0) this.gather(); }
@@ -238,7 +234,7 @@ export class WheelView {
 
   private runs(spin: Throw): void {
     const { t } = this, pace = spin.pace(t), now = spin.ball(t), last = spin.ball(t - OPEN), quick = clamp((Math.abs(now.a - last.a) * now.r) / OPEN - 0.9, 0, 1);
-    this.onRun?.(pace, place(now, this.at));
+    this.onRun?.(pace, place(now, this.at), t);
     for (; this.heard < spin.hits.length && spin.hits[this.heard].t <= t; this.heard++) if (t - spin.hits[this.heard].t < 0.2) this.onHit?.(spin.hits[this.heard].what, spin.hits[this.heard].hard);
     this.streak.visible = quick > 0;
     if (!quick) return;

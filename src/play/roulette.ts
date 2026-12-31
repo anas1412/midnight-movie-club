@@ -68,9 +68,8 @@ export class Roulette implements Game {
     const at = { x: WHEEL.x, y: WHEEL.top, z: WHEEL.z }, bowl = { ...at, x: WHEEL.x + WHEEL.bowl.x };
     this.view.edge = (who) => (h.players[who]?.x ?? WHEEL.x) - WHEEL.x;
     this.view.onChips = () => h.sounds.noise('chips', at, 0.35);
-    this.view.onBall = (what) => { if (what === 'roll') h.sounds.noise('bell', at, 0.25); };
-    this.view.onRun = (pace, p) => h.sounds.run('rim', { ...at, x: WHEEL.x + p.x, z: WHEEL.z + p.z }, 0.1 + pace * 0.05, 0.62 + pace * 0.045, pace > 0);
-    this.view.onHit = (what, hard) => h.sounds.noise(what === 'wood' ? 'piece' : what, bowl, (what === 'diamond' ? 0.3 : what === 'fret' ? 0.4 : 0.22) * Math.min(1, 0.2 + hard * 0.8));
+    this.view.onRun = (pace, p, since) => h.sounds.run('rim', { ...at, x: WHEEL.x + p.x, z: WHEEL.z + p.z }, 0.75 * Math.min(1, pace / 2.8), since, pace > 0);
+    this.view.onHit = (what, hard) => h.sounds.noise(what === 'wood' ? 'fret' : what, bowl, { diamond: 0.8, fret: 0.75, settle: 0.6, wood: 0.35 }[what] * Math.min(1, 0.3 + hard * 0.8));
     this.view.onSettled = () => this.say();
     this.view.onGather = () => { for (const s of this.wheel.sides) if (s?.won != null && s.won + staked(s.before) > 0) this.reach(s.who, 'rake', SPOTS[(s.before.find(([b]) => SPOTS[b].covers.includes(this.wheel.last[0])) ?? s.before[0])[0]]); };
   }

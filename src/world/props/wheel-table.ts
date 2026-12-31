@@ -123,22 +123,28 @@ export function rotor(mats: Materials): Group {
   return g;
 }
 
+export const SPINS = { x: 0.13, z: 0.5, w: 0.42, h: 0.205, many: 10 };
+export const spinCell = (i: number): { x: number; y: number; w: number; h: number } => ({ x: 40 + (i % 5) * 226, y: 116 + Math.floor(i / 5) * 214, w: 216, h: 204 });
 export function lastSpins(mats: Materials): { object: Group; show(numbers: readonly number[]): void } {
-  const g = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), face = new Group();
-  add(g, rbox(0.3, 0.98, 0.04, 0.01), wood, { z: 0.02 });
-  face.userData.dynamic = true; g.add(face);
+  const g = new Group(), stand = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), face = new Group(), { w, h } = SPINS, W = 1200, H = 560;
+  stand.rotation.x = -0.24; stand.position.y = 0.012; g.add(stand);
+  add(stand, rbox(w, h, 0.014, 0.004), wood, { y: h / 2, z: -0.008 });
+  for (const s of [-1, 1]) add(g, turned([[0, 0], [0.013, 0], [0.012, 0.006], [0.006, 0.012], [0, 0.013]], 16), mats.brass, { x: s * (w / 2 - 0.03), cast: false });
+  add(g, rbox(w * 0.5, 0.012, 0.07, 0.004), wood, { y: 0.006, z: -0.03 });
+  face.userData.dynamic = true; stand.add(face);
   const paint = (numbers: readonly number[]) => (c: CanvasRenderingContext2D): void => {
-    c.fillStyle = '#20110a'; c.fillRect(0, 0, 500, 1840);
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = GOLD; c.font = `600 60px ${SERIF}`; c.fillText('LAST SPINS', 250, 70);
-    c.strokeStyle = GOLD;
-    for (let i = 0; i < 10; i++) {
-      const n = numbers[i], x = n === undefined || n === 0 ? 155 : isRed(n) ? 270 : 40, y = 135 + i * 168;
-      if (n === undefined) { c.globalAlpha = 0.25; c.lineWidth = 3; c.beginPath(); c.roundRect(x, y, 190, 146, 18); c.stroke(); c.globalAlpha = 1; continue; }
-      c.fillStyle = paintOf(n); c.lineWidth = 5; c.beginPath(); c.roundRect(x, y, 190, 146, 18); c.fill(); c.stroke();
-      c.fillStyle = '#efe0b8'; c.font = `700 96px ${SERIF}`; c.fillText(String(n), x + 95, y + 78);
+    c.fillStyle = '#20110a'; c.fillRect(0, 0, W, H);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = GOLD; c.font = `700 74px ${SERIF}`; c.fillText('LAST SPINS', W / 2, 62);
+    for (let i = 0; i < SPINS.many; i++) {
+      const n = numbers[i], { x, y, w: wide, h: high } = spinCell(i);
+      c.beginPath(); c.roundRect(x, y, wide, high, 20);
+      if (n === undefined) { c.fillStyle = '#2f1c12'; c.fill(); continue; }
+      c.fillStyle = n === 0 ? '#1f8a50' : isRed(n) ? '#b3202a' : '#050403'; c.fill();
+      c.strokeStyle = i ? 'rgba(217,178,90,.45)' : '#ffd77a'; c.lineWidth = i ? 4 : 14; c.stroke();
+      c.fillStyle = '#fff3d6'; c.font = `700 150px ${SERIF}`; c.fillText(String(n), x + wide / 2, y + high / 2 + 8);
     }
   };
-  const map = drawn(500, 1840, paint([]));
-  add(face, new PlaneGeometry(0.25, 0.92), new MeshStandardMaterial({ roughness: 0.6, map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.12 }), { z: 0.042, cast: false });
+  const map = drawn(W, H, paint([]));
+  add(face, new PlaneGeometry(w - 0.016, h - 0.014), new MeshStandardMaterial({ roughness: 0.6, map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.5 }), { y: h / 2, z: 0.0002, cast: false });
   return { object: g, show(numbers) { paint(numbers)((map.image as HTMLCanvasElement).getContext('2d')!); map.needsUpdate = true; } };
 }

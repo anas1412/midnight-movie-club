@@ -175,11 +175,12 @@ export const BOOKS: readonly Book[] = [
       'Every bet on this cloth costs the same in the long run: 27 in every 1,000. A number pays 35 to 1 although it comes up once in 37, and that small difference is the house.',
       'So there is no best bet, only a mood. Red wins often and little. A number wins rarely and a lot.',
       '# The last ten',
-      'The board on the wall shows the last ten numbers. They are good to talk about and good for nothing else. The ball does not remember: after ten reds, red is exactly as likely as before.',
+      'The board beside the wheel shows the last ten numbers, the newest first, in gold. They are good to talk about and good for nothing else. The ball does not remember: after ten reds, red is exactly as likely as before.',
       '# Your coins',
       'The chips on the cloth are your own coins, one for one. You must be 18 and signed in to bet. Anybody may watch.',
       'The bets leave your purse when the ball starts to roll. Leave before that and they are yours again. Leave after, and whatever you win still finds you.',
       'You can lose 200 in a day. The new day begins at midnight, Greenwich time.',
+      '# What you hear', 'A real wheel and a real ball. The rolling was recorded by f_ilippo in the casino of Evian. The knocks are from \u201cRuletti / Roulette, a few rolls, close sound\u201d by YleArkisto, taped in Helsinki in 1987, cut for this house and used under the licence Creative Commons Attribution 4.0.',
     ],
   },
   {

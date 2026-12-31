@@ -8,7 +8,8 @@ export const BOWL = {
 } as const;
 export const DIAMONDS = { many: 8, r: 0.331, long: 0.0185, thick: 0.0052 } as const;
 
-export type Knock = 'diamond' | 'fret' | 'wood';
+export type Knock = 'diamond' | 'fret' | 'wood' | 'settle';
+export const CRUISE = 1.75, SETTLES = 0.5;
 export interface Hit { t: number; what: Knock; hard: number }
 export interface Place { a: number; r: number; y: number }
 export interface Throw { rolls: number; down: number; laps: number; hits: readonly Hit[]; rest: Place; ball(t: number): Place; rotor(t: number): number; turning(t: number): number; pace(t: number): number }
@@ -114,8 +115,8 @@ export function thrown(seed: number, pocket: number): Throw {
     return {
       rolls, down, rest, rotor, turning,
       laps: (leaves * rolls + (slows * rolls * rolls) / 2) / (PI * 2),
-      hits: f.hits.map((h) => ({ ...h, t: h.t + rolls })),
-      pace: (t) => (t < rolls ? leaves + slows * (rolls - t) : 0),
+      hits: [...f.hits.map((h) => ({ ...h, t: h.t + rolls })), { t: max(rolls + f.hits[f.hits.length - 1].t + 0.05, down - SETTLES), what: 'settle', hard: 0.5 }],
+      pace: (t) => (t < rolls ? leaves + slows * (rolls - t) : t < rolls + f.hits[0].t ? leaves * (1 - 0.6 * ((t - rolls) / f.hits[0].t)) : 0),
       ball(t) {
         if (t < rolls) { const left = rolls - max(0, t); return { a: first - leaves * left - (slows * left * left) / 2, r: EDGE.r, y: EDGE.y }; }
         if (t >= down) return { a: rest.a + rotor(t), r: rest.r, y: rest.y };

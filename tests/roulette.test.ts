@@ -3,12 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
 import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, stepSpot, type Wheel } from '../src/play/wheel';
-import { BALL, BOWL, handed, pocketAt, seedOf, TAKES, thrown } from '../src/play/spin';
-import { endless, noise } from '../src/play/noises';
+import { BALL, BOWL, CRUISE, handed, pocketAt, seedOf, TAKES, thrown } from '../src/play/spin';
 import { LINGERS, payout, WheelView } from '../src/play/wheelview';
 import { changeFor, KINDS, ownTen } from '../src/world/props/chips';
 import type { Materials } from '../src/render/materials/library';
-import { CLOTH, isRed, ORDER, WHEEL } from '../src/world/props/wheel-table';
+import { CLOTH, isRed, ORDER, spinCell, SPINS, WHEEL } from '../src/world/props/wheel-table';
 
 const on = (...covers: number[]): number => SPOTS.findIndex((s) => s.covers.length === covers.length && s.covers.every((n) => covers.includes(n)));
 const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W', jump: 'Space', view: 'V' })[a] ?? '?';
@@ -128,6 +127,15 @@ describe('the wheel', () => {
     v.show({ ...w, rolling: false, last: [33] }); expect(ran.at(-1)).toBe(0); for (let i = 0; i < 6; i++) { go(v, 1.7); expect(ballOn(v, rotor)).toBe(33); }
     v.show({ ...emptyWheel(), spin: 9, number: 4, last: [4] }); go(v, 0.1); expect(ballOn(v, rotor)).toBe(4); expect(v.falling).toBe(false);
   });
+  it('is never still: it turns before anybody comes, between two spins and long after the last', () => {
+    const { v, rotor } = made(), turns = (): number => { const was = rotor.rotation.y; go(v, 1); return rotor.rotation.y - was; };
+    expect(turns()).toBeCloseTo(CRUISE, 1); go(v, 200); expect(turns()).toBeCloseTo(CRUISE, 1);
+    v.show({ ...emptyWheel(), spin: 1, number: 12, rolling: true }); go(v, 20); v.show({ ...emptyWheel(), spin: 1, number: 12, last: [12] }); for (let i = 0; i < 4; i++) { expect(turns()).toBeGreaterThan(1.5); go(v, 20); } expect(ballOn(v, rotor)).toBe(12);
+  });
+  it('keeps every one of the last ten inside a box of its own', () => {
+    const all = Array.from({ length: SPINS.many }, (_, i) => spinCell(i)); expect(new Set(all.map((c) => c.w)).size).toBe(1);
+    all.forEach((a, i) => { expect(a.x).toBeGreaterThan(0); expect(a.x + a.w).toBeLessThan(1200); expect(a.y + a.h).toBeLessThan(560); for (const b of all.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true); });
+  });
   it('knocks on brass and frets as the ball comes down, and never before', () => {
     const { v } = made(), w = { ...emptyWheel(), spin: 3, number: 8, rolling: true }, hits: string[] = []; v.onHit = (what) => { hits.push(what); }; v.show(w); const s = thrown(seedOf(3, 8, []), pocketOf(8)); go(v, s.rolls - 0.1); expect(hits).toEqual([]); go(v, s.down - s.rolls + 0.2); expect(hits).toEqual(s.hits.map((h) => h.what));
   });
@@ -159,7 +167,8 @@ describe('the throw', () => {
     for (const { s } of some) {
       expect(s.laps).toBeGreaterThan(8); expect(s.laps).toBeLessThan(14); let was = Infinity;
       for (let t = 0.5; t < s.rolls; t += 0.5) { const run = s.ball(t).a - s.ball(t - 0.5).a; expect(run).toBeGreaterThan(0); expect(run).toBeLessThan(was); was = run; expect(s.rotor(t) - s.rotor(t - 0.5)).toBeLessThan(0); expect(s.pace(t)).toBeGreaterThan(0); }
-      expect(s.pace(s.rolls + 0.01)).toBe(0);
+      const first = s.hits[0].t; expect(s.pace(first - 0.01)).toBeGreaterThan(0); expect(s.pace(first - 0.01)).toBeLessThan(s.pace(s.rolls)); expect(s.pace(first + 0.01)).toBe(0);
+      expect(s.hits.at(-1)!.what).toBe('settle'); expect(s.hits.filter((h) => h.what === 'settle')).toHaveLength(1);
     }
   });
   it('takes long enough to hope and not so long that anybody leaves', () => { for (const { s } of some) { expect(s.down).toBeGreaterThan(10); expect(s.down).toBeLessThan(18); } });
@@ -178,5 +187,4 @@ describe('the throw', () => {
     const s = some[5].s;
     for (const from of [0, 2, -5]) for (const speed of [0, -0.5, -2.2]) { let was = handed(0, from, speed, s); expect(was).toBeCloseTo(from, 9); for (let t = 0.02; t < TAKES + 1; t += 0.02) { const now = handed(t, from, speed, s); expect(now).toBeLessThan(was + 1e-9); expect(was - now).toBeLessThan(0.09); was = now; } expect(pocketAt(handed(9, from, speed, s) - s.rotor(9))).toBe(0); }
   });
-  it('sounds without a seam while the ball rolls', () => { const rate = 22050, d = endless(noise('rim', rate), rate / 5); expect(d.length).toBeLessThan(noise('rim', rate).length); let most = 0; for (let i = 1; i < d.length; i++) most = Math.max(most, Math.abs(d[i] - d[i - 1])); expect(Math.abs(d[0] - d[d.length - 1])).toBeLessThanOrEqual(most); });
 });

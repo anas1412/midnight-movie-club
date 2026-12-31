@@ -18,7 +18,7 @@ import { futon } from './props/futon';
 import { ANGLES, chairAt, inRoom, JACK, jackTable, RULES } from './props/jack-table';
 import { AMBER } from './props/lamp';
 import { booklet } from './props/signs';
-import { lastSpins, rotor, WHEEL, wheelTable } from './props/wheel-table';
+import { lastSpins, rotor, SPINS, WHEEL, wheelTable } from './props/wheel-table';
 import { place, wall } from './room';
 
 export interface GamesRoom {
@@ -96,7 +96,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const board = slate(mats), spins = lastSpins(mats);
   const third = booklet(mats, 'Darts');
   third.position.set(DARTS_BOOK.x, DARTS_BOOK.y, z1 - 0.04); third.rotation.set(Math.PI / 2, Math.PI, 0, 'YXZ'); third.userData.dynamic = true; group.add(third);
-  hung(dartboard(mats), DARTS.x, DARTS.y); hung(board.object, 2.45, 1.68); hung(spins.object, 1.66, 1.72);
+  hung(dartboard(mats), DARTS.x, DARTS.y); hung(board.object, 2.45, 1.68); spins.object.position.set(WHEEL.x + SPINS.x, WHEEL.top, WHEEL.z + SPINS.z); spins.object.rotation.y = Math.PI; group.add(spins.object);
   add(group, new BoxGeometry(0.9, 0.006, 0.045), mats.brass, { x: DARTS.x, y: 0.003, z: z1 - DARTS.throw, cast: false });
   add(group, new BoxGeometry(0.72, 0.005, 2.3), mats.felt(0x2a2320), { x: DARTS.x, y: 0.002, z: z1 - 1.17, cast: false });
 
