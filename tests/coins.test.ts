@@ -1,3 +1,4 @@
+import { dayOf } from '../server/limits.js';
 import tables from '../server/coins.sql?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
@@ -69,6 +70,9 @@ describe('staying in a public room', () => {
   it('stops at 200 a day, and begins again at midnight', async () => {
     await stay(); expect(await evening(198)).toBe(198); expect(await evening(20)).toBe(200);
     vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); await stay(); expect(await stay(2 * MINUTE)).toBe(202);
+  });
+  it('counts one day from midnight GMT+1 to the next, summer and winter', () => {
+    for (const month of [0, 6]) { const midnight = Date.UTC(2027, month, 10, 23), day = Date.UTC(2027, month, 11) / 86_400_000; expect([midnight - 1, midnight, midnight + 86_399_999, midnight + 86_400_000].map(dayOf)).toEqual([day - 1, day, day, day + 1]); }
   });
   it('begins the day at midnight GMT+1, an hour before midnight UTC, and only once', async () => {
     const full = async (): Promise<unknown> => ((await (await worker('/look', { who: EDNA.id })).json()) as { full?: boolean }).full; await stay(); await evening(200);
