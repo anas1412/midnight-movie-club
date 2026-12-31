@@ -3,8 +3,9 @@ import { damp, seeded } from '../core/math';
 import type { Materials } from '../render/materials/library';
 import { askew, changeFor, Chips, nudged } from '../world/props/chips';
 import { ANGLES, JACK, onTable, SHOE, SPENT, TRAY } from '../world/props/jack-table';
-import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
-import { CHAIRS, isTwentyOne, moment, patience, rankOf, suitOf, total, type Table } from './cards';
+import { tellTime } from './clock';
+import { Placard, Plate, Timer, type Engraving, type Saying } from '../world/props/signs';
+import { CHAIRS, isTwentyOne, patience, rankOf, suitOf, total, type Table } from './cards';
 import { Tally, type Count } from './tally';
 
 const W = 0.068, D = 0.096, THICK = 0.0008;
@@ -70,6 +71,7 @@ export function houseCount(cards: readonly number[], hiding: boolean): Count | n
   return { points: hiding ? `${points} + ?` : String(points), under: points > 21 ? 'OVER 21' : 'HOUSE', tone: points > 21 ? 'lose' : 'plain' };
 }
 
+export const TIME = { x: 0.126, z: -0.082, big: 0.66 };
 export class CardTable {
   readonly group = new Group();
   mine = -1;
@@ -90,9 +92,9 @@ export class CardTable {
   private kit = new Group();
   private placard: Placard;
   private plates: Plate[];
-  private glass: Sandglass;
+  private timer: Timer;
+  left: number | null = null;
   private tallies: Tally[];
-  private at = '';
   private clock = 0;
 
   constructor(mats: Materials) {
@@ -116,14 +118,13 @@ export class CardTable {
       return p;
     });
     this.kit.add(this.placard.group); this.kit.visible = false;
-    this.glass = new Sandglass(mats);
-    this.glass.group.position.set(0.47, 0, -0.1);
+    this.timer = new Timer(mats); this.timer.group.scale.setScalar(TIME.big); this.timer.group.visible = false;
     this.tallies = Array.from({ length: CHAIRS + 1 }, (_, i) => {
       const c = new Tally(mats), { x, z } = i < CHAIRS ? onTable(ANGLES[i], 0.588) : { x: 0.3, z: -0.16 };
       c.group.position.set(x, 0, z); if (i === CHAIRS) c.group.scale.setScalar(1.25); this.group.add(c.group);
       return c;
     });
-    this.group.add(this.chips.mesh, this.spent, this.kit, this.glass.group);
+    this.group.add(this.chips.mesh, this.spent, this.kit, this.timer.group);
   }
 
   get settling(): boolean { return this.quiet > 0; }
@@ -189,8 +190,6 @@ export class CardTable {
     this.quiet = Math.max(this.quiet, last, opening ? TURNED : 0);
     this.open = !t.hidden && t.sides.some((s) => s?.won != null);
     if (!this.settling || fresh || !this.open) this.bank(this.settling && this.open);
-    const now = moment(t);
-    if (now !== this.at) { this.at = now; this.glass.start(patience(t)); }
   }
 
   private bank(before: boolean): void {
@@ -262,7 +261,10 @@ export class CardTable {
       h.now += (to - h.now) * damp(9, dt);
       h.mesh.visible = h.now > 0.02; h.look.color.copy(HALO).multiplyScalar(h.now * 1.25);
     });
-    this.glass.update(dt);
+    const now = this.table, turn = now?.turn ?? -1;
+    this.timer.say(tellTime(turn >= 0 ? (turn === this.mine ? 'mine' : 'theirs') : this.settling ? 'shut' : 'bets', now && patience(now) ? this.left : null)); this.timer.update(dt);
+    this.timer.group.visible = this.mine >= 0;
+    if (this.mine >= 0) { const a = ANGLES[this.mine], { x, z } = onTable(a, 0.74 + TIME.z, TIME.x); this.timer.group.position.set(x, 0, z); this.timer.group.rotation.y = a + Math.PI / 2; }
     this.placard.update(dt);
     for (const p of this.plates) p.update(dt);
     this.count();

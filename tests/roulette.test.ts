@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
 import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, stepSpot, type Wheel } from '../src/play/wheel';
+import type { Dial } from '../src/play/clock';
 import { BALL, BOWL, CRUISE, handed, pocketAt, seedOf, SETTLES, TAKES, thrown } from '../src/play/spin';
 import { chipAt, LINGERS, payout, WheelView } from '../src/play/wheelview';
 import { changeFor, KINDS, ownOf } from '../src/world/props/chips';
@@ -55,10 +56,14 @@ describe('the croupier', () => {
     expect([c.wheel.rolling, c.wheel.last, s.won, s.chips, s.bets]).toEqual([false, [20], 160, 260, []]);
     expect(c.ask(0, 'again')).toBe(true); expect([s.bets, s.chips]).toEqual([[[on(17, 20), 10], [red, 10]], 240]); expect(c.ask(0, 'again')).toBe(false);
   });
-  it('waits for everybody, but only as long as the sand runs', () => {
-    const c = table(5, 1, 2); c.tick(100); expect(c.wheel.rolling).toBe(false); c.ask(1, 'put', on(5)); c.ask(1, 'ready'); expect(c.wheel.rolling).toBe(false); expect(c.ask(1, 'put', on(5))).toBe(false);
+  it('waits for everybody, but only as long as the clock runs', () => {
+    const c = table(5, 1, 2); c.ask(1, 'put', on(5)); c.ask(1, 'ready'); expect(c.wheel.rolling).toBe(false); expect(c.ask(1, 'put', on(5))).toBe(false);
     c.tick(0.1); expect(c.tick(BETTING - 1)).toBe(false); expect(c.tick(1.1)).toBe(true); expect(c.wheel.rolling).toBe(true); c.tick(ROLL + 1); expect(c.wheel.sides[0]!.won).toBe(350); expect(c.wheel.sides[1]!.won).toBeNull();
     c.ask(1, 'put', on(5)); c.ask(2, 'put', on(6)); c.ask(1, 'ready'); c.ask(2, 'ready'); expect(c.wheel.rolling).toBe(true);
+  });
+  it('spins by itself at zero and begins again, alone or not, with bets or without, until nobody is left', () => {
+    const c = table(5, 1); expect(c.rest).toBe(BETTING); for (let spin = 1; spin < 4; spin++) { if (spin === 2) c.ask(1, 'put', on(5)); c.tick(0.01); expect(c.tick(BETTING - 1)).toBe(false); expect(c.tick(1)).toBe(true); expect(c.wheel).toMatchObject({ rolling: true, spin }); expect(c.tick(ROLL - 1)).toBe(false); expect(c.tick(1.1)).toBe(true); expect(c.wheel.last).toHaveLength(spin); expect(c.wheel.sides[0]!.won).toBe(spin === 2 ? 350 : null); }
+    c.ask(1, 'leave'); expect(c.rest).toBeNull(); expect(c.tick(999)).toBe(false); expect(c.wheel.rolling).toBe(false);
   });
   it('goes on without whoever leaves or is gone, and has room for six', () => {
     const c = table(5, 1, 2); c.ask(1, 'put', on(5)); c.ask(1, 'ready'); expect(c.keep((w) => w !== 2)).toBe(true); expect(c.wheel.rolling).toBe(true); expect(c.keep((w) => w !== 2)).toBe(false);
@@ -104,6 +109,7 @@ describe('the card and the plates', () => {
     expect([at(on(17)), at(red)]).toEqual([['Bet 50', false], ['Bet', false]]); expect(tellBet(t.wheel, 0, red, false, false, key as never).lines[0]).toBe('50 is the most for one spin'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines[0]).toBe('You bet 50 to win 1750');
     t.ask(0, 'ready'); t.tick(0.01); t.tick(ROLL); expect(wheelPlates(t.wheel, 0, red, key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Same again']);
   });
+  it('say that the wheel turns by itself while the clock runs', () => { const t = table(20, 0); t.ask(0, 'put', on(17)); expect(tellBet(t.wheel, 0, on(17), false, false, key as never, null, true).lines[1]).toBe('Spins at zero, or press R.'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines[1]).toBe('Press R when you are done.'); });
   it('follow the spin from the last bet to the money', () => {
     expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => [p.says, p.lit])).toEqual([['Move', true], ['Bet 10', true], ['Take back', false], ['Spin', false], ['Leave', true]]);
     c.ask(0, 'put', on(20)); expect(say(on(20)).lines).toEqual(['You bet 10 to win 350', 'Press R when you are done.']); expect(wheelPlates(c.wheel, 0, on(20), key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Spin']); expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => p.lit)).toEqual([true, true, true, true, true]);
@@ -148,10 +154,14 @@ describe('the wheel', () => {
     expect([streak(), ring()]).toEqual([false, false]); const c = table(20, 0); v.who = 0; v.show(structuredClone(c.wheel)); go(v, 0.1); expect([streak(), ring()]).toEqual([false, true]);
     c.ask(0, 'put', on(20)); c.ask(0, 'ready'); v.show(structuredClone(c.wheel)); go(v, 2); expect([streak(), ring()]).toEqual([true, false]); c.tick(0.01); c.tick(ROLL); v.show(structuredClone(c.wheel)); expect(streak()).toBe(false);
   });
-  it('has the hourglass standing on the felt, clear of the bowl, the numbers and the last spins, and big enough to read', () => {
-    const { v } = made(); v.group.updateMatrixWorld(true); const glass = new Box3().setFromObject(v.group.children.at(-1)!), across = glass.getSize(new Vector3()); glass.translate(new Vector3(-WHEEL.x, -WHEEL.top, -WHEEL.z)); const mid = glass.getCenter(new Vector3());
-    expect(across.y).toBeGreaterThan(0.12); expect(glass.min.y).toBeGreaterThan(-0.005); expect(Math.hypot(mid.x - WHEEL.bowl.x, mid.z)).toBeGreaterThan(WHEEL.bowl.r + across.x / 2);
-    expect(Math.abs(mid.x)).toBeLessThan(WHEEL.w / 2); expect(Math.abs(mid.z)).toBeLessThan(WHEEL.d / 2); expect(nearestSpot(mid.x, mid.z)).toBe(-1); expect(glass.max.x < SPINS.x - SPINS.w / 2 || glass.min.x > SPINS.x + SPINS.w / 2).toBe(true);
+  it('has the clock standing between the last spins and the card, on the table and clear of the bowl', () => {
+    const { v } = made(); v.group.updateMatrixWorld(true); const clock = new Box3().setFromObject((v as unknown as { timer: { group: Object3D } }).timer.group).translate(new Vector3(-WHEEL.x, -WHEEL.top, -WHEEL.z));
+    expect(clock.max.y).toBeGreaterThan(0.18); expect(clock.min.y).toBeGreaterThan(-0.005); expect(clock.max.z).toBeLessThan(WHEEL.d / 2 + 0.05); expect(clock.max.x).toBeLessThan(SPINS.x - SPINS.w / 2 + 0.005); expect(clock.min.x).toBeGreaterThan(CLOTH.zero - CLOTH.column * 6 + 0.25);
+    for (const x of [SPINS.x + SPINS.w / 2, clock.max.x]) expect(Math.hypot(x - WHEEL.bowl.x, SPINS.z - 0.07)).toBeGreaterThan(WHEEL.bowl.r);
+  });
+  it('tells the clock when bets are open, how long, and when they are closed', () => {
+    const { v } = made(), c = table(20, 0), said: string[] = [], timer = (v as unknown as { timer: { say(d: Dial): void } }).timer; timer.say = ({ head, big }) => { said.push(`${head} ${big}`); }; const now = (left: number | null): string => { v.left = left; v.show(structuredClone(c.wheel)); v.update(0.02); return said.at(-1)!; };
+    expect([now(null), now(24.2), now(4)]).toEqual(['BETS OPEN', 'BETS OPEN 25', 'LAST BETS 4']); c.ask(0, 'put', on(5)); c.ask(0, 'ready'); expect(now(14)).toBe('BETS CLOSED');
   });
   it('keeps every one of the last ten inside a box of its own', () => {
     const all = Array.from({ length: SPINS.many }, (_, i) => spinCell(i)); expect(new Set(all.map((c) => c.w)).size).toBe(1);

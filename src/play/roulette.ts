@@ -22,7 +22,7 @@ const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
 const onCloth = (x: number, z: number): Vector3 => new Vector3(WHEEL.x + x, WHEEL.top, WHEEL.z + z);
 export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRed(n) ? 'red' : 'black'}`);
 
-export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, held: number | null = null): Saying {
+export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, held: number | null = null, timed = false): Saying {
   const s = w.sides[sideOf(w, who)], foot = `${key('view')} hides this help`;
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
   const on = staked(s.bets), purse = `${toBet(s.chips, held === null ? null : held - on)}. ${foot}`;
@@ -30,7 +30,7 @@ export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, 
   if (reading && w.number !== null && s.won !== null) return { head: s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You get your bet back' : `You lose ${-s.won}`, foot: purse, lines: [`The ball fell on ${colourOf(w.number)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
   if (s.ready) return { head: 'You are in', foot: purse, lines: ['Waiting for the others'] };
   const spot = SPOTS[cursor], pays = paysOn(spot), here = onSpot(s, cursor), next = raised(s, cursor);
-  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * pays}` : on >= MOST ? `${MOST} is the most for one spin` : `Bet ${next} to win ${next * pays}`, on ? `Press ${key('use')} when you are done.` : 'Win if it lands on a glowing number.'] };
+  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * pays}` : on >= MOST ? `${MOST} is the most for one spin` : `Bet ${next} to win ${next * pays}`, on ? (timed ? `Spins at zero, or press ${key('use')}.` : `Press ${key('use')} when you are done.`) : 'Win if it lands on a glowing number.'] };
 }
 export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string): Engraving[] {
   const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0, next = s ? raised(s, cursor) : 0, here = s ? onSpot(s, cursor) : 0;
@@ -173,13 +173,12 @@ export class Roulette implements Game {
     const { key } = this.h, { who, wheel: w } = this, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short' || trouble === 'enough', away = { keys: [key('jump')], says: 'Leave', lit: true };
     if (trouble && (!broke || (!w.rolling && this.read <= 0 && s && !s.bets.length))) return this.view.say(tellTrouble(trouble, key), [null, trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, away]);
     if (this.coins.mine < 0) return this.view.say(counting, [null, null, null, null, away]);
-    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.held), wheelPlates(this.wheel, this.who, this.view.cursor, key));
+    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.held, this.coins.left !== null), wheelPlates(this.wheel, this.who, this.view.cursor, key));
   }
 
   update(dt: number, keeper: boolean): void {
     if (keeper) {
-      const gone = this.croupier.keep((who) => this.near(who)), moved = this.croupier.tick(dt);
-      if (gone || moved) this.tell();
+      if (this.croupier.keep((who) => this.near(who))) this.tell();
     }
     if (this.there) {
       this.view.who = this.who;
@@ -194,6 +193,7 @@ export class Roulette implements Game {
     this.lean += ((this.wheel.rolling ? 1 : 0) - this.lean) * damp(3, dt);
     this.lean = clamp(this.lean, 0, 1);
     this.close += ((this.view.closing ? 1 : 0) - this.close) * damp(1.6, dt);
+    this.view.left = this.coins.left;
     this.view.update(dt);
     if (this.held && !this.view.falling) this.refresh();
   }

@@ -34,7 +34,8 @@ export class CoinTable<T> {
   private fails = 0;
   private stale = true;
   private busy = false;
-  private rest = Infinity;
+  private due: number | null = null;
+  private waiting = false;
   private beat = 0;
   private hold = 0;
   private asked = 0;
@@ -43,6 +44,7 @@ export class CoinTable<T> {
   constructor(private s: Serving<T>) {}
 
   get waits(): boolean { return this.busy && this.wants !== 'look'; }
+  get left(): number | null { return this.due === null ? null : Math.max(0, (this.due - Date.now()) / 1000); }
   get away(): boolean { return this.fails > 0; }
 
   hint(look: number): void { if (look !== this.look) { this.look = look; this.stale = true; } }
@@ -63,7 +65,7 @@ export class CoinTable<T> {
     this.fails = 0;
     if (seen.v < this.v) return;
     const news = seen.v !== this.v;
-    this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = false; this.rest = seen.rest === null ? Infinity : seen.rest / 1000 + SOON;
+    this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = false; this.due = seen.rest === null ? null : Date.now() + seen.rest; this.waiting = seen.rest !== null;
     if (this.s.bank.signedIn) this.grown = seen.grown;
     this.state = state;
     this.s.show();
@@ -81,12 +83,12 @@ export class CoinTable<T> {
 
   update(dt: number, near: boolean, at: number, hiding: boolean): void {
     this.beat += dt;
-    this.hold = Math.max(0, this.hold - dt); this.rest -= dt;
+    this.hold = Math.max(0, this.hold - dt);
     if (!this.counted && !hiding && this.held !== null && this.s.bank.signedIn) { this.counted = true; this.s.bank.counts(this.held); }
     if (this.busy || this.hold > 0) return;
     const wants = at >= 0 && this.mine < 0 && this.s.bank.signedIn && this.grown !== false;
     if (wants && (this.wants !== 'join' || this.beat > AGAIN)) void this.ask('join', at);
-    else if ((near || this.mine >= 0) && (this.stale || this.rest <= 0 || (this.mine >= 0 && this.beat >= BEAT))) { this.rest = Infinity; void this.ask('look', at); }
+    else if ((near || this.mine >= 0) && (this.stale || (this.waiting && Date.now() >= this.due! + SOON * 1000) || (this.mine >= 0 && this.beat >= BEAT))) { this.waiting = false; void this.ask('look', at); }
   }
 }
 

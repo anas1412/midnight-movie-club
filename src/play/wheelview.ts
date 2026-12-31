@@ -2,7 +2,8 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Materials } from '../render/materials/library';
-import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
+import { tellTime } from './clock';
+import { Placard, Plate, Timer, type Engraving, type Saying } from '../world/props/signs';
 import { askew, changeFor, Chips, nudged, ownOf } from '../world/props/chips';
 import { cellOf, CLOTH, isRed, ORDER, WHEEL } from '../world/props/wheel-table';
 import { BALL, BOWL, CRUISE, handed, seedOf, STEP, thrown, type Knock, type Place, type Throw } from './spin';
@@ -10,6 +11,7 @@ import { onSpot, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './whe
 
 export const LINGERS = 1.6;
 const COASTS = 0.12, OPEN = 0.02, TRAIL = 14, ROUND = 6, TALL = 0.0045, MOST = 700, FLIES = 0.45, PAYS = 1.1, KEEPS = 1.4;
+export const TIME = { x: 0.055, z: 0.5 };
 const HOUSE = { x: 0.2, z: 0.4 };
 const GOLD = new Color(0xffc861), GLOWS = Array.from({ length: 37 }, (_, n) => (n === 0 ? new Color(0x3dff8a) : isRed(n) ? new Color(0xff3a2c) : GOLD));
 
@@ -86,8 +88,8 @@ export class WheelView {
   private kit = new Group();
   private placard: Placard;
   private plates: Plate[];
-  private glass: Sandglass;
-  private running = 0;
+  private timer: Timer;
+  left: number | null = null;
   private clock = 0;
   private one = new Object3D();
   private at = new Vector3();
@@ -120,8 +122,8 @@ export class WheelView {
     this.wide = wide;
     this.kit.position.x = CLOTH.zero - CLOTH.column * 6; this.kit.rotation.y = Math.PI; this.kit.visible = false;
     this.kit.add(this.placard.group);
-    this.glass = new Sandglass(mats); this.glass.group.position.set(-0.77, 0, 0.4); this.glass.group.scale.setScalar(1.25);
-    this.group.add(this.chips.mesh, this.lit, this.ball, this.streak, this.marker, this.ring, this.kit, this.glass.group);
+    this.timer = new Timer(mats); this.timer.group.position.set(TIME.x, 0, TIME.z); this.timer.group.rotation.y = Math.PI;
+    this.group.add(this.chips.mesh, this.lit, this.ball, this.streak, this.marker, this.ring, this.kit, this.timer.group);
     this.ring.visible = false;
   }
   private wide: number[];
@@ -177,8 +179,6 @@ export class WheelView {
       }
     }
     this.rack.show(w.last);
-    const most = sand(w);
-    if (most !== this.running) { this.running = most; this.glass.start(most); }
   }
 
   private settle(was: Wheel, w: Wheel): void {
@@ -249,7 +249,7 @@ export class WheelView {
     if (this.rays.instanceColor) this.rays.instanceColor.needsUpdate = true;
     if (this.lit.instanceColor) this.lit.instanceColor.needsUpdate = true;
     this.stack(dt);
-    this.glass.update(dt); this.placard.update(dt); for (const p of this.plates) p.update(dt);
+    this.timer.say(tellTime(w?.rolling ? 'shut' : 'bets', w && sand(w) ? this.left : null)); this.timer.update(dt); this.placard.update(dt); for (const p of this.plates) p.update(dt);
   }
 
   private runs(spin: Throw): void {

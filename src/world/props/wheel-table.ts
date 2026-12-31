@@ -124,7 +124,7 @@ export function rotor(mats: Materials): Group {
   return g;
 }
 
-export const SPINS = { x: 0.13, z: 0.5, w: 0.42, h: 0.205, many: 10 };
+export const SPINS = { x: 0.41, z: 0.5, w: 0.42, h: 0.205, many: 10 };
 export const spinCell = (i: number): { x: number; y: number; w: number; h: number } => ({ x: 40 + (i % 5) * 226, y: 116 + Math.floor(i / 5) * 214, w: 216, h: 204 });
 export function lastSpins(mats: Materials): { object: Group; show(numbers: readonly number[]): void } {
   const g = new Group(), stand = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9), face = new Group(), { w, h } = SPINS, W = 1200, H = 560;

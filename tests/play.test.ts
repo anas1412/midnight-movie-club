@@ -16,7 +16,7 @@ import { TREATS } from '../src/play/snacks';
 import { emptySpread, isSpread, lying, PLACES, type Dish, type Spread } from '../src/play/spread';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
 import { BANDIT_BOOK, BANDIT_SEAT, BOOKLET, DARTS_BOOK, STOOLS, WHEEL_BOOK } from '../src/world/games';
-import { ASKS, Croupier, SPOTS, staked, type Asked, type Wheel } from '../src/play/wheel';
+import { ASKS, Croupier, ROLL, SPOTS, staked, type Asked, type Wheel } from '../src/play/wheel';
 import { Bandit, KEEPS, PRIZES, PULLS, type Pulls, type Slots } from '../src/play/reels';
 import { dartAt, emptyMatch, Marker, ORDERS, type Match, type Order } from '../src/play/legs';
 import { WHEEL } from '../src/world/props/wheel-table';
@@ -342,7 +342,7 @@ describe('the roulette table', () => {
   it('takes its place at the wheel by itself, frees the mouse, and bets with the keys', async () => {
     await sat(h); expect([h.p.atCards, h.p.mouse, h.p.still, h.unlocks]).toEqual([true, true, false, 1]); expect(last(h).sides[0]!.who).toBe(0); expect(SPOTS[rim.made.cursor].says).toBe('Red'); rim.made.cursor = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17);
     await does(h, 'interact', 'interact'); expect(rim.made.said!.lines[0]).toBe('You bet 5 to win 175'); await does(h, 'right', 'interact'); expect(staked(spun(h).sides[0]!.bets)).toBe(6); await does(h, 'drop'); expect(staked(spun(h).sides[0]!.bets)).toBe(5); expect(last(h).sides[0]!.bets).toEqual([]); expect(SPOTS[rim.made.cursor].covers).toEqual([17, 20]); expect(rim.made.said!.head).toBe('17 or 20'); h.act('view'); expect(rim.made.folded).toBe(1);
-    await does(h, 'use'); expect(spun(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); h.bank.croupier.tick(10); h.bank.v++; await soon(h, 21); expect(spun(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.lines[0]).toMatch(/red|black|Zero/);
+    await does(h, 'use'); expect(spun(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); h.bank.croupier.tick(ROLL); h.bank.v++; await soon(h, 21); expect(spun(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.lines[0]).toMatch(/red|black|Zero/);
     await does(h, 'left'); expect(rim.made.said!.head).toBe('17, black'); await does(h, 'use'); expect(staked(spun(h).sides[0]!.bets)).toBe(5); h.act('jump'); h.go(0.05); expect([h.me.seat, h.p.busy, h.p.mouse, h.locks]).toEqual([null, false, false, 1]); expect(last(h).sides[0]).toBeNull();
   });
   it('lets go of the cards for whoever goes from one table to the other', () => { h.me.seat = chairs[1]; h.go(0.05); expect(view.made.said).not.toBeNull(); sit(h); expect(view.made.said).toBeNull(); expect(rim.made.said).not.toBeNull(); expect(h.p.mouse).toBe(true); });
@@ -363,7 +363,7 @@ describe('the roulette table', () => {
   });
   it('keeps the number, the win and the purse back until the ball is down on the screen, however early the cashier pays', async () => {
     await sat(h); await does(h, 'interact', 'use'); rim.made.falling = true; const wheel = (): Wheel => (h.p as unknown as { roulette: { wheel: Wheel } }).roulette.wheel, asked = (): string[] => h.bank.plays_.map((p) => p.what);
-    h.bank.croupier.tick(12); h.bank.coins = 77; h.bank.v++; await soon(h, 21); expect(spun(h).rolling).toBe(false); expect(wheel().rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); expect(h.bank.counted).not.toContain(77); await does(h, 'use'); expect(asked().filter((w) => w === 'ready' || w === 'again')).toEqual(['ready']);
+    h.bank.croupier.tick(ROLL); h.bank.coins = 77; h.bank.v++; await soon(h, 21); expect(spun(h).rolling).toBe(false); expect(wheel().rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); expect(h.bank.counted).not.toContain(77); await does(h, 'use'); expect(asked().filter((w) => w === 'ready' || w === 'again')).toEqual(['ready']);
     rim.made.falling = false; await soon(h); expect(wheel().rolling).toBe(false); expect(rim.made.said!.lines[0]).toBe(`The ball fell on ${colourOf(wheel().last[0])}`); expect(h.bank.counted.at(-1)).toBe(77);
   });
   it('is heard where the ball is: rolling as loud as it is quick until it stops, and each knock from the bowl', () => {

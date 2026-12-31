@@ -1,8 +1,8 @@
-import { CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Ray } from 'three';
-import { add, rbox, turned } from '../../render/geometry';
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Ray } from 'three';
+import { add, rbox } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
+import type { Dial } from '../../play/clock';
 import { PALETTE } from '../prop';
-import { glassware } from './bar';
 
 export const GOLD = '#d9b25a', FELT = '#17442f', INK = '#24150e', WINE = '#7a1420', CREAM = '#efe4c8';
 export const SERIF = 'Georgia, "Times New Roman", serif';
@@ -137,41 +137,47 @@ export class Placard {
   }
 }
 
-export class Sandglass {
+const FACES = { open: ['#125c33', '#f6fff0'], late: ['#b8141f', '#ffffff'], shut: ['#4a0d12', '#ffd9b0'], wait: ['#20110a', '#f0d79a'] } as const;
+export const TIMER = { w: 0.23, h: 0.205 };
+
+export class Timer {
   readonly group = new Group();
-  private body = new Group();
-  private above: Mesh;
-  private below: Mesh;
-  private stream: Mesh;
-  private left = 0;
-  private whole = 0;
-  private roll = 0;
+  private canvas = document.createElement('canvas');
+  private map: CanvasTexture;
+  private look: MeshBasicMaterial;
+  private said = '';
+  private late = false;
+  private clock = 0;
 
   constructor(mats: Materials) {
-    const g = this.body, sand = mats.felt(0xd9a540), wood = mats.wood(PALETTE.mahogany, 0.9);
-    this.body.position.y = 0.054; this.group.add(this.body);
-    for (const y of [-0.05, 0.05]) add(g, new CylinderGeometry(0.03, 0.03, 0.008, 20), wood, { y });
-    for (let i = 0; i < 3; i++) { const a = i * 2.094; add(g, new CylinderGeometry(0.0025, 0.0025, 0.1, 6), mats.brass, { x: Math.cos(a) * 0.026, z: Math.sin(a) * 0.026, cast: false }); }
-    add(g, turned([[0.02, -0.046], [0.021, -0.024], [0.003, 0], [0.021, 0.024], [0.02, 0.046]], 20), glassware().crystal, { cast: false });
-    this.below = add(g, turned([[0, 0], [0.018, 0], [0.012, 0.018], [0, 0.026]], 16), sand, { y: -0.045, cast: false });
-    this.above = add(g, turned([[0, 0], [0.004, 0.003], [0.017, 0.025], [0, 0.025]], 16), sand, { y: 0.002, cast: false });
-    this.stream = add(g, new CylinderGeometry(0.0007, 0.0007, 0.04, 5), sand, { y: -0.02, cast: false });
+    const { w, h } = TIMER, stand = new Group(), wood = mats.wood(PALETTE.mahogany, 0.9);
+    this.canvas.width = 920; this.canvas.height = 820;
+    this.map = new CanvasTexture(this.canvas); this.map.colorSpace = SRGBColorSpace; this.map.anisotropy = 8;
+    this.look = new MeshBasicMaterial({ map: this.map });
+    stand.rotation.x = -0.24; stand.position.y = 0.012; this.group.add(stand);
+    add(stand, rbox(w, h, 0.014, 0.004), wood, { y: h / 2, z: -0.008 });
+    add(stand, new PlaneGeometry(w - 0.012, h - 0.012), this.look, { y: h / 2, z: 0.0002, cast: false, receive: false });
+    add(this.group, rbox(w * 0.6, 0.012, 0.05, 0.004), wood, { y: 0.006, z: -0.02 });
     this.group.userData.dynamic = true;
-    this.update(0);
   }
 
-  start(seconds: number): void { this.whole = this.left = seconds; if (seconds) this.roll = Math.PI; }
-  get running(): boolean { return this.left > 0; }
-  get late(): boolean { return this.running && this.left < 8; }
+  say({ head, big, foot, tone }: Dial): void {
+    const all = [head, big, foot, tone].join('\n');
+    if (all === this.said) return;
+    this.said = all; this.late = tone === 'late';
+    const g = this.canvas.getContext('2d')!, { width: W, height: H } = this.canvas, [back, ink] = FACES[tone];
+    g.fillStyle = back; g.fillRect(0, 0, W, H);
+    g.strokeStyle = GOLD; g.lineWidth = 12; g.strokeRect(16, 16, W - 32, H - 32);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink;
+    fitted(g, head, W / 2, H * 0.17, 128, W * 0.86);
+    fitted(g, big, W / 2, H * 0.53, 440, W * 0.86);
+    fitted(g, foot, W / 2, H * 0.86, 92, W * 0.86);
+    this.map.needsUpdate = true;
+  }
 
   update(dt: number): void {
-    this.left = Math.max(0, this.left - dt);
-    this.roll = Math.max(0, this.roll - dt * 5);
-    this.body.rotation.z = this.roll;
-    const k = this.whole ? this.left / this.whole : 0;
-    this.above.scale.setScalar(Math.max(0.001, Math.cbrt(k)));
-    this.below.scale.set(1, Math.max(0.05, 1 - k), 1);
-    this.stream.visible = this.running && this.roll === 0;
+    this.clock += dt;
+    this.look.color.setScalar(this.late ? 0.95 + 0.25 * Math.sin(this.clock * 9) : 0.9);
   }
 }
 

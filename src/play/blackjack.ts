@@ -162,6 +162,7 @@ export class Blackjack implements Game {
     const { x, z, floor } = this.h.me();
     this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - JACK.x, z - JACK.z) < 7, this.side, this.view.settling);
     this.gestures.update(dt, this.seated);
+    this.view.left = this.coins.left;
     this.view.update(dt);
   }
 }

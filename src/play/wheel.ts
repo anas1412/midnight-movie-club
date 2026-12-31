@@ -48,7 +48,7 @@ export function stepSpot(i: number, dx: number, dz: number): number {
   return best;
 }
 
-export const MOST = 50, PLAYERS = 6, BETTING = 25, ROLL = 9.5;
+export const MOST = 50, PLAYERS = 6, BETTING = 25, ROLL = 14.5;
 export const ASKS = ['join', 'put', 'take', 'ready', 'again', 'leave', 'stir'] as const;
 export type Asked = (typeof ASKS)[number];
 export type Stake = [spot: number, worth: number];
@@ -59,7 +59,7 @@ export const staked = (bets: readonly Stake[]): number => bets.reduce((n, [, w])
 export const backOn = (bets: readonly Stake[], number: number): number => bets.reduce((n, [s, w]) => n + (SPOTS[s].covers.includes(number) ? w * (paysOn(SPOTS[s]) + 1) : 0), 0);
 export const sideOf = (w: Wheel, who: number): number => w.sides.findIndex((s) => s?.who === who);
 const present = (w: Wheel): Punter[] => w.sides.filter((s): s is Punter => s !== null);
-export const sand = (w: Wheel): number => (!w.rolling && present(w).length > 1 && present(w).some((s) => s.bets.length) ? BETTING : 0);
+export const sand = (w: Wheel): number => (!w.rolling && present(w).length ? BETTING : 0);
 
 export const onSpot = (s: Punter, spot: number): number => staked(s.bets.filter(([b]) => b === spot));
 export const raised = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return Math.min(STAKES.find((n) => n > on) ?? on, on + s.chips, on + MOST - staked(s.bets)); };
@@ -127,7 +127,7 @@ export class Croupier {
 
   private begin(late = false): void {
     const w = this.wheel, all = present(w);
-    if (w.rolling || !all.some((s) => s.bets.length && (late || s.ready)) || (!late && all.some((s) => !s.ready))) return;
+    if (w.rolling || !all.length || (!late && (all.some((s) => !s.ready) || !all.some((s) => s.bets.length)))) return;
     w.spin++; w.number = this.draw(); w.rolling = true; this.since = 0;
     for (const s of all) { s.ready = false; s.won = null; }
   }
