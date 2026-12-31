@@ -2,7 +2,17 @@ import { createServer } from 'vite';
 import { openBrowser, sleep, talkTo } from './browser.mjs';
 
 const offScreen = () => {
-  const ask = GPUAdapter.prototype.requestDevice, setups = new WeakMap();
+  const ask = GPUAdapter.prototype.requestDevice, setups = new WeakMap(), AHEAD = 2;
+  const next = window.requestAnimationFrame.bind(window);
+  let unfinished = 0, drawn = false, waiting = [], asked = false;
+  const turn = (now) => {
+    asked = false;
+    if (unfinished >= AHEAD) { asked = true; next(turn); return; }
+    const all = waiting;
+    waiting = [];
+    for (const draw of all) draw(now);
+  };
+  window.requestAnimationFrame = (draw) => { waiting.push(draw); if (!asked) { asked = true; next(turn); } return 0; };
   GPUAdapter.prototype.requestDevice = async function (wish) {
     const device = await ask.call(this, wish);
     device.addEventListener('uncapturederror', (e) => console.error(`WebGPU refused: ${e.error.message}`));
@@ -12,6 +22,11 @@ const offScreen = () => {
   GPUCanvasContext.prototype.getCurrentTexture = function () {
     const mine = setups.get(this), { width, height } = this.canvas;
     if (mine.texture?.width !== width || mine.texture?.height !== height) mine.texture = mine.setup.device.createTexture({ size: [width, height], format: mine.setup.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+    if (!drawn) {
+      drawn = true;
+      unfinished++;
+      queueMicrotask(() => { drawn = false; mine.setup.device.queue.onSubmittedWorkDone().then(() => { unfinished--; }, () => { unfinished--; }); });
+    }
     return mine.texture;
   };
 };
@@ -30,6 +45,7 @@ const send = await talkTo((await browser.tabs())[0], (m) => {
 });
 await send('Runtime.enable'); await send('Page.enable');
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${offScreen})()` });
+await send('Emulation.setDeviceMetricsOverride', { width: 384, height: 216, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url: `http://127.0.0.1:${site.httpServer.address().port}/` });
 for (const from = Date.now(); !loaded && Date.now() - from < 240_000;) await sleep(250);
 await sleep(3000);
