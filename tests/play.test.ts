@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MOST_EARNED, MOST_LOST } from '../server/limits.js';
+import { MOST_EARNED } from '../server/limits.js';
 import type { Hold } from '../src/characters/holding';
 import { SIP } from '../src/characters/holding';
 import type { Action } from '../src/core/bindings';
@@ -471,7 +471,7 @@ describe('the slot machine', () => {
     await click(null); expect(h.bank.bandit.state.pull).toBe(0); await click(1); expect(arm.made.plates[1]!.says).toBe('Bet 5'); await click('lever'); expect(h.bank.bandit.state.sides[0]!.bet).toBe(5); arm.made.stops(0, 500); await click(2); expect(last(h).sides[0]).toBeNull();
   });
   it('has the hands of whoever sits there on its table, and one on the lever while it goes down', () => { h = house(true, true); const p = h.players[1]; p.x = bench.x; p.z = bench.z; h.p.askedPull(1, 0, PULLS.indexOf('join'), 0); h.go(0.2); expect((p.hands as unknown as { busy: boolean }).busy).toBe(false); arm.made.busy = true; h.go(0.3); expect((p.hands as unknown as { busy: boolean }).busy).toBe(true); p.x = 40; h.go(0.05); expect(p.hands).toBeNull(); expect(last(h).sides[0]).toBeNull(); });
-  it('lowers the bet by itself to what is left, so nobody has to work it out', async () => { h.bank.may = 60; h.bank.bandit = new Bandit(() => [1, 2, 3]); stand(h); await soon(h); h.act('left'); expect(arm.made.plates[1]!.says).toBe('Bet 50'); h.act('interact'); await soon(h); arm.made.stops(-1, 0); expect(arm.made.said).toEqual({ head: 'No win', lines: ['You can bet 10 more today'], tone: 'lose' }); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(1); expect(arm.made.said!.head).toBe('Pull the lever'); expect(arm.made.plates[1]!.says).toBe('Bet 10'); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(2); });
+  it('lowers the bet by itself to what is left, so nobody has to work it out', async () => { h.bank.may = 60; h.bank.bandit = new Bandit(() => [1, 2, 3]); stand(h); await soon(h); h.act('left'); expect(arm.made.plates[1]!.says).toBe('Bet 50'); h.act('interact'); await soon(h); arm.made.stops(-1, 0); expect(arm.made.said).toEqual({ head: 'No win', lines: ['You have 10 coins to bet'], tone: 'lose' }); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(1); expect(arm.made.said!.head).toBe('Pull the lever'); expect(arm.made.plates[1]!.says).toBe('Bet 10'); h.act('interact'); await soon(h); expect(h.bank.bandit.state.pull).toBe(2); });
   it('is for one at a time, kept by the host, who listens only to those before it', () => {
     h = house(true, true); h.p.askedPull(1, 0, 0, 0); expect(h.slots).toEqual([]); h.players[1].x = bench.x; h.players[1].z = bench.z; h.p.askedPull(1, 0, 0, 0); expect(last(h).sides[0]!.who).toBe(1); h.slots.length = 0; h.p.arrived(2); expect(h.slots.map(([, to]) => to)).toEqual([2]);
   });
@@ -519,9 +519,9 @@ describe('playing for coins', () => {
   it('asks once whether they are grown up, and lets nobody play before', async () => {
     h.bank.grown = false; await sit(h); expect(view.made.said!.head).toBe('Are you 18 or older?'); expect(view.made.plates[0]).toEqual({ keys: ['E'], says: 'Yes, I am', lit: true }); await does(h, 'use', 'right'); expect(asked(h)).toEqual(['join']); await does(h, 'interact'); expect(asked(h).at(1)).toBe('grown'); expect(view.made.said!.head).toBe('Press E to play');
   });
-  it('says what is in the way: no name, no coins, enough lost, or nobody at the desk', async () => {
+  it('says what is in the way: no name, no coins, or nobody at the desk', async () => {
     const says = async (change: Partial<Cashier>): Promise<string> => { h = house(); Object.assign(h.bank, change); await sit(h); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]?.cards ?? []).toEqual([]); return view.made.said!.head; };
-    expect(await says({ signedIn: false })).toBe('Sign in to play'); expect(asked(h)).not.toContain('join'); expect(await says({ coins: 0, may: 0 })).toBe('The purse is empty'); expect(await says({ may: 0 })).toBe('Enough for today'); expect(await says({ away: true })).toBe('One moment');
+    expect(await says({ signedIn: false })).toBe('Sign in to play'); expect(asked(h)).not.toContain('join'); expect(await says({ coins: 0, may: 0 })).toBe('The purse is empty'); expect(await says({ away: true })).toBe('One moment');
   });
   it('deals nothing while the cashier is out, asks ever less often, and goes on by itself', async () => {
     h.bank.away = true; await sit(h); await soon(h, 60); const n = asked(h).length; expect(n).toBeGreaterThan(3); expect(n).toBeLessThan(8); expect(base(h).sides[2]!.cards).toEqual([]); expect(view.made.said!.head).toBe('One moment'); h.bank.away = false; await soon(h, 25); expect(view.made.said!.head).toBe('Press E to play'); await does(h, 'interact'); expect(h.bank.dealer.table.sides[2]!.cards).toHaveLength(2);
@@ -550,13 +550,13 @@ describe('the cashier', () => {
   it('keeps V to itself, and the space bar still steps away after it', async () => { await walk(); expect(h.act('view')).toEqual([true]); h.act('jump'); await soon(h); expect(h.p.atCards).toBe(false); });
   it('writes down there that they are 18, once', async () => { h.bank.grown = false; await walk(); expect(slip.made.plates.map((p) => [p?.says, p?.lit])).toEqual([['I am 18', true], ['Step away', true]]); h.act('interact'); await soon(h); h.act('interact'); await soon(h); expect(asked()).toEqual(['look', 'grown']); });
   it('asks nothing for whoever has no name', async () => { h.bank.signedIn = false; await walk(); await soon(h, 30); expect(asked()).toEqual([]); expect(h.bank.counted).toEqual([]); });
-  it('says what they have and what may be lost, whatever there is to say', () => {
-    const key = (): string => 'E', coins = (n: number, may: number, grown = true): string[] => { const { big, lines } = tellAccount({ coins: n, may, grown }, 'Fox', key); return [big, lines[0]]; };
-    expect(coins(1480, 180)).toEqual(['1,480 coins', 'You may lose 180 of them today.']); expect(coins(1, 1)).toEqual(['1 coin', 'You may lose 1 of them today.']); expect(coins(0, 0)).toEqual(['0 coins', 'Nothing to bet.']); expect(coins(480, 0)).toEqual(['480 coins', 'You have lost 200.']); expect(coins(480, 180, false)).toEqual(['480 coins', 'To bet them you must be 18.']);
+  it('says what they have, whatever there is to say', () => {
+    const key = (): string => 'E', coins = (n: number, grown = true): string[] => { const { big, lines } = tellAccount({ coins: n, grown }, 'Fox', key); return [big, lines[0]]; };
+    expect(coins(1480)).toEqual(['1,480 coins', 'All of them are yours to bet.']); expect(coins(1)[0]).toBe('1 coin'); expect(coins(0)).toEqual(['0 coins', 'Nothing to bet.']); expect(coins(480, false)).toEqual(['480 coins', 'To bet them you must be 18.']);
     expect((['closed', 'sign', 'asking', 'away'] as const).map((x) => tellAccount(x, '', key).big)).toEqual(['', 'No name yet', '...', 'One moment']); expect(EARNING.big).toBe('1 to 3 a minute');
   });
   it('gives the same most for one day as The House Book and the server that pays', () => {
-    expect(EARNING.lines).toContain(`${MOST_EARNED} a day at most.`); expect(BOOKS.flatMap((b) => b.text).join('\n')).toContain(`At ${MOST_EARNED} coins`); expect(tellAccount({ coins: 480, may: 0, grown: true }, '', () => '').lines[0]).toBe(`You have lost ${MOST_LOST}.`);
+    expect(EARNING.lines).toContain(`${MOST_EARNED} a day at most.`); expect(BOOKS.flatMap((b) => b.text).join('\n')).toContain(`At ${MOST_EARNED} coins`);
   });
 });
 

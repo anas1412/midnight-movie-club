@@ -30,7 +30,7 @@ Everyone in a room has to refresh the page after this update.
 - You can jump on the stairs too, standing, walking or running, up or down, and everyone in the room sees it. Feet now stand on the steps, also when you walk or stand still, where they used to sink into them.
 - A book goes back by itself as soon as your hands are wanted: at every game, the piano, the bar, the mirror, the shop and the gramophone, and when you dance, wave or jump. You keep it while you read, walk or sit, and you can still give it to somebody. A drink stays in your hand at the games, and at darts the spare darts no longer float beside it.
 - The chess pieces are easier to see. You sit closer to the board, the knights show their side, and C or the plate on the table switches between looking from above and looking low across the table. The help card stands behind the score sheet and the booklet, so nothing on the table lies on anything else.
-- At roulette there is no limit for a whole spin any more, where it was 50. The most for one spot is still 50, and you can bet on as many spots as you like. You can still lose 200 in a day at most. When you can bet no more the card and the E plate say why: the most for one spot, the most for today, or no coins left.
+- At roulette there is no limit for a whole spin any more, where it was 50. The most for one spot is still 50, and you can bet on as many spots as you like. When you can bet no more the card and the E plate say why: the most for one spot, or no coins left.
 - The roulette plays round after round by itself. A clock beside the wheel gives you 25 seconds to bet, and at zero the wheel spins, whether you are alone or in company, with a bet or without. R only skips the wait.
 - The sandglass is gone from roulette and blackjack. In its place stands a lit board with the seconds in big figures: green while you can bet or play, red for the last five, and BETS CLOSED while the ball runs.
 - The slot machine is heard as a real one: the arm, the reels that stop one after another, the coins and the bell are recordings, most of them of a one-armed bandit played in Helsinki in 1975. A small win drops its coins, a big one rings and pours. Its Pull key is on the right, beside the arm, with the bet and Get up on the left.
@@ -43,7 +43,6 @@ Everyone in a room has to refresh the page after this update.
 - At the wheel, E on the same spot raises your bet one step, from 1 up to 50, and X lowers it again. Your small chips are all in a colour of your own, not only the tens.
 - Twenty-one with your first two cards at blackjack still pays three to two, rounded up to a whole coin in your favour: a bet of 1 wins 2.
 - Clicking the bet goes up to the highest and then back down, so the mouse reaches every bet.
-- When the 200 you may lose in a day are what limits you, the wheel and the slot machine say how much you can still bet today, not that it is all you have.
 - At the wheel, R right after E turns it even when the server is slow to answer.
 
 ### Fixed
@@ -60,6 +59,7 @@ Everyone in a room has to refresh the page after this update.
 - The cashier's book says 200 a day, which is what the house has paid since today. It still said 180.
 
 ### Removed
+- There is no limit any more to what you can lose in a day, where it was 200 coins over all the games. You can play for as long as there are coins in your purse, and never for more than you have. The "Enough for today" card is gone with it.
 - "Leave the house" is gone from the menu, and the walk down the stairs that came with it. You leave by the front door, with E.
 
 ## 2026-12-30

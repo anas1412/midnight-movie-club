@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { Player } from '../player/controller';
 import type { Action } from '../core/bindings';
-import { MOST_EARNED, MOST_LOST } from '../../server/limits.js';
+import { MOST_EARNED } from '../../server/limits.js';
 import { CASHIER } from '../world/games';
 import { DESK } from '../world/props/cashier';
 import type { Engraving } from '../world/props/signs';
@@ -14,7 +14,7 @@ import { Gestures } from './gestures';
 export const BEFORE_DESK = { x: CASHIER.x + DESK.d + 0.44, z: CASHIER.z };
 const BOOK = { x: CASHIER.x + DESK.grille + 0.137 }, AGAIN = 20, RETRY = 4;
 
-export interface Account { coins: number; may: number; grown: boolean }
+export interface Account { coins: number; grown: boolean }
 export type Standing = 'closed' | 'sign' | 'asking' | 'away' | Account;
 
 export function tellAccount(at: Standing, name: string, key: (a: Action) => string): Page {
@@ -23,10 +23,10 @@ export function tellAccount(at: Standing, name: string, key: (a: Action) => stri
   if (at === 'sign') return { head, big: 'No name yet', lines: ['You are no longer signed in.', 'Sign in at the front door.'] };
   if (at === 'asking') return { head, big: '...', lines: ['The cashier looks it up.'] };
   if (at === 'away') return { head, big: 'One moment', lines: ['The cashier has stepped out.', 'Your coins are safe.'] };
-  const { coins, may, grown } = at, big = amount(coins);
+  const { coins, grown } = at, big = amount(coins);
   if (!grown) return { head, big, lines: ['To bet them you must be 18.', `${key('interact')} says yes, I am 18 or older.`, 'You are asked only once.'] };
   if (coins < 1) return { head, big, lines: ['Nothing to bet.', 'A bet takes one.'] };
-  return { head, big, lines: may < 1 ? [`You have lost ${MOST_LOST}.`, 'Enough for today.'] : [`You may lose ${may} of them today.`] };
+  return { head, big, lines: ['All of them are yours to bet.'] };
 }
 export const EARNING: Page = { head: 'The house pays', big: '1 to 3 a minute', lines: ['while your door is open to everyone,', `${MOST_EARNED} a day at most.`, 'Nothing behind a private door.'] };
 
@@ -59,7 +59,7 @@ export class Desk implements Game {
     this.wait = Infinity;
     const { bank } = this.h, told = await bank.plays({ game: 'blackjack', what, at: 63, spot: 0 });
     if (turn !== this.turn) return;
-    this.at = told && isSeen(told.table) ? { coins: told.coins, may: told.table.may, grown: told.table.grown } : 'away';
+    this.at = told && isSeen(told.table) ? { coins: told.coins, grown: told.table.grown } : 'away';
     this.wait = this.at === 'away' ? RETRY : AGAIN;
     if (told && this.at !== 'away') bank.counts(told.coins);
     this.say();

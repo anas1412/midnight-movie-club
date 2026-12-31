@@ -6,4 +6,4 @@ export class Swing {
   down(more: boolean, less: boolean): boolean { if (!more) this.falls = true; else if (!less) this.falls = false; return this.falls; }
 }
 export const amount = (n: number): string => `${n.toLocaleString('en')} coin${n === 1 ? '' : 's'}`;
-export const toBet = (n: number, held: number | null): string => (held !== null && held > n ? `You can bet ${n.toLocaleString('en')} more today` : `You have ${amount(n)} to bet`);
+export const toBet = (n: number): string => `You have ${amount(n)} to bet`;

@@ -77,9 +77,8 @@ describe('blackjack for coins', () => {
   it('gives no chips to whoever runs out, and deals them nothing', async () => {
     saved(10); await jack('join'); cards(TEN, NINE, NINE + HEART, KING, SIX); await jack('deal'); const out = await jack('hit'); expect(out.coins).toBe(0); expect(out.table.state.sides[0]!.chips).toBe(0); expect((await jack('deal')).table.state.hand).toBe(out.table.state.hand); expect((await jack('less')).table.state.sides[0]!.stake).toBe(10);
   });
-  it('stops at 200 lost in a day, and begins again the next', async () => {
-    saved(1000); net(-190); expect((await jack('join')).table.may).toBe(10); expect((await jack('more')).table.state.sides[0]!.stake).toBe(10); cards(TEN, NINE, NINE + HEART, KING, SIX); await jack('deal'); await jack('hit'); expect((await jack('look')).table.may).toBe(0); expect((await jack('deal')).coins).toBe(1000 - 200);
-    await jack('leave'); await later(DAY); expect((await jack('join')).table.may).toBe(200);
+  it('goes on for as long as there are coins, however many are lost in a day', async () => {
+    saved(1000); net(-500); expect((await jack('join')).table.may).toBe(500); cards(TEN, NINE, NINE + HEART, KING, SIX); await jack('deal'); await jack('hit'); expect(await jack('look')).toMatchObject({ coins: 490, table: { may: 490 } });
   });
   it('lets nobody bet at two tables what they have only once', async () => {
     saved(10); await jack('join'); await jack('join', { room: 'XYZ789' }); cards(TEN, NINE, NINE + HEART, KING); expect((await jack('deal')).coins).toBe(0); const other = await jack('deal', { room: 'XYZ789' }); expect(other.table.state.turn).toBe(-1); expect(other.table.state.sides[0]).toMatchObject({ ready: false, chips: 0, cards: [] }); expect(other.coins).toBe(0); expect(rows('wagers')).toBe(1);
@@ -127,13 +126,13 @@ describe('roulette for coins', () => {
     saved(100); await wheel('join'); const at = async (ms: number): Promise<Wheel> => { await later(ms); return (await wheel('look')).table.state; }; expect((await wheel('look')).table.rest).toBeGreaterThan(24_000); falls(17); expect(await at(26_000)).toMatchObject({ rolling: true, spin: 1 }); expect(await at(15_000)).toMatchObject({ rolling: false, last: [17] });
     await wheel('put', { spot: RED }); expect(await at(26_000)).toMatchObject({ rolling: true, spin: 2 }); expect(await coins()).toBe(90); const end = await at(15_000); expect(end.sides[0]!.won).toBe(-10); await wheel('leave'); expect((await wheel('look', { who: '' })).table).toMatchObject({ rest: null, state: { spin: 0 } });
   });
-  it('takes a spin of 200, which is all somebody may lose in a day, and then no more', async () => {
-    saved(1000); await wheel('join'); for (const spot of [1, 2, 3, 4]) for (let i = 0; i < 6; i++) await wheel('put', { spot }); const on = await wheel('look'); expect(staked(on.table.state.sides[0]!.bets)).toBe(200); expect(on.table.state.sides[0]!.chips).toBe(0); falls(17); expect((await wheel('ready')).coins).toBe(800); await later(15_000);
-    const end = await wheel('look'); expect(end.coins).toBe(800); expect(end.table).toMatchObject({ may: 0 }); expect(end.table.state.sides[0]).toMatchObject({ won: -200, chips: 0 }); await wheel('again'); await wheel('put', { spot: RED }); expect(staked((await wheel('look')).table.state.sides[0]!.bets)).toBe(0);
+  it('takes a spin of 200, and then the next one', async () => {
+    saved(1000); await wheel('join'); for (const spot of [1, 2, 3, 4]) for (let i = 0; i < 6; i++) await wheel('put', { spot }); const on = await wheel('look'); expect(staked(on.table.state.sides[0]!.bets)).toBe(200); expect(on.table.state.sides[0]!.chips).toBe(800); falls(17); expect((await wheel('ready')).coins).toBe(800); await later(15_000);
+    const end = await wheel('look'); expect(end.coins).toBe(800); expect(end.table).toMatchObject({ may: 800 }); expect(end.table.state.sides[0]).toMatchObject({ won: -200, chips: 800 }); await wheel('again'); expect(staked((await wheel('look')).table.state.sides[0]!.bets)).toBe(200);
   });
   it('pays whoever walked off while the ball was rolling', async () => { saved(100); await wheel('join'); await wheel('put', { spot: BLACK }); falls(17); await wheel('ready'); expect((await wheel('leave')).table.mine).toBe(-1); await later(16_000); expect(await coins()).toBe(110); });
   it('gives back what was on the cloth to whoever leaves before', async () => { saved(100); await wheel('join'); await wheel('put', { spot: BLACK }); await wheel('leave'); expect(await coins()).toBe(100); expect(rows('tallies')).toBe(0); });
-  it('lets nobody bet more than they have, or may still lose today', async () => { saved(20); await wheel('join'); for (let i = 0; i < 4; i++) await wheel('put', { spot: RED }); expect(staked((await wheel('look')).table.state.sides[0]!.bets)).toBe(20); await wheel('leave'); saved(500, BOB); net(-170, BOB); await wheel('join', { who: BOB }); for (let i = 0; i < 5; i++) await wheel('put', { spot: RED, who: BOB }); expect(staked((await wheel('look', { who: BOB })).table.state.sides[0]!.bets)).toBe(30); });
+  it('lets nobody bet more than they have, whatever they lost today', async () => { saved(20); await wheel('join'); for (let i = 0; i < 4; i++) await wheel('put', { spot: RED }); expect(staked((await wheel('look')).table.state.sides[0]!.bets)).toBe(20); await wheel('leave'); saved(500, BOB); net(-170, BOB); await wheel('join', { who: BOB }); for (let i = 0; i < 5; i++) await wheel('put', { spot: RED, who: BOB }); expect(staked((await wheel('look', { who: BOB })).table.state.sides[0]!.bets)).toBe(50); });
   it('sends nobody the seat of somebody else', async () => { saved(100); saved(100, BOB); await wheel('join', { at: 2 }); expect((await wheel('join', { at: 2, who: BOB })).table.mine).toBe(-1); expect((await wheel('join', { at: 4, who: BOB })).table.mine).toBe(1); });
 });
 
@@ -173,7 +172,7 @@ describe('the slot machine', () => {
     falls(1); const lost = await slots('spin', { spot: 2 }); expect(lost.table.state.sides[0]!.back).toBe(0); expect(lost.coins).toBe(2030); expect((await slots('look')).coins).toBe(2030);
   });
   it('pays a pull once, though it is looked at again, left and taken up again', async () => { saved(100); await slots('join'); falls(0); await slots('spin'); await slots('look'); await slots('leave'); await slots('join'); await slots('look'); expect(await coins()).toBe(1090); });
-  it('stops when there is nothing left to bet, or 200 are lost', async () => { saved(10); await slots('join'); falls(1); expect((await slots('spin')).coins).toBe(0); expect((await slots('spin')).table.state.pull).toBe(1); saved(1000, BOB); net(-190, BOB); await slots('leave'); await slots('join', { who: BOB }); expect((await slots('spin', { who: BOB, spot: 1 })).table.state.pull).toBe(0); expect((await slots('spin', { who: BOB })).coins).toBe(800); expect((await slots('spin', { who: BOB })).coins).toBe(800); });
+  it('stops when there is nothing left to bet, and not before', async () => { saved(10); await slots('join'); falls(1); expect((await slots('spin')).coins).toBe(0); expect((await slots('spin')).table.state.pull).toBe(1); saved(1000, BOB); net(-190, BOB); await slots('leave'); await slots('join', { who: BOB }); expect((await slots('spin', { who: BOB, spot: 1 })).coins).toBe(790); expect((await slots('spin', { who: BOB })).coins).toBe(780); });
   it('is pulled by the one who stands there, and watched by the rest', async () => { saved(100); saved(100, BOB); await slots('join'); expect((await slots('join', { who: BOB, at: 1 })).table.mine).toBe(-1); falls(0); expect((await slots('spin', { who: BOB })).table.state.pull).toBe(0); await slots('spin'); expect((await slots('look', { who: '' })).table.state.stops).toEqual([0, 0, 0]); });
 });
 
@@ -183,7 +182,7 @@ describe('a long evening', () => {
     for (let i = 0; i < 400; i++) {
       const what = ['deal', 'hit', 'stand', 'double', 'more', 'less'][Math.floor(r() * 6)], was = (await jack('look')).table.state, a = await jack(what), s = a.table.state.sides[0]!, o = was.sides[0]!;
       if (s.won !== null && !(o.won !== null && was.hand === a.table.state.hand)) { now += s.won; lost += s.won; expect(a.coins).toBe(now); }
-      expect(a.coins).toBeGreaterThanOrEqual(0); expect(lost).toBeGreaterThanOrEqual(-200);
+      expect(a.coins).toBeGreaterThanOrEqual(0); expect(lost).toBeGreaterThanOrEqual(-150);
     }
     expect(now).not.toBe(150);
   });

@@ -1,12 +1,12 @@
 import { DurableObject } from 'cloudflare:workers';
 import { rulesOf } from './games/index.js';
-import { HELD, LOSABLE, today } from './holds.js';
+import { HELD, today } from './holds.js';
 import { MOST_FROM_ONE } from './limits.js';
 
 const GONE = 60_000, QUIET = 30_000, RETRY = 30_000, LEAST = 1;
 
-const FUNDS = `SELECT ${HELD} AS coins, ${LOSABLE('?2')} AS losable, (SELECT COUNT(*) FROM grown WHERE door = ?1) AS grown`;
-const STAKE = `INSERT INTO wagers (id, door, staked) SELECT ?3, ?1, ?4 WHERE ${HELD} >= ?4 AND ${LOSABLE('?2')} >= ?4 AND EXISTS (SELECT 1 FROM grown WHERE door = ?1) RETURNING id`;
+const FUNDS = `SELECT ${HELD} AS coins, (SELECT COUNT(*) FROM grown WHERE door = ?1) AS grown`;
+const STAKE = `INSERT INTO wagers (id, door, staked) SELECT ?2, ?1, ?3 WHERE ${HELD} >= ?3 AND EXISTS (SELECT 1 FROM grown WHERE door = ?1) RETURNING id`;
 const TALLY = 'INSERT INTO tallies (door, day, net) SELECT door, ?2, ?3 - staked FROM wagers WHERE id = ?1 ON CONFLICT (door, day) DO UPDATE SET net = net + excluded.net';
 const BETWEEN = 'INSERT INTO pairs (a, b, day, net) SELECT ?4, ?5, ?2, ?3 - staked FROM wagers WHERE id = ?1 ON CONFLICT (a, b, day) DO UPDATE SET net = net + excluded.net';
 const WON = 'SELECT net FROM pairs WHERE a = ?1 AND b = ?2 AND day = ?3';
@@ -62,8 +62,8 @@ export class Tables extends DurableObject {
   }
 
   async funds(who) {
-    const { results: [f] } = await this.env.COINS.prepare(FUNDS).bind(who, today()).all();
-    return { coins: f.coins, may: Math.max(0, Math.min(f.coins, f.losable)), grown: f.grown > 0 };
+    const { results: [f] } = await this.env.COINS.prepare(FUNDS).bind(who).all();
+    return { coins: f.coins, may: Math.max(0, f.coins), grown: f.grown > 0 };
   }
   pairOf(i) { const { doors } = this.at; return this.rules.versus && doors[0] && doors[1] ? [doors[i], doors[1 - i]] : null; }
   async between(i) {
@@ -93,7 +93,7 @@ export class Tables extends DurableObject {
     if (stakes.length) {
       await this.ctx.storage.put({ owed: stakes.map((s) => s.id) });
       const left = await this.between(0), short = stakes.filter((s) => s.staked > left);
-      if (!short.length) for (const s of stakes) { const { results } = await env.COINS.prepare(STAKE).bind(s.who, today(), s.id, s.staked).all(); if (!results.length) short.push(s); }
+      if (!short.length) for (const s of stakes) { const { results } = await env.COINS.prepare(STAKE).bind(s.who, s.id, s.staked).all(); if (!results.length) short.push(s); }
       if (short.length) {
         await env.COINS.batch(stakes.map((s) => env.COINS.prepare(CLEAR).bind(s.id)));
         await this.ctx.storage.delete('owed');

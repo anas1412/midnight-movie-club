@@ -18,10 +18,10 @@ const KNOCK = 1.5, TELLS = 3.5;
 const { sin, cos } = Math;
 const before = (m: BanditPlace, out: Vector3, x: number, y: number, z: number): Vector3 => out.set(m.x + x * cos(m.yaw) + z * sin(m.yaw), y, m.z - x * sin(m.yaw) + z * cos(m.yaw));
 
-export function tellPull(m: Slots, prize: number | null, held: number | null = null): Saying & { tone?: Tone } {
+export function tellPull(m: Slots, prize: number | null): Saying & { tone?: Tone } {
   const [s] = m.sides;
   if (!s) return { head: 'One moment', lines: [] };
-  const lines = [toBet(s.chips, held)];
+  const lines = [toBet(s.chips)];
   if (prize !== null && s.bet !== null) return s.back ? { head: `You win ${s.back.toLocaleString('en')}!`, lines, tone: 'win' } : { head: 'No win', lines: shownAt(m.stops).includes('cherry') ? ['A cherry must be on the left to win'] : lines, tone: 'lose' };
   return { head: 'Pull the lever', lines };
 }
@@ -128,9 +128,9 @@ export class SlotMachine implements Game {
     const { key } = this.h, { who } = this, trouble = this.coins.trouble(who), { busy } = this.view, plates = (m: Slots): (Engraving | null)[] => pullPlates(m, who, this.bet, busy, this.prize !== null, key);
     this.view.beckons = !busy && !trouble && this.coins.mine >= 0;
     if (busy) return this.view.say({ head: 'Good luck!', lines: [`${amount(STAKES[this.bet])} in`] }, plates(this.machine));
-    if (trouble && this.prize === null) { const [, bet, away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true, best: true } : null, trouble === 'enough' ? bet : null, away]); }
+    if (trouble && this.prize === null) { const [, , away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true, best: true } : null, null, away]); }
     if (this.coins.mine < 0) return this.view.say(this.coins.waitsFor(who), plates(this.machine));
-    const said = tellPull(this.machine, this.prize, this.coins.held);
+    const said = tellPull(this.machine, this.prize);
     this.view.say(said, plates(this.machine), said.tone);
   }
 

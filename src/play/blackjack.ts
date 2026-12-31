@@ -151,7 +151,7 @@ export class Blackjack implements Game {
   private say(): void {
     const by = this.side, t = this.table, busy = this.view.settling, { key, players, nameOf } = this.h;
     if (by < 0) return;
-    const trouble = this.coins.trouble(by), broke = trouble === 'short' || trouble === 'enough', own = t.sides[by];
+    const trouble = this.coins.trouble(by), broke = trouble === 'short', own = t.sides[by];
     if (trouble && (!broke || (t.turn < 0 && own && own.won === null && !own.ready))) return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, { keys: [key('jump')], says: 'Get up', lit: true }]);
     if (this.coins.mine !== by) return this.view.say(this.coins.waitsFor(by), [null, null, { keys: [key('jump')], says: 'Get up', lit: true }]);
     if (this.told?.t !== t) this.told = { t, advice: adviceFor(t, by) };

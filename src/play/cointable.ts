@@ -1,4 +1,4 @@
-import { MOST_FROM_ONE, MOST_LOST } from '../../server/limits.js';
+import { MOST_FROM_ONE } from '../../server/limits.js';
 import type { Action } from '../core/bindings';
 import type { Saying } from '../world/props/signs';
 
@@ -6,7 +6,7 @@ export type GameName = 'blackjack' | 'roulette' | 'darts' | 'chess' | 'slots';
 export interface Play { game: GameName; what: string; at: number; spot: number; nth?: number }
 export interface Seen { v: number; rest: number | null; mine: number; grown: boolean; may: number; pair?: boolean; state: unknown }
 export interface Bank { readonly signedIn: boolean; readonly room?: string; plays(play: Play): Promise<{ coins: number; table: Seen } | null>; counts(coins: number): void; lays(coins: number): void }
-export type Trouble = 'away' | 'sign' | 'age' | 'short' | 'enough' | 'pair';
+export type Trouble = 'away' | 'sign' | 'age' | 'short' | 'pair';
 
 export const isSeen = (v: unknown): v is Seen => {
   const s = v as Seen | null, whole = (n: unknown): boolean => Number.isInteger(n);
@@ -101,7 +101,7 @@ export class CoinTable<T> {
     if (this.away) return 'away';
     if (this.grown === false) return 'age';
     if (this.may >= LEAST || this.mine < 0 || this.held === null) return null;
-    return this.paired ? 'pair' : this.held < LEAST ? 'short' : 'enough';
+    return this.paired ? 'pair' : 'short';
   }
 
   update(dt: number, near: boolean, at: number, hiding: boolean): void {
@@ -121,7 +121,6 @@ export function tellTrouble(why: Trouble, key: (a: Action) => string): Saying {
   if (why === 'age') return { must: true, head: 'Are you 18 or older?', lines: ['Coins are for adults only', `${key('interact')} says yes, I am.`, 'You are asked only once.'] };
   if (why === 'sign') return { must: true, head: 'Sign in to play', lines: ['You are no longer signed in', 'Leave the house and sign in', 'at the front door.'] };
   if (why === 'short') return { must: true, head: 'The purse is empty', lines: ['The smallest bet is one coin', 'The house pays 1 to 3 a minute', 'while the door is open to everyone.'] };
-  if (why === 'enough') return { must: true, head: 'Enough for today', lines: [`You have lost ${MOST_LOST} coins`, 'The house takes no more in one day.', 'Come back tomorrow.'] };
   if (why === 'pair') return { must: true, head: 'Enough between you two', lines: [`${MOST_FROM_ONE} coins have changed hands`, 'More than that in one day', 'the house does not allow.'] };
   return { must: true, head: 'One moment', lines: ['The cashier is not answering', 'Your coins are safe.', 'The house tries again by itself.'] };
 }

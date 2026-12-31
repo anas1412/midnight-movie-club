@@ -24,7 +24,7 @@ export const swayAt = (t: number, much: number): { x: number; y: number } => ({ 
 
 export interface Till { gone?: string; held: number | null; trouble: Trouble | null }
 const KEPT: readonly Order[] = ['join', 'leave', 'stir'];
-const BROKE: readonly (Trouble | null)[] = ['short', 'enough', 'pair'];
+const BROKE: readonly (Trouble | null)[] = ['short', 'pair'];
 
 export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number) => string, key: (a: Action) => string, till: Till = { held: null, trouble: null }): Chalked {
   const at = seatOf(m, who), now = m.sides[m.turn], mine = at >= 0 && at === m.turn, over = mustFetch(m), beds = m.darts.map(bedOf), won = m.ends === 'won', left = 3 - m.darts.length;

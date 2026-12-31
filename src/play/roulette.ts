@@ -24,23 +24,22 @@ export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRe
 
 const LIMITS = {
   spot: { plate: `Max ${TOP}`, line: 'The most for one spot. Others are open.' },
-  day: { plate: 'Day limit', line: 'That is all you may bet today.' },
   purse: { plate: 'No coins', line: 'That is all your coins.' },
 } as const;
 
-export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, held: number | null = null, timed = false): Saying {
+export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string, timed = false): Saying {
   const s = w.sides[sideOf(w, who)], foot = `${key('view')} hides this help`;
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
-  const on = staked(s.bets), purse = `${toBet(s.chips, held === null ? null : held - on)}. ${foot}`;
+  const on = staked(s.bets), purse = `${toBet(s.chips)}. ${foot}`;
   if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: [s.bets.length ? 'Is it yours?' : 'The ball is down'] } : { head: 'Watch the ball', foot, lines: on ? ['You win on the numbers that glow'] : ['You have no bet this time'] };
   const bet = staked(s.before), back = (s.won ?? 0) + bet;
   if (reading && w.number !== null && s.won !== null) return { head: s.won > 0 ? `You win ${back}` : s.won === 0 ? 'You get your bet back' : back > 0 ? `You get ${back} of your ${bet} back` : `You lose ${bet}`, foot: purse, lines: [`The ball fell on ${colourOf(w.number)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
   if (s.ready) return { head: 'You are in', foot: purse, lines: ['Waiting for the others'] };
-  const spot = SPOTS[cursor], gives = paysOn(spot) + 1, here = onSpot(s, cursor), next = raised(s, cursor), limit = limitOf(s, cursor, held);
+  const spot = SPOTS[cursor], gives = paysOn(spot) + 1, here = onSpot(s, cursor), next = raised(s, cursor), limit = limitOf(s, cursor);
   return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * gives}` : limit ? `You have bet ${on}` : `Bet ${next} to win ${next * gives}`, limit ? LIMITS[limit].line : on ? (timed ? `Spins at zero, or press ${key('use')}.` : `Press ${key('use')} when you are done.`) : 'Win if it lands on a glowing number.'] };
 }
-export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string, held: number | null = null): Engraving[] {
-  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0, next = s ? raised(s, cursor) : 0, here = s ? onSpot(s, cursor) : 0, limit = s && !w.rolling && !s.ready ? limitOf(s, cursor, held) : null;
+export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string): Engraving[] {
+  const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0, next = s ? raised(s, cursor) : 0, here = s ? onSpot(s, cursor) : 0, limit = s && !w.rolling && !s.ready ? limitOf(s, cursor) : null;
   return [
     { keys: [key('forward'), key('left'), key('back'), key('right')], says: 'Move', lit: !w.rolling && !!s && !s.ready, best: false },
     { keys: [key('interact')], says: may('put') ? `${here ? 'Raise to' : 'Bet'} ${next}` : limit ? LIMITS[limit].plate : here ? `Bet ${here}` : 'Bet', lit: may('put'), best: !bets && !again && may('put') },
@@ -178,10 +177,10 @@ export class Roulette implements Game {
   }
   private say(): void {
     if (!this.there) return;
-    const { key } = this.h, { who, wheel: w } = this, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short' || trouble === 'enough', away = { keys: [key('jump')], says: 'Leave', lit: true };
+    const { key } = this.h, { who, wheel: w } = this, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short', away = { keys: [key('jump')], says: 'Leave', lit: true };
     if (trouble && (!broke || (!w.rolling && this.read <= 0 && s && !s.bets.length))) return this.view.say(tellTrouble(trouble, key), [null, trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, away]);
     if (this.coins.mine < 0) return this.view.say(this.coins.waitsFor(who), [null, null, null, null, away]);
-    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.held, this.coins.left !== null), wheelPlates(this.wheel, this.who, this.view.cursor, key, this.coins.held));
+    this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.left !== null), wheelPlates(this.wheel, this.who, this.view.cursor, key));
   }
 
   update(dt: number, keeper: boolean): void {

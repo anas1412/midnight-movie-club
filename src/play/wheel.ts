@@ -65,8 +65,8 @@ export const onSpot = (s: Punter, spot: number): number => staked(s.bets.filter(
 export const TOP = STAKES[STAKES.length - 1];
 export const raised = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return Math.min(STAKES.find((n) => n > on) ?? on, on + s.chips); };
 export const lowered = (s: Punter, spot: number): number => STAKES.filter((n) => n < onSpot(s, spot)).at(-1) ?? 0;
-export type Limit = 'spot' | 'day' | 'purse';
-export const limitOf = (s: Punter, spot: number, held: number | null): Limit | null => (s.chips <= 0 ? (held !== null && held > staked(s.bets) ? 'day' : 'purse') : onSpot(s, spot) >= TOP ? 'spot' : null);
+export type Limit = 'spot' | 'purse';
+export const limitOf = (s: Punter, spot: number): Limit | null => (s.chips <= 0 ? 'purse' : onSpot(s, spot) >= TOP ? 'spot' : null);
 
 export function mayAsk(w: Wheel, who: number, what: Asked, spot: number): boolean {
   const s = w.sides[sideOf(w, who)];
