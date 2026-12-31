@@ -136,7 +136,7 @@ export class Pastimes {
     const at = (x: number, z: number): Seat => h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     this.stool = at(STOOL.x, STOOL.z);
     this.readers = [at(WING.x, WING.z), at(NOOK.x, NOOK.z)];
-    const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, bank: h.bank, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), room: h.games };
+    const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, bank: h.bank, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), wide: () => h.canvas.clientWidth / Math.max(1, h.canvas.clientHeight), room: h.games };
     this.jack = new Blackjack(gaming, () => this.keeper);
     this.roulette = new Roulette(gaming, () => this.keeper);
     this.darts = new Darts(gaming, () => this.keeper);

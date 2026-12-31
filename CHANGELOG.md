@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Changed
+- The chess pieces are easier to see. You sit closer to the board, the knights show their side, and C or the plate on the table switches between looking from above and looking low across the table.
 - You can put up to 200 on one spin at roulette, where it was 50. On one spot E goes 1, 5, 10, 20, 50 and then 50 more each time. Each player has a limit of their own, and when you can bet no more the card and the E plate say why: the most for one spin, the most for today, or no coins left.
 - The roulette plays round after round by itself. A clock beside the wheel gives you 25 seconds to bet, and at zero the wheel spins, whether you are alone or in company, with a bet or without. R only skips the wait.
 - The sandglass is gone from roulette and blackjack. In its place stands a lit board with the seconds in big figures: green while you can bet or play, red for the last five, and BETS CLOSED while the ball runs.
