@@ -48,3 +48,5 @@ export function paintDue(seconds: number, upload: (texture: Texture) => void): v
   due = Math.min(due + seconds * PER_SECOND, waiting.length);
   for (; due >= 1; due--) paintNext(upload);
 }
+
+export const paintingTime = (state: string, dt: number): number => (state === 'title' ? dt : Infinity);

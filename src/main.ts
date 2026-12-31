@@ -33,7 +33,7 @@ import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type RoomName } from './render/lightmap';
 import { castAsOne } from './render/merge';
-import { paintDue } from './render/once';
+import { paintDue, paintingTime } from './render/once';
 import { weld } from './render/weld';
 import type { Fittings } from './world/props/fittings';
 import { SCREEN, showScreen } from './show/screen';
@@ -1614,7 +1614,7 @@ const seatAt = new Vector3(), leanFrom = new Vector3(), leanAt = new Vector3(0, 
 const NEAR_EYES = 0.55;
 const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const frame = (dt: number, time: number): void => {
-  if (state.current !== 'title') paintDue(walk ? dt : Infinity, (t) => renderer.initTexture(t));
+  paintDue(paintingTime(state.current, dt), (t) => renderer.initTexture(t));
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
   const house = houseLight(showLevel);
   const street = state.current === 'title';

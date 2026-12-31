@@ -5,7 +5,7 @@ import type { Input } from '../src/core/input';
 import type { FollowCamera } from '../src/player/camera';
 import { Player } from '../src/player/controller';
 import { castAsOne } from '../src/render/merge';
-import { drawn, letGo, paintDue, redrawn } from '../src/render/once';
+import { drawn, letGo, paintDue, paintingTime, redrawn } from '../src/render/once';
 import { weld } from '../src/render/weld';
 
 const cornersOf = (g: BufferGeometry): string[] => Array.from({ length: g.index?.count ?? g.getAttribute('position').count }, (_, i) => {
@@ -72,6 +72,12 @@ describe('a picture is held once', () => {
     expect(board(slate).width).toBe(30);
     const upload = vi.fn(); paintDue(Infinity, upload);
     expect(upload).not.toHaveBeenCalled();
+  });
+  it('and the games room is painted one sign at a time while you are at the door and walk in, not in one long pause when you get control', () => {
+    const paint = vi.fn(mark), most: number[] = []; for (let i = 0; i < 44; i++) drawn(8, 8, paint);
+    for (let frame = 0; frame < 90; frame++) { const before = paint.mock.calls.length; paintDue(paintingTime('title', 1 / 60), uploaded); most.push(paint.mock.calls.length - before); }
+    expect(Math.max(...most)).toBe(1); expect(paint).toHaveBeenCalledTimes(44);
+    expect(paintingTime('room', 1 / 60)).toBe(Infinity);
   });
   it('and nothing in the games room is still blank once you can walk about, however slow the computer', () => {
     const paint = vi.fn(mark); for (let i = 0; i < 200; i++) drawn(8, 8, paint);
