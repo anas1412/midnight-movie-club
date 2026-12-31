@@ -25,7 +25,7 @@ export function tellPiece(l: Line, s: number): Saying | null {
 }
 
 export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
-  const foot = `${key('view')} turns this card over`, s = m.sides[e.me], stake = amount(m.stake), them = m.sides[1 - e.me];
+  const foot = `${key('view')} hides this help`, s = m.sides[e.me], stake = amount(m.stake), them = m.sides[1 - e.me];
   if (e.gone && !m.on) return { head: `${e.other} got up`, lines: [e.gone, 'Whoever gets up in the middle resigns.', 'Alone you can warm up until a guest sits down.'], foot };
   if (!s) return { head: 'Chess', lines: ['One moment'], foot };
   const own = `You have ${amount(e.held ?? s.chips)}.`;
@@ -33,7 +33,7 @@ export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
   if (m.on) {
     if (e.warm) return { head: `${e.other} has left`, lines: ['Wait a minute for them', m.moves.length < 2 ? 'Then the bets go back.' : `If they stay away, both bets are yours.`], foot };
     const clock = `You ${timeOf(e.left[e.me])}, ${e.other} ${timeOf(e.left[1 - e.me])}.`, asked = m.offer === 1 - e.me ? `${e.other} offers a draw. ${key('use')} takes it.` : m.offer === e.me ? 'You have offered a draw.' : '';
-    if (e.sure) return { head: 'Give up?', lines: [`${key('drop')} again resigns`, m.moves.length < 2 ? 'So early, the bets go back.' : `${e.other} would win both bets.`, clock], foot };
+    if (e.sure) return { head: 'Give up?', must: true, lines: [`${key('drop')} again resigns`, m.moves.length < 2 ? 'So early, the bets go back.' : `${e.other} would win both bets.`, clock], foot };
     if (turnOf(m) !== e.me) return { head: `${e.other} is thinking`, lines: ['Wait for your turn', clock, asked], foot };
     const at = e.picked >= 0 ? e.picked : e.cursor, piece = at >= 0 ? tellPiece(l, at) : null;
     if (piece && !asked) return { ...piece, lines: [...piece.lines, clock], foot };

@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Ray } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
@@ -111,7 +111,8 @@ export class WheelView {
   get closing(): boolean { return this.falling && this.t > this.spin!.rolls - 0.8; }
   get spinning(): boolean { return this.t >= 0 && !!this.wheel?.rolling; }
   get landed(): boolean { return this.t >= this.down; }
-  fold(): void { this.placard.shut = !this.placard.shut; }
+  fold(key: string): void { this.placard.fold(key); }
+  tabbed(ray: Ray): boolean { return this.kit.visible && this.placard.tabbed(ray); }
 
   plateAt(x: number, z: number): number {
     if (!this.kit.visible) return -1;

@@ -84,7 +84,7 @@ export class Blackjack implements Game {
     const by = this.side;
     if (by < 0) return false;
     if (action === 'back') { this.leave(); this.h.me().interact(); return true; }
-    if (action === 'forward') { this.view.fold(); this.say(); return true; }
+    if (action === 'forward') { this.view.fold(this.h.key('forward')); this.say(); return true; }
     if (action === 'interact' && this.coins.trouble(by) === 'age') { void this.coins.ask('grown', by); return true; }
     const between = this.table.turn < 0, may = this.coins.mine !== by ? [] : mayAt(this.table, by);
     const want: Move | null = action === 'interact' ? (between ? 'deal' : 'hit') : action === 'use' ? 'stand' : action === 'drop' ? 'double' : action === 'right' ? 'more' : action === 'left' ? 'less' : null;
@@ -99,6 +99,7 @@ export class Blackjack implements Game {
   }
 
   point(ray: Ray, pressed: boolean, other: boolean): boolean {
+    if (this.view.tabbed(ray)) { if (pressed) this.act('forward'); return true; }
     const k = (JACK.top - ray.origin.y) / ray.direction.y, plate = k > 0 ? this.view.plateAt(ray.origin.x + ray.direction.x * k, ray.origin.z + ray.direction.z * k) : -1;
     if (plate < 0) return false;
     const between = this.table.turn < 0 && !this.view.settling, what = PRESSES[between ? 1 : 0][plate], stakes = between && plate === 1;

@@ -119,7 +119,8 @@ export class ChessView {
   lever(chair: number): Vector3 { return this.world(CHESS.clock + 0.024, chair ? 0.05 : -0.05, 0.1); }
   get moving(): boolean { return this.pieces.some((p) => p.t < p.long); }
   get folded(): boolean { return this.placard.shut; }
-  fold(): void { this.placard.shut = !this.placard.shut; }
+  fold(key: string): void { this.placard.fold(key); }
+  tabbed(ray: Ray): boolean { return this.kit.visible && this.placard.tabbed(ray); }
 
   show(line: Line | null, white: number): void {
     const all = line ? men(line) : men({ moves: [], positions: [start()], seen: [], can: [], finish: null }), was = this.line, turned = white !== this.white, first = !this.pieces.length;

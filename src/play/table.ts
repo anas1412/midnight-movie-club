@@ -1,4 +1,4 @@
-import { BoxGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector3, type Ray } from 'three';
 import { damp, seeded } from '../core/math';
 import type { Materials } from '../render/materials/library';
 import { askew, changeFor, Chips, nudged } from '../world/props/chips';
@@ -128,7 +128,8 @@ export class CardTable {
 
   get settling(): boolean { return this.quiet > 0; }
   get shut(): boolean { return this.placard.shut; }
-  fold(): void { this.placard.shut = !this.placard.shut; }
+  fold(key: string): void { this.placard.fold(key); }
+  tabbed(ray: Ray): boolean { return this.kit.visible && this.placard.tabbed(ray); }
 
   plateAt(x: number, z: number): number {
     if (!this.kit.visible) return -1;

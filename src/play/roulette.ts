@@ -22,7 +22,7 @@ const onCloth = (x: number, z: number): Vector3 => new Vector3(WHEEL.x + x, WHEE
 export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRed(n) ? 'red' : 'black'}`);
 
 export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, reading: boolean, key: (a: Action) => string): Saying {
-  const s = w.sides[sideOf(w, who)], foot = `${key('view')} turns this card over`;
+  const s = w.sides[sideOf(w, who)], foot = `${key('view')} hides this help`;
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
   const on = staked(s.bets), purse = `You have ${s.chips} coins to bet. ${foot}`;
   if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: [s.bets.length ? 'Is it yours?' : 'The ball is down'] } : { head: 'Watch the ball', foot, lines: on ? ['You win on the numbers that glow'] : ['You have no bet this time'] };
@@ -102,7 +102,7 @@ export class Roulette implements Game {
       if (seat) this.h.me().interact();
       return true;
     }
-    if (action === 'view') { this.view.fold(); return true; }
+    if (action === 'view') { this.view.fold(this.h.key('view')); return true; }
     if (action === 'interact' && this.coins.trouble(this.who) === 'age') { void this.coins.ask('grown', this.who); return true; }
     if (isWay(action)) { this.move(action); this.holding = HOLD; return true; }
     const s = this.wheel.sides[sideOf(this.wheel, this.who)];
@@ -119,6 +119,7 @@ export class Roulette implements Game {
   }
 
   point(ray: Ray, pressed: boolean, other: boolean): boolean {
+    if (this.view.tabbed(ray)) { if (pressed) this.act('view'); return true; }
     const k = (WHEEL.top - ray.origin.y) / ray.direction.y, x = ray.origin.x + ray.direction.x * k - WHEEL.x, z = ray.origin.z + ray.direction.z * k - WHEEL.z;
     if (k <= 0) return false;
     const plate = this.view.plateAt(x, z);

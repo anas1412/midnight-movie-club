@@ -1,4 +1,4 @@
-import { CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Ray } from 'three';
 import { add, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
 import { PALETTE } from '../prop';
@@ -72,7 +72,7 @@ export class Plate {
   }
 }
 
-export interface Saying { head: string; lines: readonly string[]; foot?: string; tone?: 'win' | 'lose' }
+export interface Saying { head: string; lines: readonly string[]; foot?: string; tone?: 'win' | 'lose'; must?: boolean }
 const TONES = { win: '#1d6b35', lose: '#a3161f' } as const;
 
 export class Placard {
@@ -83,6 +83,11 @@ export class Placard {
   private look: MeshBasicMaterial;
   private said = '';
   private turn = 0;
+  private strip: Mesh;
+  private tab: Plate;
+  private must = false;
+  private wide: number;
+  private deep: number;
   shut = false;
 
   constructor(mats: Materials, w: number, h: number, private lean = 0.75) {
@@ -92,12 +97,23 @@ export class Placard {
     this.leaf.position.y = 0.006; this.group.add(this.leaf);
     add(this.leaf, new PlaneGeometry(w, h).translate(0, h / 2, 0.0008), this.look, { cast: false, receive: false });
     add(this.leaf, new PlaneGeometry(w, h).rotateY(Math.PI).translate(0, h / 2, -0.0008), mats.leather(PALETTE.oxblood), { cast: false });
-    add(this.group, rbox(w + 0.008, 0.008, 0.012, 0.003), mats.brass, { y: 0.004, cast: false });
+    this.strip = add(this.group, rbox(w + 0.008, 0.008, 0.012, 0.003), mats.brass, { y: 0.004, cast: false });
+    this.tab = new Plate((this.wide = 0.09 + w * 0.22), (this.deep = this.wide * 0.3)); this.tab.group.position.y = 0.002; this.group.add(this.tab.group);
     this.group.userData.dynamic = true;
     this.update(1);
   }
 
+  get away(): boolean { return this.shut && !this.must; }
+  fold(key: string): void { if (this.must) return; this.shut = !this.shut; this.tab.say({ keys: [key], says: 'Show help', lit: true }); }
+  tabbed(ray: Ray): boolean {
+    if (!this.away) return false;
+    this.group.updateWorldMatrix(true, false);
+    const { origin: o, direction: d } = ray.clone().applyMatrix4(this.group.matrixWorld.clone().invert()), k = -o.y / d.y;
+    return k > 0 && Math.abs(o.x + d.x * k) < this.wide / 2 && Math.abs(o.z + d.z * k) < this.deep / 2;
+  }
+
   say(to: Saying): void {
+    this.must = to.must ?? false;
     const all = [to.head, ...to.lines, to.foot ?? '', to.tone ?? ''].join('\n');
     if (all === this.said) return;
     this.said = all;
@@ -115,8 +131,9 @@ export class Placard {
   }
 
   update(dt: number): void {
-    this.turn += ((this.shut ? 1 : 0) - this.turn) * (1 - Math.exp(-9 * dt));
-    this.leaf.rotation.x = -this.lean + this.turn * (this.lean + Math.PI / 2);
+    this.turn += ((this.away ? 1 : 0) - this.turn) * (1 - Math.exp(-9 * dt));
+    this.leaf.rotation.x = -this.lean; this.leaf.scale.y = Math.max(0.001, 1 - this.turn);
+    this.leaf.visible = this.strip.visible = this.turn < 0.97; this.tab.group.visible = !this.leaf.visible;
   }
 }
 

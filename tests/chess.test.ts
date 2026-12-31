@@ -137,7 +137,7 @@ vi.mock('../src/play/chessview', async () => {
     group = new Group(); onPiece = null; shown = {} as never; said = null; fell = -1; folded = false; moving = false; square = -1; plate = -1;
     constructor() { seen.made = this; }
     world(x: number, z: number, y = 0): unknown { return new V(x, y, z); } at(): unknown { return new V(); } lever(): unknown { return new V(); }
-    show(): void { this.fell = -1; } topple(i: number): void { this.fell = i; } mark(s: never): void { this.shown = s; } time(): void {} sits(): void {} bet(): void {} pot(): unknown { return new V(); } say(s: never): void { this.said = s; } write(): void {} update(): void {} fold(): void { this.folded = !this.folded; }
+    show(): void { this.fell = -1; } topple(i: number): void { this.fell = i; } mark(s: never): void { this.shown = s; } time(): void {} sits(): void {} bet(): void {} pot(): unknown { return new V(); } say(s: never): void { this.said = s; } write(): void {} update(): void {} tabbed(): boolean { return false; } fold(): void { this.folded = !this.folded; }
     under(): unknown { return { square: this.square, plate: this.plate }; }
   } };
 });

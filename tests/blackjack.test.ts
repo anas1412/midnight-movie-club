@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { Box3, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Ray, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { adviceFor, platesFor, tellHand } from '../src/play/blackjack';
 import { Dealer, emptyTable, moment, newSide, patience, THINKING, total, WAITING, type Table } from '../src/play/cards';
@@ -7,6 +7,7 @@ import { betChips, CardTable, countFor, houseCount } from '../src/play/table';
 import type { Materials } from '../src/render/materials/library';
 import { changeFor, KINDS } from '../src/world/props/chips';
 import { ANGLES, JACK, onTable } from '../src/world/props/jack-table';
+import { Placard } from '../src/world/props/signs';
 
 const c = (rank: number, suit = 0): number => rank - 1 + suit * 13;
 const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W' })[a] ?? '?';
@@ -87,6 +88,16 @@ describe('the table', () => {
     for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, at); p.setFromMatrixPosition(at); out.push({ x: p.x, z: p.z, worth: 0 }); }
     return out;
   };
+  it('puts the hidden help away, clear of every key, and leaves a plate that brings it back', () => {
+    const p = new Placard(mats, 0.232, 0.157), down = (x: number, z: number): Ray => new Ray(new Vector3(x, 1, z), new Vector3(0, -1, 0)), wait = (): void => { for (let i = 0; i < 100; i++) p.update(0.02); };
+    p.say({ head: 'Take a card', lines: [] }); wait(); expect(p.tabbed(down(0, 0))).toBe(false);
+    p.fold('Z'); wait(); p.group.updateMatrixWorld(true);
+    const seen: Mesh[] = []; p.group.traverseVisible((o) => { if (o instanceof Mesh) seen.push(o); });
+    expect(seen).toHaveLength(1); expect(new Box3().setFromObject(seen[0]).max.z).toBeLessThan(0.03);
+    expect(p.tabbed(down(0, 0))).toBe(true); expect(p.tabbed(down(0, 0.05))).toBe(false);
+    p.say({ head: 'Sign in to play', lines: [], must: true }); expect(p.away).toBe(false); p.fold('Z'); expect(p.shut).toBe(true);
+    p.say({ head: 'Take a card', lines: [] }); p.fold('Z'); expect(p.away).toBe(false);
+  });
   it('doubles a bet with a second one like the first, and never with one bigger chip', () => { expect(betChips(100, true).map((k) => KINDS[k].worth)).toEqual([50, 50]); expect(betChips(100).map((k) => KINDS[k].worth)).toEqual([100]); });
   it('shows a doubled bet in the ring as two chips', () => {
     const v = new CardTable(mats), side = { ...newSide(), cards: [c(5), c(6)], bet: 50, chips: 50, done: false }, ring = onTable(ANGLES[1], JACK.ring), inRing = (): number => chipsAt(v).filter((p) => Math.hypot(p.x - ring.x, p.z - ring.z) < 0.02).length;

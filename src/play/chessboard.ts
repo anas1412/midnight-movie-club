@@ -116,7 +116,7 @@ export class Chessboard implements Game {
     if (i < 0) return false;
     this.gone = '';
     if (action === 'interact' && this.stuck === 'age') { void this.coins.ask('grown', i); return true; }
-    if (action === 'view') { this.view.fold(); this.show(); return true; }
+    if (action === 'view') { this.view.fold(this.h.key('view')); this.show(); return true; }
     if (action === 'jump') {
       if (this.into) { this.into = null; this.show(); return true; }
       if (m.on && m.moves.length > 1 && this.sure <= 0) { this.sure = SURE; this.say(); return true; }
@@ -166,6 +166,7 @@ export class Chessboard implements Game {
     if (this.picked >= 0 && this.cursor !== this.picked && this.ways(this.picked).includes(this.cursor)) this.choose(this.cursor);
   }
   point(ray: Ray, pressed: boolean, other: boolean): boolean {
+    if (this.view.tabbed(ray)) { if (pressed) this.act('view'); return true; }
     const on = this.view.under(ray);
     if (!on) return false;
     if (on.plate >= 0) { if (pressed) this.plate(on.plate, other); return true; }

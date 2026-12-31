@@ -2,6 +2,11 @@
 
 What changed in Midnight Movie Club, newest first. Every change goes live at https://midnightmovie.club, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
 
+## 2026-12-31
+
+### Fixed
+- Hiding the help at blackjack, roulette or chess really puts it away. The card used to fall on its face over your keys and cards. Now only a small brass plate stays where it stood, which says which key shows the help again, and you can click it too. What you must know, such as signing in first, is shown even with the help hidden.
+
 ## 2026-12-30
 
 Everyone in a room has to refresh the page after this update.

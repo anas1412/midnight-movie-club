@@ -90,7 +90,7 @@ describe('the croupier', () => {
 describe('the card and the plates', () => {
   const c = table(20, 0); const say = (cursor: number, landed = false, reading = false): ReturnType<typeof tellBet> => tellBet(c.wheel, 0, cursor, landed, reading, key as never);
   it('name the bet, what it pays and how many numbers win it', () => {
-    expect(say(on(17))).toEqual({ head: '17, black', foot: 'You have 100 coins to bet. V turns this card over', lines: ['Bet 10 to win 350', 'Win if it lands on a glowing number.'] });
+    expect(say(on(17))).toEqual({ head: '17, black', foot: 'You have 100 coins to bet. V hides this help', lines: ['Bet 10 to win 350', 'Win if it lands on a glowing number.'] });
     const red = SPOTS.findIndex((s) => s.says === 'Red'); expect(say(red).lines).toEqual(['Bet 10 to win 10', 'Win if it lands on a glowing number.']); expect(say(on(17, 20)).head).toBe('17 or 20'); expect(say(on(1, 2, 3, 4, 5, 6)).head).toBe('1 to 6');
     expect([colourOf(0), colourOf(1), colourOf(2)]).toEqual(['Zero', '1, red', '2, black']);
   });

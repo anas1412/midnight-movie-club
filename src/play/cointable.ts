@@ -91,11 +91,11 @@ export class CoinTable<T> {
 }
 
 export function tellTrouble(why: Trouble, key: (a: Action) => string): Saying {
-  if (why === 'age') return { head: 'Are you 18 or older?', lines: ['Coins are for adults only', `${key('interact')} says yes, I am.`, 'You are asked only once.'] };
-  if (why === 'sign') return { head: 'Sign in to play', lines: ['Every game is played for coins', 'Sign in at the front door,', 'where you choose your name.'] };
-  if (why === 'short') return { head: 'The purse is empty', lines: ['A bet takes ten coins', 'The house pays one a minute', 'while the door is open to everyone.'] };
-  if (why === 'enough') return { head: 'Enough for today', lines: ['You have lost 200 coins', 'The house takes no more in one day.', 'Come back tomorrow.'] };
-  if (why === 'pair') return { head: 'Enough between you two', lines: ['100 coins have changed hands', 'More than that in one day', 'the house does not allow.'] };
-  return { head: 'One moment', lines: ['The cashier is not answering', 'Your coins are safe.', 'The house tries again by itself.'] };
+  if (why === 'age') return { must: true, head: 'Are you 18 or older?', lines: ['Coins are for adults only', `${key('interact')} says yes, I am.`, 'You are asked only once.'] };
+  if (why === 'sign') return { must: true, head: 'Sign in to play', lines: ['Every game is played for coins', 'Sign in at the front door,', 'where you choose your name.'] };
+  if (why === 'short') return { must: true, head: 'The purse is empty', lines: ['A bet takes ten coins', 'The house pays one a minute', 'while the door is open to everyone.'] };
+  if (why === 'enough') return { must: true, head: 'Enough for today', lines: ['You have lost 200 coins', 'The house takes no more in one day.', 'Come back tomorrow.'] };
+  if (why === 'pair') return { must: true, head: 'Enough between you two', lines: ['100 coins have changed hands', 'More than that in one day', 'the house does not allow.'] };
+  return { must: true, head: 'One moment', lines: ['The cashier is not answering', 'Your coins are safe.', 'The house tries again by itself.'] };
 }
 export const counting: Saying = { head: 'One moment', lines: ['The cashier counts your coins'] };
