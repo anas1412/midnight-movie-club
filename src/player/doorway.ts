@@ -1,3 +1,5 @@
+import { clamp, smoothstep } from '../core/math';
+
 export interface Point { x: number; z: number; y?: number }
 
 export function pathLength(path: readonly Point[]): number {
@@ -32,4 +34,24 @@ export function wayOut(from: Point, to: Point, inner: number): Point[] {
 
 export function atDoor(x: number, z: number, inner: number): boolean {
   return Math.abs(x) < 0.85 && z > inner - 0.9 && z < inner + 1.2;
+}
+
+const SLOWING = 2.6, CREEP = 0.08;
+export function paceTo(left: number, pace: number): number {
+  return Math.min(pace, CREEP + left * SLOWING);
+}
+
+export function clearOfLeaf(x: number, inner: number, hinge: number, reach: number): number {
+  return inner - Math.sqrt(Math.max(0, reach * reach - (x - hinge) ** 2));
+}
+
+const FOLLOWS_BY = 3.4;
+export function followsGuest(t: number): number {
+  const u = clamp(t / FOLLOWS_BY, 0, 1);
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
+const INTO_EYES = 2.4;
+export function intoEyes(left: number): number {
+  return 1 - smoothstep(0, INTO_EYES, left);
 }

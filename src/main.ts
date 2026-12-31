@@ -21,7 +21,7 @@ import { StateMachine } from './core/state';
 import { FollowCamera } from './player/camera';
 import { looksAt } from './player/seats';
 import { Player, type Level } from './player/controller';
-import { along, pathLength, wayIn, type Point } from './player/doorway';
+import { along, clearOfLeaf, followsGuest, intoEyes, paceTo, pathLength, wayIn, type Point } from './player/doorway';
 import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
@@ -643,25 +643,27 @@ interface Walk {
   camera?: CatmullRomCurve3;
   cameraT: number;
   arrived: number;
+  ownEyes: boolean;
   then?: () => void;
 }
 let walk: Walk | null = null;
-const camAhead = new Vector3(), camBehind = new Vector3(), headAt = new Vector3(), fromPos = new Vector3(), chase = new Vector3(), fromQ = new Quaternion(), toQ = new Quaternion();
-const INSIDE_DOOR = { x: 0.3, z: INNER - 2.6 };
+const headAt = new Vector3(), fromPos = new Vector3(), chase = new Vector3(), fromQ = new Quaternion(), toQ = new Quaternion();
+const INSIDE_DOOR = { x: 0.3, z: INNER - 3.32 };
 const ENTRY = { ...HALL_BOUNDS };
-const CLEAR_OF_LEAF = INNER - DOOR.w - 0.05;
+const leafClear = (): number => clearOfLeaf(camera.position.x, INNER, HINGE_X, DOOR.w + 0.12);
+const BEHIND_GUEST = 2.6;
 let entering = false;
 const CAMERA_ROOM = 0.22;
 const easeEntry = (): void => {
   const far = walk?.way === 'in'
-    ? lerp(INNER + 3.2, CLEAR_OF_LEAF + CAMERA_ROOM, smoothstep(INNER - 0.2, INSIDE_DOOR.z, player.z))
-    : Math.min(INNER, Math.max(CLEAR_OF_LEAF + CAMERA_ROOM, player.z + 0.8));
+    ? INNER + 5
+    : Math.min(INNER, Math.max(leafClear() + CAMERA_ROOM, player.z + 0.8));
   ENTRY.halfDepth = (far - HALL.z0) / 2;
   ENTRY.z = (far + HALL.z0) / 2;
 };
 const startWalk = (way: Way, path: Point[], then?: () => void): void => {
   player.land();
-  walk = { way, t: 0, path, covered: 0, speed: 0, yaw: player.character.group.rotation.y, y: path[0].y ?? 0, cameraT: 0, arrived: 0, then };
+  walk = { way, t: 0, path, covered: 0, speed: 0, yaw: player.character.group.rotation.y, y: path[0].y ?? 0, cameraT: 0, arrived: 0, ownEyes: view.firstPerson, then };
 };
 const enterHouse = (): void => {
   player.standAt(PORCH.x, PORCH.z, player.character.group.rotation.y);
@@ -669,6 +671,9 @@ const enterHouse = (): void => {
   entering = true;
   view.setLevel(hallLevel.boxes, ENTRY);
   startWalk('in', wayIn({ x: PORCH.x, z: PORCH.z }, INSIDE_DOOR, INNER));
+  view.yaw = 0; view.pitch = 0.22;
+  if (view.firstPerson) view.standOff(BEHIND_GUEST);
+  view.snap();
 };
 const climb = (way: 'up' | 'down', then?: () => void): void => {
   let path: Point[] = way === 'up' ? STAIR_PATH.map((p) => ({ ...p })) : STAIR_PATH.map((p) => ({ ...p })).reverse();
@@ -693,12 +698,11 @@ const walkOn = (dt: number): void => {
   const length = pathLength(w.path);
   const stairs = w.way === 'up' || w.way === 'down';
   const going = w.t > (w.way === 'in' ? 0.45 : stairs ? 0.15 : 0.3) && w.covered < length;
-  w.speed = lerp(w.speed, going ? (stairs ? STAIR_PACE : WALK_PACE) : 0, damp(going ? 5 : 9, dt));
+  w.speed = lerp(w.speed, going ? (stairs ? STAIR_PACE : w.way === 'in' ? paceTo(length - w.covered, WALK_PACE) : WALK_PACE) : 0, damp(going ? 5 : 9, dt));
   w.covered = Math.min(length, w.covered + w.speed * dt);
   const at = along(w.path, w.covered);
   w.y = at.y;
-  const last = w.path[w.path.length - 1], before = w.path[w.path.length - 2];
-  if (w.way === 'in') doorWanted = w.covered < length - Math.hypot(last.x - before.x, last.z - before.z) || camera.position.z > CLEAR_OF_LEAF + 0.02;
+  if (w.way === 'in') doorWanted = camera.position.z > leafClear();
   else if (w.way === 'out') doorWanted = at.z > INNER - 2 && w.covered < length - 0.6;
   if (w.covered >= length) w.arrived += dt;
   const facing = w.arrived > 0
@@ -713,30 +717,19 @@ const walkOn = (dt: number): void => {
   player.character.anchor(headAt);
 
   if (w.way === 'in') {
-    const sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
-    camBehind.set(headAt.x - sy * 2.3, headAt.y + 0.4, headAt.z - cy * 2.3);
-    camAhead.set(headAt.x + sy * 1.4, headAt.y - 0.15, headAt.z + cy * 1.4);
-    const inside = smoothstep(INNER + 0.5, INNER - 0.7, at.z);
-    const start = smoothstep(0, 1.6, w.t);
-    fromPos.copy(camera.position);
-    fromQ.copy(camera.quaternion);
-    camera.position.copy(camBehind);
-    camera.lookAt(camAhead);
-    if (inside > 0) {
-      view.yaw = lerp(view.yaw, w.yaw + Math.PI, inside > 0.999 ? 1 : damp(3, dt));
-      chase.copy(camera.position);
-      toQ.copy(camera.quaternion);
-      easeEntry();
-      view.update(dt, headAt);
-      camera.position.lerpVectors(chase, camera.position, inside);
-      camera.quaternion.slerpQuaternions(toQ, camera.quaternion, inside);
-    } else { view.yaw = w.yaw + Math.PI; view.pitch = 0.22; view.snap(); }
-    if (start < 1) {
-      toQ.copy(camera.quaternion);
-      camera.position.lerpVectors(fromPos, camera.position, start);
-      camera.quaternion.slerpQuaternions(fromQ, toQ, start);
+    const near = w.ownEyes ? intoEyes(length - w.covered) : 0, brow = near * player.character.brow;
+    headAt.x += Math.sin(w.yaw) * brow; headAt.z += Math.cos(w.yaw) * brow;
+    easeEntry();
+    view.update(dt, headAt);
+    camera.position.lerp(headAt, near);
+    const follows = followsGuest(w.t);
+    if (follows < 1) {
+      chase.copy(camera.position); toQ.copy(camera.quaternion);
+      streetCamera(dt, engine.time);
+      camera.position.lerp(chase, follows);
+      camera.quaternion.slerp(toQ, follows);
     }
-    if (w.arrived > 0.6 && camera.position.z <= CLEAR_OF_LEAF + 0.02) finishWalk();
+    if (w.arrived > 0.25) finishWalk();
     return;
   }
   if (!w.camera) {
@@ -768,7 +761,7 @@ const finishWalk = (): void => {
   walk = null;
   if (w.way === 'in') {
     player.standAt(player.x, player.z, w.yaw);
-    view.yaw = w.yaw + Math.PI; view.pitch = 0.22;
+    if (w.ownEyes) view.standOff(0);
     state.go('room');
   } else if (w.way === 'up' || w.way === 'down') {
     goLevel(w.way === 'up' ? roomLevel : hallLevel);
@@ -1652,6 +1645,7 @@ const frame = (dt: number, time: number): void => {
   screen.update(time, showLevel);
 
   if (walk) {
+    input.consumeLook();
     walkOn(dt);
     for (const other of players) if (other !== player) {
       other.character.group.visible = seen(other);
@@ -1750,7 +1744,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && !walk && !street && !dressing && !counter.on && (pastimes.eyes || counter.open || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
+    p.character.setOwnEyes(p === player && (walk ? walk.way === 'in' && walk.ownEyes : !street) && !dressing && !counter.on && (pastimes.eyes || counter.open || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
   }
 
   if (testCamera) {

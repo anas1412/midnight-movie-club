@@ -20,6 +20,10 @@ export class FollowCamera {
     this.ready = false;
   }
 
+  standOff(by: number): void {
+    this.zoom = this.arm = by;
+  }
+
   get inside(): boolean {
     return this.arm < 0.45;
   }
