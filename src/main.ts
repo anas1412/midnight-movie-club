@@ -1458,6 +1458,7 @@ const pastimes: Pastimes = new Pastimes({
   bank: { get signedIn() { return purse.signedIn; }, plays: (play) => purse.plays({ ...play, room: session.online && session.me >= 0 ? session.code : '' }), counts: (coins) => purse.counts(coins) },
   me: () => player, seats: hall.seats, near,
   downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, games: hall.games, nameOf,
+  elsewhere: () => dressing !== null || counter.open || tuning || using !== null || leanIn || shareBox.open,
 });
 state.on(() => { if (state.current !== 'room') pastimes.close(); });
 const right = new Vector3();

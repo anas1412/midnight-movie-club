@@ -149,6 +149,8 @@ export class Player {
     return this.doing;
   }
 
+  settle(): void { this.doing = null; }
+
   private get moving(): boolean {
     const a = this.still || this.seat ? REST : this.input.axis();
     return a.x !== 0 || a.z !== 0 || this.going !== null || this.rising > 0 || this.leap !== null;

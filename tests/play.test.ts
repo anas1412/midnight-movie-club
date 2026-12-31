@@ -60,10 +60,11 @@ const { PRESSES } = await import('../src/play/blackjack');
 const { colourOf } = await import('../src/play/roulette');
 
 class Body {
-  hands: { busy: boolean } | null = null; x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
+  hands: { busy: boolean } | null = null; x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; emoting: { what: string } | null = null; jumping: number | null = null; got = 0; steps: unknown[] = [];
   character: { name: string; radius: number; height: number; group: { position: Vector3 }; brow: number; anchor(v: Vector3): Vector3; clear(v: Vector3): void };
   constructor(name: string) { this.character = { name, radius: 0.3, height: 1.7, group: { position: new Vector3() }, brow: 0.1, anchor: (v) => v.set(0, 1.1, 0), clear() {} }; }
   interact(): void { this.got++; this.seat = null; }
+  settle(): void { this.emoting = null; }
   stepTo(to: unknown): void { this.steps.push(to); }
   eyes(v: Vector3): void { v.set(this.x, 1.5, this.z); }
 }
@@ -109,7 +110,7 @@ function house(online = false, isHost = true) {
   const players = ['Fox', 'Owl', 'Cat'].map((n) => new Body(n)); players[1].x = 50; players[2].x = -50;
   const it = {
     bank: new Cashier(),
-    players, me: players[0], up: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false, gaming: false,
+    players, me: players[0], up: false, elsewhere: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false, gaming: false,
     noises: [] as string[], heard: [] as unknown[][], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], bets: [] as number[][], wheels: [] as [Wheel, number | undefined][], orders: [] as number[][], matches: [] as [Match, number | undefined][], pulls: [] as number[][], slots: [] as [Slots, number | undefined][], heldKeys: new Set<string>(), spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
     session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askBet: (what: number, spot: number) => { it.bets.push([what, spot]); }, showWheel: (w: Wheel, to?: number) => { it.wheels.push([structuredClone(w), to]); }, askDarts: (...o: number[]) => { it.orders.push(o); }, askPull: (...o: number[]) => { it.pulls.push(o); }, showSlots: (m: Slots, to?: number) => { it.slots.push([structuredClone(m), to]); }, showDarts: (m: Match, to?: number) => { it.matches.push([structuredClone(m), to]); }, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
     input: { bindings: { primary: (a: string) => ({ interact: 'KeyE', use: 'KeyR', drop: 'KeyX', left: 'KeyA', right: 'KeyD', back: 'KeyS', forward: 'KeyW', jump: 'Space', view: 'KeyV', subtitles: 'KeyC' })[a] }, isHeld: (a: string) => it.heldKeys.has(a), alone: false, locked: true, taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
@@ -120,7 +121,7 @@ function house(online = false, isHost = true) {
   const listen = (name: string, f: (e: unknown) => void): void => { it.page.set(name, [...(it.page.get(name) ?? []), f]); };
   vi.stubGlobal('addEventListener', listen);
   it.p = new Pastimes({
-    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: {}, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
+    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, elsewhere: () => it.elsewhere, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: {}, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
     sounds: { noise: (n: string, ...how: unknown[]) => { it.noises.push(n); it.heard.push([n, ...how]); }, run: (...how: unknown[]) => { it.heard.push(how); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
@@ -213,6 +214,23 @@ describe('a book', () => {
     expect(h.me.hold).toEqual({ what: 'book', which: 1 % BOOKS.length }); expect(h.p.eyes).toBe(true); expect(h.chooser!.name).toBe('1 of 3');
     h.act('left'); expect(h.chooser!.name).toBe('1 of 3'); h.act('right', 'right', 'right'); expect(h.chooser!.name).toBe('3 of 3'); expect(h.noises.filter((n) => n === 'page')).toHaveLength(2);
     h.act('back'); expect(h.p.eyes).toBe(false); expect(h.me.hold!.what).toBe('book'); h.act('use'); expect(h.p.eyes).toBe(true); h.act('drop'); expect([h.me.hold, h.p.busy]).toEqual([null, false]);
+  });
+  const book: Hold = { what: 'book', which: 0 }, kept = (x = h): boolean => { x.go(0.1); return x.me.hold?.what === 'book'; };
+  it('stays in the hands of whoever reads, walks, sits or gives it', () => {
+    h.me.hold = book; expect(kept()).toBe(true); h.me.x = 3; expect(kept()).toBe(true); h.me.seat = wing; expect(kept()).toBe(true); h.act('use'); expect(h.p.eyes).toBe(true); expect(kept()).toBe(true); h.act('back'); expect(kept()).toBe(true);
+    h.me.seat = null; h.players[1].x = h.me.x; h.players[1].z = -1; h.p.give(); expect(h.p.saying.o).toBeDefined(); expect(kept()).toBe(true);
+  });
+  it('is put away at every game, the desk and the piano', () => {
+    for (const at of [chairs[2], stools[0], bench, boardside[0], stool]) { h = house(); h.me.hold = book; h.me.seat = at; h.me.x = at.x; h.me.z = at.z; expect(kept()).toBe(false); }
+    for (const at of [LINE, BEFORE_DESK]) { h = house(); h.me.hold = book; h.me.x = at.x; h.me.z = at.z; h.act('interact'); expect([kept(), h.p.atCards]).toEqual([false, true]); }
+  });
+  it('is put away for a drink, a snack, a dance, a jump, and whatever the house has them do outside of this', () => {
+    h.me.hold = book; toBar(); h.act('interact'); expect(kept()).toBe(false); h = house(); h.me.hold = book; toCoffee(); h.act('interact'); expect(kept()).toBe(false);
+    h = house(); h.me.hold = book; h.me.emoting = { what: 'dance' }; expect(kept()).toBe(false); h = house(); h.me.hold = book; h.me.jumping = 0; expect(kept()).toBe(false); h = house(); h.me.hold = book; h.elsewhere = true; expect(kept()).toBe(false);
+  });
+  it('ends the dance of whoever takes one', () => { h.me.emoting = { what: 'dance' }; h.me.x = SHELVES.x + 0.5; h.me.z = SHELVES.z; h.act('interact', 'interact'); expect(kept()).toBe(true); expect(h.me.emoting).toBeNull(); });
+  it('is not offered to somebody whose hands are wanted, though a glass is, and a glass stays through all of it', () => {
+    h.players[1].x = 0; h.players[1].z = -1; h.me.emoting = { what: 'dance' }; h.players[1].hold = book; h.p.hearGiving(1, [0, 7]); h.p.give(); expect(h.me.hold).toBeNull(); h.players[1].hold = glass(); h.p.give(); expect(h.me.hold!.what).toBe('glass'); h.go(0.2); expect(h.me.hold!.what).toBe('glass');
   });
 });
 
@@ -484,6 +502,7 @@ describe('the dartboard', () => {
     for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'mouse' }); h.go(0.5); expect(beds(h)).toBe(0); for (const f of h.page.get('pointerup')!) f({}); h.go(0.1); expect(beds(h)).toBe(1); for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'touch' }); h.go(0.5); expect(oche.made.aim!.steady).toBe(0);
   });
   it('starts to steady by itself for whoever was too early, but only if they still hold', () => { step(h); oche.made.busy = true; h.heldKeys.add('interact'); h.act('interact'); h.go(0.2); oche.made.busy = false; h.go(0.2); expect(oche.made.aim!.steady).toBe(1); h.heldKeys.clear(); h.go(0.1); expect(beds(h)).toBe(1); oche.made.busy = true; h.act('interact'); h.go(0.2); oche.made.busy = false; h.go(0.2); expect(oche.made.aim!.steady).toBe(0); expect(beds(h)).toBe(1); });
+  it('leaves the spare darts out of a hand that holds a glass', () => { step(h); h.go(0.2); const three = oche.made.held; h.me.hold = glass(); oche.made.held = 0; h.go(0.05); expect(oche.made.held).toBe(1); expect(three).toBeGreaterThan(1); });
   it('keeps three darts until they walk up and fetch them', () => {
     step(h); for (let i = 0; i < 3; i++) throwIt(h); expect(beds(h)).toBe(3); h.act('interact'); h.go(0.2); expect(beds(h)).toBe(3); expect(oche.made.aim).toBeNull(); const walked = h.me.steps.length; expect((h.me.steps.at(-1) as { z: number }).z).toBeGreaterThan(LINE.z + 1); h.go(1); expect(beds(h)).toBe(0); expect(h.me.steps.length).toBe(walked + 1); expect((h.me.steps.at(-1) as { z: number }).z).toBeCloseTo(LINE.z);
   });

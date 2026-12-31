@@ -88,6 +88,7 @@ export interface House {
   coffee: CoffeeBar;
   games: GamesRoom;
   nameOf(i: number): string;
+  elsewhere(): boolean;
 }
 
 export class Pastimes {
@@ -169,6 +170,11 @@ export class Pastimes {
     return true;
   }
   get bodiless(): boolean { return this.mode === 'read'; }
+  private get handsWanted(): boolean {
+    const p = this.h.me();
+    return this.making !== null || (this.mode !== null && this.mode !== 'read' && this.mode !== 'shelf') || !!p.emoting || p.jumping !== null || this.h.elsewhere();
+  }
+  private takeBook(which: number): void { const p = this.h.me(); p.settle(); p.hold = { what: 'book', which }; }
   get atCards(): boolean { return this.mode === 'cards'; }
   get eyes(): boolean { return this.mode === 'read' || (this.mode === 'piano' && !this.apart) || this.mode === 'cards' || this.mode === 'tray'; }
 
@@ -280,7 +286,7 @@ export class Pastimes {
         this.choose();
       } else if (action === 'interact') {
         this.close();
-        if (m === 'shelf') { p.hold = { what: 'book', which: this.pick.shelf }; this.read(); return true; }
+        if (m === 'shelf') { this.takeBook(this.pick.shelf); this.read(); return true; }
         const { what, which } = MENUS[m][this.pick[m]];
         this.giving.withdraw();
         if (what === 'drink') { p.hold = null; this.making = { which, t: 0 }; }
@@ -312,7 +318,7 @@ export class Pastimes {
       const at = this.place(seat);
       if (!at) return false;
       if (at === 'tray' && this.dish()) { this.lay(); return true; }
-      if (at === 'rules' || at === 'wheelrules' || at === 'dartrules' || at === 'slotrules' || at === 'chessrules') { p.hold = { what: 'book', which: at === 'rules' ? BLACKJACK : at === 'dartrules' ? DARTS_RULES : at === 'slotrules' ? SLOTS_RULES : at === 'chessrules' ? CHESS_BOOK : ROULETTE }; this.read(); return true; }
+      if (at === 'rules' || at === 'wheelrules' || at === 'dartrules' || at === 'slotrules' || at === 'chessrules') { this.takeBook(at === 'rules' ? BLACKJACK : at === 'dartrules' ? DARTS_RULES : at === 'slotrules' ? SLOTS_RULES : at === 'chessrules' ? CHESS_BOOK : ROULETTE); this.read(); return true; }
       if (at === 'darts') { this.darts.stand(); return true; }
       if (at === 'desk') { this.desk.stand(); return true; }
       if (at === 'wheel') { this.roulette.stand(); return true; }
@@ -398,7 +404,7 @@ export class Pastimes {
     const p = this.h.me(), by = this.giving.from(this.h.players.indexOf(p));
     if (by === null || this.making || (this.mode && this.mode !== 'cards')) return null;
     const q = this.h.players[by];
-    return q && this.byEach(p, q) && nameOfHold(q.hold) ? by : null;
+    return q && this.byEach(p, q) && nameOfHold(q.hold) && !(q.hold?.what === 'book' && this.handsWanted) ? by : null;
   }
   give(): void {
     const { hud, players, nameOf } = this.h, p = this.h.me(), from = this.offered();
@@ -686,6 +692,7 @@ export class Pastimes {
       if (this.mode !== 'piano') { this.close(); this.mode = 'piano'; p.hold = { what: 'piano', at: [0.22, -0.22], down: [0, 0] }; this.h.input.alone = true; this.keys.label(hud.currentLayout); this.keys.show(true); hud.setPlaying(true); this.h.input.unlock(); }
     } else if (this.mode === 'piano' || (h?.what === 'piano')) { this.close(); p.hold = null; }
     if (this.game && this.h.downstairs()) { if (this.mode !== 'cards' || this.on !== this.game) { this.close(); this.mode = 'cards'; this.on = this.game; hud.setGaming(true); this.game.sit(); if (this.game.mouse) this.h.input.unlock(); } } else if (this.mode === 'cards') this.close();
+    if (p.hold?.what === 'book' && this.handsWanted) p.hold = null;
 
     this.tuneOn(dt);
     if (this.mode === 'piano') this.keys.label(hud.currentLayout);

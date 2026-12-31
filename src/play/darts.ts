@@ -286,7 +286,7 @@ export class Darts implements Game {
       p.hands = a;
       const free = up && this.match.ends ? 0 : up ? left : 3, thrown = 3 - free;
       if (up && free > 0 && !a.throwing) { this.inHand(p); this.view.hold(i, thrown, this.tip, this.way); }
-      for (let k = up ? 1 : 0; k < free; k++) { this.tip.copy(a.at[0]).addScaledVector(a.ways[0].fingers, 0.05); this.tip.y += 0.05; this.tip.x += (k - 1) * 0.012; this.way.set((k - 1) * 0.14, 0.45, 1).normalize(); this.tip.addScaledVector(this.way, 0.05); this.view.hold(i, thrown + k, this.tip, this.way); }
+      if (!p.hold) for (let k = up ? 1 : 0; k < free; k++) { this.tip.copy(a.at[0]).addScaledVector(a.ways[0].fingers, 0.05); this.tip.y += 0.05; this.tip.x += (k - 1) * 0.012; this.way.set((k - 1) * 0.14, 0.45, 1).normalize(); this.tip.addScaledVector(this.way, 0.05); this.view.hold(i, thrown + k, this.tip, this.way); }
     });
   }
 }
