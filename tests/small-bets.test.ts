@@ -48,6 +48,6 @@ it('pays twenty-one three to two in whole coins, never less', () => {
 });
 
 it('goes up the bets at the wheel and down again, one key each way', async () => {
-  saved(100); await ask('roulette', 'join'); const on = async (what: string): Promise<number> => (await ask<Wheel>('roulette', what, { spot: RED })).table.state.sides[0]!.bets[0]?.[1] ?? 0, seen: number[] = [];
-  for (const what of ['put', 'put', 'put', 'put', 'put', 'put', 'take', 'take', 'take', 'take', 'take']) seen.push(await on(what)); expect(seen).toEqual([1, 5, 10, 20, 50, 50, 20, 10, 5, 1, 0]); expect(MOST).toBe(50);
+  saved(500); await ask('roulette', 'join'); const on = async (what: string): Promise<number> => (await ask<Wheel>('roulette', what, { spot: RED })).table.state.sides[0]!.bets[0]?.[1] ?? 0, seen: number[] = [];
+  for (const what of [...Array<string>(9).fill('put'), ...Array<string>(8).fill('take')]) seen.push(await on(what)); expect(seen).toEqual([1, 5, 10, 20, 50, 100, 150, 200, 200, 150, 100, 50, 20, 10, 5, 1, 0]); expect(MOST).toBe(200);
 });

@@ -367,6 +367,9 @@ describe('the roulette table', () => {
     h.bank.croupier.tick(ROLL); h.bank.coins = 77; h.bank.v++; await soon(h, 21); expect(spun(h).rolling).toBe(false); expect(wheel().rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); expect(h.bank.counted).not.toContain(77); await does(h, 'use'); expect(asked().filter((w) => w === 'ready' || w === 'again')).toEqual(['ready']);
     rim.made.falling = false; await soon(h); expect(wheel().rolling).toBe(false); expect(rim.made.said!.lines[0]).toBe(`The ball fell on ${colourOf(wheel().last[0])}`); expect(h.bank.counted.at(-1)).toBe(77);
   });
+  it('runs by the real clock, so a slow computer does not lose its time to bet', () => {
+    const ran: number[] = []; (rim.made as unknown as { update(dt: number): void }).update = (dt) => { ran.push(dt); }; h.go(0.05); vi.advanceTimersByTime(2000); h.p.update(0.05); expect(ran.at(-1)).toBeCloseTo(2, 2); h.go(0.05); expect(ran.at(-1)).toBeCloseTo(0.05, 2);
+  });
   it('is heard where the ball is: rolling as loud as it is quick until it stops, and each knock from the bowl', () => {
     const ball = rim.made as unknown as { onRun(pace: number, at: { x: number; z: number }, since: number): void; onHit(what: string, hard: number): void }, y = WHEEL.top, at = { x: expect.closeTo(WHEEL.x - 0.4, 9), y, z: expect.closeTo(WHEEL.z + 0.3, 9) }, bowl = { x: expect.closeTo(WHEEL.x + WHEEL.bowl.x, 9), y, z: WHEEL.z }, near = (n: number): unknown => expect.closeTo(n, 9);
     h.heard.length = 0; for (const pace of [9, 1.4, 0]) ball.onRun(pace, { x: -0.4, z: 0.3 }, 5); expect(h.heard).toEqual([['rim', at, near(0.75), 5, true], ['rim', at, near(0.375), 5, true], ['rim', at, 0, 5, false]]);

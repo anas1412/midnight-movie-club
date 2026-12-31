@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Changed
+- You can put up to 200 on one spin at roulette, where it was 50. On one spot E goes 1, 5, 10, 20, 50 and then 50 more each time. Each player has a limit of their own, and when you can bet no more the card and the E plate say why: the most for one spin, the most for today, or no coins left.
 - The roulette plays round after round by itself. A clock beside the wheel gives you 25 seconds to bet, and at zero the wheel spins, whether you are alone or in company, with a bet or without. R only skips the wait.
 - The sandglass is gone from roulette and blackjack. In its place stands a lit board with the seconds in big figures: green while you can bet or play, red for the last five, and BETS CLOSED while the ball runs.
 - The wheel never stands still, the ball and the chips are heard as real recordings, and the last ten numbers stand on the table beside the wheel instead of on the wall.
@@ -19,6 +20,7 @@ Everyone in a room has to refresh the page after this update.
 - At the wheel, R right after E turns it even when the server is slow to answer.
 
 ### Fixed
+- On a slow computer the roulette ball fell behind the clock and took most of the time to bet with it. It now keeps real time.
 - Hiding the help at blackjack, roulette or chess really puts it away. The card used to fall on its face over your keys and cards. Now only a small brass plate stays where it stood, which says which key shows the help again, and you can click it too. What you must know, such as signing in first, is shown even with the help hidden.
 
 ## 2026-12-30

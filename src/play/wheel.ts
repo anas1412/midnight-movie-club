@@ -48,7 +48,7 @@ export function stepSpot(i: number, dx: number, dz: number): number {
   return best;
 }
 
-export const MOST = 50, PLAYERS = 6, BETTING = 25, ROLL = 14.5;
+export const MOST = 200, PLAYERS = 6, BETTING = 25, ROLL = 14.5;
 export const ASKS = ['join', 'put', 'take', 'ready', 'again', 'leave', 'stir'] as const;
 export type Asked = (typeof ASKS)[number];
 export type Stake = [spot: number, worth: number];
@@ -62,8 +62,11 @@ const present = (w: Wheel): Punter[] => w.sides.filter((s): s is Punter => s !==
 export const sand = (w: Wheel): number => (!w.rolling && present(w).length ? BETTING : 0);
 
 export const onSpot = (s: Punter, spot: number): number => staked(s.bets.filter(([b]) => b === spot));
-export const raised = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return Math.min(STAKES.find((n) => n > on) ?? on, on + s.chips, on + MOST - staked(s.bets)); };
-export const lowered = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return STAKES.filter((n) => n < on).at(-1) ?? 0; };
+const TOP = STAKES[STAKES.length - 1];
+export const raised = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return Math.min(STAKES.find((n) => n > on) ?? (Math.floor(on / TOP) + 1) * TOP, on + s.chips, on + MOST - staked(s.bets)); };
+export const lowered = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return on > TOP ? (Math.ceil(on / TOP) - 1) * TOP : STAKES.filter((n) => n < on).at(-1) ?? 0; };
+export type Limit = 'spin' | 'day' | 'purse';
+export const limitOf = (s: Punter, held: number | null): Limit | null => (s.chips <= 0 ? (held !== null && held > staked(s.bets) ? 'day' : 'purse') : staked(s.bets) >= MOST ? 'spin' : null);
 
 export function mayAsk(w: Wheel, who: number, what: Asked, spot: number): boolean {
   const s = w.sides[sideOf(w, who)];
@@ -152,7 +155,7 @@ export class Croupier {
 
 export const pocketOf = (n: number): number => (ORDER as readonly number[]).indexOf(n);
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
-const isBets = (v: unknown): v is Stake[] => Array.isArray(v) && v.length <= MOST && v.every((b) => Array.isArray(b) && b.length === 2 && whole(b[0], SPOTS.length - 1) && whole(b[1], MOST));
+const isBets = (v: unknown): v is Stake[] => Array.isArray(v) && v.length <= SPOTS.length && v.every((b) => Array.isArray(b) && b.length === 2 && whole(b[0], SPOTS.length - 1) && whole(b[1], MOST));
 const isPunter = (v: unknown): v is Punter => {
   const s = v as Record<string, unknown> | null;
   return typeof s === 'object' && s !== null && whole(s.who, 63) && whole(s.chips, 1e9) && isBets(s.bets) && isBets(s.before) && typeof s.ready === 'boolean' && (s.won === null || (Number.isInteger(s.won) && Math.abs(s.won as number) < 1e6));
