@@ -32,8 +32,8 @@ const view = vi.hoisted(() => ({ made: null as unknown as { settling: boolean; f
 vi.mock('../src/play/table', async () => { const { Group } = await import('three'); return { CardTable: class { group = new Group(); mine = -1; settling = false; folded = 0; plate = -1; plateAt(): number { return this.plate; } said: { head: string; lines: string[] } | null = null; plates: ({ keys: string[]; says: string; lit: boolean } | null)[] = []; constructor() { view.made = this; } tabbed(): boolean { return false; } fold(): void { this.folded++; } say(said: never, plates: never): void { this.said = said; this.plates = plates; } show(): void {} update(): void {} } }; });
 const rim = vi.hoisted(() => ({ made: null as unknown as { cursor: number; falling: boolean; folded: number; who: number; said: { head: string; lines: string[] } | null; plate: number } }));
 vi.mock('../src/play/wheelview', async () => { const { Group } = await import('three'); return { WheelView: class { group = new Group(); who = -1; cursor = 0; folded = 0; landed = false; falling = false; plate = -1; said: { head: string; lines: string[] } | null = null; constructor() { rim.made = this; } show(): void {} update(): void {} tabbed(): boolean { return false; } fold(): void { this.folded++; } plateAt(): number { return this.plate; } say(s: { head: string; lines: string[] } | null): void { this.said = s; } } }; });
-const slip = vi.hoisted(() => ({ made: null as unknown as { plates: ({ says: string } | null)[] } }));
-vi.mock('../src/play/deskview', async () => { const { Group } = await import('three'); return { DeskView: class { group = new Group(); plates: ({ says: string } | null)[] = []; constructor() { slip.made = this; } say(_: unknown, plates: never): void { this.plates = plates; } } }; });
+const slip = vi.hoisted(() => ({ made: null as unknown as { plates: ({ says: string; lit: boolean } | null)[] } }));
+vi.mock('../src/play/deskview', async () => { const { Group } = await import('three'); return { DeskView: class { group = new Group(); plates: ({ says: string; lit: boolean } | null)[] = []; constructor() { slip.made = this; } say(_: unknown, plates: never): void { this.plates = plates; } } }; });
 vi.mock('../src/play/chessview', async () => { const { Group, Vector3 } = await import('three'); return { NOTHING: {}, ChessView: class { group = new Group(); onPiece: unknown = null; world(): unknown { return new Vector3(); } time(): void {} show(): void {} mark(): void {} say(): void {} write(): void {} update(): void {} } }; });
 vi.mock('../src/play/laid', async () => { const { Group } = await import('three'); return { Laid: class { group = new Group(); chosen: number | null = null; show(): void {} update(): void {} } }; });
 const oche = vi.hoisted(() => ({ made: null as unknown as { busy: boolean; aim: { x: number; y: number; steady: number } | null; target: { n: number; times: number } | null; flew: number[][]; darts: number; held: number }, slate: null as unknown as { head: string; news: string; visit: string; advice: string; keys: { says: string }[] } }));
@@ -55,6 +55,7 @@ vi.mock('../src/play/grand', async () => {
 });
 const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
 const { ASIDE, CALM, LINE } = await import('../src/play/darts');
+const { PRESSES } = await import('../src/play/blackjack');
 const { colourOf } = await import('../src/play/roulette');
 
 class Body {
@@ -316,7 +317,7 @@ describe('the blackjack table', () => {
   it('does with a click what the plate says, and frees the mouse for it', async () => {
     const click = async (plate: number, button = 0): Promise<void> => { view.made.plate = plate; const c = (h.p as unknown as { h: { canvas: unknown } }).h.canvas; h.p.place3d(new PerspectiveCamera(), 0.05); for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'mouse', button, clientX: 0, clientY: 0 }); await soon(h); }, stake = (): number => dealt(h).sides[2]!.stake;
     await sat(h); expect(h.p.mouse).toBe(true); await click(-1); expect(dealt(h).hand).toBe(0); await click(1); expect(stake()).toBe(5); await click(1, 2); expect(stake()).toBe(1); const seen: number[] = []; for (let i = 0; i < 9; i++) { await click(1); seen.push(stake()); } expect(seen).toEqual([5, 10, 20, 50, 20, 10, 5, 1, 5]); await click(0); expect(dealt(h).hand).toBe(1);
-    while (dealt(h).turn === 2) await click(1); expect(dealt(h).sides[2]!.won).not.toBeNull(); await click(2); expect(h.me.got).toBe(1);
+    while (dealt(h).turn === 2) await click(PRESSES[0].indexOf('use')); expect(dealt(h).sides[2]!.won).not.toBeNull(); await click(PRESSES[1].indexOf('jump')); expect(h.me.got).toBe(1);
   });
   it('is never dealt by the host, who only knows who sits there and that something happened', () => {
     h = house(true, true); h.players[1].seat = chairs[3]; h.go(0.05); h.tables.length = 0; for (const what of MOVES) if (what !== 'stir') h.p.asked(1, MOVES.indexOf(what)); h.p.asked(2, MOVES.indexOf('stir')); expect(h.tables).toEqual([]); h.p.asked(1, MOVES.indexOf('stir')); expect(last(h)).toMatchObject({ look: 1, hand: 0, turn: -1 });
@@ -441,7 +442,7 @@ describe('the cashier', () => {
     expect(h.bank.plays_).toEqual([{ game: 'blackjack', what: 'look', at: 63, spot: 0 }]); expect(h.bank.counted).toEqual([100]); expect(h.me.hands).not.toBeNull(); expect(h.act('interact')).toEqual([true]); await soon(h); expect(asked()).toEqual(['look']); await soon(h, 26); expect(asked()).toEqual(['look', 'look']);
     h.act('back'); await soon(h, 30); expect([h.p.atCards, h.me.hands, asked().length]).toEqual([false, null, 2]);
   });
-  it('writes down there that they are 18, once', async () => { h.bank.grown = false; await walk(); expect(slip.made.plates.map((p) => p?.says)).toEqual(['I am 18', 'Step away']); h.act('interact'); await soon(h); h.act('interact'); await soon(h); expect(asked()).toEqual(['look', 'grown']); });
+  it('writes down there that they are 18, once', async () => { h.bank.grown = false; await walk(); expect(slip.made.plates.map((p) => [p?.says, p?.lit])).toEqual([['I am 18', true], ['Step away', true]]); h.act('interact'); await soon(h); h.act('interact'); await soon(h); expect(asked()).toEqual(['look', 'grown']); });
   it('asks nothing for whoever has no name', async () => { h.bank.signedIn = false; await walk(); await soon(h, 30); expect(asked()).toEqual([]); expect(h.bank.counted).toEqual([]); });
   it('says what they have and what may be lost, whatever there is to say', () => {
     const key = (): string => 'E', coins = (n: number, may: number, grown = true): string[] => { const { big, lines } = tellAccount({ coins: n, may, grown }, 'Fox', key); return [big, lines[0]]; };
