@@ -89,9 +89,7 @@ if (doors && await arrive()) {
   if (part !== 'upstairs') {
     await stand(1, 1.5, Math.PI); from = await ask('g.player.z');
     await step('W walks the way they look', () => key('KeyW', true), `Math.abs(g.player.z - ${from}) > 0.5`);
-    await sleep(2500 * SLOW);
-    from = await ask('g.player.z'); await sleep(500 * SLOW);
-    await step('and something stops them in the end', nothing, `Math.abs(g.player.z - ${from}) < 0.05 && Math.abs(g.player.x) < 6 && Math.abs(g.player.z) < 6`);
+    await step('and something stops them in the end', nothing, `((was) => { const now = { z: g.player.z, time: g.engine.time }; if (!was || Math.abs(now.z - was.z) >= 0.05) { window.stood = now; return false; } return now.time - was.time > 0.5; })(window.stood) && Math.abs(g.player.x) < 6 && Math.abs(g.player.z) < 6`);
     await key('KeyW', false);
     await stand(1, 1.5, Math.PI);
     await step('Space jumps', () => press('Space'), 'g.player.aloft');
