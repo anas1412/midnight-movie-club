@@ -1,6 +1,6 @@
 import { isTable, MOVES, type Table } from '../play/cards';
 import { ASKS, isWheel, SPOTS, type Wheel } from '../play/wheel';
-import { isSlots, PULLS, STAKES, type Slots } from '../play/reels';
+import { isSlots, MACHINES, PULLS, STAKES, type Slots } from '../play/reels';
 import { isDart, isMatch, ORDERS, type Match } from '../play/legs';
 import { ASKS as CHESS_ASKS, isMatch as isChess, type Match as ChessMatch } from '../play/chessmatch';
 import { MOST_PACKED } from '../play/chess';
@@ -21,7 +21,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 42;
+export const PROTOCOL = 43;
 
 export const NAME_LIMIT = 14;
 
@@ -91,8 +91,8 @@ export type Message =
   | { t: 'darts'; match: Match }
   | { t: 'chessmove'; what: number; spot: number }
   | { t: 'chess'; match: ChessMatch }
-  | { t: 'pull'; what: number; spot: number }
-  | { t: 'slots'; slots: Slots }
+  | { t: 'pull'; nth: number; what: number; spot: number }
+  | { t: 'slots'; nth: number; slots: Slots }
   | { t: 'lay'; dish: Dish }
   | { t: 'lift'; id: number }
   | { t: 'spread'; spread: Spread }
@@ -114,6 +114,7 @@ const studioName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0
 const mediaId = (v: unknown): v is string => typeof v === 'string' && /^([A-Za-z0-9_-]{8,80}\.[A-Za-z0-9_-]{32})?$/.test(v);
 const index = (v: unknown): v is number => num(v) && Number.isInteger(v) && v >= -1 && v < 64;
 
+const isBandit = (v: unknown): v is number => index(v) && v >= 0 && v < MACHINES;
 const some = (v: unknown, max: number): v is number => num(v) && v >= 0 && v <= max;
 const AGES = 1e9;
 
@@ -177,8 +178,8 @@ export function isMessage(v: unknown): v is Message {
     case 'darts': return isMatch(m.match);
     case 'chessmove': return index(m.what) && m.what >= 0 && m.what < CHESS_ASKS.length && num(m.spot) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= MOST_PACKED;
     case 'chess': return isChess(m.match);
-    case 'pull': return index(m.what) && m.what >= 0 && m.what < PULLS.length && some(m.spot, STAKES.length - 1) && Number.isInteger(m.spot);
-    case 'slots': return isSlots(m.slots);
+    case 'pull': return isBandit(m.nth) && index(m.what) && m.what >= 0 && m.what < PULLS.length && some(m.spot, STAKES.length - 1) && Number.isInteger(m.spot);
+    case 'slots': return isBandit(m.nth) && isSlots(m.slots);
     case 'lay': return isDish(m.dish);
     case 'lift': return isId(m.id);
     case 'spread': return isSpread(m.spread);

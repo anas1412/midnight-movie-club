@@ -179,11 +179,11 @@ export class HouseSounds {
     this.at(kind, spot, LEVEL.small * level, DURING.small, rate);
   }
   private running = new Map<string, { source: AudioBufferSourceNode; way: Way }>();
-  run(name: string, spot: Spot, level: number, from: number, on: boolean): void {
-    const now = this.running.get(name), t = this.ctx?.currentTime ?? 0;
+  run(name: string, spot: Spot, level: number, from: number, on: boolean, who = name): void {
+    const now = this.running.get(who), t = this.ctx?.currentTime ?? 0;
     if (!on) {
       if (!now) return;
-      this.running.delete(name);
+      this.running.delete(who);
       now.way.gain.gain.setTargetAtTime(0, t, 0.06); now.source.stop(t + 0.5);
       return;
     }
@@ -195,7 +195,7 @@ export class HouseSounds {
       const way = this.way(), source = new AudioBufferSourceNode(this.ctx!, { buffer });
       source.connect(way.into); source.onended = () => way.pan.disconnect(); source.start(0, Math.min(from, buffer.duration));
       way.gain.gain.value = gain;
-      this.running.set(name, (it = { source, way }));
+      this.running.set(who, (it = { source, way }));
     }
     it.way.gain.gain.setTargetAtTime(gain, t, 0.03); it.way.into.frequency.value = h.pitch; it.way.pan.pan.value = h.pan;
   }

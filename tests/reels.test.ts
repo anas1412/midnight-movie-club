@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isMessage } from '../src/net/protocol';
-import { ALL, anyStops, backOf, Bandit, emptySlots, isSlots, KEEPS, mayPull, PLACES, PRIZES, prizeOf, PULLS, STAKES, STRIPS, WAYS, type Stops } from '../src/play/reels';
+import { ALL, anyStops, backOf, Bandit, emptySlots, isSlots, KEEPS, MACHINES, mayPull, PLACES, PRIZES, prizeOf, PULLS, STAKES, STRIPS, WAYS, type Stops } from '../src/play/reels';
 
 afterEach(() => { vi.restoreAllMocks(); });
 const at = (...row: string[]): Stops => row.map((f, i) => STRIPS[i].indexOf(f as never)) as Stops;
@@ -35,7 +35,8 @@ describe('the machine', () => {
 });
 
 it('believes nothing odd from the others', () => {
-  const m = emptySlots(), side = { who: 1, chips: 5, ready: false, bet: 10, back: 0 }; expect(isSlots(m)).toBe(true); expect(isMessage({ t: 'slots', slots: { ...m, sides: [side] } })).toBe(true);
-  for (const odd of [null, {}, { ...m, stops: [0, 0] }, { ...m, stops: [0, 0, 20] }, { ...m, sides: [] }, { ...m, sides: [{ ...side, bet: 11 }] }, { ...m, sides: [{ ...side, chips: -1 }] }, { ...m, look: -1 }, { ...m, pull: 1.5 }]) expect(isMessage({ t: 'slots', slots: odd })).toBe(false);
-  expect(isMessage({ t: 'pull', what: 1, spot: STAKES.length - 1 })).toBe(true); for (const [what, spot] of [[PULLS.length, 0], [-1, 0], [1, STAKES.length], [1, 0.5]]) expect(isMessage({ t: 'pull', what, spot })).toBe(false);
+  const m = emptySlots(), side = { who: 1, chips: 5, ready: false, bet: 10, back: 0 }; expect(isSlots(m)).toBe(true); expect(isMessage({ t: 'slots', nth: 1, slots: { ...m, sides: [side] } })).toBe(true);
+  for (const odd of [null, {}, { ...m, stops: [0, 0] }, { ...m, stops: [0, 0, 20] }, { ...m, sides: [] }, { ...m, sides: [{ ...side, bet: 11 }] }, { ...m, sides: [{ ...side, chips: -1 }] }, { ...m, look: -1 }, { ...m, pull: 1.5 }]) expect(isMessage({ t: 'slots', nth: 1, slots: odd })).toBe(false);
+  for (const nth of [undefined, -1, 0.5, MACHINES]) { expect(isMessage({ t: 'pull', nth, what: 1, spot: 0 })).toBe(false); expect(isMessage({ t: 'slots', nth, slots: m })).toBe(false); }
+  expect(isMessage({ t: 'pull', nth: 0, what: 1, spot: STAKES.length - 1 })).toBe(true); for (const [what, spot] of [[PULLS.length, 0], [-1, 0], [1, STAKES.length], [1, 0.5]]) expect(isMessage({ t: 'pull', nth: 0, what, spot })).toBe(false);
 });

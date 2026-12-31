@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A second slot machine stands on the other side of the games room door, with a green top, its own seat and its own rules, so two can play at once. It gives and keeps exactly what the first one does.
 - You can feed the goldfish. Stand at the aquarium in the games room and press E: you pull the chain of the new brass feeder on top, the flakes fall in, float, soften and sink, and the fish race each other for them. Everyone in the room sees it. It is free, and after four portions the fish have had enough for a while.
 
 ### Changed

@@ -10,7 +10,7 @@ import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
-import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER, BANDIT_BOOK, TANK } from '../world/games';
+import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER, BANDITS, TANK } from '../world/games';
 import { FEEDER } from '../world/props/aquarium';
 import { CHESS, CHESS_RULES } from '../world/props/chess-table';
 import { DESK } from '../world/props/cashier';
@@ -115,7 +115,7 @@ export class Pastimes {
   private darts: Darts;
   private chess: Chessboard;
   private desk: Desk;
-  private slots: SlotMachine;
+  private bandits: readonly SlotMachine[];
   private games: readonly Game[];
   private on: Game | null = null;
   private kept = true;
@@ -146,12 +146,12 @@ export class Pastimes {
     this.darts = new Darts(gaming, () => this.keeper);
     this.chess = new Chessboard(gaming, () => this.keeper);
     this.desk = new Desk(gaming);
-    this.slots = new SlotMachine(gaming, () => this.keeper);
-    this.games = [this.jack, this.roulette, this.darts, this.chess, this.desk, this.slots];
+    this.bandits = BANDITS.map((place, i) => new SlotMachine(gaming, () => this.keeper, place, i));
+    this.games = [this.jack, this.roulette, this.darts, this.chess, this.desk, ...this.bandits];
     this.laid = new Laid(h.mats);
     this.feeding = new Feeding(h.games.tank, h.sounds, h.me);
     this.laid.group.position.set(COCKTAIL.x, UP + COCKTAIL.h + 0.001, COCKTAIL.z); this.laid.group.userData.dynamic = true;
-    h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.chess.view.group, this.desk.view.group, this.slots.view.group, this.laid.group, this.reader.group);
+    h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.chess.view.group, this.desk.view.group, ...this.bandits.map((b) => b.view.group), this.laid.group, this.reader.group);
     this.keys = new Grand(h.mats);
     this.keys.group.position.set(PIANO.x, 0, GROUND_FLOOR.z0);
     h.scene.add(this.keys.group);
@@ -229,7 +229,7 @@ export class Pastimes {
     return { x: c.x + k * cos + out * sin, z: c.z - k * sin + out * cos };
   }
 
-  sitting(seat: Seat): string { return this.slots.at(seat) ? 'Sit down and play' : 'Sit down'; }
+  sitting(seat: Seat): string { return this.bandits.some((b) => b.at(seat)) ? 'Sit down and play' : 'Sit down'; }
   prompt(seat: Seat | null): { text: string; at: Vector3 } | null {
     const p = this.place(seat);
     if (!p) return null;
@@ -243,12 +243,13 @@ export class Pastimes {
       : p === 'desk' ? { text: 'See your account', at: this.spot.set(CASHIER.x + DESK.d, DESK.top + 0.2, CASHIER.z) }
       : p === 'dartrules' ? { text: 'Read how to play', at: this.spot.set(DARTS_BOOK.x, DARTS_BOOK.y + 0.12, DARTS_BOOK.z - 0.05) }
       : p === 'chessrules' ? { text: 'Read how to play', at: this.spot.set(CHESS_RULES.x, CHESS.top + 0.14, CHESS_RULES.z) }
-      : p === 'slotrules' ? { text: 'Read how to play', at: this.spot.set(BANDIT_BOOK.x, BANDIT_BOOK.y + 0.14, BANDIT_BOOK.z) }
+      : p === 'slotrules' ? { text: 'Read how to play', at: this.spot.set(this.leaflet.x, this.leaflet.y + 0.14, this.leaflet.z) }
       : p === 'wheelrules' ? { text: 'Read how to play', at: this.spot.set(WHEEL_BOOK.x, WHEEL_BOOK.y + 0.14, WHEEL_BOOK.z) }
       : p === 'rules' ? { text: 'Read how to play', at: this.spot.set(BOOKLET.x, BOOKLET.y + 0.14, BOOKLET.z) }
       : p === 'shelves' ? { text: 'Take a book', at: this.spot.set(SHELVES.x + 0.2, 1.35, SHELVES.z) } : { text: 'Take a book', at: this.spot.set(BOOKTABLE.x, 0.85, BOOKTABLE.z) };
   }
 
+  private get leaflet(): (typeof BANDITS)[number]['book'] { const p = this.h.me(), off = (b: { x: number; z: number }): number => Math.hypot(b.x - p.x, b.z - p.z); return BANDITS.map((b) => b.book).reduce((a, b) => (off(b) < off(a) ? b : a)); }
   private beside(out: number): Vector3 { const { x, z } = this.along(this.counter, out); return this.spot.set(x, this.h.me().floor + 1.24, z); }
 
   private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'slotrules' | 'chessrules' | 'desk' | 'tank' | null {
@@ -267,7 +268,7 @@ export class Pastimes {
       { is: 'rules' as const, x: BOOKLET.x, z: BOOKLET.z, reach: 0.85 },
       { is: 'chessrules' as const, ...CHESS_RULES, reach: 0.85 },
       { is: 'dartrules' as const, x: DARTS_BOOK.x, z: DARTS_BOOK.z, reach: 0.95 },
-      { is: 'slotrules' as const, x: BANDIT_BOOK.x, z: BANDIT_BOOK.z, reach: 0.85 },
+      { is: 'slotrules' as const, x: this.leaflet.x, z: this.leaflet.z, reach: 0.58 },
       ...(this.darts.free ? [{ is: 'darts' as const, x: LINE.x, z: clamp(p.z, LINE.z - 0.3, LINE.z + 1.2), reach: 0.9 }] : []),
       { is: 'desk' as const, x: CASHIER.x + DESK.d, z: clamp(p.z, CASHIER.z - 0.4, CASHIER.z + 0.4), reach: 0.85 },
       ...(this.feeding.free ? [{ is: 'tank' as const, x: TANK.x + FEEDER.front, z: clamp(p.z, TANK.z - 0.5, TANK.z + 0.5), reach: 0.75 }] : []),
@@ -585,7 +586,7 @@ export class Pastimes {
   askedBet(by: number, what: number, spot: number): void { this.roulette.asked(by, what, spot); }
   askedDart(by: number, what: number, x: number, y: number): void { this.darts.asked(by, what, x, y); }
   askedChess(by: number, what: number, spot: number): void { this.chess.asked(by, what, spot); }
-  askedPull(by: number, what: number, spot: number): void { this.slots.asked(by, what, spot); }
+  askedPull(by: number, nth: number, what: number, spot: number): void { this.bandits[nth].asked(by, what, spot); }
   arrived(i: number): void { for (const g of this.games) g.arrived(i); this.h.session.showSpread({ ...this.waiter.spread, by: -1, did: null }, i); }
 
   private dish(): Laying | null {
@@ -656,7 +657,7 @@ export class Pastimes {
   hearTable(t: Table): void { this.jack.hear(t); }
   hearWheel(w: Wheel): void { this.roulette.hear(w); }
   hearChess(m: ChessMatch): void { this.chess.hear(m); }
-  hearSlots(m: Slots): void { this.slots.hear(m); }
+  hearSlots(nth: number, m: Slots): void { this.bandits[nth].hear(m); }
   hearDarts(m: Match): void { this.darts.hear(m); }
 
   hush(dt: number): void { this.chess.hush(dt); }

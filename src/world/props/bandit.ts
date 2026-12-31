@@ -29,10 +29,10 @@ const casting = () => {
   return map;
 };
 
-export function bandit(mats: Materials): Prop {
+export function bandit(mats: Materials, nth = 0): Prop {
   const g = new Group(), { brass, iron } = mats, oak = mats.wood(PALETTE.mahogany, 0.9), { base, reel, shoulder, h: H, tube } = MACHINE;
   const put = (geometry: BufferGeometry, material: Parameters<typeof add>[2], at: Place = {}, on = g): void => { add(on, geometry, material, { cast: false, ...at }); };
-  const relief = casting(), nickel = new MeshStandardMaterial({ color: 0xd6cfc0, metalness: 0.72, roughness: 0.34, envMapIntensity: 3 }), cast = new MeshStandardMaterial({ map: relief, bumpMap: relief, bumpScale: 2.2, color: 0xe4ddcd, metalness: 0.62, roughness: 0.4, envMapIntensity: 3 }), enamel = new MeshPhysicalMaterial({ color: 0x12264e, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 }), wine = new MeshPhysicalMaterial({ color: 0x5c1020, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
+  const relief = casting(), nickel = new MeshStandardMaterial({ color: 0xd6cfc0, metalness: 0.72, roughness: 0.34, envMapIntensity: 3 }), cast = new MeshStandardMaterial({ map: relief, bumpMap: relief, bumpScale: 2.2, color: 0xe4ddcd, metalness: 0.62, roughness: 0.4, envMapIntensity: 3 }), [sunburst, panel] = nth ? [0x0c4630, 0x12264e] : [0x12264e, 0x5c1020], enamel = new MeshPhysicalMaterial({ color: sunburst, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 }), wine = new MeshPhysicalMaterial({ color: panel, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
 
   const S = MACHINE.stand, W = MACHINE.wide, top = base - 0.03, leg = (y: number): [number, number][] => [[0, 0], [0.013, 0], [0.019, 0.012], [0.014, 0.03], [0.012, 0.05], [0.017, y * 0.35], [0.022, y * 0.62], [0.02, y * 0.7], [0.028, y * 0.715], [0.02, y * 0.735], [0.027, y * 0.76], [0.027, y], [0, y]];
   put(rbox(W, 0.03, S, 0.008), oak, { y: base - 0.015, z: S / 2, cast: true });

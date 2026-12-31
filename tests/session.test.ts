@@ -505,8 +505,8 @@ describe('what is said in a room', () => {
   });
   it('about the slot machine goes to the host, and the reels from the host alone', async () => {
     const [a, b, c] = await room(), slots = { ...emptySlots(), pull: 4 };
-    b.s.askPull(1, 2); a.s.askPull(1, 1); b.s.showSlots({ ...slots, pull: 9 }); await run(100); expect(news(a, 0, /^(pull|slots)/)).toEqual(['pull 1 1 2']); expect(news(c, 0, /^(pull|slots)/)).toEqual([]);
-    a.s.showSlots(slots, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^slots/))).toEqual([['slots 4'], []]); a.s.showSlots(slots); await run(100); expect(news(c, 0, /^slots/)).toEqual(['slots 4']);
+    b.s.askPull(1, 1, 2); a.s.askPull(0, 1, 1); b.s.showSlots(0, { ...slots, pull: 9 }); await run(100); expect(news(a, 0, /^(pull|slots)/)).toEqual(['pull 1 1 1 2']); expect(news(c, 0, /^(pull|slots)/)).toEqual([]);
+    a.s.showSlots(1, slots, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^slots/))).toEqual([['slots 1 4'], []]); a.s.showSlots(0, slots); await run(100); expect(news(c, 0, /^slots/)).toEqual(['slots 0 4']);
   });
   it('about the drinks table goes to the host, and what lies there from the host alone', async () => {
     const [a, b, c] = await room(), spread = { ...emptySpread(), last: 4 };

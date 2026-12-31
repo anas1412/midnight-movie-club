@@ -5,6 +5,7 @@ export type Fruit = (typeof FRUIT)[number];
 export type Stops = [number, number, number];
 
 export const PLACES = 20;
+export const MACHINES = 2;
 export { STAKES };
 const LETTERS: Record<string, Fruit> = { m: 'moon', r: 'bar', b: 'bell', p: 'plum', o: 'orange', l: 'lemon', c: 'cherry' };
 const strip = (letters: string): readonly Fruit[] => [...letters].map((l) => LETTERS[l]);

@@ -35,9 +35,8 @@ export const STOOLS = [-0.95, -0.32, 0.31].map((x) => ({ x: WHEEL.x + x, z: WHEE
 export const WHEEL_BOOK = { x: WHEEL.x - 1.1, y: WHEEL.top, z: WHEEL.z + 0.36 };
 export const DARTS_BOOK = { x: 2.45, y: 1, z: GAMES.z1 };
 export const BOOKLET = { ...inRoom(RULES), y: JACK.top };
-export const BANDIT = { x: -0.45, z: GAMES.z1, yaw: Math.PI };
-export const BANDIT_SEAT = { x: BANDIT.x, z: BANDIT.z - MACHINE.seat.z };
-export const BANDIT_BOOK = { x: BANDIT.x + 0.288, y: MACHINE.base, z: BANDIT.z - 0.33 };
+export const BANDITS = [-0.45, 1.69].map((x) => ({ x, z: GAMES.z1, yaw: Math.PI, seat: { x, z: GAMES.z1 - MACHINE.seat.z }, book: { x: x + 0.288, y: MACHINE.base, z: GAMES.z1 - 0.33 } }));
+export type BanditPlace = (typeof BANDITS)[number];
 export const CASHIER = { x: GAMES.x0, z: -5.5 }, TANK = { x: GAMES.x0, z: -10.05 }, SOFA = { x: GAMES.x0 + 0.52, z: -7.36 };
 
 const BESIDE = { x: 0.3, z: -0.65 };
@@ -101,10 +100,11 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   add(group, new BoxGeometry(0.9, 0.006, 0.045), mats.brass, { x: DARTS.x, y: 0.003, z: z1 - DARTS.throw, cast: false });
   add(group, new BoxGeometry(0.72, 0.005, 2.3), mats.felt(0x2a2320), { x: DARTS.x, y: 0.002, z: z1 - 1.17, cast: false });
 
-  place(bandit(mats), BANDIT.x, BANDIT.z, BANDIT.yaw, into);
-  place(banditSeat(mats), BANDIT_SEAT.x, BANDIT_SEAT.z, 0, into);
-  const fourth = booklet(mats, 'Slots');
-  fourth.position.set(BANDIT_BOOK.x, BANDIT_BOOK.y, BANDIT_BOOK.z); fourth.rotation.y = Math.PI - 0.08; fourth.userData.dynamic = true; group.add(fourth);
+  BANDITS.forEach(({ x, z, yaw, seat, book }, i) => {
+    place(bandit(mats, i), x, z, yaw, into); place(banditSeat(mats), seat.x, seat.z, 0, into);
+    const rules = booklet(mats, 'Slots');
+    rules.position.set(book.x, book.y, book.z); rules.rotation.y = Math.PI - 0.08; rules.userData.dynamic = true; group.add(rules);
+  });
   place(cashier(mats), CASHIER.x, CASHIER.z, Math.PI / 2, into);
   place(futon(mats), SOFA.x, SOFA.z, Math.PI / 2, into);
   const tank = aquarium(mats);
@@ -141,7 +141,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([2.3, 2.85, z1 - 1.1], [2.2, 1.6, z1], 0.7, 5, AMBER, 7),
       spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
-      spot([BANDIT.x, 2.8, z1 - 0.95], [BANDIT.x, 1.15, z1 - 0.3], 0.6, 5, AMBER, 7),
+      ...BANDITS.map(({ x }) => spot([x, 2.8, z1 - 0.95], [x, 1.15, z1 - 0.3], 0.6, 5, AMBER, 7)),
       spot([door.x, 2.95, -6.2], [door.x, 0, -6.2], 1.15, 6, AMBER, 9),
     ],
   };

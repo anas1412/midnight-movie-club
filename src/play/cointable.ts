@@ -3,7 +3,7 @@ import type { Action } from '../core/bindings';
 import type { Saying } from '../world/props/signs';
 
 export type GameName = 'blackjack' | 'roulette' | 'darts' | 'chess' | 'slots';
-export interface Play { game: GameName; what: string; at: number; spot: number }
+export interface Play { game: GameName; what: string; at: number; spot: number; nth?: number }
 export interface Seen { v: number; rest: number | null; mine: number; grown: boolean; may: number; pair?: boolean; state: unknown }
 export interface Bank { readonly signedIn: boolean; plays(play: Play): Promise<{ coins: number; table: Seen } | null>; counts(coins: number): void; lays(coins: number): void }
 export type Trouble = 'away' | 'sign' | 'age' | 'short' | 'enough' | 'pair';
@@ -16,6 +16,8 @@ const BEAT = 20, SOON = 0.35, AGAIN = 4, LEAST = 1, PATIENT = 5;
 
 export interface Serving<T> {
   game: GameName;
+  nth?: number;
+  atOnce?: boolean;
   bank: Bank;
   is(v: unknown): v is T;
   show(): void;
@@ -61,7 +63,7 @@ export class CoinTable<T> {
     if (what === 'look' && this.busy) return;
     const turn = ++this.asked;
     this.busy = true; this.stale = false; this.beat = 0; this.wants = what;
-    const answer = await this.s.bank.plays({ game: this.s.game, what, at: Math.max(0, at), spot });
+    const answer = await this.s.bank.plays({ game: this.s.game, what, at: Math.max(0, at), spot, ...(this.s.nth && { nth: this.s.nth }) });
     if (turn !== this.asked && !answer) return;
     if (turn === this.asked) this.busy = false;
     const seen = answer?.table, state: unknown = isSeen(seen) ? { ...(seen.state as object), look: 0 } : null;
@@ -69,7 +71,7 @@ export class CoinTable<T> {
     this.fails = 0;
     if (seen.v < this.v) return;
     const news = seen.v !== this.v;
-    this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = false; this.due = seen.rest === null ? null : Date.now() + seen.rest; this.waiting = seen.rest !== null;
+    this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = !!this.s.atOnce && what === 'look' && seen.mine < 0; this.due = seen.rest === null ? null : Date.now() + seen.rest; this.waiting = seen.rest !== null;
     if (this.s.bank.signedIn) this.grown = seen.grown;
     this.state = state;
     this.s.show();

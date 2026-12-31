@@ -4,14 +4,14 @@ import { Dealer } from '../src/play/cards';
 import { STAKES } from '../src/play/pays';
 import { SPOTS, TOP, type Wheel } from '../src/play/wheel';
 import type { Match } from '../src/play/legs';
-import type { Slots } from '../src/play/reels';
+import { MACHINES, type Slots } from '../src/play/reels';
 import { FakeD1, FakeStorage, only } from './fake-worker';
 
 vi.mock('cloudflare:workers', async () => ({ DurableObject: (await import('./fake-worker')).DurableObject }));
 // @ts-expect-error
 const { default: server } = await import('../server/coins.js');
 // @ts-expect-error
-const { isPlay } = await import('../server/plays.js');
+const { isPlay, PLAYS, tableIn } = await import('../server/plays.js');
 // @ts-expect-error
 const { Tables } = await import('../server/tables.js');
 
@@ -50,4 +50,8 @@ it('pays twenty-one three to two in whole coins, never less', () => {
 it('goes up the bets at the wheel and down again, one key each way', async () => {
   saved(500); await ask('roulette', 'join'); const on = async (what: string): Promise<number> => (await ask<Wheel>('roulette', what, { spot: RED })).table.state.sides[0]!.bets[0]?.[1] ?? 0, seen: number[] = [];
   for (const what of [...Array<string>(6).fill('put'), ...Array<string>(5).fill('take')]) seen.push(await on(what)); expect(seen).toEqual([1, 5, 10, 20, 50, 50, 20, 10, 5, 1, 0]); expect(TOP).toBe(50);
+});
+it('knows two slot machines and one of everything else, and gives each its own table', async () => {
+  const play = { game: 'slots', what: 'look', at: 0, spot: 0 }; expect(PLAYS.slots.many).toBe(MACHINES); expect([undefined, 0, 1, 2, -1, 0.5, '1'].map((nth) => isPlay({ ...play, nth }))).toEqual([true, true, true, false, false, false, false]); expect(isPlay({ ...play, game: 'roulette', nth: 1 })).toBe(false);
+  expect([tableIn({ room: 'ABCDEF' }, 'x'), tableIn({ room: 'ABCDEF', nth: 1 }, 'x'), tableIn({ room: '', nth: 1 }, 'x'), tableIn({ room: '', nth: 0 }, 'x')]).toEqual(['ABCDEF', 'ABCDEF:2', 'alone:x:2', '']);
 });

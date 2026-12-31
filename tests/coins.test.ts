@@ -157,6 +157,10 @@ describe('the tables, through the site', () => {
     signIn(null); const seen = await site({ method: 'POST', body: look }); expect(seen.code).toBe(200); expect((seen.data.table as { state: { sides: unknown[] } }).state.sides[1]).not.toBeNull(); expect((await site({ method: 'POST', body: { ...look, what: 'join' } })).code).toBe(401); expect((await site({ method: 'POST', body: { ...look, room: '' } })).code).toBe(401);
     const gone = new Purse(() => {}); expect((await gone.plays({ ...play, what: 'look' }))!.table.mine).toBe(-1); expect(await gone.plays({ ...play, what: 'look', room: '' })).toBeNull();
   });
+  it('are two for the slot machines: both are taken at once, and one purse pays at either', async () => {
+    d1.db.exec(`INSERT INTO purses (door, coins, seen, day, today) VALUES ('${EDNA.id}', 100, 0, 0, 0)`); d1.db.exec(`INSERT INTO grown (door, at) VALUES ('${EDNA.id}', 0)`);
+    for (const room of [ROOM, '']) { const purse = new Purse(() => {}, () => 0), play = { room, game: 'slots' as const, at: 0, spot: 0 }; await purse.opens(EDNA); const one = (await purse.plays({ ...play, what: 'join' }))!, two = (await purse.plays({ ...play, what: 'join', nth: 1 }))!; expect([one.table.mine, two.table.mine]).toEqual([0, 0]); const pulled = (await purse.plays({ ...play, what: 'spin', nth: 1 }))!, still = (await purse.plays({ ...play, what: 'look' }))!; expect(pulled.table.state).toMatchObject({ pull: 1 }); expect(still.table.state).toMatchObject({ pull: 0 }); expect(still.coins).toBe(pulled.coins); }
+  });
   it('are for nobody without a name, and take no more free chips', async () => {
     signIn(null); for (const what of ['join', 'grown', 'deal']) expect((await site({ method: 'POST', body: { ...look, what } })).code).toBe(401);
     signIn(EDNA); expect((await site({ method: 'POST', body: { ...look, who: EDNA.id, what: 'join', pays: 'chips' } })).code).toBe(400); expect((await site({ method: 'POST', body: { ...look, who: EDNA.id, what: 'join', pays: 'coins' } })).code).toBe(200);

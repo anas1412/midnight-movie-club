@@ -12,10 +12,12 @@ import { ARCH, CLOCK, COFFEE_BAR, COUNTERS, DOOR, GAMES, GROUND_FLOOR, HALL, MIR
 import { COUNTER, FORM, KEEPER, SHOP } from '../src/world/shop';
 import { HOUSEBOARD } from '../src/world/props/houseboard';
 import { BEFORE_DESK } from '../src/play/desk';
-import { BANDIT_BOOK, BANDIT_SEAT, BOOKLET, STOOLS, TANK } from '../src/world/games';
+import { BANDITS, BOOKLET, STOOLS, TANK } from '../src/world/games';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { chairAt } from '../src/world/props/jack-table';
 import { DARTS } from '../src/world/props/dartboard';
+import { MACHINE } from '../src/world/props/bandit';
+import { MACHINES } from '../src/play/reels';
 import { buildRoom, ROOM } from '../src/world/room';
 
 const plain = new MeshBasicMaterial();
@@ -63,7 +65,7 @@ describe.each(guests)('the %s', (_name, r) => {
       ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the board of public rooms', board.stand.x, board.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
       ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the panel under the stairs', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
-      ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', BEFORE_DESK.x, BEFORE_DESK.z, 0.1], ['the rules of the slot machine', BANDIT_BOOK.x, BANDIT_BOOK.z, 0.8], ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
+      ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', BEFORE_DESK.x, BEFORE_DESK.z, 0.1], ...BANDITS.map(({ book }, i) => [`the rules of slot machine ${i + 1}`, book.x, book.z, 0.52] as const), ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
     for (const s of below.seats) { const p = standPoint(s); expect(near(walked, p.x, p.z), `the seat at ${s.x.toFixed(2)}, ${s.z.toFixed(2)}`).toBeLessThan(0.06); }
   });
@@ -91,10 +93,15 @@ it('turns the wing chair to the arch, so nobody comes in behind it', () => {
 });
 
 it('has the door in sight of every chair and stool of the games room', () => {
-  for (const at of [0, 1, 2, 3].map(chairAt).concat([...STOOLS, BANDIT_SEAT].map((s) => ({ ...s, yaw: 0 })))) {
+  for (const at of [0, 1, 2, 3].map(chairAt).concat([...STOOLS, ...BANDITS.map((b) => b.seat)].map((s) => ({ ...s, yaw: 0 })))) {
     const s = below.seats.reduce((a, b) => (Math.hypot(b.x - at.x, b.z - at.z) < Math.hypot(a.x - at.x, a.z - at.z) ? b : a)), dx = GAMES.door.x - s.x, dz = GAMES.z1 - s.z;
     expect(Math.hypot(s.x - at.x, s.z - at.z)).toBeLessThan(0.05); expect((dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / Math.hypot(dx, dz)).toBeGreaterThan(0.4);
   }
+});
+
+it('stands a slot machine on each side of the games room door, clear of the doorway, the slate and the throwing lane', () => {
+  expect(BANDITS).toHaveLength(MACHINES); const [left, right] = BANDITS, half = MACHINE.wide / 2, trim = GAMES.door.w / 2 + 0.09;
+  expect(GAMES.door.x - trim - (left.x + half)).toBeGreaterThan(0); expect(right.x - half - (GAMES.door.x + trim)).toBeGreaterThan(0); expect(2.45 - 0.42 - (right.x + MACHINE.w / 2)).toBeGreaterThan(0.1); expect(DARTS.x - 0.36 - (right.x + half)).toBeGreaterThan(1);
 });
 
 it('has no furniture standing inside other furniture downstairs', () => {

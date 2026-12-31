@@ -1,7 +1,7 @@
 import { paced } from './_paced.mjs';
 import { whoIs } from './_user.mjs';
 import { PRICES } from '../server/pieces.js';
-import { isPlay } from '../server/plays.js';
+import { isPlay, tableIn } from '../server/plays.js';
 
 const notTooFast = paced(60), notTooFastAtTheTables = paced(240);
 const inRoom = (room) => typeof room === 'string' && /^[A-Z2-9]{6}$/.test(room);
@@ -33,7 +33,7 @@ export default async function handler(req, res) {
     if (who !== user.id) return no(409, 'somebody else has signed in');
   }
   try {
-    const answer = await fetch(new URL(playing ? '/table' : buying ? '/buy' : asking ? '/stay' : '/look', server), { method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ who: user.id, ...(asking && (playing ? { game, room, what: body.what, at: body.at, spot: body.spot } : buying ? { piece } : { room })) }), signal: AbortSignal.timeout(5000) });
+    const answer = await fetch(new URL(playing ? '/table' : buying ? '/buy' : asking ? '/stay' : '/look', server), { method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ who: user.id, ...(asking && (playing ? { game, room: tableIn(body, user.id), what: body.what, at: body.at, spot: body.spot } : buying ? { piece } : { room })) }), signal: AbortSignal.timeout(5000) });
     if (!answer.ok) throw new Error(`the coins answered ${answer.status}`);
     res.status(200).json({ ...(await answer.json()), who: user.id });
   } catch (e) {
