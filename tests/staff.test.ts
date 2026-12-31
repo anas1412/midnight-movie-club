@@ -5,12 +5,12 @@ import { CAST } from '../src/characters/cast';
 import type { Face } from '../src/characters/face';
 import { radiusOf } from '../src/characters/gesture';
 import { heldAt, type Grasp } from '../src/characters/grasp';
-import { Holder, type Hold } from '../src/characters/holding';
+import { Holder, MIXED, SHAKE, type Hold } from '../src/characters/holding';
 import { Rig } from '../src/characters/rig';
 import type { CharacterSpec } from '../src/characters/spec';
 import { stockSpec } from '../src/characters/stock';
 import { DRINKS, GRIP } from '../src/play/drinks';
-import { COME, courseOf, glassAt, onCounter, pours, servedNow, takes, type Order } from '../src/play/service';
+import { COME, courseOf, GLIDE, glassAt, glassX, onCounter, PLACES, SET, pours, servedNow, takes, type Order } from '../src/play/service';
 import type { Player } from '../src/player/controller';
 import { BAR_STOOLS } from '../src/world/parlour';
 import { ARCH, COUNTERS, GAMES, GROUND_FLOOR, UP } from '../src/world/layout';
@@ -65,6 +65,23 @@ describe('a drink over the bar', () => {
     const at = new Vector3(), { laid, grab } = courseOf(0); let z = -Infinity;
     for (let t = laid; t < grab; t += 0.02) { glassAt(0, t, ARCH.x, at); expect(at.y).toBe(BAR.h); expect(at.z).toBeGreaterThanOrEqual(z); z = at.z; expect(at.z - 0.045).toBeGreaterThan(below.z); expect(at.z + 0.045).toBeLessThan(below.z + BAR.d); }
     expect(z - glassAt(0, 0, ARCH.x, at).z).toBeGreaterThan(0.1);
+  });
+  it('keeps to its moments: shaken only where it should be, laid, slid, taken and let go of', () => {
+    const shaken = COLD.find((i) => DRINKS[i].shaken)!, still = COLD.find((i) => !DRINKS[i].shaken)!, [a, b] = [courseOf(shaken), courseOf(still)];
+    expect(b.set).toBeCloseTo(COME + MIXED); expect(a.set - b.set).toBeCloseTo(SHAKE); expect(b.laid - b.set).toBeCloseTo(SET + 0.12); expect(b.grab - b.laid).toBeCloseTo(0.75); expect(b.done - b.laid).toBeCloseTo(1.25);
+    const z = (t: number): number => glassAt(still, t, ARCH.x, new Vector3()).z - below.z;
+    expect(z(b.laid)).toBeCloseTo(PLACES.laid); expect(z(b.laid + GLIDE / 2)).toBeCloseTo(PLACES.laid + (PLACES.given - PLACES.laid) * 0.875); expect(z(b.laid + GLIDE)).toBeCloseTo(PLACES.given);
+    expect(glassX(below.x)).toBeCloseTo(below.x - PLACES.aside); expect(glassX(below.x - 3)).toBeCloseTo(below.x - 0.9); expect(glassX(below.x + 3)).toBeCloseTo(below.x + 0.9);
+    const at = (t: number): Order => order(still, t); expect([b.laid - 0.001, b.laid, b.grab - 0.001, b.grab].map((t) => onCounter(at(t)))).toEqual([false, true, true, false]);
+    const reach = (t: number): number => { const o = at(t); takes(o, ARCH.x); return o.reach; };
+    expect(reach(b.laid + 0.1)).toBe(0); expect(reach((b.laid + 0.1 + b.grab - 0.08) / 2)).toBeCloseTo(0.5); expect(reach(b.grab)).toBe(1); expect(reach((b.grab + b.done) / 2)).toBeCloseTo(0.5); expect(reach(b.done)).toBe(0);
+  });
+  it('is poured, set down and let go of by the otter at those moments, one drink after another', () => {
+    const c = courseOf(0), by = (t: number, which = 0, was: Hold | null = null): Hold | null => pours(order(which, t), ARCH.x, was);
+    expect(by(COME - 0.001)).toBeNull(); expect(by(COME)).toMatchObject({ what: 'mix', which: 0, t: 0 }); expect((by(COME + 0.7) as { t: number }).t).toBeCloseTo(0.7);
+    const set = by(c.set) as Order; expect(set).toMatchObject({ what: 'order', reach: 0, has: true }); expect((by(c.set + SET / 2) as Order).reach).toBeCloseTo(0.5); expect((by(c.laid - 0.01) as Order).reach).toBe(1);
+    expect(by(c.laid)).toMatchObject({ has: false, reach: 1 }); expect((by(c.laid + 0.225) as Order).reach).toBeCloseTo(0.5); expect((by(c.laid + 0.46) as Order).reach).toBe(0); expect(by(c.laid + 0.51)).toBeNull();
+    expect(by(courseOf(1).set, 1, set)).toBe(set); expect(set.which).toBe(1); expect(set.at.z - below.z).toBeCloseTo(PLACES.laid);
   });
   it('is made for one guest at a time: the one being served first, then in turn', () => {
     expect(servedNow([])).toBeNull(); expect(servedNow([{ i: 3, t: 0 }, { i: 1, t: 0 }])).toBe(1); expect(servedNow([{ i: 1, t: 0 }, { i: 3, t: 0.4 }])).toBe(3); expect(servedNow([{ i: 4, t: 2 }, { i: 2, t: 2 }])).toBe(2);
