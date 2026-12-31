@@ -31,6 +31,8 @@ import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
 import { LAYER } from './render/layers';
+import { ViewThrough } from './render/view-through';
+import { HALLWAY, mirrorInSight, OPENINGS, reflectedEye, roomOf, standsIn } from './world/openings';
 import { Sightlines } from './render/sightlines';
 import { quality } from './render/quality';
 import { affordable, middle, sharpness } from './render/sharpness';
@@ -1091,6 +1093,7 @@ share.onChange = (active) => {
 
 const taken = new Set<number>();
 const wellBox = new Box3(new Vector3(WELL.x0, UP - 0.4, WELL.z0), new Vector3(WELL.x1, UP + 1.3, WELL.z1));
+const doorways = new ViewThrough(OPENINGS, roomOf, standsIn);
 const frustum = new Frustum(), sightMatrix = new Matrix4();
 const groundInView = (): boolean => {
   if (camera.position.y < UP + 0.1) return true;
@@ -1843,10 +1846,12 @@ const frame = (dt: number, time: number): void => {
   gpu.active = readout;
   gpu.collect();
   if (!wasBare) {
-    hall.mirror.setActive(indoors > 0.01 && upstairs < 0.99, camera);
+    const mirrored = indoors > 0.01 && upstairs < 0.99 && mirrorInSight(p);
+    hall.mirror.setActive(mirrored, camera);
     if (players.some(({ character: c }) => c.group.visible && c.group.position.y + c.height > UP)) lights.castShadows();
-    const back = open ? null : putAway(backstage);
+    const back = open ? null : putAway(backstage), unhide = open ? doorways.hide(p, mirrored ? { eye: reflectedEye(p), room: HALLWAY } : null) : null;
     post.render(1 - 0.5 * lean, fade);
+    unhide?.();
     back?.();
   }
   if (readout) {
@@ -1917,6 +1922,7 @@ const makeReady = async (): Promise<void> => {
   const guests = Promise.all(players.map((_, i) => (here.has(i) ? null : arrive(i)))).then(() => mark('guestsHere'));
   for (const coming of indoorsLater) await lightUp(await coming);
   standIns?.();
+  doorways.learn([hall.group, room.group]);
   mark('indoors');
   const house = [hall.group, room.group, screen.object];
   await uploadAll(house);
@@ -1972,7 +1978,7 @@ whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
 Object.assign(window, {
   game: {
-    loaded, get open() { return open; }, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, sounds,
+    loaded, get open() { return open; }, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, doorways, sounds,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },

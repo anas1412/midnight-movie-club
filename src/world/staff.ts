@@ -13,6 +13,7 @@ import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
 import { CASHIER } from './games';
 import { COUNTERS, GAMES, GROUND_FLOOR, UP } from './layout';
+import { seesBarman } from './openings';
 import { BAR, BEHIND } from './props/bar';
 import { CAGE, DESK } from './props/cashier';
 
@@ -151,7 +152,7 @@ export class Staff {
     const step = Math.min(dt, 0.1), nearest = (x: number, z: number, most: number): Player | null => players.reduce<Player | null>((a, p) => { const d = Math.hypot(p.x - x, p.z - z); return p.present && p.floor < 1 && d < most && (!a || d < Math.hypot(a.x - x, a.z - z)) ? p : a; }, null);
     const { barman, teller, behindBar: b, atDesk: d } = this;
     if (barman) {
-      const seen = barman.group.visible = shows(barman, barInSight(eye)), guest = b.plan(step, time, players);
+      const seen = barman.group.visible = shows(barman, barInSight(eye) && seesBarman(eye)), guest = b.plan(step, time, players);
       if (seen) {
         barman.place(b.x, b.z, b.yaw, BEHIND.floor);
         const { yaw, pitch } = lookFrom(barman, guest ?? nearest(b.x, b.z + 0.6, 3.6), time);
