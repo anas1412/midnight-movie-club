@@ -8,15 +8,37 @@ const answer = async (p: Page | 'limited' | 'unreachable', which = answers.lengt
 beforeEach(() => { asks = []; answers = []; drawn = 0; b = new RoomBoard((a) => { asks.push(a); return new Promise((r) => { answers.push(r); }); }, () => { drawn++; }); });
 
 describe('the board of public rooms', () => {
-  it('asks nobody while no one is near, now and then for a passer-by, and more often for a reader', () => {
+  it('asks nobody while no one is in the hall, now and then for whoever is, and every five seconds for someone close enough to read it', async () => {
+    const none = { rooms: [], total: 0 };
     b.watch('away', 0); expect(asks).toHaveLength(0);
-    b.watch('near', 0); b.watch('near', 29_999); expect(asks).toHaveLength(1); b.watch('near', 30_000); expect(asks).toHaveLength(2);
-    b.open(40_000); expect(asks).toHaveLength(3); b.watch('reading', 49_999); expect(asks).toHaveLength(3); b.watch('reading', 50_000); b.watch('reading', 59_999); expect(asks).toHaveLength(4); b.watch('reading', 60_000); expect(asks).toHaveLength(5);
+    b.watch('hall', 0); await answer(none); b.watch('hall', 29_999); expect(asks).toHaveLength(1); b.watch('hall', 30_000); await answer(none); expect(asks).toHaveLength(2);
+    b.watch('near', 34_999); expect(asks).toHaveLength(2); b.watch('near', 35_000); await answer(none); expect(asks).toHaveLength(3);
+    b.open(37_000); await answer(none); b.watch('near', 41_999); expect(asks).toHaveLength(4); b.watch('near', 42_000); expect(asks).toHaveLength(5);
+  });
+  it('waits for a slow answer instead of asking over it, so that a server that hangs is said to be unreachable', async () => {
+    b.watch('near', 0); b.watch('near', 5500); expect(asks).toHaveLength(1);
+    await answer('unreachable'); expect(b.standing).toBe('unreachable'); b.watch('near', 6000); expect(asks).toHaveLength(2);
+  });
+  it('shows a room that has just gone on the list without waiting for its next look, on the page and for the name it was at', async () => {
+    b.watch('near', 0); await answer({ rooms: [], total: 0 }); b.refresh(100); expect(asks).toHaveLength(2);
+    await answer({ rooms: cards(1), total: 1 }); expect(b.rooms).toHaveLength(1); expect(drawn).toBe(2);
+    b.search('ho', 200); b.watch('near', 500); await answer({ rooms: cards(6), total: 12 }); b.turn(1); b.refresh(600);
+    expect(asks.at(-1)).toEqual({ from: 6, find: 'ho' });
+  });
+  it('takes down a room at once when its host closes it here, though the list still names it for a moment', async () => {
+    b.open(0); await answer({ rooms: cards(3), total: 8 }); b.closed('AAAA1'); expect(b.rooms.map((r) => r.code)).toEqual(['AAAA0', 'AAAA2']); expect(b.total).toBe(7); expect(drawn).toBe(3);
+    b.watch('near', 5000); await answer({ rooms: cards(3), total: 8 }); expect(b.rooms.map((r) => r.code)).toEqual(['AAAA0', 'AAAA2']); expect(b.total).toBe(7);
+    b.watch('near', 10_000); await answer({ rooms: [cards(3)[0], cards(3)[2]], total: 7 }); expect(b.total).toBe(7);
+  });
+  it('is not painted again when nothing on it has changed', async () => {
+    b.open(0); await answer({ rooms: cards(2), total: 2 }); expect(drawn).toBe(2);
+    b.watch('near', 5000); await answer({ rooms: cards(2), total: 2 }); expect(drawn).toBe(2);
+    b.watch('near', 10_000); await answer({ rooms: cards(2).map((r) => ({ ...r, guests: 2 })), total: 2 }); expect(drawn).toBe(3);
   });
   it('shows what came, and says when nothing did', async () => {
     expect(b.standing).toBe('new'); b.open(0); await answer({ rooms: cards(2), total: 2 });
     expect([b.standing, b.rooms.length, b.total, b.pages]).toEqual(['ready', 2, 2, 1]); expect(drawn).toBe(2);
-    b.watch('reading', 10_000); await answer('unreachable'); expect(b.standing).toBe('unreachable'); expect(b.rooms).toHaveLength(2); expect(drawn).toBe(3);
+    b.watch('near', 10_000); await answer('unreachable'); expect(b.standing).toBe('unreachable'); expect(b.rooms).toHaveLength(2); expect(drawn).toBe(3);
   });
   it('turns its pages round and round, asking for one page alone', async () => {
     b.open(0); await answer({ rooms: cards(6), total: 13 }); expect(b.pages).toBe(3);
@@ -36,10 +58,10 @@ describe('the board of public rooms', () => {
   });
   it('looks for a host once the typing pauses, from the first page, and starts afresh the next time', async () => {
     b.open(0); await answer({ rooms: cards(6), total: 12 }); b.turn(1); await answer({ rooms: cards(6), total: 12 });
-    b.search(' e', 1000); b.search('ed', 1100); expect(asks).toHaveLength(2); b.watch('reading', 1399); expect(asks).toHaveLength(2);
-    b.watch('reading', 1400); expect(asks.at(-1)).toEqual({ from: 0, find: 'ed' }); expect(asks).toHaveLength(3);
-    b.search('ed', 1500); b.watch('reading', 1900); expect(asks).toHaveLength(3);
-    b.search('ed ', 2000); expect(b.find).toBe('ed '); b.watch('reading', 2300); expect(asks.at(-1)!.find).toBe('ed');
+    b.search(' e', 1000); b.search('ed', 1100); expect(asks).toHaveLength(2); b.watch('near', 1399); expect(asks).toHaveLength(2);
+    b.watch('near', 1400); expect(asks.at(-1)).toEqual({ from: 0, find: 'ed' }); expect(asks).toHaveLength(3);
+    b.search('ed', 1500); b.watch('near', 1900); expect(asks).toHaveLength(3);
+    b.search('ed ', 2000); expect(b.find).toBe('ed '); b.watch('near', 2300); expect(asks.at(-1)!.find).toBe('ed');
     b.search('x'.repeat(40), 3000); expect(b.find).toHaveLength(14);
     b.open(4000); expect(b.find).toBe(''); expect(asks.at(-1)).toEqual({ from: 0, find: '' });
   });

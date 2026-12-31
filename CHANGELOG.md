@@ -25,6 +25,7 @@ Everyone in a room has to refresh the page after this update.
 
 ### Fixed
 - The gramophone starts at the volume you set. It used to play at full volume for a moment when you came in or turned to another channel, and only then went down to yours.
+- The board in the hall shows a new public room by itself. Your own is there as soon as it opens and gone as soon as you close it, and other people's come and go within about five seconds while you stand at the board, where you used to wait up to half a minute or press E.
 - Nobody gets in without signing in, even when the server is slow. When the page could not find out in time who you were, it used to let you in as a stranger, and every table then said "Sign in to play" although you had signed in. Now the door stays shut, the name plate says that the house does not answer yet, and the page asks again by itself until it knows you.
 - When your sign-in ends while you are inside, the tables say so, instead of telling you that the cashier is not answering.
 - On a slow computer the roulette ball fell behind the clock and took most of the time to bet with it. It now keeps real time.

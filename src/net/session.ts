@@ -69,6 +69,7 @@ export interface SessionEvents {
   unshare(by: 'host' | 'somebody else'): void;
   changed(): void;
   opened(on: boolean): void;
+  listed(): void;
   unlisted(): void;
   arrived(i: number): void;
   reel(reel: Reel | null, next: Clip[]): void;
@@ -126,6 +127,7 @@ export class Session {
   private listDue = 0;
   private listing = false;
   private unlistedSaid = false;
+  private onList = false;
   private readonly said = new Pace(CHATS, TEN_SECONDS);
   private readonly chats = new Pace(CHATS_HEARD, TEN_SECONDS);
   private readonly messages = new Pace(MESSAGES, TEN_SECONDS);
@@ -267,13 +269,15 @@ export class Session {
     if (!this.isHost || !this.broker || this.listing) return;
     const now = Date.now(), line = this.isPublic ? `${this.everyone.size} ${this.showing} ${this.myName}` : '';
     if (line === this.listedAs ? !line || now < this.listDue : this.listedAs === FAILED && now < this.listDue) return;
-    const epoch = this.epoch;
+    const epoch = this.epoch, open = this.isPublic;
     this.listing = true; this.listedAs = line; this.listDue = now + LIST_AGAIN;
-    void tellDirectory(this.broker, { code: this.code, token: this.pass, open: this.isPublic, host: this.myName, guests: this.everyone.size, showing: this.showing, v: PROTOCOL }).then((ok) => {
+    void tellDirectory(this.broker, { code: this.code, token: this.pass, open, host: this.myName, guests: this.everyone.size, showing: this.showing, v: PROTOCOL }).then((ok) => {
       if (epoch !== this.epoch) return;
       this.listing = false;
-      if (ok) this.unlistedSaid = false;
-      else {
+      if (ok) {
+        this.unlistedSaid = false;
+        if (this.onList !== open) { this.onList = open; this.on.listed(); }
+      } else {
         this.listedAs = FAILED; this.listDue = Date.now() + LIST_RETRY;
         if (this.isPublic && !this.unlistedSaid) { this.unlistedSaid = true; this.on.unlisted(); }
       }
@@ -540,7 +544,7 @@ export class Session {
         this.on.roster(this.here);
         this.on.changed();
         this.expectOthers(epoch);
-        this.listing = false; this.listedAs = ''; this.listDue = 0; this.unlistedSaid = false;
+        this.listing = false; this.listedAs = ''; this.listDue = 0; this.unlistedSaid = false; this.onList = false;
         this.keepListed();
         return;
       } catch (e) {

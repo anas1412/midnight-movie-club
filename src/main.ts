@@ -960,6 +960,7 @@ Object.assign(menuActions, {
     if (using && session.isHost && others > 0 && !closing) { closing = true; plates[using].show({ step: 'closing', others }); return; }
     const said = session.isHost ? 'Your room is closed' : `You left room ${session.code}`;
     closing = false;
+    if (session.isHost) houses.closed(session.code);
     session.quit();
     hud.say(said);
   },
@@ -1203,6 +1204,7 @@ const session = new Session(players.length, {
   chat: (by, text) => chat.add(nameOf(by), text),
   unshare: (by) => { if (share.own) share.stop(); hud.say(by === 'host' ? 'The host ended your screen share' : 'Somebody else is sharing now, so your screen share stopped'); },
   opened: (on) => hud.say(on ? 'The host made this room public: anyone can come in' : 'The host made this room private'),
+  listed: () => houses.refresh(),
   unlisted: () => tell('This room could not be put on the public list. Friends can still come in with the code'),
   changed: () => { netLine(); listPeople(); session.setShow(showOn); },
   state: (s) => {
@@ -1746,7 +1748,7 @@ const frame = (dt: number, time: number): void => {
       camera.quaternion.slerpQuaternions(leanFromQ, leanToQ, lean);
     }
   }
-  houses.watch(using === 'board' && plates.board.listing ? 'reading' : level === hallLevel && !walk && !street && Math.hypot(player.x - PROPS.board.x, player.z - PROPS.board.z) < 3.2 ? 'near' : 'away');
+  houses.watch(level !== hallLevel || walk || street ? 'away' : using === 'board' || Math.hypot(player.x - PROPS.board.x, player.z - PROPS.board.z) < 3.2 ? 'near' : 'hall');
   for (const name of Object.keys(plates) as PropName[]) plates[name].update(dt, time);
   const nearer = !using && !leanIn && (dressingShot(dt) || shopShot(dt) || pastimes.shot(propShot.from, propShot.at));
   usingView = lerp(usingView, using || nearer ? 1 : 0, damp(4, dt));

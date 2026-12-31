@@ -55,7 +55,7 @@ export function house(): House {
       chat: (by, text) => log(`chat ${by} ${text}`), unshare: (by) => { p.s.stopShare(); log(`unshare ${by}`); },
       arrived: (i) => { log(`arrived ${i}`); p.s.tellReel(p.reel, [], i); }, reel: (r) => { p.reel = r; },
       ask: (by, ask) => log(`ask ${by} ${ask.do}`), cue: (by, mark, ok) => log(`cue ${by} ${mark} ${ok}`), ownTime: () => log('own time'),
-      changed: () => log('changed'), opened: (on) => log(`opened ${on}`), unlisted: () => log('unlisted'),
+      changed: () => log('changed'), opened: (on) => log(`opened ${on}`), listed: () => log('on the list or off it'), unlisted: () => log('unlisted'),
       note: (t) => { p.note = t; if (t) log(`note ${t}`); },
       notes: (by, n) => log(`played ${by} ${n.length}`), pull: (by, what, spot) => log(`pull ${by} ${what} ${spot}`), slots: (m) => log(`slots ${m.pull}`), play: (by, move) => log(`move ${by} ${move}`), table: (t) => log(`table ${t.hand}`), bet: (by, what, spot) => log(`bet ${by} ${what} ${spot}`), wheel: (w) => log(`wheel ${w.spin}`), dart: (by, what, x, y) => log(`dart ${by} ${what} ${x} ${y}`), darts: (m) => log(`darts ${m.serial}`), chessmove: (by, what, spot) => log(`chessmove ${by} ${what} ${spot}`), chess: (m) => log(`chess ${m.game}`),
       lay: (by, d) => log(`lay ${by} ${d.what} ${d.which} ${d.left}`), lift: (by, id) => log(`lift ${by} ${id}`), spread: (s) => log(`spread ${s.last}`),

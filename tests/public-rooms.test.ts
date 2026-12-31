@@ -65,6 +65,12 @@ describe('a public room', () => {
     const a = h.player('A', 0); wait = 500; await openRoom(a, true); a.s.setPublic(false); expect(told).toHaveLength(1);
     await run(1000); expect(told.map((n) => n.open)).toEqual([true, false]); await run(60000); expect(told).toHaveLength(2);
   });
+  it('is announced to its host\'s own page once the list has taken it, and again when it is off, but not at every reminder', async () => {
+    const a = h.player('A', 0), heard = (): number => a.heard(/on the list/).length; wait = 500; const opening = a.s.host(a.x, true); await run(300); await opening; expect(told).toHaveLength(1); expect(heard()).toBe(0);
+    await run(500); expect(heard()).toBe(1); await run(60000); expect(told.length).toBeGreaterThan(1); expect(heard()).toBe(1);
+    a.s.setPublic(false); await run(1000); expect(heard()).toBe(2);
+    takes = false; a.s.setPublic(true); await run(3000); expect(heard()).toBe(2); takes = true; await run(12000); expect(heard()).toBe(3);
+  });
   it('is not left on the list because one word was lost', async () => {
     const a = h.player('A', 0); await openRoom(a, true); takes = false; a.s.setPublic(false); await run(5000); expect(told).toHaveLength(2);
     takes = true; await run(8000); expect(told.map((n) => n.open)).toEqual([true, false, false]); await run(30000); expect(told).toHaveLength(3); expect(a.heard(/unlisted/)).toEqual([]);
