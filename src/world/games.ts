@@ -33,9 +33,9 @@ export interface GamesRoom {
 
 export const STOOLS = [-0.95, -0.32, 0.31].map((x) => ({ x: WHEEL.x + x, z: WHEEL.z - 0.84 }));
 export const WHEEL_BOOK = { x: WHEEL.x - 1.1, y: WHEEL.top, z: WHEEL.z + 0.36 };
-export const DARTS_BOOK = { x: 2.45, y: 1, z: GAMES.z1 };
+export const DARTS_BOOK = { x: DARTS.slate, y: 1, z: GAMES.z1 };
 export const BOOKLET = { ...inRoom(RULES), y: JACK.top };
-export const BANDITS = [-0.45, 1.69].map((x) => ({ x, z: GAMES.z1, yaw: Math.PI, seat: { x, z: GAMES.z1 - MACHINE.seat.z }, book: { x: x + 0.288, y: MACHINE.base, z: GAMES.z1 - 0.33 } }));
+export const BANDITS = [-1.16, 1.16].map((aside) => GAMES.door.x + aside).map((x) => ({ x, z: GAMES.z1, yaw: Math.PI, seat: { x, z: GAMES.z1 - MACHINE.seat.z }, book: { x: x + 0.288, y: MACHINE.base, z: GAMES.z1 - 0.33 } }));
 export type BanditPlace = (typeof BANDITS)[number];
 export const CASHIER = { x: GAMES.x0, z: -5.5 }, TANK = { x: GAMES.x0, z: -10.05 }, SOFA = { x: GAMES.x0 + 0.52, z: -7.36 };
 
@@ -96,7 +96,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const board = slate(mats), spins = lastSpins(mats);
   const third = booklet(mats, 'Darts');
   third.position.set(DARTS_BOOK.x, DARTS_BOOK.y, z1 - 0.04); third.rotation.set(Math.PI / 2, Math.PI, 0, 'YXZ'); third.userData.dynamic = true; group.add(third);
-  hung(dartboard(mats), DARTS.x, DARTS.y); hung(board.object, 2.45, 1.68); spins.object.position.set(WHEEL.x + SPINS.x, WHEEL.top, WHEEL.z + SPINS.z); spins.object.rotation.y = Math.PI; group.add(spins.object);
+  hung(dartboard(mats), DARTS.x, DARTS.y); hung(board.object, DARTS.slate, 1.68); spins.object.position.set(WHEEL.x + SPINS.x, WHEEL.top, WHEEL.z + SPINS.z); spins.object.rotation.y = Math.PI; group.add(spins.object);
   add(group, new BoxGeometry(0.9, 0.006, 0.045), mats.brass, { x: DARTS.x, y: 0.003, z: z1 - DARTS.throw, cast: false });
   add(group, new BoxGeometry(0.72, 0.005, 2.3), mats.felt(0x2a2320), { x: DARTS.x, y: 0.002, z: z1 - 1.17, cast: false });
 
@@ -110,7 +110,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   const tank = aquarium(mats);
   place(tank, TANK.x, TANK.z, Math.PI / 2, into);
   place(palm(mats, { seed: 4, tall: 1.1, spread: { x1: 0.3, z0: -0.3 } }), 4.05, -10.55, 0, into);
-  place(palm(mats, { seed: 9, tall: 0.95, spread: { x1: 0.3 } }), 4.08, -7.9, 0, into);
+  place(palm(mats, { seed: 9, tall: 0.95, spread: { z1: 0.3 } }), -1.55, -4.86, 0, into);
   for (const at of [LAID.blackjack, LAID.gamesDoor]) carpet(group, carpets, at.which, at.width, at);
 
   const enamel = new MeshPhysicalMaterial({ color: 0x0e4a2c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
@@ -135,10 +135,10 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   };
   return {
     slate: board, spins, rotor: wheel, tank, tick: tank.swim,
-    sconces: [[-3.6, z0, 0], [-0.75, z0, 0], [2, z0, 0], [-2.1, z1, Math.PI], [x1, -6.4, -Math.PI / 2], [x0, -8.72, Math.PI / 2]],
+    sconces: [[-3.6, z0, 0], [-0.75, z0, 0], [door.x + 1.49, z0, 0], [-2.1, z1, Math.PI], [x1, -6.4, -Math.PI / 2], [x0, -8.72, Math.PI / 2]],
     bulbs: [
       ...lamps.flatMap(([x, z, apart, shades]) => shades.map((s) => s * apart).map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),
-      spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([2.3, 2.85, z1 - 1.1], [2.2, 1.6, z1], 0.7, 5, AMBER, 7),
+      spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([DARTS.slate - 0.15, 2.85, z1 - 1.1], [DARTS.slate - 0.25, 1.6, z1], 0.7, 5, AMBER, 7),
       spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
       ...BANDITS.map(({ x }) => spot([x, 2.8, z1 - 0.95], [x, 1.15, z1 - 0.3], 0.6, 5, AMBER, 7)),

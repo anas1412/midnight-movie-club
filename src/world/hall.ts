@@ -126,7 +126,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   group.add(hang);
   lantern.position.set(hang.position.x, H - 0.7, hang.position.z);
 
-  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['wave', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2], ['cards', GAMES.door.x - 0.35, 1.8, GAMES.z0, 0]];
+  const hangs: [Painting, number, number, number, number][] = [['monalisa', x0, 1.75, 0.2, Math.PI / 2], ['wave', x0, 1.7, 3.0, Math.PI / 2], ['gothic', G.x0, 1.95, HEARTH.z, Math.PI / 2], ['cards', GAMES.door.x, 1.8, GAMES.z0, 0]];
   hangs.forEach(([which, x, y, z, yaw], i) => {
     const p = painting(mats, paintings, which, i === 1 || i === 3);
     p.position.set(x, y, z); p.rotation.y = yaw;

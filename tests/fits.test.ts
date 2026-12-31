@@ -99,9 +99,19 @@ it('has the door in sight of every chair and stool of the games room', () => {
   }
 });
 
+it('keeps the way in to the games room open from the door to the far wall, with nobody sitting in it', () => {
+  const { door, z0, z1 } = GAMES, left = door.x - door.w / 2, right = door.x + door.w / 2;
+  expect(below.boxes.filter((b) => !b.wall && b.minZ < z1 && b.maxZ > z0 && b.maxX > left && b.minX < right)).toEqual([]);
+  expect(below.seats.filter((s) => s.z < z1 && s.x > left - 0.2 && s.x < right + 0.2)).toEqual([]);
+});
+
+it('stands the two slot machines as far from the games room door as each other', () => {
+  const [a, b] = BANDITS; expect(GAMES.door.x - a.x).toBeCloseTo(b.x - GAMES.door.x);
+});
+
 it('stands a slot machine on each side of the games room door, clear of the doorway, the slate and the throwing lane', () => {
   expect(BANDITS).toHaveLength(MACHINES); const [left, right] = BANDITS, half = MACHINE.wide / 2, trim = GAMES.door.w / 2 + 0.09;
-  expect(GAMES.door.x - trim - (left.x + half)).toBeGreaterThan(0); expect(right.x - half - (GAMES.door.x + trim)).toBeGreaterThan(0); expect(2.45 - 0.42 - (right.x + MACHINE.w / 2)).toBeGreaterThan(0.1); expect(DARTS.x - 0.36 - (right.x + half)).toBeGreaterThan(1);
+  expect(GAMES.door.x - trim - (left.x + half)).toBeGreaterThan(0); expect(right.x - half - (GAMES.door.x + trim)).toBeGreaterThan(0); expect(DARTS.slate - 0.42 - (right.x + MACHINE.w / 2)).toBeGreaterThan(0.1); expect(DARTS.x - 0.36 - (right.x + half)).toBeGreaterThan(1);
 });
 
 it('stands the hall palm in the corner of the stairs beside the clock, as the feng shui has it, and leaves the floor free', () => {

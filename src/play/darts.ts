@@ -11,7 +11,7 @@ import { amount } from './pays';
 import { CoinTable, tellTrouble, type Trouble } from './cointable';
 import { advise, agreeing, bedOf, emptyMatch, FAR, FINE, inPair, isMatch, isOn, Marker, mayOrder, mustFetch, ORDERS, seatOf, spotOf, visit, worth, type Dart, type Match, type Order } from './legs';
 
-export const LINE = { x: DARTS.x, z: GAMES.z1 - DARTS.throw - 0.12 }, ASIDE = { x: 2.3, z: LINE.z - 0.76 }, BEFORE = { x: DARTS.x + 0.12, z: GAMES.z1 - 0.72 };
+export const LINE = { x: DARTS.x, z: GAMES.z1 - DARTS.throw - 0.12 }, ASIDE = { x: DARTS.x - 1.2, z: LINE.z - 0.76 }, BEFORE = { x: DARTS.x + 0.12, z: GAMES.z1 - 0.72 };
 export const BESIDE_BOARD = 3.4;
 const KNOCK = 1.5, PULLS = 0.8, LOOSE = 0.055, TIGHT = 0.027, SPENT = 0.09, SAG = 0.08, CARRY = 0.05;
 export const CALM = { far: 1.5, near: 2.7, watching: 1 };
@@ -218,7 +218,7 @@ export class Darts implements Game {
   private chalk(): void {
     const t = tellDarts(this.match, this.there ? this.who : -1, this.hint, (i) => this.h.nameOf(i), this.h.key, { held: this.there ? this.coins.held : null, trouble: this.stuck, gone: this.gone }), all = JSON.stringify(t);
     if (all === this.chalked) return;
-    if (this.chalked && this.there) this.h.sounds.noise('chalk', { x: 2.45, y: 1.6, z: GAMES.z1 }, 0.1);
+    if (this.chalked && this.there) this.h.sounds.noise('chalk', { x: DARTS.slate, y: 1.6, z: GAMES.z1 }, 0.1);
     this.chalked = all; chalkUp(this.h.room.slate, t);
   }
 
