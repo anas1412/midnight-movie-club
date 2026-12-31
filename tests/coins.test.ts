@@ -7,10 +7,13 @@ import { EVERY, Purse } from '../src/net/purse';
 import { PRICES } from '../server/pieces.js';
 import { FakeD1, FakeStorage, only } from './fake-worker';
 // @ts-expect-error
+import { wage } from '../server/wages.js';
+// @ts-expect-error
 import server, { Tables } from '../server/coins.js';
 
 const HOST = 'www.midnightmovie.club', SECRET = 'a long secret', KEY = 'a key nobody can guess', MINUTE = 60_000, ROOM = 'ABC234';
 const EDNA = { id: 'google:42', name: 'Edna' }, BOB = { id: 'discord:7', name: 'Bob' };
+const luck = (...draws: number[]): void => { vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => { (a as unknown as Uint32Array)[0] = draws.length > 1 ? draws.shift()! : draws[0]; return a; }); };
 let d1: FakeD1, env: Record<string, unknown>, cookie: string, open: Set<string>, calls: string[], from = 0;
 
 interface Asked { method?: string; body?: unknown; headers?: Record<string, string> }
@@ -37,7 +40,7 @@ beforeEach(() => {
     const { code, data } = await site({ method: init.method, body: init.body });
     return { ok: code === 200, status: code, json: async () => data };
   });
-  signIn(EDNA);
+  signIn(EDNA); luck(0);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
@@ -45,6 +48,12 @@ describe('staying in a public room', () => {
   it('earns a coin for each minute, and none for walking in', async () => {
     expect(await stay()).toBe(0); expect(await stay(2 * MINUTE)).toBe(2); expect(await stay(2 * MINUTE)).toBe(4);
   });
+  it('draws one, two or three for each minute by itself, 50, 35 and 15 times in a hundred', async () => {
+    const times = [0, 0, 0, 0]; for (let n = 0; n < 100; n++) { luck(n); times[wage()]++; } expect(times).toEqual([0, 50, 35, 15]);
+    luck(99, 0, 50, 0); await stay(); luck(99, 0, 50, 0); expect(await stay(3 * MINUTE)).toBe(6); luck(50); expect(await stay(MINUTE)).toBe(8); expect(await stay(MINUTE - 1)).toBe(8);
+  });
+  it('is as lucky as it says, over many minutes', () => { vi.restoreAllMocks(); const times = [0, 0, 0, 0]; for (let i = 0; i < 20_000; i++) times[wage()]++; [0, 0.5, 0.35, 0.15].forEach((want, k) => expect(Math.abs(times[k] / 20_000 - want)).toBeLessThan(0.025)); });
+  it('pays no more than 180 a day, even when the last draw is three', async () => { luck(99); await stay(); await evening(58); luck(50); await stay(2 * MINUTE); luck(99); expect(await stay(MINUTE)).toBe(180); expect(await stay(MINUTE)).toBe(180); });
   it('loses no part of a minute between two messages', async () => {
     await stay(); expect(await stay(90_000)).toBe(1); expect(await stay(90_000)).toBe(3);
   });
@@ -60,6 +69,10 @@ describe('staying in a public room', () => {
   it('stops at 180 a day, and begins again at midnight', async () => {
     await stay(); expect(await evening(178)).toBe(178); expect(await evening(20)).toBe(180);
     vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); await stay(); expect(await stay(2 * MINUTE)).toBe(182);
+  });
+  it('says when the most of the day is reached, and no longer the day after', async () => {
+    const look = async (): Promise<unknown> => (await worker('/look', { who: EDNA.id })).json(); await stay(); await evening(178); expect(await look()).toEqual({ coins: 178, owned: [] });
+    await stay(2 * MINUTE); expect(await look()).toEqual({ coins: 180, owned: [], full: true }); vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); expect(await look()).toEqual({ coins: 180, owned: [] });
   });
   it('keeps the coins of two people apart', async () => {
     await stay(); await stay(0, BOB.id); await stay(2 * MINUTE); expect(await stay(MINUTE, BOB.id)).toBe(3);
@@ -151,11 +164,11 @@ describe('the coins on the screen', () => {
 
   it('are there on signing in, and go up while staying, with what was gained', async () => {
     await purse.opens(EDNA); expect(shown).toEqual([[null, 0], [0, 0]]);
-    await purse.glance(ROOM); await wait(EVERY); expect(shown.at(-1)).toEqual([2, 2]);
+    await purse.glance(ROOM); await wait(EVERY); expect(shown.at(-1)).toEqual([1, 1]); luck(99); await wait(EVERY); expect(shown.at(-1)).toEqual([4, 3]);
     const again = new Purse((coins, gained) => { shown.push([coins, gained]); }, () => clock);
-    await again.opens(EDNA); expect(shown.at(-1)).toEqual([2, 0]);
+    await again.opens(EDNA); expect(shown.at(-1)).toEqual([4, 0]);
   });
-  it('are asked about only every two minutes, and not at all outside a public room', async () => {
+  it('are asked about only once a minute, and not at all outside a public room', async () => {
     await purse.opens(EDNA); await wait(EVERY, ''); expect(calls).toEqual(['GET']);
     await purse.glance(ROOM); await wait(EVERY - 5000); expect(calls).toEqual(['GET', 'POST']); await wait(5000); expect(calls).toHaveLength(3);
   });
@@ -164,7 +177,13 @@ describe('the coins on the screen', () => {
     d1.broken = true; await purse.opens(EDNA); expect(purse.coins).toBeNull();
   });
   it('stay as they were when the server goes away for a moment', async () => {
-    await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); d1.broken = true; await wait(EVERY); expect(purse.coins).toBe(2);
+    await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); d1.broken = true; await wait(EVERY); expect(purse.coins).toBe(1);
+  });
+  it('come with a sign once the day has given all it gives, which goes at midnight even behind a private door, and with whoever signs out', async () => {
+    const signs: boolean[] = [], p = new Purse((_, __, full) => { signs.push(full); }, () => clock); await stay(); await evening(180);
+    await p.opens(EDNA); expect(signs).toEqual([false, true]); p.counts(150); expect(signs.at(-1)).toBe(true); await p.glance(''); expect(signs.at(-1)).toBe(true);
+    vi.setSystemTime(Date.UTC(2027, 0, 11, 0, 1)); await p.glance(''); expect(signs.at(-1)).toBe(false);
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 23)); await p.opens(null); await p.opens(EDNA); expect(signs.at(-1)).toBe(true); signIn(null); await p.opens(null); expect(signs.at(-1)).toBe(false);
   });
   it('are never those of the one before', async () => {
     await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); signIn(BOB); await purse.opens(BOB); expect(shown.slice(-2)).toEqual([[null, 0], [0, 0]]);

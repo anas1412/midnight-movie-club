@@ -52,7 +52,7 @@ describe('twenty-one', () => {
         const mine = total(s.cards).points, left = before[i] + s.won!;
         expect(s.chips).toBe(left); expect(s.stake).toBeLessThanOrEqual(Math.max(STAKES[0], s.chips));
         if (mine > 21) expect(s.won).toBe(-s.bet);
-        else if (isTwentyOne(s.cards) && !isTwentyOne(t.house)) { expect(s.won).toBe(s.bet * 1.5); seen.natural++; }
+        else if (isTwentyOne(s.cards) && !isTwentyOne(t.house)) { expect(s.won).toBe(Math.ceil(s.bet * 1.5)); seen.natural++; }
         else if (!isTwentyOne(t.house) && !isTwentyOne(s.cards)) { expect(house).toBeGreaterThanOrEqual(17); expect(Math.sign(s.won!)).toBe(house > 21 ? 1 : Math.sign(mine - house)); }
         seen[s.won! > 0 ? 'won' : s.won! < 0 ? 'lost' : 'drew']++;
       });

@@ -1,7 +1,8 @@
-import { isBacked, type Backed } from './pays';
+import { isBacked, STAKES, type Backed } from './pays';
 import { canEverMate, follow, INTO, MOST_PACKED, now, type Colour, type Line } from './chess';
 
-export const STAKES = [10, 20, 50] as const, MINUTES = [3, 5, 10, 30] as const, LONGEST = 1000;
+export { STAKES };
+export const MINUTES = [3, 5, 10, 30] as const, LONGEST = 1000;
 export const ASKS = ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw', 'again', 'stir'] as const;
 export type Ask = (typeof ASKS)[number];
 export type How = 'mate' | 'stalemate' | 'material' | 'thrice' | 'fifty' | 'time' | 'unwinnable' | 'resign' | 'agreed' | 'off';

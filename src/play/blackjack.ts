@@ -8,7 +8,7 @@ import { CoinTable, counting, tellTrouble } from './cointable';
 import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, MOVES, total, type Move, type Table } from './cards';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
-import { amount } from './pays';
+import { amount, Swing } from './pays';
 import type { Player } from '../player/controller';
 import { advise, type Advice } from './odds';
 import { CardTable } from './table';
@@ -57,6 +57,7 @@ export class Blackjack implements Game {
   readonly view: CardTable;
   readonly mouse = true;
   private dealer = new Dealer();
+  private swing = new Swing();
   private base: Table = emptyTable();
   private table: Table = emptyTable();
   private coins: CoinTable<Table>;
@@ -103,8 +104,8 @@ export class Blackjack implements Game {
     if (this.view.tabbed(ray)) { if (pressed) this.act('view'); return true; }
     const k = (JACK.top - ray.origin.y) / ray.direction.y, plate = k > 0 ? this.view.plateAt(ray.origin.x + ray.direction.x * k, ray.origin.z + ray.direction.z * k) : -1;
     if (plate < 0) return false;
-    const between = this.table.turn < 0 && !this.view.settling, what = PRESSES[between ? 1 : 0][plate], stakes = between && plate === 1;
-    if (pressed) this.act(stakes && (other || !mayAt(this.table, this.side).includes('more')) ? 'left' : what);
+    const between = this.table.turn < 0 && !this.view.settling, what = PRESSES[between ? 1 : 0][plate], stakes = between && plate === 1, may = mayAt(this.table, this.side);
+    if (pressed) this.act(stakes && (other || this.swing.down(may.includes('more'), may.includes('less'))) ? 'left' : what);
     return true;
   }
 

@@ -1,10 +1,11 @@
-import { isBacked, type Backed } from './pays';
+import { isBacked, STAKES, type Backed } from './pays';
 
 export const FRUIT = ['moon', 'bar', 'bell', 'plum', 'orange', 'lemon', 'cherry'] as const;
 export type Fruit = (typeof FRUIT)[number];
 export type Stops = [number, number, number];
 
-export const PLACES = 20, STAKES = [10, 20, 50] as const;
+export const PLACES = 20;
+export { STAKES };
 const LETTERS: Record<string, Fruit> = { m: 'moon', r: 'bar', b: 'bell', p: 'plum', o: 'orange', l: 'lemon', c: 'cherry' };
 const strip = (letters: string): readonly Fruit[] => [...letters].map((l) => LETTERS[l]);
 export const STRIPS = ['mpobropcopboclrcpboc', 'mobcoprocpoblobprbop', 'mcobpobrcprobpobpolp'].map(strip) as unknown as readonly [readonly Fruit[], readonly Fruit[], readonly Fruit[]];
@@ -43,7 +44,7 @@ export function anyStops(): Stops {
 
 export interface Puller { who: number; chips: number; ready: boolean; bet: number | null; back: number }
 export interface Slots extends Backed { pull: number; stops: Stops; sides: (Puller | null)[] }
-export const PULLS = ['join', 'pull', 'leave', 'stir'] as const;
+export const PULLS = ['join', 'spin', 'leave', 'stir'] as const;
 export type Pulls = (typeof PULLS)[number];
 export const emptySlots = (): Slots => ({ pull: 0, stops: [3, 8, 14], sides: [null], look: 0 });
 
@@ -80,7 +81,7 @@ export class Bandit {
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
 const isPuller = (v: unknown): v is Puller => {
   const s = v as Record<string, unknown> | null;
-  return typeof s === 'object' && s !== null && whole(s.who, 63) && whole(s.chips, 1e9) && typeof s.ready === 'boolean' && (s.bet === null || (STAKES as readonly unknown[]).includes(s.bet)) && whole(s.back, MOST_TIMES * 50);
+  return typeof s === 'object' && s !== null && whole(s.who, 63) && whole(s.chips, 1e9) && typeof s.ready === 'boolean' && (s.bet === null || (STAKES as readonly unknown[]).includes(s.bet)) && whole(s.back, MOST_TIMES * STAKES[STAKES.length - 1]);
 };
 export function isSlots(v: unknown): v is Slots {
   const m = v as Record<string, unknown> | null;

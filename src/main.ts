@@ -1048,7 +1048,7 @@ const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
 });
-const purse = new Purse((coins, gained) => hud.setCoins(coins, gained), undefined, (owned) => {
+const purse = new Purse((coins, gained, full) => hud.setCoins(coins, gained, full), undefined, (owned) => {
   if (owned.length === settings.owned.length && owned.every((o) => settings.owned.includes(o))) return;
   settings.owned = [...owned];
   saveSettings(settings);

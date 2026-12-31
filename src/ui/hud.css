@@ -40,6 +40,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hud.watching[data-state='room'] .purse, .hud.dressing .purse, .hud.using .purse { opacity: 0; visibility: hidden; }
 .purse .icon { color: var(--lamp); }
 .purse-count { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.purse-full { padding: .15em .6em; border: 1px solid currentColor; border-radius: 1em; color: var(--lamp); font-size: max(11px, .75em); letter-spacing: .04em; }
 .purse-gain { color: var(--lamp); opacity: 0; }
 .hints { flex: 0 0 100%; order: -2; display: flex; justify-content: center; margin-bottom: .7em; gap: 2.2em; opacity: 0; transition: opacity .8s; }
 .hud[data-state='room']:not(.taught):not(.watching):not(.dressing):not(.using) .hints { opacity: 1; }

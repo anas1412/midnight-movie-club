@@ -3,15 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Materials } from '../render/materials/library';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
-import { askew, changeFor, Chips, KINDS, nudged, ownTen } from '../world/props/chips';
+import { askew, changeFor, Chips, nudged, ownOf } from '../world/props/chips';
 import { cellOf, CLOTH, isRed, ORDER, WHEEL } from '../world/props/wheel-table';
 import { BALL, BOWL, CRUISE, handed, seedOf, STEP, thrown, type Knock, type Place, type Throw } from './spin';
-import { CHIP, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './wheel';
+import { onSpot, pocketOf, sand, sideOf, SPOTS, staked, type Wheel } from './wheel';
 
 export const LINGERS = 1.6;
 const COASTS = 0.12, OPEN = 0.02, TRAIL = 14, ROUND = 6, TALL = 0.0045, MOST = 700, FLIES = 0.45, PAYS = 1.1, KEEPS = 1.4;
 const HOUSE = { x: 0.2, z: 0.4 };
-const TEN = KINDS.findIndex((k) => k.worth === 10), GOLD = new Color(0xffc861), GLOWS = Array.from({ length: 37 }, (_, n) => (n === 0 ? new Color(0x3dff8a) : isRed(n) ? new Color(0xff3a2c) : GOLD));
+const GOLD = new Color(0xffc861), GLOWS = Array.from({ length: 37 }, (_, n) => (n === 0 ? new Color(0x3dff8a) : isRed(n) ? new Color(0xff3a2c) : GOLD));
 
 const place = ({ a, r, y }: Place, to: Vector3): Vector3 => to.set(WHEEL.bowl.x + Math.sin(a) * r, y, -Math.cos(a) * r);
 function tail(): BufferGeometry {
@@ -46,7 +46,7 @@ export function chipAt(spot: number, k: number, many: number): { x: number; z: n
   const a = (k / many) * Math.PI * 2, r = many === 2 ? 0.0212 : 0.019 + many * 0.0042;
   return { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r };
 }
-export const payout = (worth: number, side: number, spare = false): number[] => changeFor(worth, spare).map((kind) => (kind === TEN ? ownTen(side) : kind));
+export const payout = (worth: number, side: number, spare = false): number[] => changeFor(worth, spare).map((kind) => ownOf(kind, side));
 
 interface Flier { kind: number; x: number; z: number; toX: number; toZ: number; y: number; t: number; wait: number; onto: string | null }
 interface Pile { x: number; z: number; kinds: number[] }
@@ -163,16 +163,17 @@ export class WheelView {
     if (!settling && !w.rolling && w.number !== null && w.number !== this.lies) this.lay(w.number);
     if (starting) this.launch(w);
     if (!settling) {
-      const wanted = new Map(w.sides.flatMap((s, i) => (s?.bets ?? []).map(([spot, worth]) => [`${i}:${spot}` as string, { i, spot, n: worth / CHIP }] as const)));
+      const wanted = new Map(w.sides.flatMap((s, i) => (s?.bets ?? []).map(([spot, worth]) => [`${i}:${spot}` as string, { i, spot, kinds: payout(worth, i) }] as const)));
       for (const [key, pile] of this.piles) if (!wanted.has(key)) { const i = Number(key.split(':')[0]); if (!key.startsWith('+')) { for (const kind of pile.kinds) this.send(kind, pile, this.purse(i), null); this.piles.delete(key); } }
       this.fliers = this.fliers.filter((f) => f.onto === null || f.onto.startsWith('+') || wanted.has(f.onto));
-      for (const [key, { i, spot, n }] of wanted) {
+      for (const [key, { i, spot, kinds }] of wanted) {
         const to = this.spread(i, spot), pile = this.piles.get(key) ?? { ...to, kinds: [] };
         pile.x = to.x; pile.z = to.z; this.piles.set(key, pile);
-        const coming = this.fliers.filter((f) => f.onto === key), have = pile.kinds.length + coming.length;
+        const coming = this.fliers.filter((f) => f.onto === key), have = [...pile.kinds, ...coming.map((f) => f.kind)], first = have.findIndex((kind, k) => kind !== kinds[k]), stays = first < 0 ? have.length : first;
         for (const f of coming) { f.toX = to.x; f.toZ = to.z; }
-        for (let k = have; k < n; k++) this.send(ownTen(i), this.purse(i), to, key, (k - have) * 0.06, k * TALL);
-        for (let k = have; k > n; k--) { if (pile.kinds.length) this.send(pile.kinds.pop()!, pile, this.purse(i), null); else this.fliers.splice(this.fliers.findIndex((f) => f.onto === key), 1); }
+        this.fliers = this.fliers.filter((f) => !coming.slice(Math.max(0, stays - pile.kinds.length)).includes(f));
+        for (const kind of pile.kinds.splice(stays)) this.send(kind, pile, this.purse(i), null);
+        kinds.slice(stays).forEach((kind, k) => this.send(kind, this.purse(i), to, key, k * 0.06, (stays + k) * TALL));
       }
     }
     this.rack.show(w.last);
@@ -189,7 +190,7 @@ export class WheelView {
         const key = `${i}:${spot}`, pile = this.piles.get(key) ?? { ...SPOTS[spot], kinds: [] };
         this.piles.delete(key); moved = true;
         this.fliers = this.fliers.filter((f) => f.onto !== key);
-        const kinds = Array.from({ length: worth / CHIP }, () => ownTen(i));
+        const kinds = payout(worth, i);
         if (!SPOTS[spot].covers.includes(w.last[0])) { kinds.forEach((kind, k) => this.send(kind, pile, HOUSE, null, k * 0.03)); continue; }
         const won = `+${key}`, beside = { x: pile.x - 0.0425, z: pile.z };
         this.piles.set(won, { x: pile.x, z: pile.z, kinds });
@@ -237,7 +238,7 @@ export class WheelView {
 
     const mine = w ? sideOf(w, this.who) : -1, choosing = mine >= 0 && !w!.rolling && !w!.sides[mine]!.ready, spot = SPOTS[this.cursor];
     this.ring.visible = choosing;
-    if (choosing) { const own = staked(w!.sides[mine]!.bets.filter(([b]) => b === this.cursor)), at = this.spread(mine, this.cursor); this.ring.position.set(at.x, 0.004 + (own / CHIP) * TALL, at.z); }
+    if (choosing) { const own = onSpot(w!.sides[mine]!, this.cursor), at = this.spread(mine, this.cursor); this.ring.position.set(at.x, 0.004 + payout(own, mine).length * TALL, at.z); }
     for (let n = 0; n < 37; n++) {
       const held = mine >= 0 && w!.rolling && w!.sides[mine]!.bets.some(([b]) => SPOTS[b].covers.includes(n)), won = this.marker.visible && this.marks === n;
       const to = won ? (this.t < this.down + 9 ? 0.42 + 0.22 * Math.sin(this.clock * 5) : 0.1) : choosing && spot.covers.includes(n) ? 0.3 + 0.05 * Math.sin(this.clock * 3) : held ? 0.3 : 0;
