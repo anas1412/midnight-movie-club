@@ -6,7 +6,7 @@ import { mergeStatic } from '../render/merge';
 import type { Quality } from '../render/quality';
 import { shower } from '../render/shown';
 import { boxAt, overlaps, PANELLING, type Bounds, type Box } from './colliders';
-import { ARCH, CLOCK, DOORWAY, GAMES, GROUND_FLOOR, HALL, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
+import { ARCH, CLOCK, DOORWAY, GAMES, GROUND_FLOOR, HALL, HALL_PALM, MIRROR, PARTITION, STAIRS, UP, WELL } from './layout';
 import { buildGames, type GamesRoom } from './games';
 import { buildParlour, HEARTH } from './parlour';
 import { PALETTE, type Prop } from './prop';
@@ -114,7 +114,7 @@ export function buildHall(mats: Materials, quality: Quality, lantern: PointLight
   const tall = clock(mats);
   place(tall, CLOCK.x, CLOCK.z, CLOCK.yaw, { group, boxes, seats });
   place(hatStand(mats), -2.18, 3.6, 0, { group, boxes, seats });
-  place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: 0.27, z1: 0.27 } }), 3.2, 1.75, 0, { group, boxes, seats });
+  place(palm(mats, { seed: 8, tall: 1.15, spread: { x1: STAIRS.first.x0 - HALL_PALM.x - 0.03, z1: STAIRS.second.z0 - HALL_PALM.z - 0.03 } }), HALL_PALM.x, HALL_PALM.z, 0, { group, boxes, seats });
   const parlour = buildParlour(mats, group, boxes, seats, carpets, seenInside), games = buildGames(mats, group, boxes, seats, carpets);
 
   buildShop(mats, group);

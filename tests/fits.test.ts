@@ -104,6 +104,11 @@ it('stands a slot machine on each side of the games room door, clear of the door
   expect(GAMES.door.x - trim - (left.x + half)).toBeGreaterThan(0); expect(right.x - half - (GAMES.door.x + trim)).toBeGreaterThan(0); expect(2.45 - 0.42 - (right.x + MACHINE.w / 2)).toBeGreaterThan(0.1); expect(DARTS.x - 0.36 - (right.x + half)).toBeGreaterThan(1);
 });
 
+it('stands the hall palm in the corner of the stairs beside the clock, as the feng shui has it, and leaves the floor free', () => {
+  const pot = below.boxes.filter((b) => !b.wall && b.minX > CLOCK.x && b.maxX < STAIRS.first.x0 && b.minZ > 0 && b.height < 2);
+  expect(pot.length).toBe(1); expect(STAIRS.first.x0 - pot[0].maxX).toBeLessThan(0.2); expect(STAIRS.second.z0 - pot[0].maxZ).toBeLessThan(0.2);
+});
+
 it('has no furniture standing inside other furniture downstairs', () => {
   expect(overlaps(below.boxes.filter((b) => !b.wall)).map(([a, b]) => [below.boxes[a], below.boxes[b]])).toEqual([]);
   expect(STAIRS.second.z0 - CLOCK.z).toBeGreaterThan(0); expect(STAIRS.second.z0 - CLOCK.z).toBeLessThan(0.06);

@@ -64,6 +64,7 @@ export const STAIRS = {
   steps: 10,
 };
 
+export const HALL_PALM = { x: STAIRS.first.x0 - 0.3, z: STAIRS.second.z0 - 0.3 };
 export const CLOCK = { x: 1.22, z: STAIRS.second.z0 - 0.045, yaw: Math.PI };
 
 export const STAIR_PATH = [
