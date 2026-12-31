@@ -8,7 +8,7 @@ Everyone in a room has to refresh the page after this update.
 
 ### Changed
 - The chess pieces are easier to see. You sit closer to the board, the knights show their side, and C or the plate on the table switches between looking from above and looking low across the table.
-- You can put up to 200 on one spin at roulette, where it was 50. The most for one spot is still 50. Each player has limits of their own, and when you can bet no more the card and the E plate say why: the most for one spot, the most for one spin, the most for today, or no coins left.
+- At roulette there is no limit for a whole spin any more, where it was 50. The most for one spot is still 50, and you can bet on as many spots as you like. You can still lose 200 in a day at most. When you can bet no more the card and the E plate say why: the most for one spot, the most for today, or no coins left.
 - The roulette plays round after round by itself. A clock beside the wheel gives you 25 seconds to bet, and at zero the wheel spins, whether you are alone or in company, with a bet or without. R only skips the wait.
 - The sandglass is gone from roulette and blackjack. In its place stands a lit board with the seconds in big figures: green while you can bet or play, red for the last five, and BETS CLOSED while the ball runs.
 - The slot machine is heard as a real one: the arm, the reels that stop one after another, the coins and the bell are recordings, most of them of a one-armed bandit played in Helsinki in 1975. A small win drops its coins, a big one rings and pours. Its Pull key is on the right, beside the arm, with the bet and Get up on the left.

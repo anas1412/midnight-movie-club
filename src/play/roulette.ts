@@ -9,7 +9,7 @@ import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
 import { CoinTable, counting, tellTrouble } from './cointable';
-import { ASKS, Croupier, emptyWheel, isWheel, limitOf, mayAsk, MOST, nearestSpot, onSpot, paysOn, raised, sideOf, SPOTS, staked, stepSpot, TOP, type Asked, type Stake, type Wheel } from './wheel';
+import { ASKS, Croupier, emptyWheel, isWheel, limitOf, mayAsk, nearestSpot, onSpot, paysOn, raised, sideOf, SPOTS, staked, stepSpot, TOP, type Asked, type Stake, type Wheel } from './wheel';
 import { toBet } from './pays';
 import { WheelView } from './wheelview';
 
@@ -24,7 +24,6 @@ export const colourOf = (n: number): string => (n === 0 ? 'Zero' : `${n}, ${isRe
 
 const LIMITS = {
   spot: { plate: `Max ${TOP}`, line: 'The most for one spot. Others are open.' },
-  spin: { plate: `Max ${MOST}`, line: 'That is the most for one spin.' },
   day: { plate: 'Day limit', line: 'That is all you may bet today.' },
   purse: { plate: 'No coins', line: 'That is all your coins.' },
 } as const;
