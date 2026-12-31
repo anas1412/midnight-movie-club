@@ -179,7 +179,7 @@ export function putOn(rig: Rig, spec: CharacterSpec): void {
     leg.translate(0, -spec.legs.shin, 0);
     pairs('foot', shoe(l, shoes)); pairs('shin', [[leg, plain(shoes.sock, 0.95)]]);
   }
-  if (gloves) {
+  if (gloves && !gloves.bespoke) {
     const fore = spec.body.find((p) => p.name === 'foreL')!, at = rig.rest('handL'), elbow = rig.rest('foreL');
     pairs('hand', glove(rig, spec.paws.glove, [at.x, at.y, at.z], gloves, [fore.radii![0], fore.radii![1]], elbow.distanceTo(at)));
   }

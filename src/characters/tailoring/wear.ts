@@ -45,7 +45,7 @@ export interface Wear {
     sole?: number; lace?: number;
     trim?: number;
   };
-  gloves?: { color: number; shine?: boolean };
+  gloves?: { color: number; shine?: boolean; bespoke?: boolean };
   neck?: { kind: 'bow' | 'tie' | 'cravat'; cloth: Fabric; pin?: number };
   pinned?: Fabric;
   scarf?: Fabric;

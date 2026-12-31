@@ -127,7 +127,7 @@ export function mergeRigid(rig: Rig): { meshes: SkinnedMesh[]; solid: Piece[] } 
   for (const { first, parts } of others.values()) {
     const { bone } = parts[0], geometry = join(parts.map((p) => p.piece), true);
     let mesh: Mesh;
-    if (parts.some((p) => p.bone !== bone)) { const worn = skinned(geometry, first.material as Material, rig); meshes.push(worn); mesh = worn; } else {
+    if (parts.some((p) => p.bone !== bone || p.piece.geometry.getAttribute('skinIndex'))) { const worn = skinned(geometry, first.material as Material, rig); meshes.push(worn); mesh = worn; } else {
       geometry.applyMatrix4(rig.skeleton.boneInverses[parts[0].piece.rides!.bone]);
       geometry.deleteAttribute('skinIndex'); geometry.deleteAttribute('skinWeight');
       mesh = new Mesh(geometry, first.material);
