@@ -33,10 +33,11 @@ export function tellBet(w: Wheel, who: number, cursor: number, landed: boolean, 
   if (!s) return { head: 'Roulette', foot, lines: w.sides.includes(null) ? ['One moment'] : ['The table is full', 'Six are betting already.'] };
   const on = staked(s.bets), purse = `${toBet(s.chips, held === null ? null : held - on)}. ${foot}`;
   if (w.rolling) return landed ? { head: colourOf(w.number!), foot, lines: [s.bets.length ? 'Is it yours?' : 'The ball is down'] } : { head: 'Watch the ball', foot, lines: on ? ['You win on the numbers that glow'] : ['You have no bet this time'] };
-  if (reading && w.number !== null && s.won !== null) return { head: s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'You get your bet back' : `You lose ${-s.won}`, foot: purse, lines: [`The ball fell on ${colourOf(w.number)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
+  const bet = staked(s.before), back = (s.won ?? 0) + bet;
+  if (reading && w.number !== null && s.won !== null) return { head: s.won > 0 ? `You win ${back}` : s.won === 0 ? 'You get your bet back' : back > 0 ? `You get ${back} of your ${bet} back` : `You lose ${bet}`, foot: purse, lines: [`The ball fell on ${colourOf(w.number)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
   if (s.ready) return { head: 'You are in', foot: purse, lines: ['Waiting for the others'] };
-  const spot = SPOTS[cursor], pays = paysOn(spot), here = onSpot(s, cursor), next = raised(s, cursor), limit = limitOf(s, cursor, held);
-  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * pays}` : limit ? `You have bet ${on}` : `Bet ${next} to win ${next * pays}`, limit ? LIMITS[limit].line : on ? (timed ? `Spins at zero, or press ${key('use')}.` : `Press ${key('use')} when you are done.`) : 'Win if it lands on a glowing number.'] };
+  const spot = SPOTS[cursor], gives = paysOn(spot) + 1, here = onSpot(s, cursor), next = raised(s, cursor), limit = limitOf(s, cursor, held);
+  return { head: spot.says, foot: purse, lines: [here ? `You bet ${here} to win ${here * gives}` : limit ? `You have bet ${on}` : `Bet ${next} to win ${next * gives}`, limit ? LIMITS[limit].line : on ? (timed ? `Spins at zero, or press ${key('use')}.` : `Press ${key('use')} when you are done.`) : 'Win if it lands on a glowing number.'] };
 }
 export function wheelPlates(w: Wheel, who: number, cursor: number, key: (a: Action) => string, held: number | null = null): Engraving[] {
   const may = (what: Asked): boolean => mayAsk(w, who, what, cursor), bets = !!w.sides[sideOf(w, who)]?.bets.length, others = w.sides.filter((s) => s).length > 1, s = w.sides[sideOf(w, who)], again = !!s && !s.bets.length && s.before.length > 0, next = s ? raised(s, cursor) : 0, here = s ? onSpot(s, cursor) : 0, limit = s && !w.rolling && !s.ready ? limitOf(s, cursor, held) : null;

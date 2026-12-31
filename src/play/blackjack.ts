@@ -39,9 +39,15 @@ export function tellHand(t: Table, by: number, advice: Advice | null, key: (a: A
   if (s.won !== null) {
     const why = mine > 21 ? 'You went over 21.' : isTwentyOne(s.cards) ? (s.won > 0 ? 'Blackjack! The best hand there is.' : 'You both have blackjack.')
       : isTwentyOne(t.house) ? 'The house has blackjack.' : house > 21 ? 'The house went over 21.' : s.won > 0 ? `Your ${mine} beats ${house}.` : s.won < 0 ? `The house\u2019s ${house} beats ${mine}.` : `You both have ${mine}.`;
-    return { head: s.won > 0 ? `You win ${s.won}` : s.won === 0 ? 'A draw' : `You lose ${-s.won}`, foot, lines: [why, s.won === 0 ? 'You get your bet back.' : `You have ${amount(held)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
+    return { head: s.won > 0 ? `You win ${s.won + s.bet}` : s.won === 0 ? 'A draw' : `You lose ${-s.won}`, foot, lines: [why, s.won === 0 ? 'You get your bet back.' : `You have ${amount(held)}`], ...(s.won !== 0 && { tone: s.won > 0 ? 'win' as const : 'lose' as const }) };
   }
   return { head: `Press ${key('interact')} to play`, foot, lines: ['Closest to 21 wins. Over 21 loses.', `You have ${amount(held)}.`] };
+}
+
+export function unseenBet(was: Table, now: Table, by: number): number {
+  const o = was.sides[by], s = now.sides[by];
+  if (!o || !s || s.won === null || !s.bet) return 0;
+  return now.hand !== was.hand ? s.bet : o.won === null ? s.bet - o.bet : 0;
 }
 
 export const PRESSES: readonly (readonly Action[])[] = [['interact', 'use', 'drop'], ['interact', 'right', 'jump']];
@@ -135,6 +141,8 @@ export class Blackjack implements Game {
       else if (own && s.cards.length > o.cards.length) this.gesture(i, 'tap', 0.79, 0.17, 0.77, 0.075);
       else if (own && t.turn !== i) this.gesture(i, 'wave', 0.72, 0, 0.72, 0.1);
     });
+    const bet = this.coins.state ? unseenBet(was, t, this.coins.mine) : 0;
+    if (bet > 0) this.coins.lays(bet);
     this.table = t;
     this.view.mine = this.side;
     this.view.show(t);

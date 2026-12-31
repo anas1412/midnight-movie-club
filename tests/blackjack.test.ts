@@ -1,6 +1,6 @@
 import { Box3, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Ray, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { adviceFor, platesFor, REACH, tellHand } from '../src/play/blackjack';
+import { adviceFor, platesFor, REACH, tellHand, unseenBet } from '../src/play/blackjack';
 import { Dealer, emptyTable, moment, newSide, patience, THINKING, total, WAITING, type Table } from '../src/play/cards';
 import { advise, houseEnds } from '../src/play/odds';
 import { betChips, CardTable, countFor, houseCount } from '../src/play/table';
@@ -67,9 +67,14 @@ describe('the card before the player', () => {
     const other = structuredClone(t); other.house[1] = c(13, 3);
     expect(tellHand(other, 1, adviceFor(other, 1), key as never, () => '')).toEqual(tellHand(t, 1, adviceFor(t, 1), key as never, () => ''));
   });
+  it('knows what part of a bet nobody has seen leave when a hand is over at once', () => {
+    const at = (hand: number, bet: number, won: number | null) => ({ ...emptyTable(), hand, sides: [{ ...newSide(), bet, won }, null, null, null] });
+    expect(unseenBet(at(3, 10, -10), at(4, 20, 30), 0)).toBe(20); expect(unseenBet(at(4, 10, null), at(4, 20, 20), 0)).toBe(10); expect(unseenBet(at(4, 10, null), at(4, 10, 10), 0)).toBe(0);
+    expect(unseenBet(at(3, 10, 10), at(4, 10, null), 0)).toBe(0); expect(unseenBet(at(4, 10, 10), at(4, 10, 10), 0)).toBe(0); expect(unseenBet(at(3, 10, 10), at(4, 0, null), 0)).toBe(0); expect(unseenBet(at(3, 0, null), at(4, 10, 10), 1)).toBe(0);
+  });
   it('says how it ended', () => {
     const end = (won: number, mine: number[], house: number[]): (string | undefined)[] => { const s = tellHand({ ...t, turn: -1, hidden: false, house, sides: [null, { ...newSide(), cards: mine, bet: 10, won }, null, null] }, 1, null, key as never, () => '')!; return [s.head, s.lines[0], s.tone]; };
-    expect(end(10, [c(10), c(9)], [c(10), c(8)])).toEqual(['You win 10', 'Your 19 beats 18.', 'win']); expect(end(-10, [c(10), c(9), c(5)], [c(10), c(8)])).toEqual(['You lose 10', 'You went over 21.', 'lose']); expect(end(0, [c(10), c(8)], [c(9), c(9)])).toEqual(['A draw', 'You both have 18.', undefined]); expect(end(15, [c(1), c(13)], [c(10), c(8)])[0]).toBe('You win 15');
+    expect(end(10, [c(10), c(9)], [c(10), c(8)])).toEqual(['You win 20', 'Your 19 beats 18.', 'win']); expect(end(-10, [c(10), c(9), c(5)], [c(10), c(8)])).toEqual(['You lose 10', 'You went over 21.', 'lose']); expect(end(0, [c(10), c(8)], [c(9), c(9)])).toEqual(['A draw', 'You both have 18.', undefined]); expect(end(15, [c(1), c(13)], [c(10), c(8)])[0]).toBe('You win 25');
   });
   it('has plates that are lit only for what may be done', () => {
     expect(platesFor(t, 1, false, key as never).map((p) => p!.lit)).toEqual([true, true, true]); expect(platesFor(t, 2, false, key as never).map((p) => p && p.lit)).toEqual([false, false, null]); expect(platesFor(t, 1, true, key as never).map((p) => p && p.lit)).toEqual([false, false, null]);

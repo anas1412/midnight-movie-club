@@ -100,8 +100,8 @@ describe('the croupier', () => {
 describe('the card and the plates', () => {
   const c = table(20, 0); const say = (cursor: number, landed = false, reading = false): ReturnType<typeof tellBet> => tellBet(c.wheel, 0, cursor, landed, reading, key as never);
   it('name the bet, what it pays and how many numbers win it', () => {
-    expect(say(on(17))).toEqual({ head: '17, black', foot: 'You have 100 coins to bet. V hides this help', lines: ['Bet 10 to win 350', 'Win if it lands on a glowing number.'] });
-    const red = SPOTS.findIndex((s) => s.says === 'Red'); expect(say(red).lines).toEqual(['Bet 10 to win 10', 'Win if it lands on a glowing number.']); expect(say(on(17, 20)).head).toBe('17 or 20'); expect(say(on(1, 2, 3, 4, 5, 6)).head).toBe('1 to 6');
+    expect(say(on(17))).toEqual({ head: '17, black', foot: 'You have 100 coins to bet. V hides this help', lines: ['Bet 10 to win 360', 'Win if it lands on a glowing number.'] });
+    const red = SPOTS.findIndex((s) => s.says === 'Red'); expect(say(red).lines).toEqual(['Bet 10 to win 20', 'Win if it lands on a glowing number.']); expect(say(on(17, 20)).head).toBe('17 or 20'); expect(say(on(1, 2, 3, 4, 5, 6)).head).toBe('1 to 6');
     expect([colourOf(0), colourOf(1), colourOf(2)]).toEqual(['Zero', '1, red', '2, black']);
   });
   it('say when the day, not the purse, is what stops them, and count what lies on the cloth', () => {
@@ -110,7 +110,7 @@ describe('the card and the plates', () => {
   });
   it('say when a spot can take no more, and others can', () => {
     const t = table(20, 0), red = SPOTS.findIndex((s) => s.says === 'Red'), at = (cursor: number): [string, boolean] => { const p = wheelPlates(t.wheel, 0, cursor, key as never)[1]; return [p.says, p.lit]; }; t.wheel.sides[0]!.chips = 500; t.ask(0, 'put', on(17)); expect(at(on(17))).toEqual(['Raise to 20', true]); for (let i = 0; i < 5; i++) t.ask(0, 'put', on(17));
-    expect([at(on(17)), at(red)]).toEqual([['Max 50', false], ['Bet 10', true]]); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines).toEqual(['You bet 50 to win 1750', 'The most for one spot. Others are open.']);
+    expect([at(on(17)), at(red)]).toEqual([['Max 50', false], ['Bet 10', true]]); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines).toEqual(['You bet 50 to win 1800', 'The most for one spot. Others are open.']);
     t.ask(0, 'ready'); t.tick(0.01); t.tick(ROLL); expect(wheelPlates(t.wheel, 0, red, key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Same again']);
   });
   it('say whether it is the day or the purse that stops a bet', () => {
@@ -120,9 +120,11 @@ describe('the card and the plates', () => {
   it('say that the wheel turns by itself while the clock runs', () => { const t = table(20, 0); t.ask(0, 'put', on(17)); expect(tellBet(t.wheel, 0, on(17), false, false, key as never, null, true).lines[1]).toBe('Spins at zero, or press R.'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines[1]).toBe('Press R when you are done.'); });
   it('follow the spin from the last bet to the money', () => {
     expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => [p.says, p.lit])).toEqual([['Move', true], ['Bet 10', true], ['Take back', false], ['Spin', false], ['Leave', true]]);
-    c.ask(0, 'put', on(20)); expect(say(on(20)).lines).toEqual(['You bet 10 to win 350', 'Press R when you are done.']); expect(wheelPlates(c.wheel, 0, on(20), key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Spin']); expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => p.lit)).toEqual([true, true, true, true, true]);
+    c.ask(0, 'put', on(20)); expect(say(on(20)).lines).toEqual(['You bet 10 to win 360', 'Press R when you are done.']); expect(wheelPlates(c.wheel, 0, on(20), key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Spin']); expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => p.lit)).toEqual([true, true, true, true, true]);
     c.ask(0, 'ready'); expect(say(0).head).toBe('Watch the ball'); expect(say(0, true).head).toBe('20, black'); expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => p.lit)).toEqual([false, false, false, false, true]);
-    c.tick(0.01); c.tick(ROLL); expect(say(on(20), true, true)).toEqual({ head: 'You win 350', tone: 'win', foot: expect.any(String), lines: ['The ball fell on 20, black'] }); expect(say(on(20)).head).toBe('20, black'); expect(wheelPlates(c.wheel, 0, on(20), key as never)[3]).toMatchObject({ says: 'Same again', lit: true });
+    c.tick(0.01); c.tick(ROLL); expect(say(on(20), true, true)).toEqual({ head: 'You win 360', tone: 'win', foot: expect.any(String), lines: ['The ball fell on 20, black'] }); expect(say(on(20)).head).toBe('20, black'); expect(wheelPlates(c.wheel, 0, on(20), key as never)[3]).toMatchObject({ says: 'Same again', lit: true });
+    const mixed = table(20, 0); mixed.ask(0, 'put', on(5)); mixed.ask(0, 'put', on(6)); mixed.ask(0, 'put', on(7)); mixed.ask(0, 'ready'); mixed.tick(0.01); mixed.tick(ROLL); expect(tellBet(mixed.wheel, 0, on(20), true, true, key as never)).toMatchObject({ head: 'You lose 30', tone: 'lose' });
+    const side = mixed.wheel.sides[0]!; side.won = -10; expect(tellBet(mixed.wheel, 0, on(20), true, true, key as never).head).toBe('You get 20 of your 30 back');
     c.ask(1, 'join'); c.ask(0, 'again'); expect(wheelPlates(c.wheel, 0, 0, key as never)[3].says).toBe('Ready'); c.ask(0, 'ready'); expect(say(0).head).toBe('You are in');
     expect(tellBet({ ...emptyWheel(), sides: c.wheel.sides.map(() => c.wheel.sides[0]) }, 9, 0, false, false, key as never).lines[0]).toBe('The table is full'); expect(mayAsk(c.wheel, 0, 'leave', 0)).toBe(true);
   });

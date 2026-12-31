@@ -364,7 +364,7 @@ describe('the roulette table', () => {
   const spun = (x: House): Wheel => x.bank.croupier.wheel, sat = async (x: House): Promise<void> => { sit(x); await soon(x); };
   it('takes its place at the wheel by itself, frees the mouse, and bets with the keys', async () => {
     await sat(h); expect([h.p.atCards, h.p.mouse, h.p.still, h.unlocks]).toEqual([true, true, false, 1]); expect(last(h).sides[0]!.who).toBe(0); expect(SPOTS[rim.made.cursor].says).toBe('Red'); rim.made.cursor = SPOTS.findIndex((s) => s.kind === 'number' && s.covers[0] === 17);
-    await does(h, 'interact', 'interact'); expect(rim.made.said!.lines[0]).toBe('You bet 5 to win 175'); await does(h, 'right', 'interact'); expect(staked(spun(h).sides[0]!.bets)).toBe(6); await does(h, 'drop'); expect(staked(spun(h).sides[0]!.bets)).toBe(5); expect(last(h).sides[0]!.bets).toEqual([]); expect(SPOTS[rim.made.cursor].covers).toEqual([17, 20]); expect(rim.made.said!.head).toBe('17 or 20'); h.act('view'); expect(rim.made.folded).toBe(1);
+    await does(h, 'interact', 'interact'); expect(rim.made.said!.lines[0]).toBe('You bet 5 to win 180'); await does(h, 'right', 'interact'); expect(staked(spun(h).sides[0]!.bets)).toBe(6); await does(h, 'drop'); expect(staked(spun(h).sides[0]!.bets)).toBe(5); expect(last(h).sides[0]!.bets).toEqual([]); expect(SPOTS[rim.made.cursor].covers).toEqual([17, 20]); expect(rim.made.said!.head).toBe('17 or 20'); h.act('view'); expect(rim.made.folded).toBe(1);
     await does(h, 'use'); expect(spun(h).rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); h.bank.croupier.tick(ROLL); h.bank.v++; await soon(h, 21); expect(spun(h).sides[0]!.won).not.toBeNull(); expect(rim.made.said!.lines[0]).toMatch(/red|black|Zero/);
     await does(h, 'left'); expect(rim.made.said!.head).toBe('17, black'); await does(h, 'use'); expect(staked(spun(h).sides[0]!.bets)).toBe(5); h.act('jump'); h.go(0.05); expect([h.me.seat, h.p.busy, h.p.mouse, h.locks]).toEqual([null, false, false, 1]); expect(last(h).sides[0]).toBeNull();
   });
@@ -448,6 +448,10 @@ describe('playing for coins', () => {
   it('is all there is: the server deals, and the purse shows it at once', async () => {
     await sit(h); expect(h.bank.plays_).toEqual([{ game: 'blackjack', what: 'join', at: 2, spot: 0 }]); expect(view.made.said!.lines.at(-1)).toBe('You have 100 coins.'); h.act('subtitles'); await soon(h); expect(asked(h)).toEqual(['join']);
     h.bank.coins = 90; await does(h, 'interact'); expect(asked(h)).toEqual(['join', 'deal']); expect(base(h).sides[2]!.cards).toEqual([]); expect(h.bank.dealer.table.sides[2]!.cards).toHaveLength(2); expect(h.bank.counted.at(-1)).toBe(90);
+  });
+  it('takes the bet off the counter first when a hand is over as soon as it is dealt', async () => {
+    await sit(h); h.bank.laid.length = 0; const d = h.bank.dealer, move = d.move.bind(d); d.move = (i, w) => { const done = move(i, w); if (w === 'deal') { const s = d.table.sides[2]!; s.won = Math.ceil(s.bet * 1.5); s.done = true; d.table.turn = -1; d.table.hidden = false; } return done; };
+    await does(h, 'interact'); const bet = d.table.sides[2]!.bet; expect(bet).toBeGreaterThan(0); expect(h.bank.laid).toEqual([bet]);
   });
   it('asks once whether they are grown up, and lets nobody play before', async () => {
     h.bank.grown = false; await sit(h); expect(view.made.said!.head).toBe('Are you 18 or older?'); expect(view.made.plates[0]).toEqual({ keys: ['E'], says: 'Yes, I am', lit: true }); await does(h, 'use', 'right'); expect(asked(h)).toEqual(['join']); await does(h, 'interact'); expect(asked(h).at(1)).toBe('grown'); expect(view.made.said!.head).toBe('Press E to play');

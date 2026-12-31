@@ -54,7 +54,7 @@ export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
   if (them?.ready && s.chips >= m.stake) return { head: `${e.other} is ready`, lines: [`Press ${key('interact')} to play for ${stake}`, own], foot };
   if (m.ends && both(m)) {
     const { how, won } = m.ends, mine = won === e.me;
-    return { head: how === 'off' ? 'Called off' : won < 0 ? 'A draw' : mine ? `You win ${amount(s.bet)}` : `${e.other} wins`, ...(how !== 'off' && won >= 0 && { tone: mine ? 'win' as const : 'lose' as const }), lines: [how === 'time' && !mine ? 'Your time ran out' : WHY[how].replace(/\.$/, ''), won < 0 && how !== 'off' ? 'Both bets go back.' : `${s.wins} to ${them?.wins ?? 0} so far.`, s.chips < m.stake ? `You can put in ${amount(s.chips)} now.` : `Next: ${terms}.`], foot };
+    return { head: how === 'off' ? 'Called off' : won < 0 ? 'A draw' : mine ? `You win ${amount(2 * s.bet)}` : `${e.other} wins`, ...(how !== 'off' && won >= 0 && { tone: mine ? 'win' as const : 'lose' as const }), lines: [how === 'time' && !mine ? 'Your time ran out' : WHY[how].replace(/\.$/, ''), won < 0 && how !== 'off' ? 'Both bets go back.' : `${s.wins} to ${them?.wins ?? 0} so far.`, s.chips < m.stake ? `You can put in ${amount(s.chips)} now.` : `Next: ${terms}.`], foot };
   }
   return { head: `Press ${key('interact')} to play ${e.other}`, lines: [`${stake} each`, 'The winner takes both bets.', own], foot };
 }

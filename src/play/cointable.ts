@@ -45,8 +45,8 @@ export class CoinTable<T> {
 
   constructor(private s: Serving<T>) {}
 
-  lays(coins: number): void { this.tells(); this.laid += coins; this.s.bank.lays(coins); }
-  private tells(): void { if (!this.counted && this.held !== null && this.s.bank.signedIn) { this.counted = true; this.s.bank.counts(this.held); } }
+  lays(coins: number): void { this.laid += coins; this.s.bank.lays(coins); }
+  tells(): void { if (!this.counted && this.held !== null && this.s.bank.signedIn) { this.counted = true; this.s.bank.counts(this.held); } }
   get waits(): boolean { return this.busy && this.wants !== 'look'; }
   get left(): number | null { return this.due === null ? null : Math.max(0, (this.due - Date.now()) / 1000); }
   get away(): boolean { return this.fails > 0; }

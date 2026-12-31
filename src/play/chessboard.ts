@@ -216,7 +216,7 @@ export class Chessboard implements Game {
     this.match = m; this.line = line;
     if (source !== this.timed) { this.timed = source; this.left = [...m.left]; }
     const left = was.on && both(was) && !m.on && alone(m) && this.warm, ins = m.sides.map((s) => (!s ? 0 : m.on ? s.bet : s.ready ? m.stake : 0)), won = left ? i : m.ends?.won ?? null;
-    if (left) { this.gone = was.moves.length < 2 ? 'The bets go back' : `You win ${amount(was.stake)}`; this.told = TELLS; }
+    if (left) { this.gone = was.moves.length < 2 ? 'The bets go back' : `You win ${amount(2 * was.stake)}`; this.told = TELLS; }
     this.wager(was, ins, won); this.view.bet(ins, was.moves.length < 2 && left ? null : won);
     if (m.moves.length !== was.moves.length || m.game !== was.game) { this.picked = -1; this.into = null; }
     if (line.moves.length === old.moves.length + 1) this.reach(m, line);
