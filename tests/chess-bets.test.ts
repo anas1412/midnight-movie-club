@@ -51,11 +51,11 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 function club() {
   const chairs = [0, 1].map((i): Seat => ({ id: i, x: chessChair(i).x, y: 0.45, z: chessChair(i).z, yaw: 0, tail: 1, width: 0.2, front: 0.2, arm: 0, occupant: null }));
   const guests = NAMES.map((_, i) => ({ x: chairs[i].x, z: chairs[i].z, floor: 0, present: true, hands: null, seat: null as Seat | null, interact(): void { this.seat = null; } }));
-  const lost = [false, false], signed = [true, true], asked: Play[][] = [[], []], boards: InstanceType<typeof Chessboard>[] = [], online = [true, true];
+  const lost = [false, false], signed = [true, true], asked: Play[][] = [[], []], boards: InstanceType<typeof Chessboard>[] = [], online = [true, true], flying = new Set<Promise<unknown>>();
   for (const i of [0, 1]) boards.push(new Chessboard({
     mats: {}, sounds: { noise() {} }, players: guests, me: () => guests[i], seats: chairs, nameOf: (k: number) => NAMES[k], key, held: () => false,
     session: { online: true, askChess: (what: number, spot: number) => { if (online[1]) boards[0].asked(1, what, spot); }, showChess: (m: Match) => { if (online[1]) boards[1].hear(structuredClone(m)); } },
-    bank: { get signedIn() { return signed[i]; }, counts() {}, plays: async (p: Play) => { asked[i].push(p); if (lost[i] || !signed[i]) return null; return await post('/table', { who: WHO[i], room: 'ABC234', ...p }) as { coins: number; table: Seen }; } },
+    bank: { get signedIn() { return signed[i]; }, counts() {}, plays: (p: Play) => { const answer = (async () => { asked[i].push(p); if (lost[i] || !signed[i]) return null; return await post('/table', { who: WHO[i], room: 'ABC234', ...p }) as { coins: number; table: Seen }; })(); flying.add(answer); void answer.finally(() => flying.delete(answer)); return answer; } },
   } as never, () => i === 0));
   const views = drawn.slice(-2) as Drawn[], away = [false, false];
   const go = async (s: number): Promise<void> => {
@@ -64,6 +64,7 @@ function club() {
       for (const r of rooms.values()) if (r.ctx.storage.alarm !== null && r.ctx.storage.alarm <= Date.now()) { r.ctx.storage.alarm = null; await r.it.alarm(); }
       boards.forEach((b, i) => { if (!away[i]) b.update(0.1, i === 0); });
       await new Promise((r) => { setTimeout(r, 0); });
+      await Promise.all(flying);
     }
   };
   const sit = async (...who: number[]): Promise<void> => { for (const i of who) { guests[i].seat = chairs[i]; boards[0].update(0.01, true); boards[i].sit(); } await go(1.5); };
