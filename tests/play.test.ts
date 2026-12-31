@@ -498,6 +498,11 @@ describe('the slot machine', () => {
     tells(a, bench.x); h.p.askedPull(1, 0, PULLS.indexOf('join'), 0); expect(last(h).sides[0]!.who).toBe(1); tells(a, 40); tells(b, bench.x); h.p.askedPull(2, 0, PULLS.indexOf('join'), 0); expect(last(h).sides[0]!.who).toBe(2);
     tells(a, bench.x, 3); h.slots.length = 0; h.p.askedPull(1, 0, PULLS.indexOf('stir'), 0); expect(h.slots).toEqual([]);
   });
+  it('has its table, and every other one, kept by a host whose tab is behind another one', () => {
+    h = house(true, true); const p = h.players[1] as unknown as { seat: Seat | null; remote: unknown }, base = (g: string): Match => (h.p as unknown as Record<string, { base: Match }>)[g].base; p.seat = chairs[1]; h.p.hush(1); expect(h.tables.at(-1)![0].sides[1]).not.toBeNull();
+    p.seat = boardside[0]; h.p.hush(1); expect(h.tables.at(-1)![0].sides[1]).toBeNull(); expect(base('chess').sides[0]).not.toBeNull();
+    p.seat = null; p.remote = { x: LINE.x, z: LINE.z, y: 0 }; h.p.askedDart(1, 0, 0, 0); expect(base('darts').sides[0]!.who).toBe(1); p.remote = { x: 40, z: 40, y: 0 }; h.p.hush(1); expect(base('darts').sides[0]).toBeNull();
+  });
   it('asks for the age first, and stays still when nobody answers', async () => {
     h.bank.grown = false; stand(h); await soon(h); expect(arm.made.said!.head).toBe('Are you 18 or older?'); await does(h, 'interact'); expect(h.bank.bandit.state.pull).toBe(0); expect(arm.made.said!.head).toBe('Pull the lever');
     h = house(); h.bank.away = true; stand(h); await soon(h, 0.4); h.act('interact'); expect(arm.made.busy).toBe(false); expect(arm.made.said!.head).toBe('One moment');

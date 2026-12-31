@@ -278,12 +278,13 @@ export class Chessboard implements Game {
   }
 
   hush(dt: number): void { if (this.side >= 0) this.coins.update(dt, true, this.side, true); }
+  hosts(dt: number): void {
+    const me = this.h.me(), on = this.chairs.map((c) => this.h.players.some((q) => q.seat === c && (q === me || q.present)));
+    if (this.arbiter.seat(on)) this.tell();
+    if (this.arbiter.tick(dt)) this.tell();
+  }
   update(dt: number, keeper: boolean): void {
-    if (keeper) {
-      const me = this.h.me(), on = this.chairs.map((c) => this.h.players.some((q) => q.seat === c && (q === me || q.present)));
-      if (this.arbiter.seat(on)) this.tell();
-      if (this.arbiter.tick(dt)) this.tell();
-    }
+    if (keeper) this.hosts(dt);
     const { x, z, floor } = this.h.me();
     this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - CHESS.x, z - CHESS.z) < 7, this.side, this.view.moving);
     if (this.told > 0 && (this.told -= dt) <= 0) this.gone = '';

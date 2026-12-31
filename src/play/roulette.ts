@@ -183,10 +183,9 @@ export class Roulette implements Game {
     this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.left !== null), wheelPlates(this.wheel, this.who, this.view.cursor, key));
   }
 
+  hosts(): void { if (this.croupier.keep((who) => this.near(who))) this.tell(); }
   update(dt: number, keeper: boolean): void {
-    if (keeper) {
-      if (this.croupier.keep((who) => this.near(who))) this.tell();
-    }
+    if (keeper) this.hosts();
     if (this.there) {
       this.view.who = this.who;
       if (sideOf(this.base, this.who) < 0 && !this.h.me().underWay && (this.knock -= dt) <= 0) { this.knock = KNOCK; this.ask('join'); }

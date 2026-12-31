@@ -264,10 +264,11 @@ export class Darts implements Game {
     this.view.target = ready && this.hint && now ? advise(now.left, 3 - this.match.darts.length).at : null;
   }
 
+  hosts(dt: number): void { const gone = this.marker.keep((who) => this.beside(who)), moved = this.marker.tick(dt); if (gone || moved) this.tell(); }
   update(dt: number, keeper: boolean): void {
     this.clock += dt;
     this.waits = Math.max(0, this.waits - dt);
-    if (keeper) { const gone = this.marker.keep((who) => this.beside(who)), moved = this.marker.tick(dt); if (gone || moved) this.tell(); }
+    if (keeper) this.hosts(dt);
     if (this.there) this.play(dt);
     const { x, z, floor } = this.h.me();
     this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - DARTS.x, z - LINE.z) < 7, this.there && seatOf(this.base, this.who) >= 0 ? this.who : -1, this.view.busy);

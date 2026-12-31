@@ -134,8 +134,9 @@ export class SlotMachine implements Game {
     this.view.say(said, plates(this.machine), said.tone);
   }
 
+  hosts(): void { if (this.bandit.keep((who) => this.near(who))) this.tell(); }
   update(dt: number, keeper: boolean): void {
-    if (keeper && this.bandit.keep((who) => this.near(who))) this.tell();
+    if (keeper) this.hosts();
     const me = this.h.me();
     if (this.there && !this.mine && !me.underWay && (this.knock -= dt) <= 0) { this.knock = KNOCK; this.ask('join'); }
     if (this.prize !== null && (this.told -= dt) <= 0) { this.prize = null; this.say(); }

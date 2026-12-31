@@ -673,7 +673,7 @@ export class Pastimes {
   hearDarts(m: Match): void { this.darts.hear(m); }
 
   slideBook(out: number): void { this.desk.view.slide(out); }
-  hush(dt: number): void { this.chess.hush(dt); }
+  hush(dt: number): void { this.keep(); if (this.keeper) for (const g of this.games) g.hosts?.(dt); this.chess.hush(dt); }
   update(dt: number): void {
     const { me, hud, sounds } = this.h, p = me();
     if (p !== this.who) { p.hold = this.who.hold; this.who.hold = null; this.who = p; }

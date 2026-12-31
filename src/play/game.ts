@@ -36,6 +36,7 @@ export interface Game {
   arrived(i: number): void;
   asked(by: number, move: number, x?: number, y?: number): void;
   point?(ray: Ray, pressed: boolean, other: boolean): boolean;
+  hosts?(dt: number): void;
   update(dt: number, keeper: boolean): void;
 }
 

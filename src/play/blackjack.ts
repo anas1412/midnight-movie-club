@@ -161,12 +161,13 @@ export class Blackjack implements Game {
     this.view.say(shown ?? { head: 'The house plays', lines: total(own?.cards ?? []).points > 21 ? ['You went over 21'] : [`You have ${total(own?.cards ?? []).points}`, 'If it goes over 21, you win.'], foot: `${key('view')} hides this help` }, platesFor(t, by, busy, key, this.view.shut ? null : this.told.advice?.best ?? null));
   }
 
+  hosts(dt: number): void {
+    const me = this.h.me(), on = this.chairs.map((c) => this.h.players.some((q) => q.seat === c && (q === me || q.present)));
+    if (this.dealer.seat(on)) this.deal();
+    if (this.dealer.tick(dt)) this.deal();
+  }
   update(dt: number, keeper: boolean): void {
-    if (keeper) {
-      const me = this.h.me(), on = this.chairs.map((c) => this.h.players.some((q) => q.seat === c && (q === me || q.present)));
-      if (this.dealer.seat(on)) this.deal();
-      if (this.dealer.tick(dt)) this.deal();
-    }
+    if (keeper) this.hosts(dt);
     const { x, z, floor } = this.h.me();
     this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - JACK.x, z - JACK.z) < 7, this.side, this.view.settling);
     this.gestures.update(dt, this.seated);
