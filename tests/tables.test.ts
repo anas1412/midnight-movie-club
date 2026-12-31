@@ -128,7 +128,7 @@ describe('roulette for coins', () => {
     await wheel('put', { spot: RED }); expect(await at(26_000)).toMatchObject({ rolling: true, spin: 2 }); expect(await coins()).toBe(90); const end = await at(15_000); expect(end.sides[0]!.won).toBe(-10); await wheel('leave'); expect((await wheel('look', { who: '' })).table).toMatchObject({ rest: null, state: { spin: 0 } });
   });
   it('takes a spin of 200, which is all somebody may lose in a day, and then no more', async () => {
-    saved(1000); await wheel('join'); for (let i = 0; i < 9; i++) await wheel('put', { spot: RED }); const on = await wheel('look'); expect(staked(on.table.state.sides[0]!.bets)).toBe(200); expect(on.table.state.sides[0]!.chips).toBe(0); falls(17); expect((await wheel('ready')).coins).toBe(800); await later(15_000);
+    saved(1000); await wheel('join'); for (const spot of [1, 2, 3, 4]) for (let i = 0; i < 6; i++) await wheel('put', { spot }); const on = await wheel('look'); expect(staked(on.table.state.sides[0]!.bets)).toBe(200); expect(on.table.state.sides[0]!.chips).toBe(0); falls(17); expect((await wheel('ready')).coins).toBe(800); await later(15_000);
     const end = await wheel('look'); expect(end.coins).toBe(800); expect(end.table).toMatchObject({ may: 0 }); expect(end.table.state.sides[0]).toMatchObject({ won: -200, chips: 0 }); await wheel('again'); await wheel('put', { spot: RED }); expect(staked((await wheel('look')).table.state.sides[0]!.bets)).toBe(0);
   });
   it('pays whoever walked off while the ball was rolling', async () => { saved(100); await wheel('join'); await wheel('put', { spot: BLACK }); falls(17); await wheel('ready'); expect((await wheel('leave')).table.mine).toBe(-1); await later(16_000); expect(await coins()).toBe(110); });

@@ -2,7 +2,7 @@ import tables from '../server/coins.sql?raw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dealer } from '../src/play/cards';
 import { STAKES } from '../src/play/pays';
-import { MOST, SPOTS, type Wheel } from '../src/play/wheel';
+import { MOST, SPOTS, TOP, type Wheel } from '../src/play/wheel';
 import type { Match } from '../src/play/legs';
 import type { Slots } from '../src/play/reels';
 import { FakeD1, FakeStorage, only } from './fake-worker';
@@ -49,5 +49,5 @@ it('pays twenty-one three to two in whole coins, never less', () => {
 
 it('goes up the bets at the wheel and down again, one key each way', async () => {
   saved(500); await ask('roulette', 'join'); const on = async (what: string): Promise<number> => (await ask<Wheel>('roulette', what, { spot: RED })).table.state.sides[0]!.bets[0]?.[1] ?? 0, seen: number[] = [];
-  for (const what of [...Array<string>(9).fill('put'), ...Array<string>(8).fill('take')]) seen.push(await on(what)); expect(seen).toEqual([1, 5, 10, 20, 50, 100, 150, 200, 200, 150, 100, 50, 20, 10, 5, 1, 0]); expect(MOST).toBe(200);
+  for (const what of [...Array<string>(6).fill('put'), ...Array<string>(5).fill('take')]) seen.push(await on(what)); expect(seen).toEqual([1, 5, 10, 20, 50, 50, 20, 10, 5, 1, 0]); expect([TOP, MOST]).toEqual([50, 200]);
 });

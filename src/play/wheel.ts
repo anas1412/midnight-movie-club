@@ -62,11 +62,11 @@ const present = (w: Wheel): Punter[] => w.sides.filter((s): s is Punter => s !==
 export const sand = (w: Wheel): number => (!w.rolling && present(w).length ? BETTING : 0);
 
 export const onSpot = (s: Punter, spot: number): number => staked(s.bets.filter(([b]) => b === spot));
-const TOP = STAKES[STAKES.length - 1];
-export const raised = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return Math.min(STAKES.find((n) => n > on) ?? (Math.floor(on / TOP) + 1) * TOP, on + s.chips, on + MOST - staked(s.bets)); };
-export const lowered = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return on > TOP ? (Math.ceil(on / TOP) - 1) * TOP : STAKES.filter((n) => n < on).at(-1) ?? 0; };
-export type Limit = 'spin' | 'day' | 'purse';
-export const limitOf = (s: Punter, held: number | null): Limit | null => (s.chips <= 0 ? (held !== null && held > staked(s.bets) ? 'day' : 'purse') : staked(s.bets) >= MOST ? 'spin' : null);
+export const TOP = STAKES[STAKES.length - 1];
+export const raised = (s: Punter, spot: number): number => { const on = onSpot(s, spot); return Math.min(STAKES.find((n) => n > on) ?? on, on + s.chips, on + MOST - staked(s.bets)); };
+export const lowered = (s: Punter, spot: number): number => STAKES.filter((n) => n < onSpot(s, spot)).at(-1) ?? 0;
+export type Limit = 'spot' | 'spin' | 'day' | 'purse';
+export const limitOf = (s: Punter, spot: number, held: number | null): Limit | null => (s.chips <= 0 ? (held !== null && held > staked(s.bets) ? 'day' : 'purse') : staked(s.bets) >= MOST ? 'spin' : onSpot(s, spot) >= TOP ? 'spot' : null);
 
 export function mayAsk(w: Wheel, who: number, what: Asked, spot: number): boolean {
   const s = w.sides[sideOf(w, who)];
@@ -77,7 +77,7 @@ export function mayAsk(w: Wheel, who: number, what: Asked, spot: number): boolea
   const on = staked(s.bets);
   if (what === 'put') return !!SPOTS[spot] && raised(s, spot) > onSpot(s, spot);
   if (what === 'take') return s.bets.some(([b]) => b === spot);
-  if (what === 'again') return !on && s.before.length > 0 && staked(s.before) <= s.chips;
+  if (what === 'again') return !on && s.before.length > 0 && s.before.every(([, n]) => n <= TOP) && staked(s.before) <= s.chips;
   return on > 0;
 }
 
