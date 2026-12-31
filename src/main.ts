@@ -576,7 +576,7 @@ const shopTime = (dt: number, time: number): void => {
   const seen = shopInSight(camera.position);
   if (seen !== shopSeen) { shopSeen = seen; shopLight(seen); }
   stock.update(dt, seen, player.eyes(shopEyes));
-  staff.update(dt, time, camera.position, players);
+  staff.update(dt, time, camera.position, players, !walk);
   if (!dressing) hud.setWardrobe(counter.open);
   if (counter.open) { shelve(); inShop = true; }
   else if (inShop) { inShop = false; canvas.style.cursor = ''; if (shopLocked && state.current === 'room') { mouseFree = false; input.lock(); } }
@@ -1860,7 +1860,11 @@ setInterval(() => { if (document.hidden) pastimes.hush(1); }, 1000);
 setInterval(() => void purse.glance(session.online && session.me >= 0 && session.isPublic ? session.code : ''), 5000);
 const fillShop = async (): Promise<void> => {
   const sewing = new Builder(1);
-  const make = (what: StockName, cell: number): Promise<BuiltCharacter> => sewing.stock(what, cell);
+  const make = async (what: StockName, cell: number): Promise<BuiltCharacter> => {
+    const built = await sewing.stock(what, cell);
+    while (walk) await new Promise((r) => setTimeout(r, 200));
+    return built;
+  };
   try { await staff.fill(make); await stock.fill(make); } catch (e) { console.warn('The shop is not stocked', e); } finally { sewing.close(); }
 };
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });

@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, Mesh, Vector3 } from 'three';
+import { CylinderGeometry, Group, Mesh, Vector3, type Object3D } from 'three';
 import type { BuiltCharacter } from '../characters/body';
 import { Character } from '../characters/character';
 import { LETS_GO, LONG, TableHands } from '../characters/hands';
@@ -109,6 +109,8 @@ export class Teller {
   }
 }
 
+const AT_REST: Hold = { what: 'polish', which: POLISHES };
+
 export class Staff {
   readonly group = new Group();
   private barman: Character | null = null;
@@ -117,6 +119,8 @@ export class Staff {
   readonly atDesk = new Teller();
   private glasses = new Map<number, { which: number; glass: Glass }>();
   private coins: Mesh[];
+  private fresh = new Set<Character>();
+  private culled: Object3D[] = [];
 
   constructor(private mats: Materials, private quality: Quality, private slides: (out: number) => void) {
     this.group.userData.dynamic = true;
@@ -131,6 +135,7 @@ export class Staff {
       const built = await make(what, CELL), c = new Character(stockSpec(what), this.mats, { ...this.quality, bodyCell: CELL }, built);
       c.group.visible = false;
       this.group.add(c.group);
+      this.fresh.add(c);
       return c;
     };
     this.barman = await hire('barman');
@@ -140,21 +145,23 @@ export class Staff {
     this.group.add(...this.coins);
   }
 
-  update(dt: number, time: number, eye: Eye, players: readonly Player[]): void {
+  update(dt: number, time: number, eye: Eye, players: readonly Player[], calm = true): void {
+    if (this.culled.length) { for (const o of this.culled) o.frustumCulled = true; this.culled = []; this.group.scale.setScalar(1); }
+    const shows = (c: Character, inSight: boolean): boolean => (this.fresh.has(c) ? calm : inSight);
     const step = Math.min(dt, 0.1), nearest = (x: number, z: number, most: number): Player | null => players.reduce<Player | null>((a, p) => { const d = Math.hypot(p.x - x, p.z - z); return p.present && p.floor < 1 && d < most && (!a || d < Math.hypot(a.x - x, a.z - z)) ? p : a; }, null);
     const { barman, teller, behindBar: b, atDesk: d } = this;
     if (barman) {
-      const seen = barman.group.visible = barInSight(eye), guest = b.plan(step, time, players);
+      const seen = barman.group.visible = shows(barman, barInSight(eye)), guest = b.plan(step, time, players);
       if (seen) {
         barman.place(b.x, b.z, b.yaw, BEHIND.floor);
         const { yaw, pitch } = lookFrom(barman, guest ?? nearest(b.x, b.z + 0.6, 3.6), time);
-        barman.update(step, { ...b.motion, turn: 0, seated: false, seat: null, gazeYaw: yaw, gazePitch: pitch, hold: b.hold });
+        barman.update(step, { ...b.motion, turn: 0, seated: false, seat: null, gazeYaw: yaw, gazePitch: pitch, hold: this.fresh.has(barman) ? AT_REST : b.hold });
         barman.setDistance(Math.hypot(eye.x - b.x, eye.z - b.z));
       }
       this.lay(players, barman.handSize, seen);
     }
     if (teller) {
-      const seen = teller.group.visible = deskInSight(eye), guest = players.find(atWindow) ?? null;
+      const seen = teller.group.visible = shows(teller, deskInSight(eye)), guest = players.find(atWindow) ?? null;
       d.update(step, guest !== null);
       this.slides(d.out);
       if (seen) {
@@ -164,6 +171,13 @@ export class Staff {
       }
       this.coins.forEach((c, i) => { c.visible = seen; d.coin(i, c.position); });
     }
+    if (calm && this.fresh.size) this.drawOnce();
+  }
+
+  private drawOnce(): void {
+    for (const c of this.fresh) c.group.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; this.culled.push(o); } });
+    this.fresh.clear();
+    this.group.scale.setScalar(0.001);
   }
 
   private lay(players: readonly Player[], from: number, seen: boolean): void {

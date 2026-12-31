@@ -1,4 +1,4 @@
-import { Group, Quaternion, Vector3 } from 'three';
+import { Group, Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Animator } from '../src/characters/animator';
 import { CAST } from '../src/characters/cast';
@@ -16,7 +16,7 @@ import { BAR_STOOLS } from '../src/world/parlour';
 import { ARCH, COUNTERS, GAMES, GROUND_FLOOR, UP } from '../src/world/layout';
 import { BAR, BEHIND } from '../src/world/props/bar';
 import { CAGE, DESK } from '../src/world/props/cashier';
-import { atWindow, Barman, BARMAN, barInSight, BOOK_IN, BOOK_OUT, deskInSight, Teller, TELLER } from '../src/world/staff';
+import { atWindow, Barman, BARMAN, barInSight, BOOK_IN, BOOK_OUT, deskInSight, Staff, Teller, TELLER } from '../src/world/staff';
 import { BEFORE_DESK } from '../src/play/desk';
 
 const COLD = DRINKS.flatMap((d, i) => (d.hot ? [] : [i])), { below } = COUNTERS;
@@ -31,6 +31,20 @@ describe('the house staff', () => {
   it('are drawn only for those who can see them', () => {
     expect(barInSight({ x: 0, y: 1.6, z: 0 })).toBe(true); expect(barInSight({ x: 0, y: 1.6, z: 6 })).toBe(false); expect(barInSight({ x: 0, y: UP + 1.6, z: -2 })).toBe(false); expect(barInSight({ x: 0, y: 1.6, z: -8 })).toBe(false);
     expect(deskInSight({ x: 0, y: 1.6, z: GAMES.z1 - 2 })).toBe(true); expect(deskInSight({ x: 0, y: 1.6, z: 2 })).toBe(false);
+  });
+});
+
+describe('their first time in the picture', () => {
+  const hired = () => {
+    const staff = new Staff({ brass: null } as never, {} as never, () => {}), body = new Object3D(), group = new Group().add(body), barman = { group, handSize: 1, place: () => {}, update: () => {}, setDistance: () => {} };
+    staff.group.add(group); group.visible = false; Object.assign(staff, { barman }); (staff as unknown as { fresh: Set<unknown> }).fresh.add(barman);
+    return { group, body, staff, go: (eye: { x: number; y: number; z: number }, calm: boolean) => staff.update(1 / 60, 0, eye, [], calm) };
+  };
+  const street = { x: 0, y: 1.6, z: GROUND_FLOOR.z1 + 3 }, hall = { x: 0, y: 1.6, z: 0 };
+  it('is never while the guest is being walked in or out, even in full view', () => { const h = hired(); for (let i = 0; i < 5; i++) { h.go(hall, false); expect(h.group.visible).toBe(false); } h.go(hall, true); expect(h.group.visible).toBe(true); h.go(hall, false); expect(h.group.visible).toBe(true); });
+  it('is one frame from the street, too small to see, and then they are as usual', () => {
+    const h = hired(); h.go(street, true); expect([h.group.visible, h.body.frustumCulled]).toEqual([true, false]); expect(h.staff.group.scale.x).toBeLessThan(0.01);
+    h.go(street, true); expect([h.group.visible, h.body.frustumCulled, h.staff.group.scale.x]).toEqual([false, true, 1]); h.go(hall, false); expect(h.group.visible).toBe(true);
   });
 });
 
