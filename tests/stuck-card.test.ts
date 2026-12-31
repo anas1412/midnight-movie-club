@@ -9,7 +9,7 @@ import { FakeD1, FakeStorage, only } from './fake-worker';
 // @ts-expect-error
 import server, { Tables } from '../server/coins.js';
 const HOST = 'x.test', SECRET = 'a long secret', KEY = 'a key nobody can guess';
-let d1: FakeD1, env: any, from = 0, lose: string | null = null, delay: Promise<void> | null = null;
+let d1: FakeD1, env: any, from = 0, lose: string | null = null, joins = 0, delay: Promise<void> | null = null;
 const tick = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2027, 0, 10, 12), toFake: ['Date'] });
@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: any, init: any) => {
     if (url !== '/api/coins') return server.fetch(new Request(url, init), env);
     const body = init.body ? JSON.parse(init.body) : null;
+    if (body?.what === 'join') joins++;
     if (delay) await delay;
     if (lose && body?.what === lose) throw new Error('lost');
     const out: any = {}; const res: any = { setHeader() {}, status: (n: number) => { out.code = n; return res; }, json: (d: any) => { out.data = d; } };
@@ -61,6 +62,13 @@ describe('the card that counts your coins', () => {
   it('tells the table again when the word that somebody got up was lost', async () => {
     const g = await guest('google:6', 'DDD222'); g.at = 0; await run([g], 5); lose = 'leave'; getsUp(g); await tick(); lose = null;
     g.at = 1; expect((await run([g], 12)).at(-1)).toBe('playing');
+  });
+  it('frees the chair for the next guest by itself when the word that somebody got up was lost', async () => {
+    const g = await guest('google:6', 'DDD222'); g.at = 0; await run([g], 5); lose = 'leave'; getsUp(g); expect(g.table.mine).toBe(-1); await tick(); lose = null;
+    await run([g], 6); const h = await guest('google:8', 'DDD222'); h.at = 0; expect((await run([g, h], 3)).at(-1)).toBe('playing');
+  });
+  it('asks to sit down in a new room once, and not again and again', async () => {
+    const b = await guest('google:2', ''); b.at = 0; await run([b], 5); b.room = 'BBB222'; await run([b], 6); joins = 0; await run([b], 15); expect(joins).toBe(0); expect(b.card()).toBe('playing');
   });
   it('says that a place is not free yet while the table waits for somebody who closed the page, and then seats the next one', async () => {
     const g = await guest('google:7', 'EEE222'); g.at = 0; await run([g], 5); const h = await guest('google:8', 'EEE222'); h.at = 0;
