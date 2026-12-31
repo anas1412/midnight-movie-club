@@ -36,9 +36,10 @@ export class Tube {
       this.heard = true;
       try {
         const data = JSON.parse(e.data) as { event?: string; info?: unknown };
-        const info = data.info as { playerState?: unknown; currentTime?: unknown } | number | null | undefined;
+        const info = data.info as { playerState?: unknown; currentTime?: unknown; muted?: unknown } | number | null | undefined;
         if (data.event === 'onError') { this.note('error', info); this.dead(); }
         if (info && typeof info === 'object') {
+          if (info.muted === true && this.volume > 0) { this.send('setVolume', [this.volume]); this.send('unMute'); }
           if (typeof info.playerState === 'number' && info.playerState !== this.playerState) {
             this.playerState = info.playerState;
             this.note('state', info.playerState);
@@ -76,7 +77,7 @@ export class Tube {
   }
 
   private source(): string {
-    return `https://www.youtube-nocookie.com/embed/${this.channel}?autoplay=1&controls=0&disablekb=1&enablejsapi=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&origin=${encodeURIComponent(location.origin)}`;
+    return `https://www.youtube-nocookie.com/embed/${this.channel}?autoplay=1&mute=1&controls=0&disablekb=1&enablejsapi=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&origin=${encodeURIComponent(location.origin)}`;
   }
 
   private dead(): void {

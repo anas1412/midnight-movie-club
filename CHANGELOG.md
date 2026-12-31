@@ -24,6 +24,7 @@ Everyone in a room has to refresh the page after this update.
 - At the wheel, R right after E turns it even when the server is slow to answer.
 
 ### Fixed
+- The gramophone starts at the volume you set. It used to play at full volume for a moment when you came in or turned to another channel, and only then went down to yours.
 - Nobody gets in without signing in, even when the server is slow. When the page could not find out in time who you were, it used to let you in as a stranger, and every table then said "Sign in to play" although you had signed in. Now the door stays shut, the name plate says that the house does not answer yet, and the page asks again by itself until it knows you.
 - When your sign-in ends while you are inside, the tables say so, instead of telling you that the cashier is not answering.
 - On a slow computer the roulette ball fell behind the clock and took most of the time to bet with it. It now keeps real time.

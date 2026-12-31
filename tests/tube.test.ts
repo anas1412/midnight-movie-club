@@ -67,3 +67,28 @@ describe('the gramophone, turned to another channel', () => {
     tube.tune('second'); vi.advanceTimersByTime(18_000); expect(logged('reload')).toEqual([1, 1]);
   });
 });
+
+describe('the loudness of the gramophone', () => {
+  const reports = (volume: number, muted: boolean): void => { for (const f of hear) f({ source: frame().contentWindow, data: JSON.stringify({ event: 'initialDelivery', info: { volume, muted } }) }); };
+  const orders = (): unknown[] => frame().told.filter((m) => m.func === 'setVolume' || m.func === 'unMute').map((m) => [m.func, ...m.args!]);
+  const silent = (): boolean => new URL(frame().src).searchParams.get('mute') === '1';
+
+  it('starts in silence, and is heard only once it has been told how loud to be', () => {
+    tube.setOn(true); tube.setVolume(0.2); expect(silent()).toBe(true);
+    frame().told = []; reports(100, true);
+    expect(orders()).toEqual([['setVolume', 20], ['unMute']]);
+    frame().told = []; reports(20, false); expect(orders()).toEqual([]);
+  });
+  it('starts in silence again on another channel, and when it is loaded anew', () => {
+    tube.setOn(true); tube.setVolume(0.2); reports(100, true);
+    tube.tune('second'); expect(silent()).toBe(true);
+    frame().told = []; reports(100, true); expect(orders()).toEqual([['setVolume', 20], ['unMute']]);
+    vi.advanceTimersByTime(18_000); expect(tube.log.some((l) => l.what === 'reload')).toBe(true);
+    expect(silent()).toBe(true);
+    frame().told = []; reports(100, true); expect(orders()).toEqual([['setVolume', 20], ['unMute']]);
+  });
+  it('stays silent for somebody who turned it right down, until they turn it up', () => {
+    tube.setOn(true); tube.setVolume(0); reports(100, true); expect(frame().orders('unMute')).toEqual([]);
+    tube.setVolume(0.4); frame().told = []; reports(40, true); expect(orders()).toEqual([['setVolume', 40], ['unMute']]);
+  });
+});
