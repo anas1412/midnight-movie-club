@@ -96,11 +96,11 @@ if (doors && await arrive()) {
     await stand(1, 1.5, Math.PI);
     await step('Space jumps', () => press('Space'), 'g.player.aloft');
     await step('and lands', nothing, '!g.player.aloft');
-    await stand(2.55, -3.1, Math.PI);
+    await stand(2.55, -2.6, Math.PI);
     await step('E at the bar opens its list', () => press('KeyE'), 'g.pastimes.still');
     await step('Space leaves it, without a jump', () => press('Space'), '!g.pastimes.busy && !g.player.aloft');
     await step('E opens it again', () => press('KeyE'), 'g.pastimes.still');
-    await longStep('E again mixes a drink', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
+    await longStep('E again orders a drink, and it is served', () => press('KeyE'), "g.player.hold?.what === 'glass'", 25);
     await step('R drinks from it', () => press('KeyR'), 'g.player.hold.left < 1');
     await step('X puts it down', () => press('KeyX'), 'g.player.hold === null');
     await step('E sits down at the blackjack table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 1.8, b.z + 9.7) < Math.hypot(a.x + 1.8, a.z + 9.7) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay');

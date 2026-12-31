@@ -16,7 +16,7 @@ export type CarpetImages = Record<Carpet, Texture>;
 
 export const LAID = {
   hall: { which: 'kazak', width: 1.95, x: 0.5, z: 1.42, lengthwise: true },
-  bar: { which: 'runner', width: 1.1, x: -0.9, z: -2.05, lengthwise: true },
+  bar: { which: 'runner', width: 1.1, x: -0.9, z: -1.93, lengthwise: true },
   cinema: { which: 'rug', width: 4.2, x: 0, z: -0.5, lengthwise: true },
   hearth: { which: 'deerTree', width: 1.15, x: -3.2, z: -2.45 },
   nook: { which: 'dagestan', width: 1.05, x: -3.5, z: 1.95 },

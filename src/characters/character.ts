@@ -34,6 +34,8 @@ export class Character {
   readonly noseReach: number;
   readonly crown: number;
   readonly brow: number;
+  standBehind(top: number): void { this.holder.bench = top - this.rig.rest('chest').y; }
+  get handSize(): number { return this.holder.grown; }
   get height(): number { return this.rig.rest('head').y + this.crown; }
   stepped = false;
   private animator: Animator;

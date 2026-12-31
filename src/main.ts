@@ -1,6 +1,8 @@
 import { Box3, Frustum, Matrix4, PerspectiveCamera, PointLight, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
+import type { BuiltCharacter } from './characters/body';
 import { Character } from './characters/character';
+import type { StockName } from './characters/stock';
 import { labelFor } from './core/keyboard-layout';
 import { Counter } from './play/counter';
 import { Ledger } from './play/ledger';
@@ -87,6 +89,7 @@ import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/ha
 import { DOOR, GROUND_FLOOR, HALL, LAYOUT, MIRROR, PORCH, UP, WELL } from './world/layout';
 import { atCounter, KEEPER, NOOK_END, SHOP, SHOP_LAMP, shopInSight } from './world/shop';
 import { ShopStock } from './world/shop-stock';
+import { Staff } from './world/staff';
 import { houseLights } from './world/lights';
 import { frontDoor, loadPaintings, SWING } from './world/props/fixtures';
 import { loadCarpets } from './world/props/carpets';
@@ -502,7 +505,8 @@ const stock = new ShopStock(mats, quality), ledger = new Ledger({
   rustle: () => sounds.noise('page', player.character.group.position, 0.5),
   key: (what) => labelFor(input.bindings.primary(what === 'try' ? 'interact' : what === 'pay' ? 'use' : 'jump'), hud.currentLayout),
 });
-scene.add(stock.group, ledger.group);
+const staff = new Staff(mats, quality, (out) => pastimes.slideBook(out));
+scene.add(stock.group, ledger.group, staff.group);
 let shopSpin = 0;
 const counter = new Counter({
   signedIn: () => purse.signedIn,
@@ -568,10 +572,11 @@ const shopShot = (dt: number): boolean => {
   return true;
 };
 let inShop = false;
-const shopTime = (dt: number): void => {
+const shopTime = (dt: number, time: number): void => {
   const seen = shopInSight(camera.position);
   if (seen !== shopSeen) { shopSeen = seen; shopLight(seen); }
   stock.update(dt, seen, player.eyes(shopEyes));
+  staff.update(dt, time, camera.position, players);
   if (!dressing) hud.setWardrobe(counter.open);
   if (counter.open) { shelve(); inShop = true; }
   else if (inShop) { inShop = false; canvas.style.cursor = ''; if (shopLocked && state.current === 'room') { mouseFree = false; input.lock(); } }
@@ -1390,7 +1395,7 @@ const pastimes: Pastimes = new Pastimes({
   bank: { get signedIn() { return purse.signedIn; }, plays: (play) => purse.plays({ ...play, room: session.online && session.me >= 0 ? session.code : '' }), counts: (coins) => purse.counts(coins), lays: (coins) => purse.lays(coins) },
   me: () => player, seats: hall.seats, near,
   downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, games: hall.games, nameOf,
-  elsewhere: () => dressing !== null || counter.open || tuning || using !== null || leanIn || shareBox.open,
+  tended: () => staff.tends, elsewhere: () => dressing !== null || counter.open || tuning || using !== null || leanIn || shareBox.open,
 });
 state.on(() => { if (state.current !== 'room') pastimes.close(); });
 const right = new Vector3();
@@ -1750,7 +1755,7 @@ const frame = (dt: number, time: number): void => {
   else hud.setPrompt(null, null, camera);
   pastimes.place3d(camera, dt);
   outfitter.hold(camera, dt, dressing !== null);
-  shopTime(dt);
+  shopTime(dt, time);
   camera.updateMatrixWorld();
   listen(time);
   hall.show((indoors > 0.001 || doorOpen > 0.001) && groundInView());
@@ -1847,7 +1852,7 @@ countVisit(() => {
   const inside = state.current !== 'title', joined = session.online && session.me >= 0, upstairs = inside && level === roomLevel, kind = cinema.reel?.clip.kind, held = player.hold?.what;
   const doing: Record<Doing, boolean> = {
     house: inside, room: inside && joined, video: upstairs && (kind === 'film' || kind === 'link'), youtube: upstairs && kind === 'youtube', share: upstairs && share.active, channels: inside && tuning,
-    mic: joined && voice.micOn, piano: held === 'piano', cards: pastimes.atCards, drinks: held === 'glass' || held === 'mix', food: held === 'snack', books: held === 'book',
+    mic: joined && voice.micOn, piano: held === 'piano', cards: pastimes.atCards, drinks: held === 'glass' || held === 'mix' || held === 'order', food: held === 'snack', books: held === 'book',
   };
   return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
 });
@@ -1855,7 +1860,8 @@ setInterval(() => { if (document.hidden) pastimes.hush(1); }, 1000);
 setInterval(() => void purse.glance(session.online && session.me >= 0 && session.isPublic ? session.code : ''), 5000);
 const fillShop = async (): Promise<void> => {
   const sewing = new Builder(1);
-  try { await stock.fill((what, cell) => sewing.stock(what, cell)); } catch (e) { console.warn('The shop is not stocked', e); } finally { sewing.close(); }
+  const make = (what: StockName, cell: number): Promise<BuiltCharacter> => sewing.stock(what, cell);
+  try { await staff.fill(make); await stock.fill(make); } catch (e) { console.warn('The shop is not stocked', e); } finally { sewing.close(); }
 };
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
@@ -1870,7 +1876,7 @@ Object.assign(window, {
     get tuning() { return tuning; }, enterShop: () => enterShop(),
     get music() { return music; },
     toGramophone: () => { player.standAt(HORN_NEAR.x, HORN_NEAR.z, gramophoneAt.yaw + Math.PI); view.yaw = gramophoneAt.yaw; },
-    pastimes, counter, purse, stock,
+    pastimes, counter, purse, stock, staff,
     use: (name: PropName) => startUsing(name),
     setLean: (on: boolean) => (leanIn = on),
     enter: () => stepInside(),

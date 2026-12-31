@@ -17,6 +17,7 @@ import { BANDITS, BOOKLET, STOOLS, TANK } from '../src/world/games';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { chairAt } from '../src/world/props/jack-table';
 import { DARTS } from '../src/world/props/dartboard';
+import { BAR } from '../src/world/props/bar';
 import { MACHINE } from '../src/world/props/bandit';
 import { MACHINES } from '../src/play/reels';
 import { buildRoom, ROOM } from '../src/world/room';
@@ -64,7 +65,7 @@ describe.each(guests)('the %s', (_name, r) => {
     const { book, phone, board } = PROPS;
     for (const [what, x, z, reach] of [
       ['the guest book', book.stand.x, book.stand.z, 0.1], ['the telephone', phone.stand.x, phone.stand.z, 0.1], ['the board of public rooms', board.stand.x, board.stand.z, 0.1], ['the mirror', MIRROR.stand.x, MIRROR.stand.z, 0.1],
-      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the counter of the shop', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, GROUND_FLOOR.z0 + 0.4, 1.1],
+      ['the stairs', STAIRS.foot.x, STAIRS.foot.z, 0.1], ['the counter of the shop', SHOP.stand.x, SHOP.stand.z, 0.1], ['the clock', CLOCK.x, CLOCK.z, 0.8], ['the bar', ARCH.x, COUNTERS.below.z, 1.1],
       ['the fire', HEARTH.x + 1.05, HEARTH.z, 0.1], ['the books by the fire', BOOKTABLE.x, BOOKTABLE.z, 0.8], ['the bookcase', SHELVES.x, SHELVES.z, 0.8],
       ['the rules of blackjack', BOOKLET.x, BOOKLET.z, 0.8], ['the cashier', BEFORE_DESK.x, BEFORE_DESK.z, 0.1], ...BANDITS.map(({ book }, i) => [`the rules of slot machine ${i + 1}`, book.x, book.z, 0.52] as const), ['the fish', TANK.x + 0.9, TANK.z, 0.1], ['the throwing line', DARTS.x, GAMES.z1 - DARTS.throw, 0.1],
     ] as const) expect(near(walked, x, z), what).toBeLessThan(reach);
@@ -139,6 +140,10 @@ it('has the shop at the end of the reading nook, wall to wall, and lets nobody w
   for (const p of [KEEPER, FORM]) expect(inside(NOOK_END.x + p.x, NOOK_END.z + p.z)).toBe(true);
   for (const x of [GROUND_FLOOR.x0 + 0.02, SHOP.x, HALL.x0 - PARTITION - 0.02]) expect(inside(x, NOOK_END.z - 0.5)).toBe(true);
   for (const [, r] of guests) expect(ground(below, r).filter((p) => p.x < HALL.x0 - PARTITION && p.z > NOOK_END.z - COUNTER.deep)).toEqual([]);
+});
+
+it('lets nobody walk behind the bar', () => {
+  for (const [, r] of guests) expect(ground(below, r).filter((p) => p.z < COUNTERS.below.z + BAR.d && p.z > GAMES.z1 && Math.abs(p.x - COUNTERS.below.x) < BAR.w / 2)).toEqual([]);
 });
 
 it('keeps the shopkeeper in sight from all over the nook and from the way in to it, and never draws her for the street, the hall, the games room or upstairs', () => {

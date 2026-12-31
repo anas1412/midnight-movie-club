@@ -19,7 +19,7 @@ it('is sewn the same on the side as on the page', async () => {
   vi.stubGlobal('self', scope);
   const { Builder } = await import('../src/core/builder');
   await import('../src/core/builder.worker');
-  const builder = new Builder(1), jobs: StockName[] = ['keeper', 'golden-reel'];
+  const builder = new Builder(1), jobs: StockName[] = ['keeper', 'golden-reel', 'barman', 'teller'];
   for (const [id, what] of jobs.entries()) {
     const here = await builder.stock(what, CELL);
     scope.onmessage!({ data: { id, kind: 'stock', what, cell: CELL } });

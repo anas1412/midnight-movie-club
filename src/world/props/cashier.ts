@@ -7,7 +7,8 @@ import { PALETTE, type Prop } from '../prop';
 import { askew, Chips } from './chips';
 import { CREAM, drawn, fitted, INK, SERIF, WINE } from './signs';
 
-export const DESK = { w: 1.35, d: 0.74, top: 1.05, grille: 0.5, window: 0.215 } as const;
+export const DESK = { w: 1.35, d: 0.88, top: 1.05, grille: 0.64, window: 0.215 } as const;
+export const CAGE = { x0: -0.25, x1: 0.3, deep: 0.42, floor: 0.28, stand: { x: 0, z: 0.25 } } as const;
 const { PI } = Math, SPRING = 1.44, RAIL = 1.84, HEAD = 2.0;
 
 const sign = () => drawn(1500, 210, (g, W, H) => {
@@ -63,7 +64,9 @@ export function cashier(mats: Materials): Prop {
   const slab = new MeshPhysicalMaterial({ map: marble(), roughness: 0.16, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 2.2 }), old = new MeshStandardMaterial({ color: 0x8c6a2e, metalness: 1, roughness: 0.48, envMapIntensity: 3 });
   const body = D - 0.1;
 
-  put(rbox(W, 0.86, body, 0.005), wood, { y: 0.54, z: body / 2, cast: true });
+  put(rbox(W, 0.86, 0.05, 0.005), wood, { y: 0.54, z: body - 0.025, cast: true });
+  for (const s of [-1, 1]) put(rbox(0.05, 0.86, body, 0.005), wood, { x: s * (half - 0.025), y: 0.54, z: body / 2, cast: true });
+  put(rbox(W - 0.08, 0.03, body - 0.04, 0.003), dark, { y: CAGE.floor - 0.015, z: body / 2 });
   put(mould(W, body, [[0.03, 0], [0.03, 0.1], [0.022, 0.112], [0.02, 0.125], [0.006, 0.142], [0, 0.15]]), wood, { z: body / 2 });
   put(mould(W, body, [[0, 0], [0.008, 0.012], [0.012, 0.03], [0.034, 0.055], [0.04, 0.075]]), wood, { y: 0.93, z: body / 2 });
   for (let i = 0; i < 27; i++) put(rbox(0.024, 0.026, 0.02, 0.002), wood, { x: -half + 0.025 + i * 0.05, y: 0.925, z: body + 0.008 });
@@ -79,8 +82,8 @@ export function cashier(mats: Materials): Prop {
   for (const x of [-0.5, 0, 0.5]) { put(new TubeGeometry(new CatmullRomCurve3([new Vector3(x, 0.24, body), new Vector3(x, 0.24, body + 0.05), new Vector3(x, 0.215, D + 0.025), new Vector3(x, 0.17, D + 0.03)]), 12, 0.008, 8), brass); put(new CylinderGeometry(0.022, 0.022, 0.008, 16).rotateX(PI / 2), brass, { x, y: 0.24, z: body + 0.004 }); put(new SphereGeometry(0.024, 14, 10), brass, { x, y: 0.17, z: D + 0.03 }); }
   for (const s of [-1, 1]) put(new SphereGeometry(0.024, 14, 10), brass, { x: s * (half - 0.03), y: 0.17, z: D + 0.03 });
 
-  put(rbox(W + 0.09, 0.04, D + 0.02, 0.016, 1.44), slab, { y: top - 0.02, z: (D + 0.02) / 2, cast: true });
-  put(turned([[0.094, 0], [0.097, 0.012], [0.094, 0.0175], [0.089, 0.0165], [0.08, 0.009], [0.062, 0.004], [0.035, 0.0025], [0.001, 0.002]], 36).scale(1.45, 1, 0.8), old, { y: top, z: G - 0.03 });
+  put(rbox(W + 0.09, 0.04, D + 0.02 - CAGE.deep, 0.016, 1.44), slab, { y: top - 0.02, z: (D + 0.02 + CAGE.deep) / 2, cast: true });
+  for (const [a, b] of [[-half - 0.045, CAGE.x0], [CAGE.x1, half + 0.045]]) put(rbox(b - a, 0.04, CAGE.deep + 0.03, 0.006, 1.44), slab, { x: (a + b) / 2, y: top - 0.0205, z: CAGE.deep / 2, cast: true });
 
   for (const s of [-1, 1]) for (const z of [0.03, G]) {
     put(rbox(0.055, HEAD - top, 0.055, 0.004), wood, { x: s * (half - 0.028), y: (top + HEAD) / 2, z, cast: true });
@@ -99,7 +102,7 @@ export function cashier(mats: Materials): Prop {
     for (let i = 0; i < 5; i++) put(bar(sill, RAIL), brass, { x: s * (O + 0.02 + i * STEP + 0.055), y: sill, z: G, cast: true });
     put(turned([[0, 0], [0.02, 0], [0.02, 0.02], [0.012, 0.03], [0.012, SPRING - top - 0.02], [0.019, SPRING - top - 0.01], [0.019, SPRING - top + 0.012], [0, SPRING - top + 0.014]], 18), brass, { x: s * O, y: top, z: G, cast: true });
     flat(half - 0.055 - O, SPRING, { x: s * (O + (half - 0.055 - O) / 2), z: G });
-    for (let i = 0; i < 5; i++) put(bar(sill, RAIL), brass, { x: s * (half - 0.028), y: sill, z: 0.1 + i * STEP });
+    for (let i = 0; i < 7; i++) put(bar(sill, RAIL), brass, { x: s * (half - 0.028), y: sill, z: 0.1 + i * 0.078 });
     flat(G - 0.08, SPRING, { x: s * (half - 0.028), z: G / 2, ry: PI / 2 }); flat(G - 0.08, RAIL, { x: s * (half - 0.028), z: G / 2, ry: PI / 2 });
   }
   put(new TorusGeometry(O, 0.0115, 10, 40, PI), brass, { y: SPRING, z: G, cast: true });
@@ -155,7 +158,7 @@ export function cashier(mats: Materials): Prop {
   put(new PlaneGeometry(0.265, 0.3675), new MeshStandardMaterial({ map: terms(), roughness: 0.85 }), { x: 0.44, y: 1.63, z: 0.02 });
   put(frame(0.265, 0.3675, [[0.022, 0], [0.022, 0.014], [0.013, 0.018], [0.004, 0.01], [0, 0.006]]), brass, { x: 0.44, y: 1.63, z: 0.014 });
 
-  const till = new Group(); till.position.set(-0.42, top, 0.25); till.rotation.y = 0.26; g.add(till);
+  const till = new Group(); till.position.set(-0.445, top, 0.22); till.rotation.y = 0.26; g.add(till);
   const cast = new MeshStandardMaterial({ map: register(), metalness: 0.9, roughness: 0.42, envMapIntensity: 3 }), side = new Shape();
   put(rbox(0.33, 0.022, 0.3, 0.004), dark, { y: 0.011 }, till); put(rbox(0.31, 0.07, 0.28, 0.005), wood, { y: 0.057, cast: true }, till); put(rbox(0.27, 0.05, 0.008, 0.003), dark, { y: 0.057, z: 0.141 }, till); put(new TorusGeometry(0.014, 0.003, 6, 16), brass, { y: 0.055, z: 0.148 }, till);
   side.moveTo(-0.12, 0); side.lineTo(0.13, 0); side.lineTo(0.13, 0.03); side.bezierCurveTo(0.12, 0.07, 0.05, 0.08, 0.03, 0.13); side.lineTo(0.015, 0.19); side.lineTo(-0.1, 0.19); side.lineTo(-0.12, 0.17); side.closePath();
@@ -169,26 +172,26 @@ export function cashier(mats: Materials): Prop {
   put(turned([[0, 0], [0.04, 0], [0.034, 0.012], [0.016, 0.018], [0.018, 0.03], [0, 0.036]], 16).scale(1.5, 1, 0.7), brass, { y: 0.367, z: -0.04 }, till);
   put(new TubeGeometry(new CatmullRomCurve3([new Vector3(0.15, 0.2, -0.02), new Vector3(0.175, 0.2, -0.02), new Vector3(0.18, 0.18, 0.03), new Vector3(0.18, 0.16, 0.08)]), 14, 0.006, 8), brass, {}, till); put(turned([[0, 0], [0.008, 0.003], [0.012, 0.02], [0.008, 0.04], [0, 0.044]], 14).rotateZ(-PI / 2), dark, { x: 0.182, y: 0.16, z: 0.08 }, till);
 
-  const lamp = new Group(); lamp.position.set(-0.13, top, 0.13); g.add(lamp);
+  const lamp = new Group(); lamp.position.set(-0.46, top, 0.52); g.add(lamp);
   put(turned([[0, 0], [0.058, 0], [0.058, 0.006], [0.045, 0.014], [0.014, 0.022], [0.0075, 0.04], [0.0075, 0.12], [0.012, 0.126], [0.0075, 0.132], [0.0065, 0.25], [0, 0.252]], 24), brass, { cast: true }, lamp);
   const green = new MeshPhysicalMaterial({ color: 0x0c5a36, roughness: 0.12, clearcoat: 1, side: DoubleSide, emissive: 0x0d6b3c, emissiveIntensity: 0.55 });
   put(new CylinderGeometry(0.056, 0.056, 0.21, 32, 1, true, PI * 0.5, PI).rotateZ(PI / 2).rotateX(PI / 2 - 0.3), green, { y: 0.236, z: 0.022 }, lamp);
   for (const s of [-1, 1]) put(new CircleGeometry(0.056, 28, -0.3 * s, PI).rotateY((s * PI) / 2), green, { x: s * 0.105, y: 0.236, z: 0.022 }, lamp);
   put(new CylinderGeometry(0.009, 0.009, 0.15, 10).rotateZ(PI / 2), mats.glow(0xffdf9e, 1.6), { y: 0.25, z: 0.022, receive: false }, lamp); for (const s of [-1, 1]) put(new SphereGeometry(0.009, 10, 8), brass, { x: s * 0.108, y: 0.25, z: 0.022 }, lamp);
 
-  const tray = new Group(); tray.position.set(0.42, top, 0.27); tray.rotation.y = -0.16; g.add(tray);
+  const tray = new Group(); tray.position.set(0.475, top, 0.34); tray.rotation.y = -0.06; g.add(tray);
   put(rbox(0.3, 0.016, 0.2, 0.004), dark, { y: 0.008, cast: true }, tray); for (const s of [-1, 1]) { put(rbox(0.3, 0.03, 0.008, 0.002), dark, { y: 0.022, z: s * 0.097 }, tray); put(rbox(0.008, 0.03, 0.2, 0.002), dark, { x: s * 0.147, y: 0.022 }, tray); }
   const bank = new Chips(0.0195, 0.0043, 400);
   for (let k = 0; k < 5; k++) for (let row = 0; row < 3; row++) { const n = 9 + Math.floor(r() * 16); for (let i = 0; i < n; i++) bank.put([3, 5, 4, 2, 1][k], (k - 2) * 0.055 + (r() - 0.5) * 0.0016, 0.0185 + i * 0.0045, (row - 1) * 0.056 + (r() - 0.5) * 0.0016, askew(i + row + k * 5)); }
   bank.done(); tray.add(bank.mesh);
 
   const coin = new CylinderGeometry(0.0145, 0.0145, 0.0021, 14);
-  for (const [x, z, n] of [[0.15, 0.33, 12], [0.186, 0.35, 8], [0.166, 0.375, 5], [0.205, 0.315, 15]]) for (let i = 0; i < n; i++) put(coin, brass, { x: x + (r() - 0.5) * 0.002, y: top + 0.0012 + i * 0.0023, z: z + (r() - 0.5) * 0.002 });
-  const scale = new Group(); scale.position.set(0.17, top, 0.17); scale.rotation.y = 0.2; g.add(scale);
+  for (const [x, z, n] of [[0.235, 0.52, 12], [0.271, 0.54, 8], [0.251, 0.565, 5], [0.29, 0.505, 15]]) for (let i = 0; i < n; i++) put(coin, brass, { x: x + (r() - 0.5) * 0.002, y: top + 0.0012 + i * 0.0023, z: z + (r() - 0.5) * 0.002 });
+  const scale = new Group(); scale.position.set(0.47, top, 0.14); scale.rotation.y = 0.2; g.add(scale);
   put(turned([[0, 0], [0.05, 0], [0.05, 0.008], [0.03, 0.014], [0.008, 0.022], [0.006, 0.05], [0.011, 0.056], [0.006, 0.062], [0.0045, 0.2], [0.009, 0.208], [0, 0.222]], 20), old, { cast: true }, scale);
   put(new TubeGeometry(new CatmullRomCurve3([new Vector3(-0.09, 0.182, 0), new Vector3(-0.045, 0.196, 0), new Vector3(0, 0.198, 0), new Vector3(0.045, 0.21, 0), new Vector3(0.09, 0.204, 0)]), 24, 0.0032, 6), old, {}, scale);
   for (const [s, y] of [[-1, 0.182], [1, 0.204]]) { const low = y - 0.115; for (let k = 0; k < 3; k++) { const a = (k * PI * 2) / 3; put(new TubeGeometry(new CatmullRomCurve3([new Vector3(s * 0.09, y, 0), new Vector3(s * 0.09 + Math.cos(a) * 0.033, low, Math.sin(a) * 0.033)]), 2, 0.0009, 4), old, {}, scale); } put(turned([[0, -0.012], [0.02, -0.009], [0.035, 0], [0.036, 0.001], [0.02, -0.0075], [0, -0.0105]], 20), old, { x: s * 0.09, y: low }, scale); }
-  for (let i = 0; i < 4; i++) put(coin, brass, { x: 0.17 - 0.088, y: top + 0.0585 + i * 0.0022, z: 0.188 });
+  for (let i = 0; i < 4; i++) put(coin, brass, { x: 0.47 - 0.088, y: top + 0.0585 + i * 0.0022, z: 0.158 });
 
   const bell = { x: 0.5, z: G + 0.12 };
   put(turned([[0, 0], [0.036, 0], [0.036, 0.005], [0.03, 0.01], [0, 0.01]], 24), iron, { ...bell, y: top }); put(turned([[0.034, 0.012], [0.033, 0.022], [0.024, 0.036], [0.009, 0.043], [0, 0.044]], 28), brass, { ...bell, y: top, cast: true }); put(turned([[0, 0.042], [0.0035, 0.042], [0.0035, 0.052], [0.0075, 0.054], [0.0075, 0.058], [0, 0.06]], 14), brass, { ...bell, y: top });

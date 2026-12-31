@@ -52,7 +52,7 @@ export const ARCH = { x: 2.55, w: 1.3, h: 2.42 };
 
 export interface Counter { x: number; z: number; yaw: number; half: number; reach: number }
 export const COUNTERS: { below: Counter; above: Counter } = {
-  below: { x: ARCH.x, z: GROUND_FLOOR.z0, yaw: 0, half: 1.05, reach: 1.15 },
+  below: { x: ARCH.x, z: GROUND_FLOOR.z0 + 0.52, yaw: 0, half: 1.05, reach: 1.15 },
   above: { ...MINI, half: 0.3, reach: 1 },
 };
 

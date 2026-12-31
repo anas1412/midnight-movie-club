@@ -148,7 +148,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
     bulbs: [
       ...LAMPS.flatMap(({ shades }) => shades.map(({ x, z }) => spot([x, LOW + 0.07, z], [x, 0, z], 1.12, 5, AMBER, 4.5))),
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([DARTS.slate - 0.15, 2.85, z1 - 1.1], [DARTS.slate - 0.25, 1.6, z1], 0.7, 5, AMBER, 7),
-      spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
+      spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.5, 1.98, CASHIER.z], [x0 + 0.26, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
       ...BANDITS.map(({ x }) => spot([x, 2.8, z1 - 0.95], [x, 1.15, z1 - 0.3], 0.6, 5, AMBER, 7)),
       spot([door.x, 2.95, -6.2], [door.x, 0, -6.2], 1.15, 6, AMBER, 9),

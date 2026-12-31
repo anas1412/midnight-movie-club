@@ -3,9 +3,9 @@ import type { Seat } from '../player/seats';
 import { add, rbox } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { PANELLING, type Box } from './colliders';
-import { ARCH, GAMES, GROUND_FLOOR, HALL, PARTITION } from './layout';
+import { ARCH, COUNTERS, GAMES, GROUND_FLOOR, HALL, PARTITION } from './layout';
 import { PALETTE } from './prop';
-import { BAR, bar, stool } from './props/bar';
+import { BAR, BEHIND, staffedBar, stool } from './props/bar';
 import { bookshelf, bookTable } from './props/bookshelf';
 import { wingback } from './props/chairs';
 import { carpet, LAID, type CarpetImages } from './props/carpets';
@@ -27,6 +27,8 @@ export const HEARTH = { x: GROUND_FLOOR.x0, z: -2.78 };
 export const WING = { x: -2.72, z: -3.36, yaw: 0.12 }, BOOKTABLE = { x: -1.76, z: -3.68 };
 export const PIANO = { x: -0.72 };
 export const SHELVES = { x: GROUND_FLOOR.x0 + 0.2, z: 0.62 }, STOOL = { x: PIANO.x, z: GROUND_FLOOR.z0 + 1.0 };
+export const BAR_STOOLS = [-0.8, 0.8].map((x) => ({ x: ARCH.x + x, z: COUNTERS.below.z + BAR.d + 0.33 }));
+const SEAM = ARCH.x - BEHIND.half - 0.03;
 
 export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats: Seat[], carpets: CarpetImages, seenInside: Texture): Parlour {
   const reflected = reflection(seenInside);
@@ -34,7 +36,7 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   const back = HALL.z0 - PARTITION, side = HALL.x0 - PARTITION;
   const arch = { w: ARCH.w, h: ARCH.h };
   for (const [length, x, z, yaw, opening, thick] of [
-    [x1 - x0, (x0 + x1) / 2, z0, 0, GAMES.door, undefined], [z1 - z0, x0, (z0 + z1) / 2, Math.PI / 2, undefined, undefined],
+    [SEAM - x0, (x0 + SEAM) / 2, z0, 0, { ...GAMES.door, x: GAMES.door.x - (x0 + SEAM) / 2 }, undefined], [x1 - SEAM, (SEAM + x1) / 2, z0, 0, { x: ARCH.x - (SEAM + x1) / 2, w: BEHIND.half * 2, h: BAR.top }, undefined], [z1 - z0, x0, (z0 + z1) / 2, Math.PI / 2, undefined, undefined],
     [back - z0, x1, (z0 + back) / 2, -Math.PI / 2, undefined, undefined], [side - x0, (x0 + side) / 2, z1, Math.PI, undefined, undefined],
     [x1 - side, (side + x1) / 2, back, Math.PI, { x: (side + x1) / 2 - ARCH.x, ...arch }, 0.02], [z1 - back, side, (back + z1) / 2, -Math.PI / 2, undefined, 0.02],
   ] as const) {
@@ -62,8 +64,9 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
   place(piano(mats), PIANO.x, z0, 0, into);
   place(bookTable(mats), BOOKTABLE.x, BOOKTABLE.z, 0, into);
   place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
-  place(bar(mats, BAR, reflected), ARCH.x, z0, 0, into);
-  for (const x of [-0.62, 0.62]) place(stool(mats), ARCH.x + x, z0 + 0.83, 0, into);
+  const { below } = COUNTERS;
+  place(staffedBar(mats, reflected), below.x, below.z, below.yaw, into);
+  for (const at of BAR_STOOLS) { const seat = stool(mats); place({ ...seat, seats: seat.seats.map((s) => ({ ...s, from: [0, -0.6] as [number, number] })) }, at.x, at.z, Math.PI, into); }
   const PALM = { x: 4.115, z: -3.55 };
   place(palm(mats, { seed: 5, spread: { x0: ARCH.x + BAR.w / 2 + 0.04 - PALM.x, x1: x1 - PANELLING - PALM.x, z0: z0 + PANELLING - PALM.z } }), PALM.x, PALM.z, 0, into);
   place(palm(mats, { seed: 3, tall: 0.95, spread: { x0: x0 + PANELLING + 4.13, z0: z0 + PANELLING + 3.71, x1: 0.5, z1: 0.18 } }), -4.13, -3.71, 0, into);
@@ -90,8 +93,8 @@ export function buildParlour(mats: Materials, group: Group, boxes: Box[], seats:
     bulbs: [
       spot(group, [HEARTH.x + FIRE.z, FIRE.y, HEARTH.z], [HEARTH.x + 2, 0.55, HEARTH.z], 1.35, 7, 0xff8a3a, 9),
       spot(group, [HEARTH.x + 1.05, 0.5, HEARTH.z], [HEARTH.x, 0.9, HEARTH.z], 1.2, 5, 0xffa050, 2.4),
-      ...[-0.8, 0, 0.8].map((x) => spot(group, [ARCH.x + x, 2.22, z0 + 0.3], [ARCH.x + x, 1.1, z0 + 0.14], 1.1, 5, AMBER, 0.9)),
-      spot(group, [ARCH.x, 2.9, z0 + 1.25], [ARCH.x, 0, z0 + 0.85], 1.1, 6, AMBER, 7),
+      ...[-0.8, 0, 0.8].map((x) => spot(group, [ARCH.x + x, 2.22, z0 + 0.08], [ARCH.x + x, 1.1, z0 - 0.1], 1.1, 5, AMBER, 0.9)),
+      spot(group, [ARCH.x, 2.9, below.z + 0.8], [ARCH.x, 0, below.z + 0.35], 1.1, 6, AMBER, 7),
     ],
     burn: fire.burn,
   };

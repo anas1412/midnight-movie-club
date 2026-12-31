@@ -65,5 +65,6 @@ export class DeskView {
     this.plates.forEach((p, i) => { p.group.position.set(x - 0.068, DESK.top + 0.002, CASHIER.z + (i ? -0.27 : 0.27)); p.group.rotation.y = Math.PI / 2; });
     this.group.add(this.book.group, ...this.plates.map((p) => p.group));
   }
+  slide(out: number): void { this.book.group.position.x = CASHIER.x + DESK.grille - 0.11 + 0.247 * out; }
   say(pages: readonly [Page, Page], plates: readonly (Engraving | null)[]): void { this.book.say(pages); this.plates.forEach((p, i) => p.say(plates[i] ?? null)); }
 }
