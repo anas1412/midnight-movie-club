@@ -1,4 +1,4 @@
-import { MeshBasicMaterial } from 'three';
+import { MeshBasicMaterial, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BanditView, DONE, DOWN, lampsAt, reelAt, STOPS_AT } from '../src/play/banditview';
 import { MACHINE } from '../src/world/props/bandit';
@@ -25,6 +25,11 @@ describe('the lever and the reels', () => {
   it('move for the others too, when somebody else pulls', () => { const { v, log, go } = make(); v.show(pulled(1, [1, 1, 1])); expect(v.gripping).toBe(true); go(DOWN + DONE + 0.2); expect(log.at(-1)).toBe('done -1 0'); });
   it('act out nothing for whoever only now looks at the machine', () => { const { v, log, go } = make(pulled(9, [2, 2, 2], 100)); go(1); expect(log).toEqual([]); expect(v.busy).toBe(false); });
   it('finish at once when the next pull is already there', () => { const { v, log, go } = make(); v.show(pulled(1, [1, 1, 1])); go(DOWN + 0.3); v.show(pulled(2, [0, 0, 0], 1000)); expect(log.at(-1)).toBe('done -1 0'); go(DOWN + DONE + 0.8); expect(log.at(-1)).toBe('done 0 1000'); });
+  it('have the key that pulls on their own side of the cup, and the bet and getting up on the other', () => {
+    const { v } = make(), key = { keys: ['E'], says: 'Pull', lit: true }; v.say({ head: 'Pull the lever', lines: [] }, [key, key, key]);
+    const under = (x: number, z: number): unknown => v.pick(new Vector3(x, MACHINE.base + 0.4, MACHINE.stand - 0.06 + z), new Vector3(0, -1, 0)), side = Math.sign(MACHINE.lever.x) * 0.19;
+    expect([under(side, -0.02), under(side, 0.02), under(-side, -0.02), under(-side, 0.02), under(0, 0)]).toEqual([0, 0, 1, 2, null]);
+  });
   it('go back up when nothing came of it', () => { const { v, go } = make(); v.start(20); go(DOWN + 0.1); v.letGo(); go(1); expect([v.busy, v.gripping, v.turning]).toEqual([false, false, false]); });
 });
 

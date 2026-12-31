@@ -46,7 +46,7 @@ class Leaf {
   }
 }
 
-const KEYS = [{ x: -0.19, z: 0, h: 0.087 }, { x: 0.19, z: -0.0225, h: 0.042 }, { x: 0.19, z: 0.0225, h: 0.042 }] as const;
+const KEYS = [{ x: 0.19, z: 0, h: 0.087 }, { x: -0.19, z: -0.0225, h: 0.042 }, { x: -0.19, z: 0.0225, h: 0.042 }] as const;
 export type Tone = 'win' | 'lose' | '';
 const ONE_IN = Math.round(ALL / WAYS.reduce((a, b) => a + b, 0)), GIVES = Math.round(100 - KEEPS * 100);
 
