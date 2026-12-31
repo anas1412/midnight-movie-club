@@ -1,4 +1,5 @@
-import { Box3, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { slowly } from '../core/slowly';
+import { Box3, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import type { BuiltCharacter } from '../characters/body';
 import { HATS } from '../characters/cast/millinery';
 import { Character } from '../characters/character';
@@ -85,18 +86,26 @@ export class ShopStock {
     this.coins.visible = false;
   }
 
-  async fill(make: (what: StockName, cell: number) => Promise<BuiltCharacter>): Promise<void> {
+  async fill(make: (what: StockName, cell: number) => Promise<BuiltCharacter>, prepare: (newcomer: Object3D) => Promise<void> = async () => {}, rest: () => Promise<void> = async () => {}): Promise<void> {
     const { mats, group } = this, quality = { ...this.quality, bodyCell: 0.012 };
-    const built = await make('keeper', quality.bodyCell), keeper = new Character(stockSpec('keeper'), mats, quality, built);
+    const built = await make('keeper', quality.bodyCell), keeper = new Character(stockSpec('keeper'), mats, quality, built, true);
+    await slowly(keeper.dressing, rest);
     keeper.place(KEEPER.x, KEEPER.z, KEEPER.yaw, KEEPER.y);
+    keeper.group.visible = false;
     group.add(keeper.group);
+    await prepare(keeper.group);
+    keeper.group.visible = true;
     this.keeper = keeper;
     for (const [i, { id }] of PIECES.entries()) {
-      const b = await make(id, CELL), shown = sewn(id, b, mats, false), hung = sewn(id, b, mats, true);
+      const b = await make(id, CELL), shown = sewn(id, b, mats, false);
+      await rest();
+      const hung = sewn(id, b, mats, true);
       shown.position.set(FORM.x, PLINTH + 0.06, FORM.z); shown.rotation.y = Math.PI + 0.12;
       const peg = HUNG_AT[i % HUNG_AT.length];
       hung.position.set(peg.x, RAIL.y, peg.z); hung.rotation.y = Math.sign(peg.x) * (Math.PI / 2 + peg.turn);
+      shown.visible = hung.visible = false;
       group.add(shown, hung);
+      await prepare(shown); await prepare(hung);
       this.outfits.set(id, { shown, hung });
       this.show(this.on);
     }

@@ -74,6 +74,14 @@ export const storeys = (hall: Furnished, room: Furnished): Storeys => ({
   },
 });
 
+export const closeStairs = ({ hall }: Storeys): (() => void) => {
+  const gate: Box = { minX: FLIGHT1.x0, maxX: FLIGHT1.x1, minZ: FLIGHT1.z0, maxZ: FLIGHT1.z0 + OPEN, height: UP };
+  const boxes = hall.boxes as Box[];
+  boxes.push(gate);
+  return () => { const at = boxes.indexOf(gate); if (at >= 0) boxes.splice(at, 1); };
+};
+export const atStairs = (x: number, z: number): boolean => x > FLIGHT1.x0 && x < FLIGHT1.x1 && z > FLIGHT1.z0 - NEAR && z < FLIGHT1.z0;
+
 export const crossing = (at: Level, all: Storeys, to: { x: number; z: number }): Level => {
   if (at === all.hall) return to.z > FLIGHT1.z0 && to.x > FLIGHT1.x0 && to.x < FLIGHT1.x1 ? all.stairs : at;
   if (at === all.room) return to.x > FLIGHT2.x1 && to.z > FLIGHT2.z0 && to.z < FLIGHT2.z1 ? all.stairs : at;

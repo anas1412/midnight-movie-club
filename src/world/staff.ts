@@ -1,3 +1,4 @@
+import { slowly } from '../core/slowly';
 import { CylinderGeometry, Group, Mesh, Vector3, type Object3D } from 'three';
 import type { BuiltCharacter } from '../characters/body';
 import { Character } from '../characters/character';
@@ -131,11 +132,14 @@ export class Staff {
 
   get tends(): boolean { return this.barman !== null; }
 
-  async fill(make: (what: StockName, cell: number) => Promise<BuiltCharacter>): Promise<void> {
+  async fill(make: (what: StockName, cell: number) => Promise<BuiltCharacter>, prepare: (newcomer: Object3D) => Promise<void> = async () => {}, rest: () => Promise<void> = async () => {}): Promise<void> {
     const hire = async (what: 'barman' | 'teller'): Promise<Character> => {
-      const built = await make(what, CELL), c = new Character(stockSpec(what), this.mats, { ...this.quality, bodyCell: CELL }, built);
+      const built = await make(what, CELL), c = new Character(stockSpec(what), this.mats, { ...this.quality, bodyCell: CELL }, built, true);
+      await slowly(c.dressing, rest);
       c.group.visible = false;
       this.group.add(c.group);
+      c.update(0, { speed: 0, turn: 0, talking: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, hold: what === 'barman' ? AT_REST : null });
+      await prepare(c.group);
       this.fresh.add(c);
       return c;
     };

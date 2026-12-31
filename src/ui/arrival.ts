@@ -104,10 +104,6 @@ export class Arrival {
     this.note.classList.toggle('off', !own && !missing && (!this.writing || empty));
   }
 
-  setOpening(on: boolean): void {
-    this.doorText.textContent = on ? 'The door is being unlocked' : 'Step inside';
-  }
-
   get renaming(): boolean {
     return this.writing && this.user !== null;
   }

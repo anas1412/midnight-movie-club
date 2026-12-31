@@ -92,6 +92,7 @@ export class Post {
     this.renderer.setRenderTarget(this.wings); this.renderer.setMRT(null);
     this.pipeline.render();
     this.renderer.setRenderTarget(null);
+    (this.renderer as unknown as { _nodes: { nodeFrame: { update(): void } } })._nodes.nodeFrame.update();
   }
 
   endRehearsals(): void {

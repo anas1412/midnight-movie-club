@@ -2,7 +2,7 @@ export class Engine {
   time = 0;
   frameMs = 16.7;
   private last = 0;
-  private running = false;
+  running = false;
 
   constructor(private frame: (dt: number, time: number) => void) {}
 

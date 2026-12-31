@@ -16,7 +16,7 @@ import { quality } from '../src/render/quality';
 import { buildHall } from '../src/world/hall';
 import { HALL, STAIRS, UP, WELL } from '../src/world/layout';
 import { buildRoom } from '../src/world/room';
-import { crossing, headroomAt, RISER, stairHeight, storeys, treadAt, type Storeys } from '../src/world/stairs';
+import { atStairs, closeStairs, crossing, headroomAt, RISER, stairHeight, storeys, treadAt, type Storeys } from '../src/world/stairs';
 
 const plain = new MeshBasicMaterial();
 const mats = new Proxy({}, { get: (_, k) => (k === 'maps' ? () => ({}) : ['wood', 'velvet', 'leather', 'felt', 'glow'].includes(String(k)) ? () => plain : plain) }) as unknown as Materials;
@@ -67,6 +67,20 @@ const sunk = (q: { x: number; y: number; z: number }, floor: number): number => 
 };
 const UPWARD = 0, DOWNWARD = Math.PI, LEFTWARD = -Math.PI / 2;
 const PACES = [['standing', 0, false], ['walking', 1, false], ['running', 1, true]] as const;
+
+describe('stairs that wait for the cinema', () => {
+  it('stop a guest at the foot until it is ready, and then never again', () => {
+    const before = [...house.hall.boxes], open = closeStairs(house), gate = house.hall.boxes.find((b) => !before.includes(b))!;
+    expect(gate.minX).toBeLessThanOrEqual(STAIRS.first.x0); expect(gate.maxX).toBeGreaterThanOrEqual(STAIRS.first.x1);
+    expect([gate.minZ, gate.height]).toEqual([STAIRS.first.z0, UP]);
+    open(); open();
+    expect(house.hall.boxes).toEqual(before);
+  });
+  it('say so to who stands before them', () => {
+    const { x0, x1, z0 } = STAIRS.first;
+    expect([atStairs((x0 + x1) / 2, z0 - 0.3), atStairs((x0 + x1) / 2, z0 - 2), atStairs(x0 - 1, z0 - 0.3)]).toEqual([true, false, false]);
+  });
+});
 
 describe('a jump on the stairs', () => {
   it.each(PACES.flatMap(([how, z, run]) => [[how, 'up', UPWARD, 0.7, z, run], [how, 'down', DOWNWARD, 2.7, z, run]] as const))('is had %s, facing %s, and comes down on the stairs', (_how, _way, yaw, from, z, fast) => {

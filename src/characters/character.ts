@@ -58,7 +58,7 @@ export class Character {
   private creases!: Bend[];
   private flex!: Float32Array;
 
-  readonly dressing: Iterator<void>;
+  readonly dressing: Generator<void>;
 
   static understudy(spec: CharacterSpec, mats: Materials, quality: Quality): Character {
     return new Character({ ...spec, wear: {}, paws: { ...spec.paws, claws: [] }, dress: undefined, furLength: 0 }, mats, quality, nobody());

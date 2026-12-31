@@ -1,4 +1,4 @@
-import { BoxGeometry, DataTexture, Group, Matrix4, Mesh, MeshStandardMaterial, PointLight, SphereGeometry, Vector3, type BufferGeometry, type SkinnedMesh } from 'three';
+import { BoxGeometry, DataTexture, Group, Matrix4, Mesh, MeshStandardMaterial, PointLight, SphereGeometry, Vector3, type BufferGeometry, type SkinnedMesh, DoubleSide } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { weavesIn } from '../src/characters/clothes';
 import { dressed } from '../src/characters/wardrobe';
 import { Builder } from '../src/core/builder';
 import { atOnce, slowly } from '../src/core/slowly';
-import { Breather, bySurface, Chores, drawnOut, handfuls, putAway, reveal, Settled } from '../src/render/behind';
+import { byShadow, bySurface, Chores, drawnOut, handfuls, Meanwhile, paced, putAway, reveal, Settled, Waits } from '../src/render/behind';
 import { roundedBox } from '../src/render/geometry';
 import { LAYER } from '../src/render/layers';
 import { prepareAway, prepareRoom } from '../src/render/lightmap';
@@ -18,7 +18,6 @@ import { castAsOne, castersIn, mergeSlowly, mergeStatic } from '../src/render/me
 import { quality } from '../src/render/quality';
 import { painted, type Baked } from '../src/render/textures/bake';
 import { weld } from '../src/render/weld';
-import { FakeElement, fakePage } from './fake-page';
 
 const numbers = (g: BufferGeometry): Record<string, number[]> => Object.fromEntries([...Object.entries(g.attributes).map(([name, a]) => [name, [...a.array]]), ['index', [...(g.index?.array ?? [])]]]);
 const soon = (): Promise<void> => new Promise((r) => { setTimeout(r, 0); });
@@ -126,20 +125,7 @@ describe('work behind the front door', () => {
     chores.one();
     await next;
   });
-  it('leaves a slow card room to breathe, and never holds a quick one back', async () => {
-    const card = new Breather();
-    const drew = async (at: number, took: number): Promise<void> => { card.drew(at, Promise.resolve(), () => at + took); await soon(); };
-    await drew(0, 8);
-    expect(card.rests(9)).toBe(false);
-    for (const at of [1000, 3000]) { await drew(at, 500); expect(card.rests(at + 501), 'one slow picture is no reason to stand still').toBe(false); }
-    await drew(5000, 200);
-    expect([card.rests(6100), card.rests(6201)]).toEqual([true, false]);
-    await drew(7000, 90000);
-    expect([card.rests(97900), card.rests(98001)], 'never still for more than a second').toEqual([true, false]);
-    await drew(102000, 8); await drew(103000, 500);
-    expect(card.rests(103501)).toBe(false);
-  });
-  it('knows when a card without WebGPU has finished a picture, so the street rests there too', async () => {
+  it('knows when a card without WebGPU has finished a picture', async () => {
     const answers = [1, 1, 2], turns: (() => void)[] = [];
     let kept = 1, done = false;
     const gl = { SYNC_GPU_COMMANDS_COMPLETE: 9, TIMEOUT_EXPIRED: 1, fenceSync: () => ({}), flush: () => undefined, clientWaitSync: () => answers.shift(), deleteSync: () => { kept--; } } as unknown as WebGL2RenderingContext;
@@ -148,39 +134,92 @@ describe('work behind the front door', () => {
     expect([kept, turns.length]).toEqual([0, 0]);
     await drawnOut({ fenceSync: () => null } as unknown as WebGL2RenderingContext, () => undefined);
   });
-  it('never piles up pictures on a card that is still busy, and remembers the longest wait', async () => {
-    const card = new Breather(), finish: (() => void)[] = [];
-    let clock = 0;
-    const draw = (): void => card.drew(clock, new Promise((r) => { finish.push(r); }), () => clock);
-    draw(); expect(card.rests(1)).toBe(false);
-    clock = 10; draw(); expect(card.rests(11)).toBe(true);
-    clock = 600; finish[0](); await soon();
-    expect([card.rests(601), card.longest]).toEqual([false, 600]);
+  it('remembers the longest wait for a picture', async () => {
+    const waits = new Waits();
+    waits.drew(0, Promise.resolve(), () => 600); waits.drew(700, Promise.resolve(), () => 720);
+    await soon();
+    expect(waits.longest).toBe(600);
   });
   it('opens the curtain only once the card has drawn the street and keeps up', () => {
     const ready = (...took: number[]): boolean[] => { const eyes = new Settled(); return took.map((ms) => { eyes.saw(ms); return eyes.ready; }); };
-    expect(ready(4000, 9, 8)).toEqual([false, false, true]);
-    expect(ready(6000, 2000, 700, 500)).toEqual([false, false, false, true]);
+    expect(ready(4000, 9, 8, 8, 8)).toEqual([false, false, false, false, true]);
+    expect(ready(6000, 2000, 700, 510)).toEqual([false, false, false, true]);
+    expect(ready(6000, 500, 480, 470, 460), 'a card that can keep up looks five times, as effects settle in the first pictures').toEqual([false, false, false, false, true]);
     expect(ready(...Array.from({ length: 12 }, (_, i) => 100000 / 2 ** i)).indexOf(true)).toBe(11);
   });
-  it('prepares every surface once, a few at a time, and more at a time when the card is quick', async () => {
-    const scene = new Group(), woods = Array.from({ length: 8 }, () => new MeshStandardMaterial());
+  it('prepares every surface once, as many side by side as it is told each time', async () => {
+    const house = new Group(), scene = new Group(), elsewhere = new Mesh(), woods = Array.from({ length: 8 }, () => new MeshStandardMaterial());
     for (const wood of [...woods, ...woods]) scene.add(new Mesh(new BoxGeometry(), wood));
-    const run = async (took: number): Promise<number[]> => {
-      let clock = 0;
+    house.add(scene, elsewhere);
+    const run = async (atOnce: () => number): Promise<number[]> => {
       const seen: number[] = [], done = new Set<unknown>();
-      await bySurface(scene, async (some) => {
-        const back = some(), shown = new Set((scene.children as Mesh[]).filter((m) => m.layers.mask).map((m) => m.material));
+      await bySurface(house, [scene], async (some) => {
+        const back = some();
+        expect(elsewhere.layers.mask).toBe(0);
+        const shown = new Set((scene.children as Mesh[]).filter((m) => m.layers.mask).map((m) => m.material));
         back();
         shown.forEach((m) => { expect(done.has(m)).toBe(false); done.add(m); });
-        seen.push(shown.size); clock += took;
-      }, () => clock);
+        seen.push(shown.size);
+      }, atOnce);
       expect(done.size).toBe(8);
       return seen;
     };
-    expect(await run(5)).toEqual([1, 2, 4, 1]);
-    expect(await run(500)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(await run(() => 1000), 'all side by side while the door is shut').toEqual([8]);
+    let turn = 0;
+    expect(await run(() => [5, 2][turn++] ?? 0), 'fewer as soon as somebody is inside').toEqual([5, 2, 1]);
     expect(scene.children.every((m) => m.layers.mask === 1)).toBe(true);
+  });
+  it('draws the shadow of each kind of thing alone once, so no two are prepared in one picture', () => {
+    const scene = new Group(), wood = new MeshStandardMaterial(), glass = new MeshStandardMaterial({ side: DoubleSide });
+    const [a, b, c, still] = [wood, wood, glass, glass].map((m) => new Mesh(new BoxGeometry(), m));
+    a.castShadow = b.castShadow = c.castShadow = true;
+    scene.add(a, b, c, still);
+    const seen = byShadow(scene).map((some) => { const back = some(), on = [a, b, c, still].map((m) => m.layers.mask); back(); return on; });
+    expect(seen).toEqual([[1, 0, 0, 0], [0, 0, 1, 0]]);
+  });
+  it('starts the next rehearsal only once the card has finished the last', async () => {
+    const did: number[] = [], finish: (() => void)[] = [], chores = new Chores();
+    let over = false;
+    void chores.add(paced([1, 2].map((n) => () => { did.push(n); }), () => new Promise((r) => { finish.push(r); }))).then(() => { over = true; });
+    chores.one(); chores.one(); chores.one();
+    expect(did).toEqual([1]);
+    finish[0](); await soon(); chores.one(); await soon();
+    expect([did, over]).toEqual([[1, 2], true]);
+  });
+  it('starts no more rehearsals at once than it is told', () => {
+    const did: number[] = [], chores = new Chores();
+    void chores.add(paced([1, 2, 3].map((n) => () => { did.push(n); }), () => new Promise(() => {}), 2));
+    chores.one(); chores.one(); chores.one();
+    expect(did).toEqual([1, 2]);
+  });
+  it('rehearses a step again when it was not whole the first time', async () => {
+    let tries = 0;
+    const chores = new Chores(), over = chores.add(paced([() => ++tries > 1], () => undefined));
+    chores.one(); chores.one();
+    await over;
+    expect(tries).toBe(2);
+  });
+  it('makes what a picture is missing on the side, and holds the picture only for what it cannot do without', async () => {
+    const asked: string[] = [], finish: (() => void)[] = [];
+    const pipelines = { getForRender: (thing: { object: { isQuadMesh?: boolean } }, promises: Promise<void>[] | null = null) => {
+      asked.push(`${thing.object.isQuadMesh ? 'picture' : 'thing'} ${promises ? 'aside' : 'now'}`);
+      promises?.push(new Promise((r) => { finish.push(r); }));
+    } };
+    const meanwhile = new Meanwhile(pipelines), both = (): void => { pipelines.getForRender({ object: {} }); pipelines.getForRender({ object: { isQuadMesh: true } }); };
+    both();
+    meanwhile.during('things', both);
+    meanwhile.during('everything', both);
+    expect(asked).toEqual(['thing now', 'picture now', 'thing aside', 'picture now', 'thing aside', 'picture aside']);
+    const told: number[][] = [], own: Promise<void>[] = [];
+    meanwhile.onMade = (...how) => { told.push(how); };
+    pipelines.getForRender({ object: {} }, own); pipelines.getForRender({ object: {} }, own);
+    finish.splice(-2).forEach((f) => f());
+    await Promise.all(own);
+    expect(told, 'the moon on the loading screen moves with what is made').toEqual([[1, 2], [2, 2]]);
+    expect([meanwhile.busy, meanwhile.how]).toEqual([true, 'at once']);
+    finish.forEach((f) => f());
+    await meanwhile.ready();
+    expect(meanwhile.busy).toBe(false);
   });
   it('draws what is hidden to get it ready, and puts it all back as it was', () => {
     const scene = new Group(), hidden = new Mesh(), lamp = new PointLight(), mirror = new Mesh();
@@ -190,10 +229,21 @@ describe('work behind the front door', () => {
     expect([hidden.visible, hidden.frustumCulled, lamp.visible, mirror.visible]).toEqual([true, false, false, false]);
     hide();
     expect([hidden.visible, hidden.frustumCulled]).toEqual([false, true]);
+    scene.visible = false;
+    const back = reveal([hidden]);
+    expect([scene.visible, hidden.visible]).toEqual([true, true]);
+    back();
+    expect([scene.visible, hidden.visible]).toEqual([false, false]);
   });
   it('stays out of the picture of the door, yet every lamp stays lit, or each surface would be prepared again', () => {
     const screen = new Group(), cloth = new Mesh(), beam = new PointLight(), chair = new Mesh(), away = new Mesh();
     away.visible = false; screen.add(cloth, beam);
+    const shade = new Mesh();
+    shade.add(new PointLight());
+    const relight = putAway([shade]);
+    expect([shade.visible, shade.layers.mask], 'a shade with the lamp inside it').toEqual([true, 0]);
+    relight();
+    expect(shade.layers.mask).toBe(1);
     const back = putAway([screen, chair, away]);
     expect([screen.visible, cloth.visible, beam.visible, chair.visible]).toEqual([true, false, true, false]);
     back();
@@ -204,6 +254,11 @@ describe('work behind the front door', () => {
     scene.add(...many);
     const seen = handfuls(scene, 2).map((some) => { const back = some(), on = many.map((m, i) => (m.layers.mask ? i : -1)).filter((i) => i >= 0); back(); return on; });
     expect(seen).toEqual([[0, 1], [2, 3], [4]]);
+    const some = handfuls(scene, 2, () => false, [many[1], many[4]]);
+    expect(some.length).toBe(1);
+    const back = some[0]();
+    expect(many.map((m) => m.layers.mask), 'only what it was asked for').toEqual([0, 1, 0, 0, 1]);
+    back();
     expect(many.every((m) => m.layers.mask === 1)).toBe(true);
   });
 });
@@ -227,22 +282,6 @@ describe('the helpers that build', () => {
     finish(0); expect(await light).toBe('light');
     finish(1); finish(0);
     expect(sent).toEqual([['brick', 'light', 'hide', 'close'], ['planks', 'close']]);
-  });
-});
-
-describe('knocking before the house is ready', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
-  it('says that the door is being unlocked, until it is', async () => {
-    fakePage();
-    vi.stubGlobal('document', { createElement: (tag: string) => Object.assign(new FakeElement(tag), { style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, appendChild(this: FakeElement, child: unknown) { this.children.push(child); return child; } }) });
-    const { Arrival } = await import('../src/ui/arrival'), nothing = (): void => {}, parent = document.createElement('div');
-    const arrival = new Arrival(parent, nothing, '', { turn: nothing, name: nothing, write: nothing, done: nothing, nick: nothing });
-    const words = (e: unknown): string[] => { const { textContent, children } = e as FakeElement; return [textContent, ...(children ?? []).flatMap(words)].filter(Boolean); };
-    expect(words(parent)).toContain('Step inside');
-    arrival.setOpening(true);
-    expect(words(parent)).toContain('The door is being unlocked');
-    arrival.setOpening(false);
-    expect(words(parent)).toContain('Step inside');
   });
 });
 

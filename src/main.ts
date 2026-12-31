@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, PerspectiveCamera, PointLight, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
+import { Box3, Frustum, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene, Texture, Vector3 } from 'three';
 import { CAST } from './characters/cast';
 import type { BuiltCharacter } from './characters/body';
 import { Character } from './characters/character';
@@ -40,7 +40,7 @@ import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareAway, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type LightRoom, type RoomName } from './render/lightmap';
 import { castersIn } from './render/merge';
-import { Breather, bySurface, Chores, drawnOut, handfuls, putAway, reveal, Settled } from './render/behind';
+import { byShadow, bySurface, Chores, drawnOut, handfuls, Meanwhile, paced, putAway, reveal, Settled, Waits } from './render/behind';
 import { paintDue, paintingTime, stillBlank } from './render/once';
 import { weld } from './render/weld';
 import type { Fittings } from './world/props/fittings';
@@ -103,7 +103,7 @@ import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
 import { raiseRoom, ROOM } from './world/room';
-import { crossing, headroomAt, storeys, tailLiftAt, treadAt } from './world/stairs';
+import { atStairs, closeStairs, crossing, headroomAt, storeys, tailLiftAt, treadAt } from './world/stairs';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const settings = loadSettings();
@@ -232,18 +232,16 @@ const lightTheNight = (dt: number, house: number): void => {
   outside.show(indoors < 0.999 || doorOpen > 0.001);
 };
 
-const streetFrame = (dt: number, time: number): void => {
-  lightTheNight(dt, 1);
-  streetCamera(dt, time);
-  post.render(1, Math.min(1, time * 0.9));
-};
-const chores = new Chores(), breather = new Breather();
+const chores = new Chores(), waits = new Waits();
+const preparesAll = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+const meanwhile = preparesAll ? new Meanwhile((renderer as unknown as { _pipelines: ConstructorParameters<typeof Meanwhile>[0] })._pipelines) : null;
+const rehearse = (): void => { if (meanwhile) meanwhile.during('everything', () => post.rehearse()); else post.rehearse(); };
+let lateShadows = false;
 const cardDone = (): Promise<void> | undefined => {
   const { device, gl } = renderer.backend as { device?: GPUDevice; gl?: WebGL2RenderingContext };
   return device?.queue.onSubmittedWorkDone() ?? (gl && drawnOut(gl));
 };
-let step: (dt: number, time: number) => void = streetFrame;
-const engine = new Engine((dt, time) => step(dt, time));
+const engine = new Engine((dt, time) => frame(dt, time));
 renderer.info.autoReset = false;
 const resetInfo = (): void => { renderer.info.reset(); requestAnimationFrame(resetInfo); };
 requestAnimationFrame(resetInfo);
@@ -269,6 +267,7 @@ const texturesIn = (roots: Object3D[]): Texture[] => {
 
 lightTheNight(0, 1);
 streetCamera(0, 0);
+const nextTurn = (): Promise<void> => new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); done(); }; port2.postMessage(0); });
 const nextFrame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 loaded.street = Math.round(performance.now() - started);
 progress(0.12, 'Unlocking the house');
@@ -287,25 +286,18 @@ const dimStreet = (): void => outside.group.traverse((o) => { o.castShadow = fal
 if (!baking) dimStreet();
 mark('lit');
 const streetReady = prepareShaders([outside.group, door.object]);
-progress(0.4, 'Waking your guest');
-const hallComing = nextFrame().then(async () => {
+progress(0.2, 'Waking your guest');
+const hallComing = nextTurn().then(async () => {
   const [paintings, carpets, wallpaper, { parlour }] = await Promise.all([paintingImages, carpetImages, wallpaperImage, streetPhoto]);
   papers.wall = wallpaper;
-  return slowly(raiseHall(mats, quality, lights.hall, paintings, carpets, parlour), nextFrame);
+  return slowly(raiseHall(mats, quality, lights.hall, paintings, carpets, parlour), nextTurn);
 });
-const roomComing = hallComing.then(async () => slowly(raiseRoom(mats, quality, lights, await paintingImages, await carpetImages, (await streetPhoto).street), nextFrame));
+const roomComing = hallComing.then(async () => slowly(raiseRoom(mats, quality, lights, await paintingImages, await carpetImages, (await streetPhoto).street), nextTurn));
 const greeter = new Character(dressed(first, looksAtFirst[first]), mats, quality, await meshAtDoor);
 greeter.stepped = settings.stepped;
 scene.add(greeter.group);
 mark('guest');
-await streetReady;
-progress(0.7, 'Lighting the porch');
-const atTheDoor = [outside.group, door.object, greeter.group], pictures = texturesIn(atTheDoor);
-await painted(pictures);
-mark('textures');
-for (const t of pictures) renderer.initTexture(t);
-await prepareShaders(atTheDoor);
-loaded.house = Math.round(performance.now() - started);
+progress(0.26, 'Furnishing the hall');
 
 const idleMotion = { speed: 0, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: 0 };
 const greet = (guest: Character, dt: number): void => {
@@ -313,65 +305,63 @@ const greet = (guest: Character, dt: number): void => {
   guest.place(PORCH.x, PORCH.z, Math.atan2(camera.position.x - PORCH.x, camera.position.z - PORCH.z));
   guest.update(dt, idleMotion);
 };
-const rested = (): boolean => {
-  const now = performance.now();
-  if (breather.rests(now)) return false;
-  queueMicrotask(() => breather.drew(now, cardDone(), () => performance.now()));
-  return true;
-};
-const onlyTheDoor = (): (() => void) => putAway(scene.children.filter((o) => !atTheDoor.includes(o as never)));
 const FADE = 1500;
+let fading = false, open = false, lifted = false;
 const liftCurtain = async (): Promise<void> => {
   loaded.shown = Math.round(performance.now() - started);
   console.info('Door (ms):', loaded.shown);
   const faded = new Promise<void>((done) => { curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) done(); }); setTimeout(done, FADE); });
-  breather.longest = 0;
+  waits.longest = 0;
+  fading = true;
   curtain?.classList.add('gone');
   await faded;
   curtain?.remove();
   await cardDone();
-  loaded.still = Math.round(breather.longest);
+  fading = false;
+  loaded.still = Math.round(waits.longest);
 };
-const porchFrame = (dt: number, time: number): void => {
-  chores.one();
-  if (!rested()) return;
-  greet(greeter, dt);
-  const back = onlyTheDoor();
-  streetFrame(dt, time);
-  back();
-};
-if (!baking) {
-  for (const eyes = new Settled(); !eyes.ready;) {
+let callGuests = (): void => {};
+const guestsCalled = new Promise<void>((call) => { callGuests = call; if (baking) call(); });
+const openCurtain = async (): Promise<void> => {
+  const eyes = new Settled();
+  while (!eyes.ready) {
     await nextFrame();
     const from = performance.now();
-    greet(greeter, 1 / 60);
-    const back = onlyTheDoor();
-    streetFrame(0, 1);
-    back();
+    frame(1 / 60, engine.time);
+    await meanwhile?.ready();
     await cardDone();
     eyes.saw(performance.now() - from);
   }
   progress(1, 'Doors open');
   await nextFrame();
-  step = porchFrame;
+  lifted = true;
   engine.start();
   await liftCurtain();
-}
+};
+const behindTheCurtain = async (): Promise<void> => {
+  while (!open) {
+    if (!baking) paintDue(1 / 40, (t) => renderer.initTexture(t));
+    if (chores.one()) await nextTurn(); else await new Promise((r) => setTimeout(r, 0));
+  }
+};
+void behindTheCurtain();
 
 const hall = await hallComing;
+progress(0.36, 'Furnishing the hall');
 hall.show(baking);
 scene.add(hall.group);
 mark('hall');
 const room = await roomComing;
+progress(0.44, 'Winding the clocks');
 room.show(false);
 scene.add(room.group);
-await nextFrame();
+await nextTurn();
 scene.updateMatrixWorld();
 mark('room');
 
 const INDOORS = { hall: [hall.group], cinema: [room.group, screen.object] };
 const indoorsLater = baking ? [] : (['hall', 'cinema'] as const).map((name) => prepareAway(name, INDOORS[name], (job) => builder.light(job)));
-const meshed = CAST.slice(0, guestCount).map((_, i) => (i === first ? meshAtDoor : builder.guest(i, looksAtFirst[i], quality.bodyCell)));
+const meshed = CAST.slice(0, guestCount).map((_, i) => (i === first ? meshAtDoor : guestsCalled.then(() => builder.guest(i, looksAtFirst[i], quality.bodyCell))));
 void woven.all();
 const standIns = baking ? null : castersIn(room.group);
 mark('unwrap');
@@ -432,13 +422,14 @@ const crossStairs = (to: { x: number; z: number }): void => {
 const OUTSIDE = { x: 0, z: FRONT + 0.6, yaw: Math.PI };
 const players: Player[] = [];
 for (let i = 0; i < guestCount; i++) {
-  await nextFrame();
+  await nextTurn();
   const guest = i === first ? greeter : Character.understudy(dressed(i, looksAtFirst[i]), mats, quality);
   guest.stepped = settings.stepped;
   guest.group.visible = guest === greeter;
   if (guest !== greeter) scene.add(guest.group);
   players.push(new Player(guest, input, view, room.boxes, ROOM, room.seats, OUTSIDE));
 }
+await nextTurn();
 mark('guests');
 for (const one of players) {
   one.others = players.filter((p) => p !== one);
@@ -644,7 +635,7 @@ const shopTime = (dt: number, time: number): void => {
   ledger.hold(camera, dt, counter.open);
 };
 const atDoor = (): boolean => level === hallLevel && Math.abs(player.x) < DOOR.w * 0.8 && player.z > INNER - 0.95;
-const atMirror = (): boolean => level === hallLevel && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
+const atMirror = (): boolean => level === hallLevel && here.size === players.length && Math.hypot(player.x - MIRROR.stand.x, player.z - MIRROR.stand.z) < MIRROR.reach;
 const mirrorFrom = new Vector3(), mirrorAt = new Vector3();
 const dressingShot = (dt: number): boolean => {
   if (!dressing) return false;
@@ -844,7 +835,7 @@ let calling: PropName | null = null;
 let usingView = 0;
 const propShot: Shot = { from: new Vector3(), at: new Vector3() };
 const PROP_PROMPTS: Record<PropName, string> = { book: 'Sign the guest book', phone: 'Use the telephone', board: 'See the rooms open tonight' };
-const atProp = (): PropName | null => (level !== hallLevel || player.seat ? null : propAt(player.x, player.z));
+const atProp = (): PropName | null => (level !== hallLevel || player.seat || here.size < players.length ? null : propAt(player.x, player.z));
 const propStep = (name: PropName): MenuStep => {
   const invited = validCode(roomParam) ? roomParam : '';
   if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code, open: session.isPublic } : { step: 'inside', code: session.code, host: session.isHost };
@@ -885,8 +876,10 @@ const stopUsing = (): void => {
 };
 const tell = (text: string): void => { if (using) plates[using].say(text); else hud.say(text); };
 
-let open = false, knocked = false;
+let finished = false, tankReady = false;
 const here = new Set([first]);
+const notYet = (): Object3D[] => [...(tankReady ? [] : [hall.games.tank.object]), room.group, screen.object, ...players.filter((p) => p !== player).map((p) => p.character.group)];
+const openStairs = closeStairs(LEVELS);
 let heading: { to: number; then: () => void } | null = null;
 const whenHere = (to: number, then: () => void): void => { if (here.has(to)) { heading = null; then(); } else heading = { to, then }; };
 const arrive = async (i: number): Promise<void> => {
@@ -902,14 +895,16 @@ const arrive = async (i: number): Promise<void> => {
   here.add(i);
   if (heading?.to === i) whenHere(i, heading.then);
 };
+const gathered = Promise.all(players.map((_, i) => (here.has(i) ? null : arrive(i)))).then(() => mark('guestsHere'));
 const tryDoor = (): void => {
-  if (walk || state.current !== 'title' || step !== frame) return;
+  if (walk || state.current !== 'title' || !open) return;
   if (account.known && mayEnter(account.standing) && settings.name) stepInside(); else hud.arrival.ask();
 };
 const turnArrival = (by: -1 | 1): void => {
-  if (walk || state.current !== 'title' || step !== frame || strangerAtDoor()) return;
+  if (walk || state.current !== 'title' || !open || strangerAtDoor()) return;
   const n = players.length, to = ((heading?.to ?? players.indexOf(player)) + by + n) % n;
   choseHere = true;
+  callGuests();
   whenHere(to, () => {
     wear(to);
     hud.arrival.setGuest(player.character.name);
@@ -918,8 +913,7 @@ const turnArrival = (by: -1 | 1): void => {
   });
 };
 const stepInside = (): void => {
-  if (walk || state.current !== 'title' || step !== frame) return;
-  if (!open) { knocked = true; hud.arrival.setOpening(true); return; }
+  if (walk || state.current !== 'title' || !open) return;
   session.callMe(settings.name);
   void closet.goesAs(player.character.name);
   input.lock();
@@ -1053,7 +1047,7 @@ const showStanding = (): void => { if (account.known) hud.arrival.setStanding(ac
 const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
   showStanding();
   const last = CAST_NAMES.indexOf(guest);
-  if (players[last] && !choseHere && !walk && state.current === 'title') whenHere(last, () => { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); });
+  if (players[last] && !choseHere && !walk && state.current === 'title') { callGuests(); whenHere(last, () => { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); }); }
   const i = players.indexOf(player);
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
@@ -1680,7 +1674,8 @@ const seatAt = new Vector3(), leanFrom = new Vector3(), leanAt = new Vector3(0, 
 const NEAR_EYES = 0.55;
 const frame = (dt: number, time: number): void => {
   paintDue(paintingTime(state.current, dt), (t) => renderer.initTexture(t));
-  if (!open) { chores.one(); if (!rested()) return; }
+  if (!finished && !fading && !walk) chores.one();
+  if (!finished) queueMicrotask(() => { const now = performance.now(); waits.drew(now, cardDone(), () => performance.now()); });
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
   const house = houseLight(showLevel);
   const street = state.current === 'title';
@@ -1821,11 +1816,12 @@ const frame = (dt: number, time: number): void => {
   hud.setShow(showOn, share.own && share.active, reel !== null);
   hud.setWatching(lean > 0.5);
   const propHere = idle ? atProp() : null, pastime = idle ? pastimes.prompt(seat) : null;
-  const atStep = street && !walk && step === frame;
+  const atStep = street && !walk;
   hud.arrival.show(atStep);
   if (atStep) hud.arrival.place(camera, { line: STREET.nameLine, sign: { offered: STREET.signDoors, signed: STREET.signLine }, knob: STREET.knob, guest: { x: PORCH.x, y: 0, z: PORCH.z, height: player.character.height } });
   if (propHere) hud.setPrompt(PROP_PROMPTS[propHere], hall.faces[propHere].getWorldPosition(seatAt), camera);
   else if (idle && atDoor()) hud.setPrompt('Leave', seatAt.set(0.33, 1.05, INNER - 0.05), camera);
+  else if (idle && !finished && level === hallLevel && atStairs(player.x, player.z)) hud.setPrompt('The cinema opens in a moment', seatAt.set(player.x, 1.4, player.z + 1), camera);
   else if (idle && atMirror()) hud.setPrompt('Change guest or clothes', seatAt.set(MIRROR.x + 0.15, 1.25, MIRROR.z), camera);
   else if (idle && atShop()) hud.setPrompt('See what the spider sells', seatAt.set(SHOP.top.x, SHOP.top.y, SHOP.top.z), camera);
   else if (idle && atGramophone()) hud.setPrompt(music ? 'Change channel' : 'Turn on the gramophone', seatAt.set(gramophoneAt.x + Math.sin(gramophoneAt.yaw) * 0.25, UP + 0.98, gramophoneAt.z + Math.cos(gramophoneAt.yaw) * 0.25), camera);
@@ -1849,9 +1845,14 @@ const frame = (dt: number, time: number): void => {
     const mirrored = indoors > 0.01 && upstairs < 0.99 && mirrorInSight(p);
     hall.mirror.setActive(mirrored, camera);
     if (players.some(({ character: c }) => c.group.visible && c.group.position.y + c.height > UP)) lights.castShadows();
-    const back = open ? null : putAway(backstage), unhide = open ? doorways.hide(p, mirrored ? { eye: reflectedEye(p), room: HALLWAY } : null) : null;
-    post.render(1 - 0.5 * lean, fade);
-    unhide?.();
+    const back = finished ? null : putAway(notYet()), unhide = doorways.hide(p, mirrored ? { eye: reflectedEye(p), room: HALLWAY } : null);
+    const render = (): void => post.render(1 - 0.5 * lean, fade);
+    if (meanwhile) {
+      if (lateShadows && !meanwhile.busy) lights.castShadows();
+      meanwhile.during(lifted ? 'things' : 'everything', render);
+      lateShadows = meanwhile.busy;
+    } else render();
+    unhide();
     back?.();
   }
   if (readout) {
@@ -1860,50 +1861,67 @@ const frame = (dt: number, time: number): void => {
   } else hud.setReadout(null);
 };
 
+const darkAbove = new Mesh(new PlaneGeometry(WELL.x1 - WELL.x0 + 0.4, WELL.z1 - WELL.z0 + 0.4), new MeshBasicMaterial({ color: 0x070404 }));
+darkAbove.position.set((WELL.x0 + WELL.x1) / 2, HALL.height + 0.02, (WELL.z0 + WELL.z1) / 2);
+darkAbove.rotation.x = Math.PI / 2;
+scene.add(darkAbove);
 const backstage = scene.children.filter((o) => ![outside.group, door.object, hall.group, room.group, ...players.map((p) => p.character.group)].includes(o as never));
 const HANDFUL = 40;
-const warmUp = (): (() => void)[] => {
-  const draw = (level: number, some?: () => () => void): void => {
-    const hide = reveal([scene]), rest = some?.();
+const IN_HAND = 2;
+const EVERYTHING = Number.MAX_SAFE_INTEGER;
+const alive = (o: Object3D): boolean => o.userData.drawsAScene === true;
+const tank = hall.games.tank.object;
+const withoutTank = (some: () => () => void) => (): (() => void) => { const rest = some(), back = putAway([tank]); return () => { back(); rest(); }; };
+const warmUp = (roots: Object3D[], size = preparesAll ? 3 * HANDFUL : HANDFUL): (() => boolean | void)[] => {
+  const draw = (level: number, some: () => () => void): void => {
+    const hide = reveal([scene]), rest = some();
     room.lamps.forEach((l) => l.setLevel(houseLight(level)));
     dimmer.value = houseLight(level);
     screen.update(0, level);
     room.projector.run(level, 0);
-    hall.mirror.setActive(true, camera);
-    if (!some) lights.castShadows();
-    post.rehearse();
+    hall.mirror.setActive(!open, camera);
+    if (level > 0) lights.castShadows();
+    rehearse();
     screen.update(0, 0);
     room.projector.run(0, 0);
-    rest?.(); hide();
+    rest(); hide();
   };
-  return [...handfuls(scene, HANDFUL, (o) => o.userData.drawsAScene === true).map((some) => () => draw(0, some)), ...[0, 0.5, 1].map((level) => () => draw(level))];
+  const steps = [
+    ...handfuls(scene, size, alive, roots).map((some) => () => draw(0, open ? some : withoutTank(some))),
+    ...(open ? byShadow(scene, roots).map((some) => () => draw(0.5, some)) : []),
+  ];
+  return paced(steps.map((step) => () => { if (meanwhile?.busy) return false; step(); return !meanwhile?.busy; }), cardDone, open ? 1 : IN_HAND);
 };
 
+const HOPELESS = 500;
 const tryOut = (): (() => boolean) => {
   const times: number[] = [];
-  let drawn = 0, asked = false, began = 0;
+  let drawn = 0, asked = false, began = 0, since = 0, blank = 0;
   return () => {
     if (!gpu.available) { afford = 0; resize(); return true; }
     began ||= performance.now();
-    const waited = performance.now() - began, pixels = renderer.domElement.width * renderer.domElement.height;
-    if (times.length >= 8 || (times.length >= 3 && waited > 1000) || waited > 4000) {
+    const waited = performance.now() - began, hopeless = blank >= 3 || (asked && performance.now() - since > (drawn > 1 ? 1 : 3) * HOPELESS), pixels = renderer.domElement.width * renderer.domElement.height;
+    if (times.length >= 8 || (times.length >= 3 && waited > 1000) || waited > 4000 || hopeless) {
       afford = times.length ? affordable(pixels, middle(times)) : 0;
       if (sharpness(innerWidth, innerHeight, devicePixelRatio, afford) !== renderer.getPixelRatio()) resize();
       loaded.trial = middle(times) ?? 0;
       return true;
     }
-    if (asked) return false;
-    const hide = reveal([scene]);
-    camera.position.set(-1, UP + 1.9, 3.4);
-    camera.lookAt(0.1, UP + 1.5, -4);
+    if (asked || meanwhile?.busy) return false;
+    const hide = reveal([scene]), rest = withoutTank(handfuls(scene, EVERYTHING, alive, downstairsParts())[0])();
+    fromPos.copy(camera.position); fromQ.copy(camera.quaternion);
+    camera.position.set(1, 1.7, 3.2);
+    camera.lookAt(-0.5, 1.2, -4);
     camera.updateMatrixWorld();
     lights.castShadows();
-    post.rehearse();
-    hide();
+    rehearse();
+    rest(); hide();
+    camera.position.copy(fromPos); camera.quaternion.copy(fromQ); camera.updateMatrixWorld();
     drawn++;
     asked = true;
+    since = performance.now();
     const from = drawn;
-    renderer.resolveTimestampsAsync('render').then((ms) => { asked = false; if (from > 2 && ms) times.push(ms); }, () => { asked = false; });
+    renderer.resolveTimestampsAsync('render').then((ms) => { asked = false; if (from > 2) { if (ms) times.push(ms); else blank++; } }, () => { asked = false; });
     return false;
   };
 };
@@ -1914,43 +1932,83 @@ const uploadAll = async (roots: Object3D[]): Promise<void> => {
   await painted(textures);
   await chores.add([() => !stillBlank(), () => { for (const from = performance.now(); textures.length && performance.now() - from < MOMENT;) renderer.initTexture(textures.pop()!); return !textures.length; }]);
 };
-const prepareGently = (roots: Object3D[], mirror?: MirrorProp): Promise<void> => bySurface(scene, async (some) => {
+const quiet = async (): Promise<void> => { while (walk) await nextFrame(); };
+const INSIDE_AT_ONCE = 6;
+const prepareGently = (roots: Object3D[], mirror?: MirrorProp): Promise<void> => bySurface(scene, roots, async (some) => {
+  await quiet();
+  hall.mirror.setActive(false, camera);
   await prepareShaders(roots, mirror, some);
   await nextFrame();
-}, undefined, (o) => o.userData.drawsAScene === true);
-const makeReady = async (): Promise<void> => {
-  const guests = Promise.all(players.map((_, i) => (here.has(i) ? null : arrive(i)))).then(() => mark('guestsHere'));
-  for (const coming of indoorsLater) await lightUp(await coming);
+}, () => (open ? INSIDE_AT_ONCE : EVERYTHING), alive);
+const SURFACES = 110;
+const upstairsParts = [room.group, screen.object];
+const downstairsParts = (): Object3D[] => [...backstage.filter((o) => o !== screen.object), outside.group, door.object, hall.group, player.character.group];
+const makeHall = async (): Promise<void> => {
+  if (validCode(roomParam)) callGuests();
+  const lit = await indoorsLater[0];
+  await lightUp(lit);
+  await streetReady;
+  progress(0.5, 'Lighting the lamps');
+  doorways.learn([hall.group]);
+  await uploadAll(downstairsParts());
+  progress(0.55, 'Polishing the glass');
+  if (meanwhile) meanwhile.onMade = (made, asked) => progress(0.55 + 0.35 * made / Math.max(asked, SURFACES), 'Polishing the glass');
+  await prepareGently(downstairsParts(), hall.mirror);
+  if (meanwhile) meanwhile.onMade = null;
+  mark('hallReady');
+  progress(0.9, 'Lighting the porch');
+  await chores.add(warmUp(downstairsParts()));
+  await cardDone();
+  mark('drawn');
+  await chores.add([tryOut()]);
+  await cardDone();
+  mark('warm');
+  if (validCode(roomParam)) await gathered;
+};
+const makeUpstairs = async (): Promise<void> => {
+  callGuests();
+  await quiet();
+  await chores.add(warmUp([tank], 2));
+  tankReady = true;
+  await gathered;
+  for (const p of players) if (p !== player && !p.present) p.character.leaveCard();
+  const lit = await indoorsLater[1];
+  builder.close();
+  await quiet();
+  await lightUp(lit);
+  await nextFrame();
+  await quiet();
   standIns?.();
   doorways.learn([hall.group, room.group]);
   mark('indoors');
-  const house = [hall.group, room.group, screen.object];
-  await uploadAll(house);
-  await prepareGently(house);
-  mark('rooms');
-  await guests;
-  builder.close();
+  const others = players.filter((p) => p !== player).map((p) => p.character.group), rest = [...upstairsParts, ...others];
   await uploadAll([scene]);
-  await prepareGently([scene], hall.mirror);
+  mark('uploaded');
+  await prepareGently(upstairsParts);
+  mark('rooms');
+  await prepareGently(others, hall.mirror);
   mark('shaders');
-  await chores.add(warmUp());
-  mark('warm');
-  await chores.add([tryOut()]);
+  await chores.add(warmUp([...rest, player.character.group]));
+  mark('warmed');
+  await cardDone();
   post.endRehearsals();
 };
 const openHouse = async (): Promise<void> => {
-  try { await makeReady(); } catch (e) { console.error('The house opens without everything prepared', e); }
-  for (const p of players) if (p !== player && !p.present) p.character.leaveCard();
+  try { await makeHall(); } catch (e) { console.error('The door opens without everything prepared', e); }
   open = true;
   loaded.open = Math.round(performance.now() - started);
+  console.info('Door unlocked (ms):', loaded.open);
+  await openCurtain();
+  try { await makeUpstairs(); } catch (e) { console.error('The cinema opens without everything prepared', e); }
+  finished = true;
+  openStairs();
+  scene.remove(darkAbove);
+  darkAbove.geometry.dispose();
+  loaded.finished = Math.round(performance.now() - started);
   console.info('Loaded (ms):', loaded);
-  hud.arrival.setOpening(false);
-  if (knocked) stepInside();
   window.setTimeout(() => void fillShop(), 2000);
 };
 
-step = frame;
-if (baking) { liftCurtain(); engine.start(); }
 mark('busy');
 void openHouse();
 const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
@@ -1972,13 +2030,14 @@ const fillShop = async (): Promise<void> => {
     while (walk) await new Promise((r) => setTimeout(r, 200));
     return built;
   };
-  try { await staff.fill(make); await stock.fill(make); } catch (e) { console.warn('The shop is not stocked', e); } finally { sewing.close(); }
+  const prepare = (newcomer: Object3D): Promise<void> => prepareGently([newcomer], hall.mirror);
+  try { await staff.fill(make, prepare, nextFrame); await stock.fill(make, prepare, nextFrame); } catch (e) { console.warn('The shop is not stocked', e); } finally { sewing.close(); }
 };
 whenIdle(() => { warm(); sounds.fetch(); void loadPeer().catch(() => {}); });
 
 Object.assign(window, {
   game: {
-    loaded, get open() { return open; }, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, doorways, sounds,
+    loaded, get open() { return open; }, get finished() { return finished; }, state, players, get player() { return player; }, view, camera, renderer, room, guest, engine, settings, get post() { return post; }, scene, doorways, sounds,
     setLayout: (l: Layout) => { settings.layout = l; saveSettings(settings); useLayout(l); },
     setShow: (on: boolean) => (showOn = on), share, screen, session, voice, talkers, hud, tube, cinema, strip, shareBox, feedbackBox, plates, door, outside, lights, hall,
     get using() { return using; },
