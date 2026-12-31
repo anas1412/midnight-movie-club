@@ -7,7 +7,7 @@ import type { Engraving, Saying } from '../world/props/signs';
 import type { Seat } from '../player/seats';
 import type { BanditPlace } from '../world/games';
 import { BanditView, CHEERS, type Tone } from './banditview';
-import { CoinTable, counting, tellTrouble } from './cointable';
+import { CoinTable, tellTrouble } from './cointable';
 import type { Game, GameHouse } from './game';
 import { amount, toBet } from './pays';
 import { Bandit, emptySlots, isSlots, mayPull, PULLS, shownAt, STAKES, type Pulls, type Slots } from './reels';
@@ -128,7 +128,7 @@ export class SlotMachine implements Game {
     this.view.beckons = !busy && !trouble && this.mine;
     if (busy) return this.view.say({ head: 'Good luck!', lines: [`${amount(STAKES[this.bet])} in`] }, plates(this.machine));
     if (trouble && this.prize === null) { const [, bet, away] = plates(this.machine); return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am 18', lit: true, best: true } : null, trouble === 'enough' ? bet : null, away]); }
-    if (this.coins.mine < 0) return this.view.say(counting, plates(this.machine));
+    if (this.coins.mine < 0) return this.view.say(this.coins.waitsFor(who), plates(this.machine));
     const said = tellPull(this.machine, this.prize, this.coins.held);
     this.view.say(said, plates(this.machine), said.tone);
   }

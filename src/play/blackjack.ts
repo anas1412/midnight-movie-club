@@ -4,7 +4,7 @@ import type { Feat } from '../characters/hands';
 import type { Seat } from '../player/seats';
 import { ANGLES, chairAt, inRoom, JACK, onTable } from '../world/props/jack-table';
 import type { Engraving, Saying } from '../world/props/signs';
-import { CoinTable, counting, tellTrouble } from './cointable';
+import { CoinTable, tellTrouble } from './cointable';
 import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, MOVES, total, type Move, type Table } from './cards';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
@@ -74,7 +74,7 @@ export class Blackjack implements Game {
   constructor(private h: GameHouse, private keeping: () => boolean) {
     this.chairs = ANGLES.map((_, i) => { const { x, z } = chairAt(i); return h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)); });
     this.view = new CardTable(h.mats);
-    this.coins = new CoinTable({ game: 'blackjack', bank: h.bank, is: isTable, show: () => this.refresh(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.stir(); } });
+    this.coins = new CoinTable({ game: 'blackjack', chairs: true, bank: h.bank, is: isTable, show: () => this.refresh(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.stir(); } });
     const at = { x: JACK.x, y: 0, z: JACK.z };
     this.view.onCard = () => h.sounds.noise('card', at, 0.5);
     this.view.onChips = () => h.sounds.noise('chips', at, 0.4);
@@ -153,7 +153,7 @@ export class Blackjack implements Game {
     if (by < 0) return;
     const trouble = this.coins.trouble(by), broke = trouble === 'short' || trouble === 'enough', own = t.sides[by];
     if (trouble && (!broke || (t.turn < 0 && own && own.won === null && !own.ready))) return this.view.say(tellTrouble(trouble, key), [trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, { keys: [key('jump')], says: 'Get up', lit: true }]);
-    if (this.coins.mine !== by) return this.view.say(counting, [null, null, { keys: [key('jump')], says: 'Get up', lit: true }]);
+    if (this.coins.mine !== by) return this.view.say(this.coins.waitsFor(by), [null, null, { keys: [key('jump')], says: 'Get up', lit: true }]);
     if (this.told?.t !== t) this.told = { t, advice: adviceFor(t, by) };
     const whose = (i: number): string => { const who = players.findIndex((p) => p.seat === this.chairs[i] && p.present); return who >= 0 ? nameOf(who) : 'Somebody'; };
     const shown = busy && t.turn < 0 && t.sides[by]?.won !== null ? null : tellHand(t, by, this.told.advice, key, whose, this.coins.held ?? 0);

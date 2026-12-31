@@ -5,7 +5,7 @@ import type { Saying } from '../world/props/signs';
 export type GameName = 'blackjack' | 'roulette' | 'darts' | 'chess' | 'slots';
 export interface Play { game: GameName; what: string; at: number; spot: number; nth?: number }
 export interface Seen { v: number; rest: number | null; mine: number; grown: boolean; may: number; pair?: boolean; state: unknown }
-export interface Bank { readonly signedIn: boolean; plays(play: Play): Promise<{ coins: number; table: Seen } | null>; counts(coins: number): void; lays(coins: number): void }
+export interface Bank { readonly signedIn: boolean; readonly room?: string; plays(play: Play): Promise<{ coins: number; table: Seen } | null>; counts(coins: number): void; lays(coins: number): void }
 export type Trouble = 'away' | 'sign' | 'age' | 'short' | 'enough' | 'pair';
 
 export const isSeen = (v: unknown): v is Seen => {
@@ -18,6 +18,7 @@ export interface Serving<T> {
   game: GameName;
   nth?: number;
   atOnce?: boolean;
+  chairs?: boolean;
   bank: Bank;
   is(v: unknown): v is T;
   show(): void;
@@ -44,6 +45,11 @@ export class CoinTable<T> {
   private hold = 0;
   private asked = 0;
   private wants = '';
+  private room: string | undefined;
+  private sat = -1;
+  private was = -1;
+  private owes = false;
+  private turned = false;
 
   constructor(private s: Serving<T>) {}
 
@@ -53,24 +59,35 @@ export class CoinTable<T> {
   get left(): number | null { return this.due === null ? null : Math.max(0, (this.due - Date.now()) / 1000); }
   get away(): boolean { return this.fails > 0; }
 
+  private strange(at: number): boolean { return !!this.s.chairs && this.mine >= 0 && this.mine !== at && this.mine !== this.was; }
+  waitsFor(at: number): Saying { return this.strange(at) ? twice : this.turned ? taken : counting; }
+
   hint(look: number): void { if (look !== this.look) { this.look = look; this.stale = true; } }
   leave(): void {
-    if (this.mine >= 0) void this.ask('leave', this.mine);
-    this.mine = -1;
+    if ((this.mine >= 0 && !this.strange(this.sat)) || (this.busy && (this.wants === 'join' || this.wants === 'grown'))) {
+      this.was = this.mine >= 0 ? this.mine : this.sat; this.owes = true;
+      void this.ask('leave', this.was);
+    }
+    this.mine = -1; this.turned = false;
   }
 
   async ask(what: string, at: number, spot = 0): Promise<void> {
     if (what === 'look' && this.busy) return;
-    const turn = ++this.asked;
+    const turn = ++this.asked, { room } = this.s.bank;
+    if (what === 'join' || what === 'grown') this.sat = at;
     this.busy = true; this.stale = false; this.beat = 0; this.wants = what;
     const answer = await this.s.bank.plays({ game: this.s.game, what, at: Math.max(0, at), spot, ...(this.s.nth && { nth: this.s.nth }) });
     if (turn !== this.asked && !answer) return;
     if (turn === this.asked) this.busy = false;
+    if (room !== this.s.bank.room) { this.stale = true; return; }
     const seen = answer?.table, state: unknown = isSeen(seen) ? { ...(seen.state as object), look: 0 } : null;
     if (!answer || !isSeen(seen) || !this.s.is(state)) { this.hold = AGAIN * Math.min(++this.fails, PATIENT); this.stale = true; this.s.show(); return; }
     this.fails = 0;
+    if (what === 'leave') this.owes = false;
+    if (room !== this.room) { this.room = room; this.v = 0; this.was = -1; }
     if (seen.v < this.v) return;
     const news = seen.v !== this.v;
+    this.turned = (what === 'join' || (what === 'look' && this.turned)) && seen.grown && seen.mine < 0;
     this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = !!this.s.atOnce && what === 'look' && seen.mine < 0; this.due = seen.rest === null ? null : Date.now() + seen.rest; this.waiting = seen.rest !== null;
     if (this.s.bank.signedIn) this.grown = seen.grown;
     this.state = state;
@@ -92,7 +109,9 @@ export class CoinTable<T> {
     this.hold = Math.max(0, this.hold - dt);
     if (!hiding && !this.waits) { if (this.laid && this.counted) this.s.bank.lays(-this.laid); this.laid = 0; this.tells(); }
     if (this.busy || this.hold > 0) return;
-    const wants = at >= 0 && this.mine < 0 && this.s.bank.signedIn && this.grown !== false;
+    const { room, signedIn } = this.s.bank, elsewhere = this.s.chairs && at >= 0 && this.mine >= 0 && this.mine !== at && this.mine === this.was;
+    if (signedIn && (this.owes || (elsewhere && this.beat > AGAIN))) { void this.ask('leave', this.was); return; }
+    const wants = at >= 0 && (this.mine < 0 || room !== this.room) && this.s.bank.signedIn && this.grown !== false;
     if (wants && (this.wants !== 'join' || this.beat > AGAIN)) void this.ask('join', at);
     else if ((near || this.mine >= 0) && (this.stale || (this.waiting && Date.now() >= this.due! + SOON * 1000) || (this.mine >= 0 && this.beat >= BEAT))) { this.waiting = false; void this.ask('look', at); }
   }
@@ -107,3 +126,5 @@ export function tellTrouble(why: Trouble, key: (a: Action) => string): Saying {
   return { must: true, head: 'One moment', lines: ['The cashier is not answering', 'Your coins are safe.', 'The house tries again by itself.'] };
 }
 export const counting: Saying = { head: 'One moment', lines: ['The cashier counts your coins'] };
+export const taken: Saying = { must: true, head: 'Not free yet', lines: ['Somebody only just left', 'This place is yours in a minute.', 'You need do nothing.'] };
+export const twice: Saying = { must: true, head: 'You are here already', lines: ['Your account sits at this table', 'in another chair or window.', 'Get up there to play here.'] };

@@ -8,7 +8,7 @@ import { STOOLS } from '../world/games';
 import { CLOTH, isRed, WHEEL } from '../world/props/wheel-table';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
-import { CoinTable, counting, tellTrouble } from './cointable';
+import { CoinTable, tellTrouble } from './cointable';
 import { ASKS, Croupier, emptyWheel, isWheel, limitOf, mayAsk, nearestSpot, onSpot, paysOn, raised, sideOf, SPOTS, staked, stepSpot, TOP, type Asked, type Stake, type Wheel } from './wheel';
 import { toBet } from './pays';
 import { WheelView } from './wheelview';
@@ -180,7 +180,7 @@ export class Roulette implements Game {
     if (!this.there) return;
     const { key } = this.h, { who, wheel: w } = this, s = w.sides[sideOf(w, who)], trouble = this.coins.trouble(who), broke = trouble === 'short' || trouble === 'enough', away = { keys: [key('jump')], says: 'Leave', lit: true };
     if (trouble && (!broke || (!w.rolling && this.read <= 0 && s && !s.bets.length))) return this.view.say(tellTrouble(trouble, key), [null, trouble === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, away]);
-    if (this.coins.mine < 0) return this.view.say(counting, [null, null, null, null, away]);
+    if (this.coins.mine < 0) return this.view.say(this.coins.waitsFor(who), [null, null, null, null, away]);
     this.view.say(tellBet(w, who, this.view.cursor, this.view.landed, this.read > 0, key, this.coins.held, this.coins.left !== null), wheelPlates(this.wheel, this.who, this.view.cursor, key, this.coins.held));
   }
 

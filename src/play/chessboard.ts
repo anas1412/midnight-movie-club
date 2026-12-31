@@ -5,7 +5,7 @@ import type { Seat } from '../player/seats';
 import { CHESS, chessChair } from '../world/props/chess-table';
 import { clamp, smoothstep } from '../core/math';
 import { fileOf, INTO, kindOf, now, pack, rankOf, unpack, type Kind, type Line } from './chess';
-import { CoinTable, counting, tellTrouble, type Trouble } from './cointable';
+import { CoinTable, tellTrouble, type Trouble } from './cointable';
 import { amount, Swing } from './pays';
 import { Arbiter, alone, ASKS, both, chairOf, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from './chessmatch';
 import { lookFrom, zoomFor, type Look } from './chesslook';
@@ -75,7 +75,7 @@ export class Chessboard implements Game {
     this.chairs = [0, 1].map((i) => { const { x, z } = chessChair(i); return h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)); });
     this.view = new ChessView(h.mats);
     this.gestures = new Gestures((p) => { const s = this.chairOf(p) === 1 ? 1 : -1; return [this.view.world(-s * 0.37, s * 0.315), this.view.world(s * 0.37, s * 0.315)]; });
-    this.coins = new CoinTable({ game: 'chess', bank: h.bank, is: isMatch, show: () => this.answered(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.turn('stir'); } });
+    this.coins = new CoinTable({ game: 'chess', chairs: true, bank: h.bank, is: isMatch, show: () => this.answered(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.turn('stir'); } });
     this.view.onChips = () => h.sounds.noise('chips', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.3);
     this.view.onPiece = (at, taken) => h.sounds.noise('piece', at, taken ? 0.22 : 0.4);
   }
@@ -254,7 +254,7 @@ export class Chessboard implements Game {
   private say(): void {
     if (!this.there || this.side < 0) return;
     const e = this.eye, { key } = this.h, { stuck, coins, match: m } = this, up = { keys: [key('jump')], says: 'Get up', lit: true }, waits = m !== this.base && coins.mine !== this.side;
-    const saying = stuck ? tellTrouble(stuck, key) : waits ? counting : tellChess(m, this.line, e, key), plates = waits || (stuck && !this.open) || stuck === 'age' ? [stuck === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, up] : chessPlates(m, e, key), why = m.ends && !m.on ? coins.trouble(this.side) : null;
+    const saying = stuck ? tellTrouble(stuck, key) : waits ? coins.waitsFor(this.side) : tellChess(m, this.line, e, key), plates = waits || (stuck && !this.open) || stuck === 'age' ? [stuck === 'age' ? { keys: [key('interact')], says: 'Yes, I am', lit: true } : null, null, null, up] : chessPlates(m, e, key), why = m.ends && !m.on ? coins.trouble(this.side) : null;
     if (why && !stuck && !waits) saying.lines = [saying.lines[0], saying.lines[1], tellTrouble(why, key).lines[0]];
     plates.push({ keys: [key('subtitles')], says: 'Change view', lit: true });
     const all = JSON.stringify([saying, plates]);
