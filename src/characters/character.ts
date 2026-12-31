@@ -14,6 +14,7 @@ import { Rig } from './rig';
 import { measureTail } from './tail';
 import type { CharacterSpec } from './spec';
 import { SILVER } from './tailoring/wear';
+import { throwerOf, type Thrower } from './hands';
 import { Holder } from './holding';
 import { browOf, headless } from './own';
 import { puttingOn } from './worn';
@@ -44,6 +45,7 @@ export class Character {
   crown = 0;
   brow = 0;
   standBehind(top: number): void { this.holder.bench = top - this.rig.rest('chest').y; }
+  get thrower(): Thrower { return throwerOf(this.spec, this.rig, this.holder.reach, EYES); }
   get handSize(): number { return this.holder.grown; }
   get height(): number { return this.rig.rest('head').y + this.crown; }
   stepped = false;

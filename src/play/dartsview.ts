@@ -75,11 +75,12 @@ export class DartsView {
     this.stuck = darts.slice(0, darts.length - this.flying.length).map((d) => ({ ...d }));
     if (darts.length < this.stuck.length + this.flying.length) { this.flying = this.flying.slice(0, darts.length); }
   }
-  fly(side: number, from: Vector3, to: Dart): void {
+  fly(side: number, from: Vector3, to: Dart, wait = 0): void {
     if (side !== this.side) this.show(side, []);
     const at = this.stuck.length + this.flying.length, dart = this.darts[side][at];
-    if (dart) this.flying.push({ dart, from: from.clone(), to, t: 0 });
+    if (dart) this.flying.push({ dart, from: from.clone(), to, t: -wait / FLIES });
   }
+  carry(from: Vector3): void { for (const f of this.flying) if (f.t < 0) f.from.copy(from); }
 
   private put(g: Group, tip: Vector3, way: Vector3): void {
     g.visible = true; g.position.copy(tip).addScaledVector(way, DEEP); g.quaternion.copy(this.turn.setFromUnitVectors(FORWARD, way));
@@ -95,7 +96,7 @@ export class DartsView {
     this.stuck.forEach((d, i) => { const h = sin(d.x * 0.37 + d.y * 0.91 + i * 2.1), v = cos(d.x * 0.53 - d.y * 0.29 + i); this.put(this.darts[this.side][i], this.world(d, this.spot), this.way.set(h * 0.07, -0.13 + v * 0.05, 1).normalize()); });
     for (const f of [...this.flying]) {
       f.t += dt / FLIES;
-      const u = Math.min(1, f.t), to = this.world(f.to, this.spot), dx = to.x - f.from.x, dy = to.y - f.from.y, dz = to.z - f.from.z, high = 0.055;
+      const u = clamp(f.t, 0, 1), to = this.world(f.to, this.spot), dx = to.x - f.from.x, dy = to.y - f.from.y, dz = to.z - f.from.z, high = 0.055;
       this.way.set(dx, dy + high * 4 * (1 - 2 * u), dz).normalize();
       to.set(f.from.x + dx * u, f.from.y + dy * u + high * 4 * u * (1 - u), f.from.z + dz * u);
       this.put(f.dart, to, this.way);

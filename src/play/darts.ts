@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ThrowingHands } from '../characters/hands';
+import { LETS_FLY, ThrowingHands } from '../characters/hands';
 import type { Action } from '../core/bindings';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Player } from '../player/controller';
@@ -169,7 +169,7 @@ export class Darts implements Game {
   }
   private launch(p: Player, side: number, d: Dart): void {
     this.hands(p).throw();
-    this.inHand(p); this.view.fly(side, this.tip, d);
+    this.inHand(p); this.view.fly(side, this.tip, d, LETS_FLY);
     this.h.sounds.noise('whoosh', { x: p.x, y: 1.5, z: p.z }, 0.12);
   }
 
@@ -222,7 +222,7 @@ export class Darts implements Game {
     this.chalked = all; chalkUp(this.h.room.slate, t);
   }
 
-  private hands(p: Player): ThrowingHands { let a = this.arms.get(p); if (!a) this.arms.set(p, (a = new ThrowingHands())); return a; }
+  private hands(p: Player): ThrowingHands { let a = this.arms.get(p); if (!a) this.arms.set(p, (a = new ThrowingHands(p.character.thrower, p === this.h.me()))); return a; }
   private inHand(p: Player): void {
     const a = this.hands(p), aim = this.way.set(DARTS.x, DARTS.y, GAMES.z1).sub(a.at[1]).normalize();
     this.tip.copy(a.at[1]).addScaledVector(aim, 0.075).addScaledVector(a.ways[1].fingers, 0.055 / Math.max(0.01, a.ways[1].fingers.length()));
@@ -283,8 +283,9 @@ export class Darts implements Game {
       const me = p === this.h.me(), a = this.hands(p), up = i === this.match.turn, close = p.z > GAMES.z1 - 1.1 && up && mustFetch(this.match), left = 3 - this.match.darts.length;
       p.character.anchor(this.eye);
       const walking = me ? p.underWay : Math.hypot(p.x - LINE.x, p.z - LINE.z) > 0.35;
-      a.update(dt, this.eye, p.yaw, p.character.brow, me && this.held >= 0, up && !mustFetch(this.match) && !agreeing(this.match) && !walking, close ? this.view.world(this.match.darts[Math.min(this.match.darts.length - 1, Math.floor((me ? this.pull : 0) / PULLS * this.match.darts.length))] ?? { x: 0, y: 0 }, this.tip).setZ(GAMES.z1 - 0.2) : null);
+      a.update(dt, this.eye, p.yaw, p.character.brow, me && this.held >= 0, up && !mustFetch(this.match) && !agreeing(this.match) && !walking, close ? this.view.world(this.match.darts[Math.min(this.match.darts.length - 1, Math.floor((me ? this.pull : 0) / PULLS * this.match.darts.length))] ?? { x: 0, y: 0 }, this.tip).setZ(GAMES.z1 - 0.2) : null, (DARTS.y - this.eye.y) / (GAMES.z1 - this.eye.z));
       p.hands = a;
+      if (up && a.holding) { this.inHand(p); this.view.carry(this.tip); }
       const free = up && this.match.ends ? 0 : up ? left : 3, thrown = 3 - free;
       if (up && free > 0 && !a.throwing) { this.inHand(p); this.view.hold(i, thrown, this.tip, this.way); }
       if (!p.hold) for (let k = up ? 1 : 0; k < free; k++) { this.tip.copy(a.at[0]).addScaledVector(a.ways[0].fingers, 0.05); this.tip.y += 0.05; this.tip.x += (k - 1) * 0.012; this.way.set((k - 1) * 0.14, 0.45, 1).normalize(); this.tip.addScaledVector(this.way, 0.05); this.view.hold(i, thrown + k, this.tip, this.way); }
