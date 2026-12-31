@@ -28,6 +28,7 @@ Everyone in a room has to refresh the page after this update.
 - When your sign-in ends while you are inside, the tables say so, instead of telling you that the cashier is not answering.
 - On a slow computer the roulette ball fell behind the clock and took most of the time to bet with it. It now keeps real time.
 - Hiding the help at blackjack, roulette or chess really puts it away. The card used to fall on its face over your keys and cards. Now only a small brass plate stays where it stood, which says which key shows the help again, and you can click it too. What you must know, such as signing in first, is shown even with the help hidden.
+- The cashier's book says 200 a day, which is what the house has paid since today. It still said 180.
 
 ## 2026-12-30
 

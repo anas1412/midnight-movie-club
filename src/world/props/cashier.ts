@@ -1,4 +1,5 @@
 import { BoxGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
+import { MOST_FROM_ONE, MOST_LOST } from '../../../server/limits.js';
 import { seeded } from '../../core/math';
 import { add, frame, mould, rbox, turned, worldUV, type Place } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
@@ -43,7 +44,7 @@ const terms = () => drawn(620, 860, (g, W) => {
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = WINE; fitted(g, 'RULES OF THE HOUSE', W / 2, 105, 50, W - 120);
   g.fillStyle = INK; g.fillRect(W / 2 - 90, 145, 180, 3);
   const rule = (y: number, big: string, small: string): void => { fitted(g, big, W / 2, y, 54, W - 120); fitted(g, small, W / 2, y + 45, 31, W - 110, 'italic'); };
-  rule(205, '1 to 3 coins a minute', 'while the door is open to everyone'); rule(330, '1 to 50 coins', 'is what a game takes'); rule(455, '200 coins a day', 'is the most you can lose'); rule(580, '100 coins a day', 'is the most you win from one guest'); rule(705, '18 or older', 'to play for coins');
+  rule(205, '1 to 3 coins a minute', 'while the door is open to everyone'); rule(330, '1 to 50 coins', 'is what a game takes'); rule(455, `${MOST_LOST} coins a day`, 'is the most you can lose'); rule(580, `${MOST_FROM_ONE} coins a day`, 'is the most you win from one guest'); rule(705, '18 or older', 'to play for coins');
 });
 const register = () => drawn(512, 512, (g, W, H) => {
   g.fillStyle = '#9a7430'; g.fillRect(0, 0, W, H);

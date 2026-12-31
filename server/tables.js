@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { rulesOf } from './games/index.js';
-import { HELD, LOSABLE, MOST_FROM_ONE, today } from './holds.js';
+import { HELD, LOSABLE, today } from './holds.js';
+import { MOST_FROM_ONE } from './limits.js';
 
 const GONE = 60_000, QUIET = 30_000, RETRY = 30_000, LEAST = 1;
 

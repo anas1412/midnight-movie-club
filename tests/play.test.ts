@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MOST_EARNED, MOST_LOST } from '../server/limits.js';
 import type { Hold } from '../src/characters/holding';
 import { SIP } from '../src/characters/holding';
 import type { Action } from '../src/core/bindings';
@@ -479,6 +480,9 @@ describe('the cashier', () => {
     const key = (): string => 'E', coins = (n: number, may: number, grown = true): string[] => { const { big, lines } = tellAccount({ coins: n, may, grown }, 'Fox', key); return [big, lines[0]]; };
     expect(coins(1480, 180)).toEqual(['1,480 coins', 'You may lose 180 of them today.']); expect(coins(1, 1)).toEqual(['1 coin', 'You may lose 1 of them today.']); expect(coins(0, 0)).toEqual(['0 coins', 'Nothing to bet.']); expect(coins(480, 0)).toEqual(['480 coins', 'You have lost 200.']); expect(coins(480, 180, false)).toEqual(['480 coins', 'To bet them you must be 18.']);
     expect((['closed', 'sign', 'asking', 'away'] as const).map((x) => tellAccount(x, '', key).big)).toEqual(['', 'No name yet', '...', 'One moment']); expect(EARNING.big).toBe('1 to 3 a minute');
+  });
+  it('gives the same most for one day as The House Book and the server that pays', () => {
+    expect(EARNING.lines).toContain(`${MOST_EARNED} a day at most.`); expect(BOOKS.flatMap((b) => b.text).join('\n')).toContain(`At ${MOST_EARNED} coins`); expect(tellAccount({ coins: 480, may: 0, grown: true }, '', () => '').lines[0]).toBe(`You have lost ${MOST_LOST}.`);
   });
 });
 

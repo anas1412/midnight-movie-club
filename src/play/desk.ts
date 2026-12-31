@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Player } from '../player/controller';
 import type { Action } from '../core/bindings';
+import { MOST_EARNED, MOST_LOST } from '../../server/limits.js';
 import { CASHIER } from '../world/games';
 import { DESK } from '../world/props/cashier';
 import type { Engraving } from '../world/props/signs';
@@ -25,9 +26,9 @@ export function tellAccount(at: Standing, name: string, key: (a: Action) => stri
   const { coins, may, grown } = at, big = amount(coins);
   if (!grown) return { head, big, lines: ['To bet them you must be 18.', `${key('interact')} says yes, I am 18 or older.`, 'You are asked only once.'] };
   if (coins < 1) return { head, big, lines: ['Nothing to bet.', 'A bet takes one.'] };
-  return { head, big, lines: may < 1 ? ['You have lost 200.', 'Enough for today.'] : [`You may lose ${may} of them today.`] };
+  return { head, big, lines: may < 1 ? [`You have lost ${MOST_LOST}.`, 'Enough for today.'] : [`You may lose ${may} of them today.`] };
 }
-export const EARNING: Page = { head: 'The house pays', big: '1 to 3 a minute', lines: ['while your door is open to everyone,', '180 a day at most.', 'Nothing behind a private door.'] };
+export const EARNING: Page = { head: 'The house pays', big: '1 to 3 a minute', lines: ['while your door is open to everyone,', `${MOST_EARNED} a day at most.`, 'Nothing behind a private door.'] };
 
 export class Desk implements Game {
   readonly view: DeskView;
