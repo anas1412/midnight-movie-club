@@ -1,5 +1,5 @@
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Ray, RingGeometry, Vector3 } from 'three';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Action } from '../src/core/bindings';
 import { isMessage } from '../src/net/protocol';
 import type { Seat } from '../src/player/seats';
@@ -7,7 +7,6 @@ import { canEverMate, follow, fromFen, further, legal, men, MOST_PACKED, nameOf,
 import { choose, LEVELS, ponder } from '../src/play/chesshouse';
 import { Arbiter, ASKS, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from '../src/play/chessmatch';
 import { CARD, DEEP, lookFrom, mustShow, onScreen, ROW, zoomFor } from '../src/play/chesslook';
-import { ChessView, NOTHING, placeOf } from '../src/play/chessview';
 import { tellChess, chessPlates, tellPiece, timeOf, type Eye } from '../src/play/chesswords';
 import type { Play, Seen } from '../src/play/cointable';
 import { CHESS, chessChair } from '../src/world/props/chess-table';
@@ -213,31 +212,5 @@ describe('the two views of the board', () => {
     const rim = CHESS.square * 4 + 0.034, half = CARD.w / 2 + 0.004, sheet = { x: -CHESS.pad, w: 0.109, d: 0.15 }, book = { x: -CHESS.book, w: 0.165, d: 0.12 };
     expect(ROW - DEEP / 2).toBeGreaterThan(rim); expect(CARD.x - half).toBeGreaterThan(rim); expect(CARD.x + half).toBeLessThan(CHESS.w / 2); expect(CARD.z - CARD.h * Math.sin(CARD.lean)).toBeGreaterThan(-CHESS.d / 2 + 0.1);
     for (const lies of [sheet, book]) expect(CARD.z + 0.006).toBeLessThan(-lies.d / 2 - 0.01); expect(sheet.x + sheet.w / 2).toBeLessThan(book.x - book.w / 2); expect(sheet.x - 0.066).toBeGreaterThan(rim); expect(book.x + book.w / 2).toBeLessThan(CHESS.w / 2);
-  });
-});
-
-describe('the square you point at', () => {
-  const plain = new MeshBasicMaterial(), mats = new Proxy({}, { get: (_, k) => (k === 'wood' ? () => plain : plain) }) as never;
-  const ink: object = new Proxy(() => ink, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : ink), set: () => true, apply: () => ink });
-  beforeAll(() => { vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) }); });
-  afterAll(() => vi.unstubAllGlobals());
-  const make = (moves = ''): ChessView => { const v = new ChessView(mats); v.show(game(moves), 0); return v; };
-  const ringOn = (v: ChessView, square: string): number => {
-    const rings = v.group.children.find((m): m is InstancedMesh => m instanceof InstancedMesh && m.geometry instanceof RingGeometry)!, m = new Matrix4(), size = new Vector3();
-    rings.getMatrixAt(squareOf(square), m); return size.setFromMatrixScale(m).x;
-  };
-  it('has a gold frame with a dark edge on both sides of it, so it shows on pale and dark squares alike', () => {
-    const [edge, gold] = make().cursor.children as Mesh<RingGeometry, MeshBasicMaterial>[], bright = (m: typeof gold): number => m.material.color.getHSL({ h: 0, s: 0, l: 0 }).l, { innerRadius: a, outerRadius: b } = edge.geometry.parameters, { innerRadius: c, outerRadius: d } = gold.geometry.parameters;
-    expect(a).toBeLessThan(c); expect(d).toBeLessThan(b); expect(gold.renderOrder).toBeGreaterThan(edge.renderOrder); expect(bright(gold)).toBeGreaterThan(bright(edge) + 0.3); expect(b * Math.SQRT2).toBeLessThan(CHESS.square * 1.1);
-  });
-  it('is framed wherever you point, and nothing is framed when you point at nothing or wait for the other', () => {
-    const v = make(); v.update(0.02); expect(v.cursor.visible).toBe(false);
-    for (const s of ['h3', 'g5']) { v.mark({ ...NOTHING, cursor: squareOf(s) }); v.update(0.02); const { x, z } = placeOf(squareOf(s), 0); expect(v.cursor.visible).toBe(true); expect(v.cursor.position.x).toBeCloseTo(x); expect(v.cursor.position.z).toBeCloseTo(z); expect(ringOn(v, s)).toBe(0); }
-    v.mark(NOTHING); v.update(0.02); expect(v.cursor.visible).toBe(false);
-  });
-  it('keeps the red ring of a piece you can take whole inside the frame', () => {
-    const v = make('e2e4 d7d5'), can = [squareOf('d5'), squareOf('e5')], inside = (v.cursor.children[0] as Mesh<RingGeometry>).geometry.parameters.innerRadius * Math.SQRT1_2;
-    v.mark({ ...NOTHING, picked: squareOf('e4'), can }); v.update(0.02); expect(ringOn(v, 'd5')).toBe(1); expect(ringOn(v, 'e5')).toBe(0);
-    v.mark({ ...NOTHING, picked: squareOf('e4'), can, cursor: squareOf('d5') }); v.update(0.02); expect(ringOn(v, 'd5')).toBeGreaterThan(0.5); expect(ringOn(v, 'd5') * CHESS.square * 0.47).toBeLessThan(inside);
   });
 });

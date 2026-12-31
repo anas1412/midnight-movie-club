@@ -75,7 +75,7 @@ export class ChessView {
     };
     this.tint = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2, true); this.wash = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2);
     Object.assign(this.wash.material, { blending: CustomBlending, blendSrc: ZeroFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, opacity: 1 }); this.dots = flat(new CircleGeometry(S * 0.15, 24), 3); this.rings = flat(new RingGeometry(S * 0.39, S * 0.47, 40), 3);
-    for (const [inner, outer, colour, y] of CURSOR) { const m = add(this.cursor, new RingGeometry(inner * HALFWAY, outer * HALFWAY, 4, 1, PI / 4).rotateX(-PI / 2), new MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false, toneMapped: false }), { y, cast: false }); m.receiveShadow = false; m.renderOrder = 4; }
+    for (const [inner, outer, colour, y] of CURSOR) { const m = add(this.cursor, new RingGeometry(inner * HALFWAY, outer * HALFWAY, 4, 1, PI / 4).rotateX(-PI / 2), new MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false, toneMapped: false }), { y, cast: false }); m.renderOrder = 4; }
     this.cursor.children[1].renderOrder = 5; this.cursor.visible = false; this.group.add(this.cursor);
     const W = 1024, B = HALF + 0.034, map = drawn(W, W, (c) => {
       const at = (v: number): number => W / 2 + (v / B) * (W / 2);
