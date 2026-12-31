@@ -5,7 +5,7 @@ import type { Seat } from '../player/seats';
 import { ANGLES, chairAt, inRoom, JACK, onTable } from '../world/props/jack-table';
 import type { Engraving, Saying } from '../world/props/signs';
 import { CoinTable, tellTrouble } from './cointable';
-import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, MOVES, total, type Move, type Table } from './cards';
+import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, total, type Dealt, type Move, type Table } from './cards';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
 import { amount, Swing } from './pays';
@@ -71,10 +71,10 @@ export class Blackjack implements Game {
   private gestures = new Gestures((p) => { const i = this.chairOf(p); return [onFelt(i, 0.955, -REACH), onFelt(i, 0.955, REACH)]; });
   private told: { t: Table; advice: Advice | null } | null = null;
 
-  constructor(private h: GameHouse, private keeping: () => boolean) {
+  constructor(private h: GameHouse) {
     this.chairs = ANGLES.map((_, i) => { const { x, z } = chairAt(i); return h.seats.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)); });
     this.view = new CardTable(h.mats);
-    this.coins = new CoinTable({ game: 'blackjack', chairs: true, bank: h.bank, is: isTable, show: () => this.refresh(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.stir(); } });
+    this.coins = new CoinTable({ game: 'blackjack', chairs: true, bank: h.bank, is: isTable, show: () => this.refresh(), again: ({ v, rest, state }) => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) h.session.tellDealt({ v, rest, table: { ...(state as Table), look: 0 } }); } });
     const at = { x: JACK.x, y: 0, z: JACK.z };
     this.view.onCard = () => h.sounds.noise('card', at, 0.5);
     this.view.onChips = () => h.sounds.noise('chips', at, 0.4);
@@ -100,11 +100,7 @@ export class Blackjack implements Game {
     if (may.includes(want) && !this.view.settling && !this.coins.waits) void this.coins.ask(want, by);
     return true;
   }
-  private stir(): void { if (this.keeping()) { if (this.dealer.move(this.side, 'stir')) this.deal(); } else this.h.session.askPlay(MOVES.indexOf('stir')); }
-  asked(by: number, move: number): void {
-    const seat = this.h.players[by]?.seat, i = seat ? this.chairs.indexOf(seat) : -1;
-    if (this.keeping() && i >= 0 && MOVES[move] === 'stir' && this.dealer.move(i, 'stir')) this.deal();
-  }
+  hearDealt({ v, rest, table }: Dealt): void { this.coins.hears(v, rest, table); }
 
   point(ray: Ray, pressed: boolean, other: boolean): boolean {
     if (this.view.tabbed(ray)) { if (pressed) this.act('view'); return true; }

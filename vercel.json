@@ -3,6 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
+  "functions": { "api/coins.mjs": { "regions": ["fra1"] } },
   "routes": [
     {
       "src": "/(.*)",

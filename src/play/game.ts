@@ -34,7 +34,7 @@ export interface Game {
   leave(): void;
   takeOver(): void;
   arrived(i: number): void;
-  asked(by: number, move: number, x?: number, y?: number): void;
+  asked?(by: number, move: number, x?: number, y?: number): void;
   point?(ray: Ray, pressed: boolean, other: boolean): boolean;
   hosts?(dt: number): void;
   update(dt: number, keeper: boolean): void;

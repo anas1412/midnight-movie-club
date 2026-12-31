@@ -32,6 +32,11 @@ describe('the odds on the hint card', () => {
 });
 
 describe('the sand', () => {
+  it('waits for nobody who has no coin left to bet', () => {
+    const d = new Dealer(() => 3); d.seat([true, true, true, false]); d.table.sides[0]!.chips = 9; d.table.sides[1]!.chips = 1;
+    d.move(0, 'deal'); expect([d.table.hand, patience(d.table)]).toEqual([0, WAITING]); d.move(1, 'deal'); expect(d.table.hand).toBe(1); expect(d.table.sides.map((s) => s?.cards.length)).toEqual([2, 2, 0, undefined]);
+  });
+  it('gives eight seconds to bet and twenty for a card', () => { expect([WAITING, THINKING]).toEqual([8, 20]); });
   it('runs for nobody who sits alone, and for each card and each bet in company', () => {
     let seed = 3;
     const d = new Dealer(() => seed++);
@@ -130,6 +135,10 @@ describe('the table', () => {
     const boxes = cards.map((m) => new Box3().setFromObject(m, true));
     for (const b of boxes) for (const x of [b.min.x, b.max.x]) expect(Math.hypot(x, Math.min(0, b.min.z))).toBeLessThan(JACK.r + 0.03);
     for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (const a of cards.slice(i * 7, i * 7 + 7)) for (const b of cards.slice(j * 7, j * 7 + 7)) expect(a.position.distanceTo(b.position)).toBeGreaterThan(0.09);
+  });
+  it('deals to four in under two seconds, and lands one more card in a third of one', () => {
+    const v = new CardTable(mats), sides = (more: number[]) => [0, 2, 4, 6].map((n, i) => ({ ...newSide(), cards: i ? [n, n + 1] : [n, n + 1, ...more] })), t = { hand: 1, look: 0, sides: sides([]), house: [30, 30], hidden: true, turn: 0 };
+    v.show(t); go(v, 1); expect(v.settling).toBe(true); go(v, 0.9); expect(v.settling).toBe(false); v.show({ ...t, sides: sides([40]) }); expect(v.settling).toBe(true); go(v, 0.35); expect(v.settling).toBe(false);
   });
   it('keeps the bet in the ring until the house has shown its hand, and then pays', () => {
     const v = new CardTable(mats), side = { ...newSide(), cards: [c(10), c(9)], bet: 10, chips: 90 }, ring = onTable(ANGLES[1], JACK.ring), inRing = (): number => chipsAt(v).filter((p) => Math.hypot(p.x - ring.x, p.z - ring.z) < 0.02).length;

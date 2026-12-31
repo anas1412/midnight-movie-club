@@ -3,7 +3,7 @@ import { PLAYS } from '../plays.js';
 import { shuffled } from '../shuffled.js';
 
 export const rules = {
-  seats: CHAIRS, asks: PLAYS.blackjack.asks,
+  seats: CHAIRS, asks: PLAYS.blackjack.asks, refills: true,
   make: () => new Dealer(undefined, shuffled),
   state: (d) => d.table,
   shown: (t) => (t.hidden ? { ...t, house: [t.house[0], t.house[0]] } : t),

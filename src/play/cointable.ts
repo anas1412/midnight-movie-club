@@ -12,7 +12,7 @@ export const isSeen = (v: unknown): v is Seen => {
   const s = v as Seen | null, whole = (n: unknown): boolean => Number.isInteger(n);
   return typeof s === 'object' && s !== null && whole(s.v) && (s.rest === null || (whole(s.rest) && s.rest >= 0)) && whole(s.mine) && typeof s.grown === 'boolean' && whole(s.may) && (s.pair === undefined || typeof s.pair === 'boolean') && s.state !== undefined;
 };
-const BEAT = 20, SOON = 0.35, AGAIN = 4, LEAST = 1, PATIENT = 5;
+const BEAT = 20, SOON = 0.35, AGAIN = 4, LEAST = 1, PATIENT = 5, BELIEVED = 3000;
 
 export interface Serving<T> {
   game: GameName;
@@ -22,7 +22,7 @@ export interface Serving<T> {
   bank: Bank;
   is(v: unknown): v is T;
   show(): void;
-  again(): void;
+  again(seen: Seen): void;
 }
 
 export class CoinTable<T> {
@@ -45,6 +45,7 @@ export class CoinTable<T> {
   private hold = 0;
   private asked = 0;
   private wants = '';
+  private said = { v: 0, until: 0 };
   private room: string | undefined;
   private sat = -1;
   private was = -1;
@@ -63,6 +64,15 @@ export class CoinTable<T> {
   waitsFor(at: number): Saying { return this.strange(at) ? twice : this.turned ? taken : counting; }
 
   hint(look: number): void { if (look !== this.look) { this.look = look; this.stale = true; } }
+  hears(v: number, rest: number | null, state: T): void {
+    this.stale = true;
+    if (!this.state || this.room !== this.s.bank.room || v <= Math.max(this.v, this.said.v)) return;
+    this.said = { v, until: Date.now() + BELIEVED };
+    this.rests(rest);
+    this.state = state;
+    this.s.show();
+  }
+  private rests(rest: number | null): void { this.due = rest === null ? null : Date.now() + rest; this.waiting = rest !== null; }
   leave(): void {
     if ((this.mine >= 0 && !this.strange(this.sat)) || (this.busy && (this.wants === 'join' || this.wants === 'grown'))) {
       this.was = this.mine >= 0 ? this.mine : this.sat; this.owes = true;
@@ -84,15 +94,16 @@ export class CoinTable<T> {
     if (!answer || !isSeen(seen) || !this.s.is(state)) { this.hold = AGAIN * Math.min(++this.fails, PATIENT); this.stale = true; this.s.show(); return; }
     this.fails = 0;
     if (what === 'leave') this.owes = false;
-    if (room !== this.room) { this.room = room; this.v = 0; this.was = -1; }
+    if (room !== this.room) { this.room = room; this.v = 0; this.was = -1; this.said = { v: 0, until: 0 }; }
     if (seen.v < this.v) return;
     const news = seen.v !== this.v;
     this.turned = (what === 'join' || (what === 'look' && this.turned)) && seen.grown && seen.mine < 0;
-    this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = !!this.s.atOnce && what === 'look' && seen.mine < 0; this.due = seen.rest === null ? null : Date.now() + seen.rest; this.waiting = seen.rest !== null;
+    this.v = seen.v; this.mine = seen.mine; this.may = seen.may; this.paired = seen.pair ?? false; this.held = answer.coins; this.counted = !!this.s.atOnce && what === 'look' && seen.mine < 0;
     if (this.s.bank.signedIn) this.grown = seen.grown;
-    this.state = state;
+    if (seen.v < this.said.v && Date.now() < this.said.until) this.stale = true;
+    else { this.said = { v: 0, until: 0 }; this.rests(seen.rest); this.state = state; }
     this.s.show();
-    if (news && what !== 'look') this.s.again();
+    if (news && what !== 'look') this.s.again(seen);
   }
 
   trouble(at: number): Trouble | null {

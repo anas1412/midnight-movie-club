@@ -1,5 +1,5 @@
 import { Pace } from '../../server/pace.js';
-import type { Table } from '../play/cards';
+import type { Dealt, Table } from '../play/cards';
 import type { Match } from '../play/legs';
 import type { Match as ChessMatch } from '../play/chessmatch';
 import type { Wheel } from '../play/wheel';
@@ -53,7 +53,7 @@ export interface SessionEvents {
   swapped(from: number, to: number): void;
   chat(by: number, text: string): void;
   notes(by: number, n: [number, number, number][]): void;
-  play(by: number, move: number): void;
+  dealt(dealt: Dealt): void;
   table(table: Table): void;
   bet(by: number, what: number, spot: number): void;
   wheel(wheel: Wheel): void;
@@ -440,7 +440,7 @@ export class Session {
     if (this.me >= 0) this.send({ t: 'notes', by: this.me, n });
   }
 
-  askPlay(move: number): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'play', move }); }
+  tellDealt(dealt: Dealt): void { if (this.me >= 0) this.send({ t: 'dealt', dealt }); }
 
   showTable(table: Table, to?: number): void {
     if (!this.isHost) return;
@@ -761,7 +761,7 @@ export class Session {
     if (data.t === 'state' && data.s.i === i) { this.on.state(data.s); this.relay(data, i); }
     else if (data.t === 'chat' && data.by === i) { if (!this.chats.takes(who)) return; this.on.chat(i, data.text); this.relay(data, i); }
     else if (data.t === 'notes' && data.by === i) { this.on.notes(i, data.n); this.relay(data, i); }
-    else if (data.t === 'play') this.on.play(i, data.move);
+    else if (data.t === 'dealt') { this.on.dealt(data.dealt); this.relay(data, i); }
     else if (data.t === 'bet') this.on.bet(i, data.what, data.spot);
     else if (data.t === 'dart') this.on.dart(i, data.what, data.x, data.y);
     else if (data.t === 'chessmove') this.on.chessmove(i, data.what, data.spot);
@@ -848,6 +848,7 @@ export class Session {
     else if (data.t === 'chat') { if (data.by !== this.me) this.on.chat(data.by, data.text); }
     else if (data.t === 'notes') { if (data.by !== this.me) this.on.notes(data.by, data.n); }
     else if (data.t === 'table') { if (this.me >= 0) this.on.table(data.table); }
+    else if (data.t === 'dealt') { if (this.me >= 0) this.on.dealt(data.dealt); }
     else if (data.t === 'chess') { if (this.me >= 0) this.on.chess(data.match); }
     else if (data.t === 'darts') { if (this.me >= 0) this.on.darts(data.match); }
     else if (data.t === 'wheel') { if (this.me >= 0) this.on.wheel(data.wheel); }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOKS } from '../src/play/books';
-import { Dealer, emptyTable, MOVES, isTable, isTwentyOne, mayAt, pack, STAKES, total } from '../src/play/cards';
+import { Dealer, emptyTable, isTable, isTwentyOne, mayAt, pack, STAKES, total } from '../src/play/cards';
 import { DRINKS, liquid } from '../src/play/drinks';
 import { NOISES, noise } from '../src/play/noises';
 import { noteUnder, PER_PAGE, SPREAD, whereInMusic, whereSong } from '../src/play/grand';
@@ -172,7 +172,8 @@ it('tells other browsers what is in the hands, and trusts nothing it cannot be',
   for (const h of [[], ['1'], [1, 2, 3, 4, 5, 6], 'glass', [NaN]]) expect(isMessage(state(h))).toBe(false);
   expect(isMessage({ t: 'notes', by: 1, n: [[60, 0.8, 0], [108, 0, 900]] })).toBe(true);
   for (const n of [[], [[12, 0.5, 0]], [[60, 2, 0]], [[60, 0.5]], [[60.5, 0.5, 0]]]) expect(isMessage({ t: 'notes', by: 1, n })).toBe(false);
-  expect(isMessage({ t: 'play', move: MOVES.length - 1 })).toBe(true); expect(isMessage({ t: 'play', move: MOVES.length })).toBe(false);
+  const told = (more: object) => isMessage({ t: 'dealt', dealt: { v: 5, rest: null, table: emptyTable(), ...more } });
+  expect([told({}), told({ rest: 30_000 })]).toEqual([true, true]); for (const odd of [{ v: -1 }, { v: 0.5 }, { rest: -1 }, { rest: 60_001 }, { rest: undefined }, { table: null }, { table: { ...emptyTable(), house: [60] } }]) expect(told(odd), JSON.stringify(odd)).toBe(false);
   expect(isMessage({ t: 'table', table: { ...emptyTable(), hand: 1, house: [60] } })).toBe(false);
 });
 

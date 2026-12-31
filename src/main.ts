@@ -1173,7 +1173,7 @@ const session = new Session(players.length, {
   show: (on) => { showOn = on || share.active || cinema.reel !== null; },
   arrived: (i) => { session.tellReel(cinema.reel, [...cinema.next], i); pastimes.arrived(i); },
   notes: (by, n) => pastimes.hearNotes(by, n),
-  play: (by, move) => pastimes.asked(by, move),
+  dealt: (d) => pastimes.hearDealt(d),
   table: (t) => pastimes.hearTable(t),
   bet: (by, what, spot) => pastimes.askedBet(by, what, spot),
   wheel: (w) => pastimes.hearWheel(w),

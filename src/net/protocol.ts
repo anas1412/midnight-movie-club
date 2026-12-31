@@ -1,4 +1,4 @@
-import { isTable, MOVES, type Table } from '../play/cards';
+import { isDealt, isTable, type Dealt, type Table } from '../play/cards';
 import { ASKS, isWheel, SPOTS, type Wheel } from '../play/wheel';
 import { isSlots, MACHINES, PULLS, STAKES, type Slots } from '../play/reels';
 import { isDart, isMatch, ORDERS, type Match } from '../play/legs';
@@ -21,7 +21,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 45;
+export const PROTOCOL = 46;
 
 export const NAME_LIMIT = 14;
 
@@ -83,7 +83,7 @@ export type Message =
   | { t: 'chat'; by: number; text: string }
   | { t: 'show'; on: boolean }
   | { t: 'notes'; by: number; n: [number, number, number][] }
-  | { t: 'play'; move: number }
+  | { t: 'dealt'; dealt: Dealt }
   | { t: 'table'; table: Table }
   | { t: 'bet'; what: number; spot: number }
   | { t: 'wheel'; wheel: Wheel }
@@ -170,7 +170,7 @@ export function isMessage(v: unknown): v is Message {
     case 'ask': return isAsk(m.ask);
     case 'notes': return index(m.by) && m.by >= 0 && Array.isArray(m.n) && m.n.length > 0 && m.n.length <= 32
       && m.n.every((p) => Array.isArray(p) && p.length === 3 && num(p[0]) && Number.isInteger(p[0]) && p[0] >= 21 && p[0] <= 108 && some(p[1], 1) && some(p[2], 1000));
-    case 'play': return index(m.move) && m.move >= 0 && m.move < MOVES.length;
+    case 'dealt': return isDealt(m.dealt);
     case 'table': return isTable(m.table);
     case 'bet': return index(m.what) && m.what >= 0 && m.what < ASKS.length && some(m.spot, SPOTS.length - 1) && Number.isInteger(m.spot);
     case 'wheel': return isWheel(m.wheel);

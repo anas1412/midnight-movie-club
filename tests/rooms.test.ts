@@ -1,3 +1,4 @@
+import { emptyTable } from '../src/play/cards';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakePeer, type FakeCall } from './fake-net';
 import { PROTOCOL } from '../src/net/protocol';
@@ -160,8 +161,8 @@ describe('the way back', () => {
 describe('guest number 0, when somebody else is host', () => {
   const zero = async (): Promise<[Player, Player, Player]> => { const all = await h.room(); all[0].s.giveHost(2); await run(6000); settled(all, 2, [0, 1, 2]); return all; };
   it('is heard and answered like any other', async () => {
-    const [a, b, c] = await zero(), from = [b.log.length, c.log.length]; a.s.say('hello'); a.s.playNotes([[60, 1, 0]]); a.s.askHost({ do: 'pause' } as never); a.s.tellCue(3, true); a.s.askPlay(3); await run(100);
-    expect(c.log.slice(from[1])).toEqual(['chat 0 hello', 'played 0 1', 'ask 0 pause', 'cue 0 3 true', 'move 0 3']); expect(b.log.slice(from[0])).toEqual(['chat 0 hello', 'played 0 1']);
+    const [a, b, c] = await zero(), from = [b.log.length, c.log.length]; a.s.say('hello'); a.s.playNotes([[60, 1, 0]]); a.s.askHost({ do: 'pause' } as never); a.s.tellCue(3, true); a.s.tellDealt({ v: 3, rest: null, table: emptyTable() }); await run(100);
+    expect(c.log.slice(from[1])).toEqual(['chat 0 hello', 'played 0 1', 'ask 0 pause', 'cue 0 3 true', 'dealt 3']); expect(b.log.slice(from[0])).toEqual(['chat 0 hello', 'played 0 1', 'dealt 3']);
     const reel = { clip: { id: 'a'.repeat(32), kind: 'youtube', ref: 'aqz-KE-bpKQ', title: 'A film', by: 1, from: 0 }, at: 0, t: 0, rate: 1, paused: false, hold: false, again: false, mark: 1, live: false, long: 0, run: -1, words: '', shifts: [] } as never; c.s.tellReel(reel, []); await run(100); expect(a.reel).toEqual(reel);
   });
   it('shares, and is stopped by the host and by the lock', async () => {

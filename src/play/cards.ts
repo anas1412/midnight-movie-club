@@ -1,8 +1,7 @@
 import { seeded } from '../core/math';
 import { isBacked, STAKES, type Backed } from './pays';
 
-export type Move = 'deal' | 'hit' | 'stand' | 'double' | 'more' | 'less' | 'stir';
-export const MOVES: readonly Move[] = ['deal', 'hit', 'stand', 'double', 'more', 'less', 'stir'];
+export type Move = 'deal' | 'hit' | 'stand' | 'double' | 'more' | 'less';
 export const rankOf = (card: number): number => card % 13;
 export const suitOf = (card: number): number => Math.floor(card / 13);
 
@@ -17,15 +16,16 @@ export interface Table extends Backed {
 
 export { STAKES };
 export const CHAIRS = 4;
-export const THINKING = 30, WAITING = 15;
+export const THINKING = 20, WAITING = 8;
 const nobody = (): Table['sides'] => Array.from({ length: CHAIRS }, () => null);
 export const emptyTable = (): Table => ({ hand: 0, sides: nobody(), house: [], hidden: false, turn: -1, look: 0 });
 export const newSide = (chips = 0): Side => ({ cards: [], done: true, chips, bet: 0, won: null, stake: STAKES[0], ready: false });
 
 const seated = (t: Table): Side[] => t.sides.filter((s): s is Side => s !== null);
+const awaited = (t: Table): Side[] => seated(t).filter((s) => s.ready || s.chips >= STAKES[0]);
 export function patience(t: Table): number {
-  const all = seated(t);
-  return all.length < 2 ? 0 : t.turn >= 0 ? THINKING : all.some((s) => s.ready) ? WAITING : 0;
+  const all = awaited(t);
+  return (t.turn >= 0 ? seated(t) : all).length < 2 ? 0 : t.turn >= 0 ? THINKING : all.some((s) => s.ready) ? WAITING : 0;
 }
 export const moment = (t: Table): string => `${t.hand}:${t.turn}:${t.turn < 0 ? '' : t.sides[t.turn]?.cards.length}:${patience(t)}`;
 
@@ -43,7 +43,7 @@ export function pack(seed: number): number[] {
   return cards;
 }
 
-export interface Dealt { table: Table; cards: number[]; since: number; at: string }
+interface Kept { table: Table; cards: number[]; since: number; at: string }
 
 export class Dealer {
   table: Table;
@@ -53,8 +53,8 @@ export class Dealer {
 
   constructor(private seed: () => number = () => Math.floor(Math.random() * 2 ** 31), private shuffle: () => number[] = () => pack(this.seed())) { this.table = emptyTable(); }
 
-  save(): Dealt { return structuredClone({ table: this.table, cards: this.cards, since: this.since, at: this.at }); }
-  load(d: Dealt): this { const { table, cards, since, at } = structuredClone(d); this.table = { ...emptyTable(), ...table }; this.cards = cards; this.since = since; this.at = at; return this; }
+  save(): Kept { return structuredClone({ table: this.table, cards: this.cards, since: this.since, at: this.at }); }
+  load(d: Kept): this { const { table, cards, since, at } = structuredClone(d); this.table = { ...emptyTable(), ...table }; this.cards = cards; this.since = since; this.at = at; return this; }
   get rest(): number | null { const most = patience(this.table); return most ? most - (this.at === moment(this.table) ? this.since : 0) : null; }
 
   adopt(t: Table): void {
@@ -89,8 +89,7 @@ export class Dealer {
   may(by: number): Move[] { return mayAt(this.table, by); }
 
   move(by: number, what: Move): boolean {
-    const s = this.table.sides[by], t = this.table;
-    if (what === 'stir' && s) { t.look++; return true; }
+    const s = this.table.sides[by];
     if (!s || !this.may(by).includes(what)) return false;
     if (what === 'more' || what === 'less') { s.stake = STAKES[STAKES.indexOf(s.stake as 10) + (what === 'more' ? 1 : -1)]; return true; }
     if (what === 'deal') { s.ready = true; this.begin(false); return true; }
@@ -103,7 +102,7 @@ export class Dealer {
 
   private begin(late: boolean): void {
     const t = this.table, all = seated(t), playing = all.filter((s) => s.ready);
-    if (t.turn >= 0 || !playing.length || (!late && playing.length < all.length)) return;
+    if (t.turn >= 0 || !playing.length || (!late && playing.length < awaited(t).length)) return;
     this.cards = this.shuffle();
     t.hand++; t.hidden = true; t.house = [];
     for (const s of all) {
@@ -159,4 +158,10 @@ export function isTable(v: unknown): v is Table {
   const t = v as Record<string, unknown> | null;
   return typeof t === 'object' && t !== null && whole(t.hand, 1e9) && isBacked(t) && isHand(t.house) && typeof t.hidden === 'boolean' && (t.turn === -1 || whole(t.turn, CHAIRS - 1))
     && Array.isArray(t.sides) && t.sides.length === CHAIRS && t.sides.every((s) => s === null || isSide(s)) && (t.turn === -1 || t.sides[t.turn as number] !== null);
+}
+
+export interface Dealt { v: number; rest: number | null; table: Table }
+export function isDealt(v: unknown): v is Dealt {
+  const d = v as Dealt | null;
+  return typeof d === 'object' && d !== null && whole(d.v, Number.MAX_SAFE_INTEGER) && (d.rest === null || whole(d.rest, 60_000)) && isTable(d.table);
 }

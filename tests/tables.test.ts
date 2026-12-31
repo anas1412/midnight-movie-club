@@ -68,6 +68,9 @@ describe('blackjack for coins', () => {
     const dealt = await jack('deal'); expect(dealt.coins).toBe(90); expect(dealt.table.state.sides[0]).toMatchObject({ cards: [TEN, KING], bet: 10 });
     const won = await jack('stand'); expect(won.table.state.house).toEqual([NINE, SIX, TEN + HEART]); expect(won.table.state.sides[0]!.won).toBe(10); expect(won.coins).toBe(110); expect(await coins()).toBe(110); expect([rows('wagers'), rows('tallies')]).toEqual([0, 1]);
   });
+  it('lets somebody whose purse was empty bet again as soon as they have earned a coin, without getting up', async () => {
+    saved(0); await jack('join'); expect((await jack('deal')).table.state.hand).toBe(0); saved(15); expect((await jack('look')).table.state.sides[0]!.chips).toBe(15); expect((await jack('deal')).table.state.hand).toBe(1);
+  });
   it('never shows the card that lies face down', async () => { saved(100); await jack('join'); cards(TEN, NINE, KING, SIX); const { state } = (await jack('deal')).table; expect(state.hidden).toBe(true); expect(state.house).toEqual([NINE, NINE]); expect(JSON.stringify((await jack('look')).table)).not.toContain('cards":[5'); });
   it('takes a second bet for doubling, and loses both', async () => {
     saved(30); await jack('join'); cards(FIVE, TEN, SIX, NINE, ACE); const twice = (await jack('deal'), await jack('double')); expect(twice.table.state.sides[0]).toMatchObject({ bet: 20, won: -20 }); expect(twice.coins).toBe(10); expect(rows('wagers')).toBe(0);

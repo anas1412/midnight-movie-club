@@ -149,7 +149,9 @@ export class Tables extends DurableObject {
       });
       if (i >= 0) await this.fills();
     }
-    const f = who ? await this.funds(who) : { coins: 0, may: 0, grown: false }, left = i >= 0 ? await this.between(i) : Infinity, rest = this.house.rest, state = structuredClone(rules.shown(rules.state(this.house), what === 'leave' ? -1 : i));
+    const f = who ? await this.funds(who) : { coins: 0, may: 0, grown: false }, left = i >= 0 ? await this.between(i) : Infinity;
+    if (i >= 0 && rules.refills && !this.inPlay(i)) rules.state(this.house).sides[i].chips = f.may;
+    const rest = this.house.rest, state = structuredClone(rules.shown(rules.state(this.house), what === 'leave' ? -1 : i));
     const answer = { coins: f.coins, table: { v: at.v, rest: rest === null ? null : Math.max(0, Math.round(rest * 1000)), mine: what === 'leave' ? -1 : i, grown: f.grown, may: Math.min(f.may, left), pair: left < LEAST, state } };
     await this.close();
     return answer;

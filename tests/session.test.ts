@@ -486,10 +486,10 @@ describe('what is said in a room', () => {
     const d = player('D', 3); d.s.join(a.s.code); await run(2000);
     expect(d.log).toContain('show true'); expect(d.channel).toBe(6);
   });
-  it('about the cards goes to the host, and the table from the host alone', async () => {
+  it('about the cards goes from any player to everybody else at once, and who sits there from the host alone', async () => {
     const [a, b, c] = await room(), table = { ...emptyTable(), hand: 4 };
-    b.s.askPlay(2); a.s.askPlay(1); b.s.showTable({ ...table, hand: 9 }); await run(100);
-    expect(news(a, 0, /^move/)).toEqual(['move 1 2']); expect(news(c, 0, /^(move|table)/)).toEqual([]);
+    b.s.tellDealt({ v: 2, rest: null, table }); await run(100); a.s.tellDealt({ v: 3, rest: 5000, table }); b.s.showTable({ ...table, hand: 9 }); await run(100);
+    expect([a, b, c].map((p) => news(p, 0, /^(dealt|table)/))).toEqual([['dealt 2'], ['dealt 3'], ['dealt 2', 'dealt 3']]);
     a.s.showTable(table, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^table/))).toEqual([['table 4'], []]);
     a.s.showTable(table); await run(100); expect(news(c, 0, /^table/)).toEqual(['table 4']);
   });

@@ -22,7 +22,7 @@ import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/ref
 import type { HouseSounds, Spot } from '../world/sounds';
 import { Blackjack } from './blackjack';
 import { BLACKJACK, BOOKS, CHESS_BOOK, DARTS_RULES, ROULETTE, SLOTS_RULES } from './books';
-import type { Table } from './cards';
+import type { Dealt, Table } from './cards';
 import { Chessboard } from './chessboard';
 import type { Match as ChessMatch } from './chessmatch';
 import { Darts, LINE } from './darts';
@@ -146,7 +146,7 @@ export class Pastimes {
     this.stool = at(STOOL.x, STOOL.z);
     this.armchair = at(WING.x, WING.z);
     const gaming: GameHouse = { mats: h.mats, session: h.session, sounds: h.sounds, bank: h.bank, players: h.players, me: h.me, seats: h.seats, nameOf: h.nameOf, key: (a) => labelFor(h.input.bindings.primary(a), h.hud.currentLayout), held: (a) => h.input.isHeld(a), wide: () => h.canvas.clientWidth / Math.max(1, h.canvas.clientHeight), room: h.games };
-    this.jack = new Blackjack(gaming, () => this.keeper);
+    this.jack = new Blackjack(gaming);
     this.roulette = new Roulette(gaming, () => this.keeper);
     this.darts = new Darts(gaming, () => this.keeper);
     this.chess = new Chessboard(gaming, () => this.keeper);
@@ -594,7 +594,6 @@ export class Pastimes {
   }
 
   private get keeper(): boolean { return !this.h.session.online || this.h.session.isHost; }
-  asked(by: number, move: number): void { this.jack.asked(by, move); }
   askedBet(by: number, what: number, spot: number): void { this.roulette.asked(by, what, spot); }
   askedDart(by: number, what: number, x: number, y: number): void { this.darts.asked(by, what, x, y); }
   askedChess(by: number, what: number, spot: number): void { this.chess.asked(by, what, spot); }
@@ -667,6 +666,7 @@ export class Pastimes {
   }
   hearFed(by: number): void { const p = this.h.players[by]; if (p) this.feeding.start(p); }
   hearTable(t: Table): void { this.jack.hear(t); }
+  hearDealt(d: Dealt): void { this.jack.hearDealt(d); }
   hearWheel(w: Wheel): void { this.roulette.hear(w); }
   hearChess(m: ChessMatch): void { this.chess.hear(m); }
   hearSlots(nth: number, m: Slots): void { this.bandits[nth].hear(m); }

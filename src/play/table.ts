@@ -40,7 +40,7 @@ function sheet(): CanvasTexture {
   return t;
 }
 
-const DEALT = 0.24, DRAWN = 0.75, TURNED = 0.9, SWEPT = 0.4, PAID = 0.8, MOST_CHIPS = 360, CHIP = 0.0045;
+const DEALT = 0.12, LANDS = 0.3, SHOWS = 0.55, DRAWN = 0.75, TURNED = 0.9, SWEPT = 0.4, PAID = 0.8, MOST_CHIPS = 360, CHIP = 0.0045;
 
 interface Laid { mesh: Mesh; card: number; to: Vector3; turn: number; up: boolean; wait: number; flip: number; slow: boolean; gone: boolean }
 interface Pile { worth: number; x: number; z: number; toX: number; toZ: number; wait: number; ends: boolean; columns: boolean; turn: number; twice?: boolean }
@@ -186,7 +186,7 @@ export class CardTable {
     const n = t.house.length, gap = Math.min(0.08, 0.32 / Math.max(1, n - 1));
     t.house.forEach((card, k) => lay(`h:${k}`, card, { x: ((n - 1) / 2 - k) * gap, z: -0.16 }, Math.PI, !(t.hidden && k === 1), k, k * 10 + CHAIRS));
     news.sort((a, b) => a.order - b.order).forEach(({ c }, i) => { c.wait = opening ? TURNED + i * DRAWN : lead + i * DEALT; });
-    const last = news.length ? news[news.length - 1].c.wait + 0.55 : 0;
+    const last = news.length ? news[news.length - 1].c.wait + (opening ? SHOWS : LANDS) : 0;
     this.quiet = Math.max(this.quiet, last, opening ? TURNED : 0);
     this.open = !t.hidden && t.sides.some((s) => s?.won != null);
     if (!this.settling || fresh || !this.open) this.bank(this.settling && this.open);
