@@ -6,7 +6,7 @@ import type { Rig } from './rig';
 
 export type Feat = 'place' | 'tap' | 'wave' | 'rake';
 export interface Held { fingers: Vector3; palm: Vector3; elbow: Vector3 }
-export interface Hands { at: [Vector3, Vector3]; grip: [number, number]; point: number; leans?: boolean; ways?: readonly [Held, Held] }
+export interface Hands { at: [Vector3, Vector3]; grip: [number, number]; point: number; leans?: boolean; ways?: readonly [Held, Held]; alone?: boolean }
 interface Doing { what: Feat; from: Vector3; to: Vector3; t: number }
 
 export const LONG: Record<Feat, number> = { place: 1.15, tap: 1, wave: 1.1, rake: 1.2 }, LETS_GO = 0.62;
@@ -97,7 +97,7 @@ export class PullingHands implements Hands {
   private side = new Vector3();
   private aim = new Vector3();
 
-  constructor(yaw: number, private rests: readonly [Vector3, Vector3]) {
+  constructor(yaw: number, private rests: readonly [Vector3, Vector3], readonly alone = false) {
     this.at = [rests[0].clone(), rests[1].clone()];
     this.out.set(sin(yaw), 0, Math.cos(yaw)); this.side.set(-Math.cos(yaw), 0, sin(yaw));
   }
@@ -107,10 +107,11 @@ export class PullingHands implements Hands {
   update(dt: number, knob: Vector3, gripping: boolean): void {
     this.on += ((gripping ? 1 : 0) - this.on) * (1 - Math.exp(-14 * dt));
     this.ways.forEach((w, i) => { const s = i ? 1 : -1, k = i ? this.on : 0; w.fingers.copy(this.out).addScaledVector(this.side, -0.15 * s).setY(-0.1 - 0.25 * k); w.palm.copy(this.out).multiplyScalar(0.3 * k).setY(-1); w.elbow.copy(this.side).multiplyScalar(0.7 * s).addScaledVector(this.out, -0.4).setY(-0.7); });
+    if (this.alone) { const w = this.ways[1]; w.fingers.copy(this.out).addScaledVector(this.side, -0.25).setY(0.05); w.palm.copy(this.side).multiplyScalar(-1).addScaledVector(this.out, -0.25); w.elbow.copy(this.side).multiplyScalar(0.35).addScaledVector(this.out, -0.3).setY(-1); }
     const [l, r] = this.at;
     l.copy(this.rests[0]); l.y += FLAT;
     this.aim.copy(this.rests[1]); this.aim.y += FLAT;
-    this.aim.lerp(spot.copy(knob).addScaledVector(this.out, 0.012).setY(knob.y + 0.034), this.on);
+    this.aim.lerp(this.alone ? spot.copy(knob).addScaledVector(this.side, 0.032) : spot.copy(knob).addScaledVector(this.out, 0.012).setY(knob.y + 0.034), this.on);
     r.copy(this.aim);
     this.grip[1] = lerp(0.25, 0.8, this.on);
   }
@@ -136,7 +137,7 @@ export class HandsOn {
     let far = 0;
     for (const [i, side] of [[0, 1], [1, -1]] as const) {
       const a = g.arms[i], c = this.curl[i];
-      g.uses[i] = free[i];
+      g.uses[i] = free[i] && !(h.alone && !i);
       const way = h.ways?.[i];
       to.copy(h.at[i]); if (!way) to.y += r.thick + FLAT + h.grip[i] * 0.02;
       chest.worldToLocal(to);

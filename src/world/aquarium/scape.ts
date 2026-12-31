@@ -1,10 +1,10 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, IcosahedronGeometry, Mesh, Sphere, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector3, Vector4 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MeshBasicNodeMaterial, Node } from 'three/webgpu';
 import { abs, attribute, clamp, dot, exp, cos, float, instanceIndex, length, max, mix, mod, normalize, normalGeometry, positionGeometry, sin, smoothstep, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { drawn } from '../../render/geometry';
 import { causticsAt, inWater, now, sheets, slopeAt, wet } from './optics';
-import { bedAt, dice, LIMBS, ROCKS, SHOAL, WATER } from './shoal';
+import { bedAt, dice, FLAKES, LIMBS, PINCH, ROCKS, SHOAL, SPOILS, WATER, type Flake } from './shoal';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
 const { half: A, back: B, glass: G, floor: FLOOR, top: S } = WATER;
@@ -212,6 +212,55 @@ export function specks(): Mesh {
     const rim = smoothstep(0.55, 0.95, r).mul(0.55), seen = mix(float(1).sub(r).clamp(0, 1).mul(0.3), disc.mul(rim.add(glint).add(0.07)), air);
     return vec4(vec3(0.75, 0.9, 0.8).mul(mix(0.55, 1.1, air)).mul(float(1).add(glint.mul(air).mul(2))), seen.mul(exp(s.path.mul(-1.5)))) as V4;
   }, { transparent: true }), SPECKS);
+}
+
+export const TINTS = [0xb8431c, 0xc9862c, 0x6f6a2a, 0x8a4a22].map((c) => new Color(c));
+export const leaf = (): BufferGeometry => {
+  const pos: number[] = [0, 0.12, 0], idx: number[] = [], ring = [1, 0.72, 0.95, 0.8, 1.05, 0.66, 0.9, 0.78];
+  ring.forEach((r, i) => { const a = (i / ring.length) * Math.PI * 2; pos.push(Math.cos(a) * r, i % 2 ? 0.16 : -0.14, Math.sin(a) * r); idx.push(0, ((i + 1) % ring.length) + 1, i + 1); });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+};
+export interface Crumbs { sunk: Mesh; dry: InstancedMesh; show(flakes: readonly Flake[], views: number): void }
+export function crumbs(): Crumbs {
+  const lies = Array.from({ length: FLAKES * 2 }, () => new Vector4()), rows = uniformArray(lies, 'vec4');
+  const id = mod(instanceIndex, FLAKES), here = rows.element(id.mul(2)) as unknown as V4, how = rows.element(id.mul(2).add(1)) as unknown as V4;
+  const turned = (v: V3): V3 => {
+    const cy = cos(how.y), sy = sin(how.y), ct = cos(how.z), st = sin(how.z), x = v.x.mul(cy).add(v.z.mul(sy)), z = v.z.mul(cy).sub(v.x.mul(sy));
+    return vec3(x, v.y.mul(ct).sub(z.mul(st)), v.y.mul(st).add(z.mul(ct))) as V3;
+  };
+  const place = here.xyz.add(turned(positionGeometry as V3).mul(here.w)) as V3, facing = varying(vec4(turned(normalGeometry as V3), how.x)) as V4;
+  const sunk = submerged(leaf(), wet(place, FLAKES, (s) => {
+    const n = normalize(facing.xyz).toVar(), k = facing.w.mul(4), pick = (i: number): V3 => vec3(TINTS[i].r, TINTS[i].g, TINTS[i].b) as V3;
+    const colour = k.lessThan(1).select(pick(0), k.lessThan(2).select(pick(1), k.lessThan(3).select(pick(2), pick(3)))).mul(1.5) as V3;
+    return inWater(s, { colour, normal: dot(n, s.toEye).lessThan(0).select(n.negate(), n) as V3, through: 0.55, gloss: 0.12, dapple: 0.5 });
+  }), FLAKES);
+  const dry = new InstancedMesh(leaf(), new MeshStandardMaterial({ roughness: 0.75, side: 2 }), PINCH * 2);
+  dry.castShadow = dry.receiveShadow = false; dry.frustumCulled = false; dry.count = 1; dry.setMatrixAt(0, new Matrix4().makeScale(0, 0, 0));
+  for (let i = 0; i < PINCH * 2; i++) dry.setColorAt(i, TINTS[i % 4]);
+  const m = new Matrix4(), at = new Vector3(), q = new Quaternion(), axis = new Vector3(), size = new Vector3();
+  return {
+    sunk, dry,
+    show: (flakes, views) => {
+      let low = 0, high = 0;
+      for (const f of flakes) {
+        const wide = f.wide * (f.state === 'bed' ? Math.min(1, (SPOILS - f.age) / 12) : 1);
+        if (f.state !== 'air') { lies[low * 2].set(f.x, Math.min(f.y, S - 0.0012), f.z, wide); lies[low * 2 + 1].set(f.tint, f.turn, f.state === 'sinking' ? Math.sin(f.age * 2.6 + f.tint * 6) * 0.8 : (f.tint - 0.5) * 0.3, 0); low++; }
+        if ((f.state === 'air' && f.wait <= 0) || f.state === 'top') {
+          if (high === PINCH * 2) continue;
+          const flying = f.state === 'air';
+          dry.setMatrixAt(high, m.compose(at.set(f.x, flying ? f.y : S + 0.001, f.z), q.setFromAxisAngle(axis.set(Math.cos(f.tint * 9), flying ? 0.3 : 9, Math.sin(f.tint * 9)).normalize(), f.turn), size.setScalar(wide)));
+          dry.setColorAt(high, TINTS[Math.min(3, Math.floor(f.tint * 4))]); high++;
+        }
+      }
+      for (let i = low; i < FLAKES; i++) lies[i * 2].set(0, 1, 0.2, 0);
+      sunk.count = low ? FLAKES * views : 1;
+      if (!high) dry.setMatrixAt(high++, m.makeScale(0, 0, 0));
+      dry.count = high; dry.instanceMatrix.needsUpdate = true; if (dry.instanceColor) dry.instanceColor.needsUpdate = true;
+    },
+  };
 }
 
 export function mirrorOverhead(): Mesh {

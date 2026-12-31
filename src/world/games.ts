@@ -6,7 +6,7 @@ import type { Box } from './colliders';
 import { GAMES, GROUND_FLOOR, HALL } from './layout';
 import { PALETTE, type Prop } from './prop';
 import { bandit, banditSeat, MACHINE } from './props/bandit';
-import { aquarium } from './props/aquarium';
+import { aquarium, type Aquarium } from './props/aquarium';
 import { bentwood, stool } from './props/bar';
 import { carpet, LAID, type CarpetImages } from './props/carpets';
 import { cashier } from './props/cashier';
@@ -22,6 +22,7 @@ import { lastSpins, rotor, SPINS, WHEEL, wheelTable } from './props/wheel-table'
 import { place, wall } from './room';
 
 export interface GamesRoom {
+  tank: Aquarium;
   sconces: FittingPlaces['sconces'];
   bulbs: { bulb: Bulb; parent: Object3D }[];
   slate: Slate;
@@ -133,7 +134,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
     return { bulb: { light, intensity }, parent: group };
   };
   return {
-    slate: board, spins, rotor: wheel, tick: tank.swim,
+    slate: board, spins, rotor: wheel, tank, tick: tank.swim,
     sconces: [[-3.6, z0, 0], [-0.75, z0, 0], [2, z0, 0], [-2.1, z1, Math.PI], [x1, -6.4, -Math.PI / 2], [x0, -8.72, Math.PI / 2]],
     bulbs: [
       ...lamps.flatMap(([x, z, apart, shades]) => shades.map((s) => s * apart).map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),

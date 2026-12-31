@@ -515,6 +515,11 @@ describe('what is said in a room', () => {
     a.s.showSpread(spread, 1); await run(100); expect([b, c].map((p) => news(p, 0, /^spread/))).toEqual([['spread 4'], []]);
     a.s.showSpread(spread); await run(100); expect(news(c, 0, /^spread/)).toEqual(['spread 4']);
   });
+  it('about the fish goes to the host, and who fed them from the host alone', async () => {
+    const [a, b, c] = await room();
+    b.s.askFeed(); a.s.askFeed(); b.s.showFed(2); await run(100); expect(news(a, 0, /^fe?e?d /)).toEqual(['feed 1']); expect(news(c, 0, /^fe?e?d /)).toEqual([]);
+    a.s.showFed(1); await run(100); expect([b, c].map((p) => news(p, 0, /^fed/))).toEqual([['fed 1'], ['fed 1']]);
+  });
 });
 
 describe('who may show their screen', () => {

@@ -75,6 +75,7 @@ describe('what is heard of a guest', () => {
     for (const make of CAST) expect(names).toContain(callOf(make().name));
   });
   it('has real recordings of the roulette ball and the chips, several of each knock', () => { expect(FILES.map(([name]) => name)).toContain('rim'); for (const kind of ['fret', 'diamond', 'settle', 'chips']) expect(takesOf(kind), kind).toBeGreaterThan(3); expect(takesOf('clink')).toBe(0); });
+  it('has real recordings of the chain and the food at the aquarium', () => { expect(takesOf('chain')).toBeGreaterThan(0); expect(takesOf('flakes')).toBeGreaterThan(1); });
   it('has real recordings of the slot machine, several of each', () => { for (const name of ['whirr', 'jackpot']) expect(FILES.map(([n]) => n)).toContain(name); for (const kind of ['pull', 'stop', 'coin', 'pay']) expect(takesOf(kind), kind).toBeGreaterThan(2); });
   it('is a laugh once as it begins and once as it is over, broken off or not, and none for one long begun', () => {
     const { a, m } = make(), heard: boolean[] = [], DT = 1 / 60;

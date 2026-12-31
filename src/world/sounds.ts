@@ -54,7 +54,7 @@ export const FILES = Object.entries(import.meta.glob<string>('../assets/sounds/*
 const STRINGS = Object.entries(import.meta.glob<string>('../assets/sounds/piano/*.mp3', { query: '?url&no-inline', import: 'default', eager: true })).map(([path, url]) => [Number(path.slice(path.lastIndexOf('/') + 1, -4)), url] as const);
 export const RECORDINGS = STRINGS.map(([n]) => n);
 export const brightness = (hard: number): number => 1500 + 16000 * hard ** 1.6;
-export type Taken = 'chips' | 'fret' | 'diamond' | 'settle' | 'pull' | 'stop' | 'coin' | 'pay';
+export type Taken = 'chips' | 'fret' | 'diamond' | 'settle' | 'pull' | 'stop' | 'coin' | 'pay' | 'flakes' | 'chain';
 export const takesOf = (kind: string): number => FILES.filter(([name]) => name.startsWith(kind) && /^\d+$/.test(name.slice(kind.length))).length;
 const LEVEL = { clock: 0.4, strike: 0.3, door: 0.5, clap: 0.4, call: 0.9, piano: 0.9, small: 0.5 };
 const DURING = { clock: 0.3, strike: 0, door: 0.6, clap: 1, call: 1, piano: 0.5, small: 0.5 };

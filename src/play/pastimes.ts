@@ -10,7 +10,8 @@ import { looksAt, type Seat } from '../player/seats';
 import type { Materials } from '../render/materials/library';
 import type { Hud } from '../ui/hud';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN, UP, type Counter } from '../world/layout';
-import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER, BANDIT_BOOK } from '../world/games';
+import { BOOKLET, DARTS_BOOK, WHEEL_BOOK, type GamesRoom, CASHIER, BANDIT_BOOK, TANK } from '../world/games';
+import { FEEDER } from '../world/props/aquarium';
 import { CHESS, CHESS_RULES } from '../world/props/chess-table';
 import { DESK } from '../world/props/cashier';
 import { WHEEL } from '../world/props/wheel-table';
@@ -26,6 +27,7 @@ import type { Match as ChessMatch } from './chessmatch';
 import { Darts, LINE } from './darts';
 import { Desk } from './desk';
 import { DRINKS, SIPS } from './drinks';
+import { Feeding, standAt } from './feeding';
 import { Giving, NEAR } from './giving';
 import { Grand } from './grand';
 import { Laid } from './laid';
@@ -95,6 +97,7 @@ export class Pastimes {
   private mode: Mode | null = null;
   private pick = { order: 0, coffee: 0, cart: 0, shelf: 0, tray: 0 };
   private laid: Laid;
+  private feeding: Feeding;
   private waiter = new Waiter();
   private spread: Spread = emptySpread();
   private waiting = 0;
@@ -146,6 +149,7 @@ export class Pastimes {
     this.slots = new SlotMachine(gaming, () => this.keeper);
     this.games = [this.jack, this.roulette, this.darts, this.chess, this.desk, this.slots];
     this.laid = new Laid(h.mats);
+    this.feeding = new Feeding(h.games.tank, h.sounds, h.me);
     this.laid.group.position.set(COCKTAIL.x, UP + COCKTAIL.h + 0.001, COCKTAIL.z); this.laid.group.userData.dynamic = true;
     h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.chess.view.group, this.desk.view.group, this.slots.view.group, this.laid.group, this.reader.group);
     this.keys = new Grand(h.mats);
@@ -159,8 +163,8 @@ export class Pastimes {
     h.input.taken = (code, down, again) => this.typed(code, down, again);
   }
 
-  get busy(): boolean { return this.mode !== null || this.making !== null; }
-  get still(): boolean { return isMenu(this.mode) || this.mode === 'tray' || this.mode === 'shelf' || this.mode === 'read' || (this.mode === 'cards' && this.game?.still === true) || this.making !== null; }
+  get busy(): boolean { return this.mode !== null || this.making !== null || this.feeding.mine; }
+  get still(): boolean { return isMenu(this.mode) || this.mode === 'tray' || this.mode === 'shelf' || this.mode === 'read' || (this.mode === 'cards' && this.game?.still === true) || this.making !== null || this.feeding.mine; }
   get mouse(): boolean { return this.mode === 'piano' || (this.mode === 'cards' && this.game?.mouse === true); }
   private away = { own: false, song: true };
   private get apart(): boolean { return !this.book.open && this.away[this.tune ? 'song' : 'own']; }
@@ -172,7 +176,7 @@ export class Pastimes {
   get bodiless(): boolean { return this.mode === 'read'; }
   private get handsWanted(): boolean {
     const p = this.h.me();
-    return this.making !== null || (this.mode !== null && this.mode !== 'read' && this.mode !== 'shelf') || !!p.emoting || p.jumping !== null || this.h.elsewhere();
+    return this.making !== null || this.feeding.mine || (this.mode !== null && this.mode !== 'read' && this.mode !== 'shelf') || !!p.emoting || p.jumping !== null || this.h.elsewhere();
   }
   private takeBook(which: number): void { const p = this.h.me(); p.settle(); p.hold = { what: 'book', which }; }
   get atCards(): boolean { return this.mode === 'cards'; }
@@ -218,7 +222,7 @@ export class Pastimes {
   }
   get zoom(): number { return this.mode === 'cards' ? this.game?.zoom ?? 1 : 1; }
   look(dx: number, dy: number): boolean { if (this.mode !== 'cards' || !this.game?.look) return false; this.game.look(dx, dy); return true; }
-  get facing(): number | null { return this.mode === 'cards' ? this.game?.facing ?? null : this.mode === 'tray' ? Math.atan2(COCKTAIL.x - this.h.me().x, COCKTAIL.z - this.h.me().z) : this.mode === 'coffee' || (this.making && DRINKS[this.making.which].hot) || this.mode === 'cart' ? 0 : this.mode === 'order' || this.making ? Math.PI + this.counter.yaw : null; }
+  get facing(): number | null { return this.feeding.mine ? standAt(0).yaw : this.mode === 'cards' ? this.game?.facing ?? null : this.mode === 'tray' ? Math.atan2(COCKTAIL.x - this.h.me().x, COCKTAIL.z - this.h.me().z) : this.mode === 'coffee' || (this.making && DRINKS[this.making.which].hot) || this.mode === 'cart' ? 0 : this.mode === 'order' || this.making ? Math.PI + this.counter.yaw : null; }
   private get counter(): Counter { return this.h.me().floor > 1 ? COUNTERS.above : COUNTERS.below; }
   private along(c: Counter, out: number): { x: number; z: number } {
     const p = this.h.me(), sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), k = clamp((p.x - c.x) * cos - (p.z - c.z) * sin, -c.half, c.half);
@@ -234,6 +238,7 @@ export class Pastimes {
       : p === 'coffee' ? { text: 'Coffee and cakes', at: this.spot.set(COFFEE_BAR.x, this.h.me().floor + 1.3, COFFEE_BAR.z - 0.4) }
       : p === 'cart' ? { text: 'Popcorn and sweets', at: this.spot.set(POPCORN.x, this.h.me().floor + 1.24, POPCORN.z - 0.56) }
       : p === 'wheel' ? { text: 'Bet standing up', at: this.spot.set(clamp(this.h.me().x, WHEEL.x - 1, WHEEL.x + 0.4), WHEEL.top + 0.2, WHEEL.z - 0.3) }
+      : p === 'tank' ? { text: 'Feed the fish', at: this.spot.set(TANK.x + FEEDER.front, FEEDER.pull.y + 0.16, TANK.z - FEEDER.pull.x) }
       : p === 'darts' ? { text: 'Play darts', at: this.spot.set(LINE.x, 1.05, LINE.z + 0.35) }
       : p === 'desk' ? { text: 'See your account', at: this.spot.set(CASHIER.x + DESK.d, DESK.top + 0.2, CASHIER.z) }
       : p === 'dartrules' ? { text: 'Read how to play', at: this.spot.set(DARTS_BOOK.x, DARTS_BOOK.y + 0.12, DARTS_BOOK.z - 0.05) }
@@ -246,7 +251,7 @@ export class Pastimes {
 
   private beside(out: number): Vector3 { const { x, z } = this.along(this.counter, out); return this.spot.set(x, this.h.me().floor + 1.24, z); }
 
-  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'slotrules' | 'chessrules' | 'desk' | null {
+  private place(seat: Seat | null): 'tray' | 'bar' | 'coffee' | 'cart' | 'shelves' | 'pile' | 'rules' | 'wheelrules' | 'wheel' | 'darts' | 'dartrules' | 'slotrules' | 'chessrules' | 'desk' | 'tank' | null {
     const { me, downstairs, upstairs, lookYaw } = this.h, p = me(), up = upstairs(), bar = up ? COUNTERS.above : COUNTERS.below;
     if (this.busy || p.seat || !(up || downstairs())) return null;
     const counter = { is: 'bar' as const, ...this.along(bar, 0.4), reach: bar.reach };
@@ -265,6 +270,7 @@ export class Pastimes {
       { is: 'slotrules' as const, x: BANDIT_BOOK.x, z: BANDIT_BOOK.z, reach: 0.85 },
       ...(this.darts.free ? [{ is: 'darts' as const, x: LINE.x, z: clamp(p.z, LINE.z - 0.3, LINE.z + 1.2), reach: 0.9 }] : []),
       { is: 'desk' as const, x: CASHIER.x + DESK.d, z: clamp(p.z, CASHIER.z - 0.4, CASHIER.z + 0.4), reach: 0.85 },
+      ...(this.feeding.free ? [{ is: 'tank' as const, x: TANK.x + FEEDER.front, z: clamp(p.z, TANK.z - 0.5, TANK.z + 0.5), reach: 0.75 }] : []),
       { is: 'wheelrules' as const, x: WHEEL_BOOK.x, z: WHEEL_BOOK.z, reach: 0.85 },
       ...(p.z < WHEEL.z && Math.hypot(p.x - WHEEL.x, p.z - WHEEL.z) < BESIDE_WHEEL && this.roulette.full && this.roulette.freeStand() ? [{ is: 'wheel' as const, x: clamp(p.x, WHEEL.x - 1.1, WHEEL.x + 0.7), z: WHEEL.z - 0.5, reach: 1.4 }] : []),
     ]).filter((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.reach);
@@ -277,7 +283,7 @@ export class Pastimes {
 
   act(action: Action, seat: Seat | null): boolean {
     const { me, hud } = this.h, p = me();
-    if (this.making) return !['mic', 'chat', 'pause'].includes(action);
+    if (this.making || this.feeding.mine) return !['mic', 'chat', 'pause'].includes(action);
     if (isMenu(this.mode) || this.mode === 'shelf') {
       const m = this.mode;
       if (action === 'left' || action === 'right') {
@@ -320,6 +326,7 @@ export class Pastimes {
       if (at === 'tray' && this.dish()) { this.lay(); return true; }
       if (at === 'rules' || at === 'wheelrules' || at === 'dartrules' || at === 'slotrules' || at === 'chessrules') { this.takeBook(at === 'rules' ? BLACKJACK : at === 'dartrules' ? DARTS_RULES : at === 'slotrules' ? SLOTS_RULES : at === 'chessrules' ? CHESS_BOOK : ROULETTE); this.read(); return true; }
       if (at === 'darts') { this.darts.stand(); return true; }
+      if (at === 'tank') { this.feed(); return true; }
       if (at === 'desk') { this.desk.stand(); return true; }
       if (at === 'wheel') { this.roulette.stand(); return true; }
       this.begin(at === 'tray' ? at : at === 'bar' ? 'order' : at === 'coffee' || at === 'cart' ? at : 'shelf');
@@ -385,7 +392,7 @@ export class Pastimes {
     else if (this.mode) this.h.hud.setChooser(null);
     this.mode = null; this.laid.chosen = null;
   }
-  empty(): void { this.close(); this.making = null; this.waiting = 0; this.h.me().hold = null; this.giving.forget(); }
+  empty(): void { this.close(); this.making = null; this.waiting = 0; this.h.me().hold = null; this.giving.forget(); this.feeding.stop(); }
 
   get saying(): { o?: number[]; k?: number[] } { return this.giving.told; }
   private byEach(a: Player, b: Player): boolean { return a !== b && b.present && Math.abs(a.floor - b.floor) < 1 && Math.hypot(a.x - b.x, a.z - b.z) < NEAR; }
@@ -631,6 +638,21 @@ export class Pastimes {
     this.laid.show(this.spread);
     if (this.mode === 'tray') { const at = lying(this.spread).findIndex((t) => t.id === this.laid.chosen); if (at >= 0) this.pick.tray = at; this.choose(); }
   }
+  private feed(): void {
+    const p = this.h.me();
+    if (!this.feeding.appetite.may) { this.h.hud.say('The fish have had enough. They will be hungry again in a minute'); return; }
+    this.giving.withdraw();
+    const to = standAt(p.character.radius);
+    if (Math.hypot(p.x - to.x, p.z - to.z) > 0.08) p.stepTo(to);
+    if (this.keeper) this.fed(this.mine); else { this.feeding.ask(); this.h.session.askFeed(); }
+  }
+  private fed(by: number): void { this.h.session.showFed(by); this.hearFed(by); }
+  askedFeed(by: number): void {
+    const p = this.h.players[by];
+    this.keep();
+    if (this.keeper && p?.present && p.floor < 1 && Math.hypot(p.x - TANK.x, p.z - TANK.z) < 2 && this.feeding.free && this.feeding.appetite.may) this.fed(by);
+  }
+  hearFed(by: number): void { const p = this.h.players[by]; if (p) this.feeding.start(p); }
   hearTable(t: Table): void { this.jack.hear(t); }
   hearWheel(w: Wheel): void { this.roulette.hear(w); }
   hearChess(m: ChessMatch): void { this.chess.hear(m); }
@@ -708,6 +730,7 @@ export class Pastimes {
     for (const g of this.games) g.update(dt, this.keeper);
     this.waiting = Math.max(0, this.waiting - dt);
     this.laid.update(dt, this.clock);
+    this.feeding.update(dt);
   }
 
   private met = false;

@@ -21,6 +21,8 @@ All but the piano, the roulette's knocks and the slot machine's own voice are fr
 | chips1 to chips5 | 633997, clay chips |
 | coin1 to coin3, pay1 to pay5 | 504763, coins dropped into an empty metal slot machine |
 | whirr | 698991, a clockwork running out, for the slot machine's reels |
+| chain1 | 541762, the pull chain of a desk lamp, for the aquarium's feeder |
+| flakes1, flakes2 | 816981, a salt shaker, for the food in it |
 
 ## The roulette's knocks
 

@@ -114,6 +114,8 @@ if (doors && await arrive()) {
     await step('E sits down at the slot machine', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 0.45, b.z + 6) < Math.hypot(a.x + 0.45, a.z + 6) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.atCards && !g.player.underWay && g.pastimes.slots.machine.sides[0] !== null');
     await step('E pulls the lever for one coin', () => press('KeyE'), 'g.pastimes.slots.machine.pull === 1 && g.pastimes.slots.machine.sides[0]?.bet === 1');
     await step('Space gets up from the machine', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
+    await stand(-3.55, -10.3, -Math.PI / 2);
+    await step('E feeds the goldfish', () => press('KeyE'), 'g.pastimes.feeding.appetite.full > 0 && g.pastimes.feeding.free', 20);
     await stand(3.5, -7, Math.PI);
     await step('E steps up to the dartboard', () => press('KeyE'), 'g.pastimes.darts.view.aim !== null && !g.player.underWay', 20);
     await step('E held and let go throws a dart into the board', () => press('KeyE'), 'g.pastimes.darts.match.darts.length === 1 && !g.pastimes.darts.view.busy', 20);

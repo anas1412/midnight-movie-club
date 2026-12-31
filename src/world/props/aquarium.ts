@@ -1,4 +1,4 @@
-import { BufferAttribute, CatmullRomCurve3, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
+import { BufferAttribute, CatmullRomCurve3, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { abs, clamp, cos, dot, exp, float, mix, mx_noise_float, normalize, normalLocal, positionLocal, pow, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
@@ -7,16 +7,22 @@ import type { Materials } from '../../render/materials/library';
 import { loadPhotos } from '../../render/photos';
 import { goldfish } from '../aquarium/goldfish';
 import { airy, causticsAt, hangSheets, now, SHEETS, slopeAt, viewsFrom } from '../aquarium/optics';
-import { gravel, mirrorOverhead, plants, rockwork, root, specks } from '../aquarium/scape';
-import { Shoal, WATER, type Visitor } from '../aquarium/shoal';
+import { crumbs, gravel, leaf, mirrorOverhead, plants, rockwork, root, specks, TINTS } from '../aquarium/scape';
+import { dice, PINCH, Shoal, WATER, type Visitor } from '../aquarium/shoal';
 import { PALETTE, type Prop } from '../prop';
 import { drawn, fitted } from './signs';
 
 type V3 = Node<'vec3'>;
 const { half: A, back: B, glass: G, top: S, floor: FLOOR, rim: RIM } = WATER;
 const W = 1.2, MID = 0.235, DEEP = 0.37, STAND = 0.765, LID = 1.35, SEEN = 11.5;
+export const FEEDER = { jar: { x: 0, z: 0.332 }, rod: { y: LID + 0.098, z: 0.383 }, arm: 0.062, pull: { x: 0.562, y: 1.03, down: 0.075 }, front: 0.46 } as const;
+const TOP = LID + 0.067, SWING = Math.asin(FEEDER.pull.down / FEEDER.arm / 2) * 2;
 
-export interface Aquarium extends Prop { swim(seconds: number, eye?: Vector3, guest?: Visitor): void }
+export interface Aquarium extends Prop {
+  swim(seconds: number, eye?: Vector3, guest?: Visitor): void;
+  pull(k: number): void;
+  sprinkle(seconds: number): void;
+}
 
 function cabinet(mats: Materials, g: Group): void {
   const wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), D = 0.4;
@@ -108,6 +114,49 @@ function keepersThings(mats: Materials, g: Group): void {
   add(net, cloth, mats.felt(0x51604a), { cast: false });
 }
 
+function feeder(mats: Materials): { group: Group; pull(k: number): void } {
+  const { jar, rod, arm, pull } = FEEDER, g = new Group(), body = new Group(), shaft = new Group(), chain = new Group(), brass = mats.brass;
+  g.userData.dynamic = true; g.add(body, shaft, chain);
+  body.position.set(jar.x, TOP, jar.z);
+  add(body, turned([[0, 0], [0.034, 0], [0.034, 0.004], [0.029, 0.007], [0.02, 0.01], [0.017, 0.02], [0.018, 0.026], [0.029, 0.034], [0.0325, 0.037], [0.0325, 0.046], [0.031, 0.048], [0, 0.048]], 36), brass);
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; add(body, new SphereGeometry(0.0026, 8, 6).scale(1, 0.6, 1), brass, { x: Math.cos(a) * 0.0305, y: 0.0052, z: Math.sin(a) * 0.0305, cast: false }); }
+  const glass = new MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0, envMapIntensity: 2.2, depthWrite: false });
+  add(body, turned([[0.03, 0.046], [0.0305, 0.052], [0.0305, 0.112], [0.029, 0.117]], 36), glass, { cast: false, receive: false });
+  add(body, turned([[0.032, 0.115], [0.0325, 0.117], [0.0325, 0.125], [0.03, 0.128], [0.022, 0.134], [0.01, 0.139], [0.005, 0.141], [0.0045, 0.146], [0.008, 0.15], [0.0085, 0.155], [0.005, 0.16], [0, 0.161]], 36), brass);
+  const roll = dice(77), flat = Array.from({ length: 420 }, (_, i) => {
+    const a = roll() * Math.PI * 2, wall = roll() < 0.72, r = wall ? 0.0275 : Math.sqrt(roll()) * 0.0275, y = wall ? 0.049 + roll() * 0.043 : 0.0935 + (1 - r / 0.0275) * 0.006;
+    const f = leaf().scale(0.0036 + roll() * 0.002, 0.004, 0.0036 + roll() * 0.002).rotateX(wall ? Math.PI / 2 + (roll() - 0.5) * 0.9 : (roll() - 0.5) * 0.9).rotateY(-a + Math.PI / 2 + (roll() - 0.5) * 0.7).translate(Math.cos(a) * r, y, Math.sin(a) * r);
+    const c = TINTS[i % TINTS.length], n = f.getAttribute('position').count; f.setAttribute('color', new BufferAttribute(new Float32Array(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat()), 3));
+    return f;
+  });
+  add(body, new CylinderGeometry(0.0268, 0.0268, 0.046, 24).translate(0, 0.071, 0), mats.felt(0x5a2f14), { cast: false });
+  add(body, mergeGeometries(flat), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: 2 }), { cast: false });
+
+  const long = pull.x - jar.x;
+  shaft.position.set(jar.x, rod.y, rod.z);
+  add(shaft, new CylinderGeometry(0.0032, 0.0032, long + 0.012, 12).rotateZ(Math.PI / 2), brass, { x: long / 2 });
+  for (const x of [0, long]) add(shaft, new CylinderGeometry(0.0062, 0.0062, 0.011, 16).rotateZ(Math.PI / 2), brass, { x });
+  add(shaft, rbox(0.005, 0.0065, arm, 0.0015), brass, { x: long, z: arm / 2 }); add(shaft, new CylinderGeometry(0.0052, 0.0052, 0.0064, 14).rotateZ(Math.PI / 2), brass, { x: long, z: arm });
+  add(shaft, rbox(0.005, 0.0055, 0.03, 0.0015), brass, { z: -0.012 });
+  for (const x of [0.11, 0.33, 0.535]) {
+    add(g, turned([[0, 0], [0.0105, 0], [0.0105, 0.003], [0.005, 0.005], [0.0042, 0.02], [0.0042, rod.y - TOP], [0, rod.y - TOP]], 16), brass, { x, y: TOP, z: rod.z, cast: false });
+    add(g, new TorusGeometry(0.0052, 0.0022, 8, 20).rotateY(Math.PI / 2), brass, { x, y: rod.y, z: rod.z, cast: false });
+  }
+  const beads = Math.round((rod.y + pull.down / 2 - pull.y - 0.016) / 0.0072), links = new InstancedMesh(new SphereGeometry(0.0024, 8, 6), brass, beads), at = new Matrix4();
+  for (let i = 0; i < beads; i++) links.setMatrixAt(i, at.makeTranslation(0, -0.006 - i * 0.0072, 0));
+  links.castShadow = false; chain.add(links, new Mesh(new CylinderGeometry(0.0007, 0.0007, beads * 0.0072, 5).translate(0, -0.006 - (beads * 0.0072) / 2, 0), brass));
+  const end = -0.006 - beads * 0.0072;
+  add(chain, turned([[0, -0.03], [0.004, -0.0295], [0.0105, -0.024], [0.0135, -0.014], [0.0125, -0.004], [0.0085, 0.004], [0.0045, 0.009], [0, 0.0095]], 24), new MeshPhysicalMaterial({ color: 0xf1ead6, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }), { y: end });
+  add(chain, turned([[0.0062, 0.0055], [0.0066, 0.009], [0.004, 0.013], [0.0022, 0.016], [0, 0.0165]], 18), brass, { y: end, cast: false });
+  const set = (k: number): void => {
+    const a = SWING * (0.5 - k);
+    shaft.rotation.x = -a;
+    chain.position.set(pull.x, rod.y + Math.sin(a) * arm, rod.z + Math.cos(a) * arm);
+  };
+  set(0);
+  return { group: g, pull: set };
+}
+
 function panes(): Mesh {
   const H = RIM - FLOOR, y = (RIM + FLOOR) / 2;
   const g = mergeGeometries([new PlaneGeometry(A * 2, H).translate(0, y, G + 0.002), ...[-1, 1].map((s) => new PlaneGeometry(G - B, H).rotateY((s * Math.PI) / 2).translate(s * (A + 0.002), y, (G + B) / 2))]);
@@ -133,9 +182,10 @@ export function aquarium(mats: Materials): Aquarium {
   cabinet(mats, g); casing(mats, g); keepersThings(mats, g);
   g.traverse((o) => { const m = o as Mesh; if (m.isMesh && !m.geometry.getAttribute('uv')) m.geometry.setAttribute('uv', new BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count * 2), 2)); });
   water.userData.dynamic = true; g.add(water);
-  const shoal = new Shoal(), fish = goldfish(), motes = specks();
+  const shoal = new Shoal(), fish = goldfish(), motes = specks(), food = crumbs(), server = feeder(mats);
   motes.renderOrder = 3;
   const inside = [gravel(), rockwork(), root(), plants(), mirrorOverhead(), ...fish.meshes, motes];
+  water.add(food.sunk, food.dry); g.add(server.group);
   water.add(...inside, surface(), panes());
   void loadPhotos(import.meta.env.BASE_URL, SHEETS).then(hangSheets).catch(() => console.warn('The aquarium keeps its plain colours: its pictures did not load'));
   const from = new Vector3();
@@ -149,8 +199,8 @@ export function aquarium(mats: Materials): Aquarium {
     for (const m of inside) m.count = n * (m.userData.each as number);
     const near = guest && g.worldToLocal(from.set(guest.x, 0, guest.z)), calls = near && near.z < 1.5 && Math.abs(near.x) < 1.1;
     shoal.step(dt, calls ? { x: near.x, z: near.z } : null);
-    fish.pose(shoal.fish);
+    fish.pose(shoal.fish); food.show(shoal.flakes, n);
   };
   swim(0);
-  return { object: g, boxes: [{ x: 0, z: 0.23, w: W + 0.02, d: 0.46, h: 1.42 }], seats: [], swim };
+  return { object: g, boxes: [{ x: 0, z: 0.23, w: W + 0.02, d: 0.46, h: 1.42 }], seats: [], swim, pull: server.pull, sprinkle: (seconds) => shoal.sprinkle(FEEDER.jar.x, FEEDER.jar.z, PINCH, seconds) };
 }

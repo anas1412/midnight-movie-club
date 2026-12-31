@@ -66,6 +66,8 @@ export interface SessionEvents {
   lay(by: number, dish: Dish): void;
   lift(by: number, id: number): void;
   spread(spread: Spread): void;
+  feed(by: number): void;
+  fed(by: number): void;
   unshare(by: 'host' | 'somebody else'): void;
   changed(): void;
   opened(on: boolean): void;
@@ -476,6 +478,9 @@ export class Session {
     if (to === undefined) this.send({ t: 'spread', spread }); else void this.links.get(to)?.send({ t: 'spread', spread } satisfies Message);
   }
 
+  askFeed(): void { if (this.me >= 0 && !this.isHost) this.send({ t: 'feed' }); }
+  showFed(by: number): void { if (this.isHost) this.send({ t: 'fed', by }); }
+
   startShare(stream: MediaStream): void {
     if (this.returning) { this.carried = stream; return; }
     if (!this.peer || !this.mayShare) return;
@@ -763,6 +768,7 @@ export class Session {
     else if (data.t === 'pull') this.on.pull(i, data.what, data.spot);
     else if (data.t === 'lay') this.on.lay(i, data.dish);
     else if (data.t === 'lift') this.on.lift(i, data.id);
+    else if (data.t === 'feed') this.on.feed(i);
     else if (data.t === 'swap' && data.from === i) this.grant(i, data.to);
     else if (data.t === 'media' && data.by === i) { this.media.set(i, data.id); this.relay(data, i); this.tune(); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); this.relay(data, i); }
@@ -847,6 +853,7 @@ export class Session {
     else if (data.t === 'wheel') { if (this.me >= 0) this.on.wheel(data.wheel); }
     else if (data.t === 'slots') { if (this.me >= 0) this.on.slots(data.slots); }
     else if (data.t === 'spread') { if (this.me >= 0) this.on.spread(data.spread); }
+    else if (data.t === 'fed') { if (this.me >= 0) this.on.fed(data.by); }
     else if (data.t === 'join' || data.t === 'leave') {
       this.expected.delete(data.i);
       if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); }

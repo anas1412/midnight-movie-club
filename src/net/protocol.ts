@@ -21,7 +21,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 41;
+export const PROTOCOL = 42;
 
 export const NAME_LIMIT = 14;
 
@@ -96,6 +96,8 @@ export type Message =
   | { t: 'lay'; dish: Dish }
   | { t: 'lift'; id: number }
   | { t: 'spread'; spread: Spread }
+  | { t: 'feed' }
+  | { t: 'fed'; by: number }
   | { t: 'channel'; i: number }
   | { t: 'lock'; on: boolean }
   | { t: 'open'; on: boolean }
@@ -180,6 +182,8 @@ export function isMessage(v: unknown): v is Message {
     case 'lay': return isDish(m.dish);
     case 'lift': return isId(m.id);
     case 'spread': return isSpread(m.spread);
+    case 'feed': return true;
+    case 'fed': return index(m.by) && m.by >= 0;
     case 'cue': return some(m.mark, AGES) && typeof m.ok === 'boolean';
     case 'ping': return num(m.c);
     case 'pong': return num(m.c) && num(m.h);
