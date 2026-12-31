@@ -94,7 +94,7 @@ export class CoinTable<T> {
 
 export function tellTrouble(why: Trouble, key: (a: Action) => string): Saying {
   if (why === 'age') return { must: true, head: 'Are you 18 or older?', lines: ['Coins are for adults only', `${key('interact')} says yes, I am.`, 'You are asked only once.'] };
-  if (why === 'sign') return { must: true, head: 'Sign in to play', lines: ['Every game is played for coins', 'Sign in at the front door,', 'where you choose your name.'] };
+  if (why === 'sign') return { must: true, head: 'Sign in to play', lines: ['You are no longer signed in', 'Leave the house and sign in', 'at the front door.'] };
   if (why === 'short') return { must: true, head: 'The purse is empty', lines: ['The smallest bet is one coin', 'The house pays 1 to 3 a minute', 'while the door is open to everyone.'] };
   if (why === 'enough') return { must: true, head: 'Enough for today', lines: ['You have lost 200 coins', 'The house takes no more in one day.', 'Come back tomorrow.'] };
   if (why === 'pair') return { must: true, head: 'Enough between you two', lines: ['100 coins have changed hands', 'More than that in one day', 'the house does not allow.'] };

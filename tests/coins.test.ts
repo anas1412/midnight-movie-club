@@ -122,6 +122,13 @@ describe('the shop under the stairs', () => {
     expect([purse.coins, owned]).toEqual([7, []]);
     answer = { coins: 1, who: EDNA.id, owned: ['phantom'] }; const paid = purse.buys('phantom'), out = purse.opens(null); expect(await paid).toBe('no answer'); await out; expect([purse.coins, owned, purse.signedIn]).toEqual([null, [], false]);
   });
+  it('says so when the site no longer knows who they are, and not when it only fails', async () => {
+    let status = 200, refused = 0; const purse = new Purse(() => {}, () => 0, () => {}, () => { refused++; });
+    vi.stubGlobal('fetch', async () => ({ ok: status === 200, status, json: async () => ({ coins: 7, who: EDNA.id }) }));
+    await purse.opens(EDNA); for (status of [429, 502, 503]) await purse.buys('phantom'); expect(refused).toBe(0);
+    for (status of [401, 409]) await purse.buys('phantom'); expect(refused).toBe(2);
+    status = 401; const late = purse.buys('phantom'); void purse.opens(null); await late; expect(refused).toBe(2);
+  });
   it('asks one thing at a time, so that nothing old is heard last', async () => {
     const waiting: (() => void)[] = [], purse = new Purse(() => {}, () => 0);
     vi.stubGlobal('fetch', () => new Promise((r) => { waiting.push(() => r({ ok: true, json: async () => ({ coins: waiting.length, who: EDNA.id, owned: [] }) })); }));

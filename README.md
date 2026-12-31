@@ -59,7 +59,7 @@ Nobody steps inside without signing in with Google or Discord, on the name plate
 
 The answer lives for 30 days in a signed cookie that scripts cannot read. The email address is never asked for. The only thing kept on a server is the wardrobe, below. The same person signing in through Google and through Discord is two users.
 
-A button shows only for a service that has its keys. Where neither has any, as in `npm run dev`, or when the server does not answer, the plate takes a typed name instead. 
+A button shows only for a service that has its keys. Where neither has any, as in `npm run dev`, the plate takes a typed name instead. When the server does not answer, the plate says so, nobody gets in, and the page asks again by itself until it does.
 
 The page keeps the front door. The broker, `server/worker.js`, keeps the rooms: `api/auth/me` gives whoever has signed in a pass signed with `ROOM_PASS_SECRET`, good for seven days, and the broker turns away anyone without one. It does so only once it has the same secret, so set it in this order, or nobody gets into a room:
 

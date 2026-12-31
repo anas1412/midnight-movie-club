@@ -35,7 +35,7 @@ export class Arrival {
   private asked = false;
   private written = '';
   private before = '';
-  private sign: PlateText['sign'] = 'none';
+  private sign: PlateText['sign'] = 'asking';
   private user: User | null = null;
   private strip: AccountStrip | null = null;
 
@@ -50,7 +50,7 @@ export class Arrival {
     this.field = make('input', 'arrival-field', this.root);
     this.field.type = 'text'; this.field.maxLength = NAME_LIMIT; this.field.autocomplete = 'off'; this.field.spellcheck = false;
     this.field.ariaLabel = 'Your name';
-    this.field.value = name;
+    this.field.value = name; this.field.disabled = true;
     this.note = make('div', 'arrival-note item', this.root);
     this.enter = make('kbd', 'key', this.note);
     this.enter.textContent = 'Enter';
@@ -134,7 +134,7 @@ export class Arrival {
     const caret = on ? [...text.slice(0, this.field.selectionStart ?? text.length)].length : -1;
     const plate: PlateText = { name: text, caret, sign: this.sign, writing: this.writing, ...(this.strip?.glow(performance.now()) ?? { doors: [], lit: {}, pressed: null }) }, wanted = JSON.stringify(plate);
     if (this.written !== wanted) { this.written = wanted; this.act.write(plate); }
-    if (this.strip && this.sign !== 'none') {
+    if (this.strip && (this.sign === 'offered' || this.sign === 'signed')) {
       const sign = places.sign[this.sign];
       const [, low] = put(this.strip.element, sign.x, sign.y - sign.h / 2, sign.z, 'translate(-50%, -100%)');
       at.set(sign.x, sign.y + sign.h / 2, sign.z).project(camera);
@@ -172,13 +172,23 @@ export class Arrival {
     this.say();
   }
 
+  setWaiting(silent: boolean): void {
+    this.user = null;
+    this.strip?.show({ user: null, doors: [], visit: '' });
+    this.sign = silent ? 'silent' : 'asking';
+    this.asked = false;
+    this.root.classList.add('locked');
+    this.field.disabled = true;
+    this.say();
+  }
+
   rename(): void {
     this.field.focus();
     this.field.setSelectionRange(this.field.value.length, this.field.value.length);
   }
 
   ask(): void {
-    if (this.sign === 'offered') { this.strip?.call(); return; }
+    if (this.sign !== 'none' && this.sign !== 'signed') { this.strip?.call(); return; }
     this.asked = true;
     this.field.focus();
     this.say();

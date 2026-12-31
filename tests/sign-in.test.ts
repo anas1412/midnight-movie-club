@@ -209,16 +209,16 @@ describe('signing out', () => {
 
 describe('the page', () => {
   class Channel { static all: Channel[] = []; onmessage: (() => void) | null = null; constructor(public name: string) { Channel.all.push(this); } }
-  let standing: unknown, ok: boolean, heard: Standing[], opened: string[], went: string[];
+  let standing: unknown, ok: boolean, kind: string, asks: number, heard: Standing[], opened: string[], went: string[];
   const settle = (): Promise<void> => new Promise((r) => setTimeout(r));
   const page = (popup: boolean): Account => {
-    Channel.all = []; heard = []; opened = []; went = []; ok = true;
+    Channel.all = []; heard = []; opened = []; went = []; ok = true; kind = 'application/json'; asks = 0;
     vi.stubGlobal('BroadcastChannel', Channel);
     vi.stubGlobal('window', { open: (url: string) => { opened.push(url); return popup ? {} : null; } });
     vi.stubGlobal('location', { assign: (url: string) => { went.push(url); } });
-    vi.stubGlobal('fetch', async (url: string) => { if (url === '/api/auth/leave') standing = { user: null, doors: ['google'] }; return { ok, json: async () => standing }; });
+    vi.stubGlobal('fetch', async (url: string) => { if (url === '/api/auth/leave') standing = { user: null, doors: ['google'] }; else asks++; return { ok, headers: new Headers({ 'content-type': kind }), json: async () => standing }; });
     const a = new Account();
-    a.onChange = (s) => { heard.push(s); };
+    a.onChange = () => { if (a.known) heard.push(a.standing); };
     return a;
   };
   it('looks again when the pop-up is back, and knows who came', async () => {
@@ -238,14 +238,61 @@ describe('the page', () => {
     a.enter('discord', 'ABC234'); a.enter('discord', null);
     expect(went).toEqual(['/api/auth/start?with=discord&page=1&room=ABC234', '/api/auth/start?with=discord&page=1']);
   });
-  it('offers nothing when the server does not answer', async () => {
-    standing = { user: null, doors: ['google'] };
+  const EDNA_IN = { user: { id: 'google:42', name: 'Edna' }, doors: ['google'] };
+  it.each([
+    ['refuses', () => { ok = false; }], ['makes no sense', () => { standing = { error: 'x' }; }], ['sends nothing', () => { standing = null; }],
+    ['is out of reach', () => { vi.stubGlobal('fetch', async () => { asks++; throw new Error('offline'); }); }],
+  ])('knows nobody and opens no door while the server %s, says so, and asks again ever less often', async (_, breaks) => {
+    vi.useFakeTimers();
     const a = page(true);
-    ok = false;
+    breaks();
+    let told = 0;
+    a.onChange = () => { told++; };
     await a.look();
-    vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
-    await a.look();
-    expect(heard).toEqual([{ user: null, doors: [], visit: '' }, { user: null, doors: [], visit: '' }]);
+    expect([a.known, a.silent, told, asks]).toEqual([false, true, 1, 1]);
+    await vi.advanceTimersByTimeAsync(999); expect(asks).toBe(1);
+    await vi.advanceTimersByTimeAsync(1); expect(asks).toBe(2);
+    await vi.advanceTimersByTimeAsync(1999); expect(asks).toBe(2);
+    await vi.advanceTimersByTimeAsync(1); expect(asks).toBe(3);
+    await vi.advanceTimersByTimeAsync(60_000); const n = asks; expect(a.known).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000); expect(asks).toBe(n + 1);
+  });
+  it('knows who came as soon as the server answers again, and stops asking', async () => {
+    vi.useFakeTimers();
+    standing = EDNA_IN;
+    const a = page(true);
+    ok = false; await a.look(); ok = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([a.known, a.silent, a.standing.user?.name]).toEqual([true, false, 'Edna']);
+    await vi.advanceTimersByTimeAsync(60_000); expect(asks).toBe(2);
+  });
+  it('does not forget who is inside when a later question gets no answer', async () => {
+    vi.useFakeTimers();
+    standing = EDNA_IN;
+    const a = page(true);
+    await a.look(); ok = false; await a.look();
+    expect([a.known, a.standing.user?.name, heard.length]).toEqual([true, 'Edna', 1]);
+  });
+  it('hears only the newest answer', async () => {
+    const a = page(true), waiting: ((who: unknown) => void)[] = [];
+    vi.stubGlobal('fetch', () => new Promise((r) => { waiting.push((who) => { r({ ok: true, headers: new Headers(), json: async () => who }); }); }));
+    const first = a.look(), second = a.look();
+    waiting[1](EDNA_IN); await second; waiting[0]({ user: null, doors: ['google'] }); await first;
+    expect(a.standing.user?.name).toBe('Edna');
+  });
+  it('opens to a typed name where there is no sign-in at all: a copy of the page without the server answers with the page', async () => {
+    const a = page(true);
+    kind = 'text/html'; await a.look();
+    expect([a.known, mayEnter(a.standing)]).toEqual([true, true]);
+  });
+  it('knows nobody after a sign-out, even when the server falls silent then, but still knows them when the sign-out failed', async () => {
+    vi.useFakeTimers();
+    standing = EDNA_IN;
+    const a = page(true), out = (went: boolean): void => { vi.stubGlobal('fetch', async (url: string) => ({ ok: went && url === '/api/auth/leave' })); };
+    await a.look(); out(false); await a.leave();
+    expect([a.known, a.standing.user?.name]).toEqual([true, 'Edna']);
+    out(true); await a.leave();
+    expect([a.known, a.standing.user]).toEqual([false, null]);
   });
   it('lets nobody through the door who has not signed in, unless there is no sign-in here at all', () => {
     expect(mayEnter({ user: null, doors: ['discord'], visit: '' })).toBe(false);
@@ -262,7 +309,7 @@ describe('the page', () => {
   it('keeps the pass to the rooms while the same person stays, and drops it when another comes', async () => {
     const a = page(true);
     let n = 0;
-    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ ...(standing as object), pass: `pass${++n}` }) }));
+    vi.stubGlobal('fetch', async () => ({ ok: true, headers: new Headers(), json: async () => ({ ...(standing as object), pass: `pass${++n}` }) }));
     standing = { user: { id: 'google:1', name: 'Edna' }, doors: ['google'] };
     await a.look(); forgetPass();
     const first = await wanted();

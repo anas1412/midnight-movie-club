@@ -10,7 +10,9 @@ if (!['all', 'downstairs', 'upstairs'].includes(part)) { console.error(`There is
 if (!existsSync('dist/index.html')) { console.error('Nothing is built yet: npm run build'); process.exit(2); }
 
 const cashier = await openCashier(500);
-const server = await preview({ plugins: [cashier.plugin], preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+let doorSilent = part !== 'downstairs';
+const doorman = { name: 'doorman', configurePreviewServer: (s) => { s.middlewares.use('/api/auth/me', (_, res, next) => { if (!doorSilent) { next(); return; } res.setHeader('Content-Type', 'application/json'); res.end('{}'); }); } };
+const server = await preview({ plugins: [cashier.plugin, doorman], preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 const url = `http://127.0.0.1:${server.httpServer.address().port}/`, wrong = [];
 const browser = await openBrowser(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebGPU'] : []);
 const send = await talkTo((await browser.tabs())[0], (m) => {
@@ -76,6 +78,12 @@ if (soft) await send('Emulation.setDeviceMetricsOverride', { width: 384, height:
 await send('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('DOMContentLoaded', () => { const late = document.createElement('style'); late.textContent = '.arrival.on { transition-delay: 1.5s }'; document.head.append(late); })" });
 let from;
 const doors = await step('the house loads and shows its door', () => send('Page.navigate', { url }), "g.state.current === 'title' && !document.querySelector('#loading:not(.gone)')", LOAD / PATIENCE);
+if (doors && doorSilent) {
+  const shut = "g.state.current === 'title' && !g.walk && document.querySelector('.arrival').classList.contains('locked') && document.querySelector('.arrival-field').disabled";
+  await step('while the server does not say who they are, E opens nothing', async () => { await press('KeyE'); await sleep(1000); }, shut);
+  doorSilent = false;
+  await step('the page asks again by itself, and the plate takes a name once there is an answer', nothing, "!document.querySelector('.arrival-field').disabled", 20);
+}
 if (doors && await arrive()) {
   await step('the hall is what is there', nothing, "g.level === 'hall' && Number.isFinite(g.player.x) && Number.isFinite(g.player.z)");
   if (part !== 'upstairs') {

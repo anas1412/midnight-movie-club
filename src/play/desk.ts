@@ -19,7 +19,7 @@ export type Standing = 'closed' | 'sign' | 'asking' | 'away' | Account;
 export function tellAccount(at: Standing, name: string, key: (a: Action) => string): Page {
   if (at === 'closed') return { head: 'Your account', big: '', lines: ['Ask at the window.'] };
   const head = name || 'Your coins';
-  if (at === 'sign') return { head, big: 'No name yet', lines: ['Sign in at the front door,', 'where you choose your name.'] };
+  if (at === 'sign') return { head, big: 'No name yet', lines: ['You are no longer signed in.', 'Sign in at the front door.'] };
   if (at === 'asking') return { head, big: '...', lines: ['The cashier looks it up.'] };
   if (at === 'away') return { head, big: 'One moment', lines: ['The cashier has stepped out.', 'Your coins are safe.'] };
   const { coins, may, grown } = at, big = amount(coins);

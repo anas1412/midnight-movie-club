@@ -886,8 +886,7 @@ const tell = (text: string): void => { if (using) plates[using].say(text); else 
 
 const tryDoor = (): void => {
   if (walk || state.current !== 'title' || step !== frame) return;
-  if (!account.known) return;
-  if (mayEnter(account.standing) && settings.name) stepInside(); else hud.arrival.ask();
+  if (account.known && mayEnter(account.standing) && settings.name) stepInside(); else hud.arrival.ask();
 };
 const turnArrival = (by: -1 | 1): void => {
   if (walk || state.current !== 'title' || step !== frame || strangerAtDoor()) return;
@@ -1040,8 +1039,9 @@ hud.arrival.setGuest(player.character.name);
 
 hud.arrival.mountAccount(new AccountStrip({ enter: (door) => account.enter(door, validCode(roomParam) ? roomParam : null), leave: () => void account.leave(), rename: () => hud.arrival.rename() }));
 let choseHere = false;
+const showStanding = (): void => { if (account.known) hud.arrival.setStanding(account.standing, settings.nick); else hud.arrival.setWaiting(account.silent); };
 const closet = new Closet(settings, () => saveSettings(settings), (guest) => {
-  hud.arrival.setStanding(account.standing, settings.nick);
+  showStanding();
   const last = CAST_NAMES.indexOf(guest);
   if (players[last] && !choseHere && !walk && state.current === 'title') { wear(last); hud.arrival.setGuest(guest); settings.guest = guest; saveSettings(settings); }
   const i = players.indexOf(player);
@@ -1055,8 +1055,13 @@ const purse = new Purse((coins, gained, full) => hud.setCoins(coins, gained, ful
   const i = players.indexOf(player);
   void redress(i, trying.get(i) ?? mine(i));
   if (dressing) showDressing();
-});
-account.onChange = (standing) => { hud.arrival.setStanding(standing, settings.nick); void closet.opens(standing.user); void purse.opens(standing.user); };
+}, () => void account.look());
+account.onChange = () => {
+  showStanding();
+  if (!account.known) return;
+  void closet.opens(account.standing.user);
+  void purse.opens(account.standing.user);
+};
 void account.look();
 
 let layoutKnown = false;
