@@ -43,11 +43,15 @@ describe('the cloth', () => {
 
 describe('the croupier', () => {
   it('takes a bet up the steps to the most for one spin, and down again while the wheel is still', () => {
-    const c = table(17, 3), me = (): NonNullable<Wheel['sides'][0]> => c.wheel.sides[0]!;
+    const c = table(17, 3), me = (): NonNullable<Wheel['sides'][0]> => c.wheel.sides[0]!; me().chips = 300;
     expect(c.ask(3, 'ready')).toBe(false); expect(c.ask(9, 'put', 1)).toBe(false); expect(c.ask(3, 'put', 999)).toBe(false); expect(c.ask(3, 'take', on(17))).toBe(false);
-    for (let i = 0; i < 6; i++) expect(c.ask(3, 'put', on(17))).toBe(i < 3);
-    expect([me().chips, me().bets]).toEqual([50, [[on(17), MOST]]]); expect(c.ask(3, 'take', on(17))).toBe(true); expect([me().chips, staked(me().bets)]).toEqual([80, 20]);
-    for (let i = 0; i < 2; i++) c.ask(3, 'take', on(17)); expect([me().chips, me().bets]).toEqual([100, []]);
+    for (let i = 0; i < 8; i++) expect(c.ask(3, 'put', on(17))).toBe(i < 6);
+    expect([me().chips, me().bets]).toEqual([100, [[on(17), MOST]]]); expect(c.ask(3, 'put', on(18))).toBe(false); expect(c.ask(3, 'take', on(17))).toBe(true); expect([me().chips, staked(me().bets)]).toEqual([150, 150]);
+    for (let i = 0; i < 5; i++) c.ask(3, 'take', on(17)); expect([me().chips, me().bets]).toEqual([300, []]);
+  });
+  it('fills a spin up with what is left of the limit, and goes back to whole steps', () => {
+    const c = table(17, 3), s = c.wheel.sides[0]!; s.chips = 500; s.bets = [[on(1), 170]]; c.ask(3, 'put', on(17)); c.ask(3, 'put', on(17)); expect(c.ask(3, 'put', on(17))).toBe(true); expect(s.bets).toEqual([[on(1), 170], [on(17), 30]]); expect(c.ask(3, 'put', on(17))).toBe(false); c.ask(3, 'take', on(1)); expect(s.bets[0]).toEqual([on(1), 150]);
+    expect(isWheel(c.wheel)).toBe(true); expect(isWheel({ ...c.wheel, sides: [{ ...s, bets: SPOTS.map((_, i) => [i, 1]) }, null, null, null, null, null] })).toBe(true); expect(isWheel({ ...c.wheel, sides: [{ ...s, bets: [[1, MOST + 1]] }, null, null, null, null, null] })).toBe(false);
   });
   it('spins at once for one, pays the stake back with the win, and offers the same bets again', () => {
     const c = table(20, 0), red = SPOTS.findIndex((s) => s.says === 'Red'); c.ask(0, 'put', on(17, 20)); c.ask(0, 'put', red); c.ask(0, 'ready');
@@ -105,9 +109,13 @@ describe('the card and the plates', () => {
     t.ask(0, 'put', on(17)); expect(foot(100)).toBe('You have 90 coins to bet. V hides this help');
   });
   it('say when a spot, or a spin, can take no more', () => {
-    const t = table(20, 0), red = SPOTS.findIndex((s) => s.says === 'Red'), at = (cursor: number): [string, boolean] => { const p = wheelPlates(t.wheel, 0, cursor, key as never)[1]; return [p.says, p.lit]; }; t.ask(0, 'put', on(17)); expect(at(on(17))).toEqual(['Raise to 20', true]); t.ask(0, 'put', on(17)); t.ask(0, 'put', on(17));
-    expect([at(on(17)), at(red)]).toEqual([['Bet 50', false], ['Bet', false]]); expect(tellBet(t.wheel, 0, red, false, false, key as never).lines[0]).toBe('50 is the most for one spin'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines[0]).toBe('You bet 50 to win 1750');
+    const t = table(20, 0), red = SPOTS.findIndex((s) => s.says === 'Red'), at = (cursor: number): [string, boolean] => { const p = wheelPlates(t.wheel, 0, cursor, key as never)[1]; return [p.says, p.lit]; }; t.wheel.sides[0]!.chips = 500; t.ask(0, 'put', on(17)); expect(at(on(17))).toEqual(['Raise to 20', true]); for (let i = 0; i < 5; i++) t.ask(0, 'put', on(17));
+    expect([at(on(17)), at(red)]).toEqual([['Max 200', false], ['Max 200', false]]); expect(tellBet(t.wheel, 0, red, false, false, key as never).lines[0]).toBe('You have bet 200'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines).toEqual(['You bet 200 to win 7000', 'That is the most for one spin.']);
     t.ask(0, 'ready'); t.tick(0.01); t.tick(ROLL); expect(wheelPlates(t.wheel, 0, red, key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Same again']);
+  });
+  it('say whether it is the day or the purse that stops a bet', () => {
+    const t = table(20, 0), s = t.wheel.sides[0]!, told = (held: number | null): string[] => [wheelPlates(t.wheel, 0, on(17), key as never, held)[1].says, tellBet(t.wheel, 0, on(17), false, false, key as never, held).lines[1]]; s.chips = 20; t.ask(0, 'put', on(17)); expect(told(500)[0]).toBe('Raise to 20'); t.ask(0, 'put', on(17)); expect(s.chips).toBe(0);
+    expect(told(500)).toEqual(['Day limit', 'That is all you may bet today.']); for (const held of [20, null]) expect(told(held)).toEqual(['No coins', 'That is all your coins.']);
   });
   it('say that the wheel turns by itself while the clock runs', () => { const t = table(20, 0); t.ask(0, 'put', on(17)); expect(tellBet(t.wheel, 0, on(17), false, false, key as never, null, true).lines[1]).toBe('Spins at zero, or press R.'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines[1]).toBe('Press R when you are done.'); });
   it('follow the spin from the last bet to the money', () => {
