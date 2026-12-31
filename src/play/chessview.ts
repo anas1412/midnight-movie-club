@@ -247,7 +247,7 @@ export class ChessView {
   private light(dt: number): void {
     const { cursor, picked, can, free, advice, into } = this.shown, l = this.line, p = l && now(l), last = l && l.moves.length ? unpack(l.moves[l.moves.length - 1]) : null, king = p && inCheck(p) && !this.moving ? kingOf(p.board, p.turn) : -1, tip = advice >= 0 ? unpack(advice) : null, beat = 0.5 + 0.5 * sin(this.clock * 4);
     for (let s = 0; s < 64; s++) {
-      const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.2 + 0.3 * beat : last && (last.from === s || last.to === s) ? 0.34 : 0, open = !lit && free.includes(s) ? 0.32 + 0.18 * beat : 0, on = s === cursor ? Math.max(lit, open, 0.3) : lit || open;
+      const { x, z } = placeOf(s, this.white), red = s === king, lit = red ? 0.55 + 0.25 * beat : s === picked ? 0.5 : into?.to === s ? 0.5 : tip && (tip.from === s || tip.to === s) ? 0.48 + 0.1 * beat : last && (last.from === s || last.to === s) ? 0.34 : 0, open = !lit && free.includes(s) ? 0.32 + 0.18 * beat : 0, on = s === cursor ? Math.max(lit, open, 0.3) : lit || open;
       this.glow[s] += (on - this.glow[s]) * damp(14, dt);
       const goes = can.includes(s), takes = goes && !!p && (p.board[s] !== 0 || (s === p.past && abs(p.board[picked] ?? 0) === 1)), here = s === cursor, big = (on: boolean): number => (on ? (here ? 1.25 : 1) : 0), light = (fileOf(s) + rankOf(s)) % 2 === 1;
       this.one.makeTranslation(x, 0.0009, z); this.tint.setMatrixAt(s, this.one); this.wash.setMatrixAt(s, this.one);
@@ -269,5 +269,5 @@ export class ChessView {
     });
   }
 }
-const WASHES = [new Color(0xf0402c), new Color(0x4a86ea), new Color(0xf2b53a), new Color(0x5fbf5a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), GREEN = new Color(0x58e06a), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
+const WASHES = [new Color(0xf0402c), new Color(0x6aa6ff), new Color(0xf2b53a), new Color(0x5fbf5a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), GREEN = new Color(0x58e06a), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
 

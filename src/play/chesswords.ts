@@ -17,11 +17,11 @@ export const WHY: Record<How, string> = {
   mate: 'Checkmate.', stalemate: 'Nobody can move.', material: 'Too few pieces left to win.', thrice: 'The same position for the third time.', fifty: 'Fifty moves without a pawn or a capture.', time: 'Time ran out.', unwinnable: 'Time ran out, with too little left to win.', resign: 'Resigned.', agreed: 'You agreed on it.', off: 'Too early to count. The bets go back.',
 };
 
-export function tellPiece(l: Line, s: number): Saying | null {
+export function tellPiece(l: Line, s: number, up: string | null = null): Saying | null {
   const p = now(l), piece = p.board[s];
   if (!piece || (piece > 0) !== (p.turn === 0)) return null;
   const kind = kindOf(piece), ways = l.can.filter((n) => (n & 63) === s).map((n) => (n >> 6) & 63), stuck = inCheck(p) ? 'It cannot save your king.' : kind === 'k' ? 'Every step is blocked or unsafe.' : 'It is blocked, or it guards your king.';
-  return { head: CALLED[kind], lines: [!ways.length ? 'It cannot move now' : ways.some((to) => p.board[to]) ? 'Pick a dot or a red ring' : 'Pick a dot', ways.length ? GOES[kind] : stuck] };
+  return { head: CALLED[kind], lines: [!ways.length ? 'It cannot move now' : up ? `${up} picks it up` : ways.some((to) => p.board[to]) ? 'Pick a dot or a red ring' : 'Pick a dot', ways.length ? GOES[kind] : stuck] };
 }
 
 export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
@@ -35,7 +35,7 @@ export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
     const clock = `You ${timeOf(e.left[e.me])}, ${e.other} ${timeOf(e.left[1 - e.me])}.`, asked = m.offer === 1 - e.me ? `${e.other} offers a draw. ${key('use')} takes it.` : m.offer === e.me ? 'You have offered a draw.' : '';
     if (e.sure) return { head: 'Give up?', must: true, lines: [`${key('drop')} again resigns`, m.moves.length < 2 ? 'So early, the bets go back.' : `${e.other} would win both bets.`, clock], foot };
     if (turnOf(m) !== e.me) return { head: `${e.other} is thinking`, lines: ['Wait for your turn', clock, asked], foot };
-    const at = e.picked >= 0 ? e.picked : e.cursor, piece = at >= 0 ? tellPiece(l, at) : null;
+    const at = e.picked >= 0 ? e.picked : e.cursor, piece = at >= 0 ? tellPiece(l, at, e.picked >= 0 ? null : key('interact')) : null;
     if (piece && !asked) return { ...piece, lines: [...piece.lines, clock], foot };
     return { head: inCheck(now(l)) ? 'Save your king!' : 'Your turn', lines: ['Pick a piece that glows', asked || (inCheck(now(l)) ? 'Only those can save it.' : 'Trap the other king and you win.'), clock], foot };
   }
@@ -43,7 +43,7 @@ export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
     const partner = 'Bets begin when a guest sits down.', blue = e.advice >= 0;
     if (l.finish) return { head: l.finish === 'mate' ? (colourAt(m, e.me) === now(l).turn ? 'Checkmate' : 'Checkmate, well played') : 'A draw', lines: [`${key('drop')} sets them up again`, WHY[l.finish], partner], foot };
     if (e.thinking) return { head: 'The house is thinking', lines: ['Wait for your turn', partner], foot };
-    const at = e.picked >= 0 ? e.picked : e.cursor, piece = at >= 0 ? tellPiece(l, at) : null;
+    const at = e.picked >= 0 ? e.picked : e.cursor, piece = at >= 0 ? tellPiece(l, at, e.picked >= 0 ? null : key('interact')) : null;
     if (piece) return { ...piece, lines: [...piece.lines, ...(blue ? ['Blue shows a good move.'] : [])], foot };
     return { head: inCheck(now(l)) ? 'Save your king!' : 'Your turn', lines: [blue ? 'Move the blue piece to the blue square' : 'Pick a piece that glows', m.moves.length ? 'Trap the other king and you win.' : partner], foot };
   }

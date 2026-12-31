@@ -145,7 +145,7 @@ export const BOOKS: readonly Book[] = [
       'Win and you get your bet back and the same again. An ace and a ten on the first two cards is a blackjack, and pays three to two. A draw gives you your bet back.',
       '# The card before you',
       'There is nothing to add up. The tiles show what every hand is worth, the card says what to do, and the green plate is the key to press. Or click it.',
-      'It counts every card you can see and works out the odds exactly. It says what is best, not what will happen. [KeyW] puts it away, if you would rather choose by yourself, and brings it back.',
+      'It counts every card you can see and works out the odds exactly. It says what is best, not what will happen. [KeyV] puts it away, if you would rather choose by yourself, and brings it back.',
       'Play it word for word and the house still keeps about 4 in every 1,000 you bet. Play by feeling and it keeps a good deal more.',
       '# The cards',
       'One pack of 52, shuffled fresh for every hand. Nothing from the last hand helps you in this one.',

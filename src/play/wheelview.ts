@@ -1,6 +1,6 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Ray } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, SphereGeometry, TorusGeometry, Vector3, type Ray } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
-import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { Placard, Plate, Sandglass, type Engraving, type Saying } from '../world/props/signs';
 import { askew, changeFor, Chips, KINDS, nudged, ownTen } from '../world/props/chips';
@@ -24,6 +24,27 @@ function wedge(): BufferGeometry {
   for (let i = 0; i <= many; i++) { const a = (i / many - 0.5) * STEP * 0.96; for (const [r, y] of [[BOWL.mouth + 0.001, BOWL.mouthHigh], [BOWL.ring - 0.001, BOWL.ringHigh]]) pos.push(Math.sin(a) * r, y + 0.0009, -Math.cos(a) * r); }
   for (let i = 0; i < many; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   return new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)).setIndex(idx);
+}
+const EDGE = 0.13, FAINT = 0.05;
+function halo(): BufferGeometry {
+  const g = new BufferGeometry(), pos: number[] = [], ink: number[] = [], idx: number[] = [];
+  for (const [half, shine] of [[0.5, 1], [0.5 - EDGE, FAINT]]) for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x * half, 0, z * half); ink.push(shine, shine, shine); }
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; idx.push(i, i + 4, j, j, i + 4, j + 4); }
+  idx.push(4, 7, 5, 5, 7, 6);
+  return g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)).setAttribute('color', new BufferAttribute(new Float32Array(ink), 3)).setIndex(idx);
+}
+function frame(w: number, d: number, bar: number): BufferGeometry {
+  const side = (long: number, x: number, z: number, along: boolean): BufferGeometry => new BoxGeometry(along ? long : bar, bar, along ? bar : long).translate(x, bar / 2, z);
+  return mergeGeometries([side(w, 0, d / 2, true), side(w, 0, -d / 2, true), side(d - bar, w / 2, 0, false), side(d - bar, -w / 2, 0, false)]);
+}
+const pick = (rows: readonly (readonly [number, number])[], k: number): { x: number; z: number } => ({ x: rows[k % rows.length][0], z: rows[k % rows.length][1] });
+const FEW = [[0, 0.022], [-0.0435, 0.022], [0.0435, 0.022]] as const, ALL = [[-0.0213, 0.022], [0.0213, 0.022], [-0.064, 0.022], [0.064, 0.022], [-0.0715, -0.024], [0.0715, -0.024]] as const, SIDE = [[-0.0255, 0], [0.0255, 0], [-0.0255, 0.0425], [0.0255, 0.0425], [-0.0255, -0.0425], [0.0255, -0.0425]] as const;
+const FOUR = [[-0.0212, 0.0212], [0.0212, 0.0212], [-0.0212, -0.0212], [0.0212, -0.0212]] as const, SIX = [[-0.0212, 0.0425], [0.0212, 0.0425], [-0.0212, 0], [0.0212, 0], [-0.0212, -0.0425], [0.0212, -0.0425]] as const;
+export function chipAt(spot: number, k: number, many: number): { x: number; z: number } {
+  const s = SPOTS[spot], word = s.kind === 'half' || s.kind === 'dozen', by = word ? pick(many > 3 ? ALL : FEW, k) : s.kind === 'column' ? pick(SIDE, k) : many < 2 ? { x: 0, z: 0 } : s.kind === 'number' && many > 2 ? pick(many > 4 ? SIX : FOUR, k) : null;
+  if (by) return { x: s.x + by.x, z: s.z + by.z };
+  const a = (k / many) * Math.PI * 2, r = many === 2 ? 0.0212 : 0.019 + many * 0.0042;
+  return { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r };
 }
 export const payout = (worth: number, side: number, spare = false): number[] => changeFor(worth, spare).map((kind) => (kind === TEN ? ownTen(side) : kind));
 
@@ -75,7 +96,7 @@ export class WheelView {
   constructor(mats: Materials, private rotor: Object3D, private rack: { show(numbers: readonly number[]): void }) {
     this.group.userData.dynamic = true;
     this.group.position.set(WHEEL.x, WHEEL.top, WHEEL.z);
-    this.lit = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }), 37);
+    this.lit = new InstancedMesh(halo(), new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false }), 37);
     this.lit.frustumCulled = false; this.lit.renderOrder = 2;
     for (let n = 0; n < 37; n++) { const c = cellOf(n); this.one.position.set(c.x, 0.0012, c.z); this.one.scale.set(c.w - 0.006, 1, c.d - 0.006); this.one.updateMatrix(); this.lit.setMatrixAt(n, this.one.matrix); this.lit.setColorAt(n, this.tint.setScalar(0)); }
     this.one.scale.setScalar(1);
@@ -88,7 +109,7 @@ export class WheelView {
     ORDER.forEach((n, i) => { this.one.position.set(0, 0, 0); this.one.rotation.y = -i * STEP; this.one.updateMatrix(); this.rays.setMatrixAt(n, this.one.matrix); this.rays.setColorAt(n, this.tint.setScalar(0)); });
     this.one.rotation.y = 0;
     rotor.add(this.rays);
-    this.marker = new Mesh(turned([[0, 0], [0.017, 0], [0.018, 0.006], [0.007, 0.016], [0.006, 0.042], [0.011, 0.05], [0.009, 0.06], [0, 0.066]], 24), mats.brass);
+    this.marker = new Mesh(frame(CLOTH.column, CLOTH.row, 0.008), mats.brass);
     this.marker.castShadow = true; this.marker.visible = false;
     this.ring = new Mesh(new TorusGeometry(0.0255, 0.0026, 8, 36).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: GOLD }));
     this.placard = new Placard(mats, 0.5, 0.285, 0.5);
@@ -129,10 +150,8 @@ export class WheelView {
 
   private bettors(spot: number): number[] { return this.wheel!.sides.flatMap((s, i) => (s?.bets.some(([b]) => b === spot) ? [i] : [])); }
   private spread(side: number, spot: number): { x: number; z: number } {
-    const all = this.bettors(spot), k = all.indexOf(side), s = SPOTS[spot];
-    if (all.length < 2) return s;
-    const a = (k / all.length) * Math.PI * 2, r = all.length === 2 ? 0.0212 : 0.019 + all.length * 0.0042;
-    return { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r };
+    const all = this.bettors(spot), k = all.indexOf(side);
+    return k < 0 ? chipAt(spot, all.length, all.length + 1) : chipAt(spot, k, all.length);
   }
   private send(kind: number, a: { x: number; z: number }, b: { x: number; z: number }, onto: string | null, wait = 0, y = 0): void { this.fliers.push({ kind, x: a.x, z: a.z, toX: b.x, toZ: b.z, y, t: 0, wait, onto }); }
   private purse(i: number): { x: number; z: number } { const s = this.wheel?.sides[i]; return { x: clamp((s ? this.edge(s.who) : 0) - 0.11, -1.18, 0.2), z: CLOTH.purse }; }
@@ -200,7 +219,7 @@ export class WheelView {
     this.marker.visible = false;
     this.onBall?.('roll');
   }
-  private mark(n: number): void { if (this.marker.visible && this.marks === n) return; this.drops = 1; const c = cellOf(n); this.marker.position.set(c.x + (n ? c.w * 0.3 : 0), 0.001, c.z - c.d * (n ? 0.3 : 0.1)); this.marker.visible = true; this.marks = n; }
+  private mark(n: number): void { if (this.marker.visible && this.marks === n) return; this.drops = 1; const c = cellOf(n); this.marker.position.set(c.x, 0.001, c.z); this.marker.visible = true; this.marks = n; }
   private marks = -1;
 
   update(dt: number): void {
@@ -218,13 +237,13 @@ export class WheelView {
 
     const mine = w ? sideOf(w, this.who) : -1, choosing = mine >= 0 && !w!.rolling && !w!.sides[mine]!.ready, spot = SPOTS[this.cursor];
     this.ring.visible = choosing;
-    if (choosing) { const own = staked(w!.sides[mine]!.bets.filter(([b]) => b === this.cursor)), at = own ? this.spread(mine, this.cursor) : spot; this.ring.position.set(at.x, 0.004 + (own / CHIP) * TALL, at.z); }
+    if (choosing) { const own = staked(w!.sides[mine]!.bets.filter(([b]) => b === this.cursor)), at = this.spread(mine, this.cursor); this.ring.position.set(at.x, 0.004 + (own / CHIP) * TALL, at.z); }
     for (let n = 0; n < 37; n++) {
       const held = mine >= 0 && w!.rolling && w!.sides[mine]!.bets.some(([b]) => SPOTS[b].covers.includes(n)), won = this.marker.visible && this.marks === n;
       const to = won ? (this.t < this.down + 9 ? 0.42 + 0.22 * Math.sin(this.clock * 5) : 0.1) : choosing && spot.covers.includes(n) ? 0.3 + 0.05 * Math.sin(this.clock * 3) : held ? 0.3 : 0;
       this.glow[n] += (to - this.glow[n]) * damp(12, dt);
-      this.lit.setColorAt(n, this.tint.copy(GLOWS[n]).multiplyScalar(this.glow[n] * (isRed(n) ? 1.2 : 1)));
-      this.rays.setColorAt(n, this.tint.multiplyScalar(0.9));
+      this.lit.setColorAt(n, this.tint.copy(n ? GOLD : GLOWS[0]).multiplyScalar(this.glow[n] * 2));
+      this.rays.setColorAt(n, this.tint.copy(GLOWS[n]).multiplyScalar(this.glow[n] * (isRed(n) ? 1.08 : 0.9)));
     }
     if (this.rays.instanceColor) this.rays.instanceColor.needsUpdate = true;
     if (this.lit.instanceColor) this.lit.instanceColor.needsUpdate = true;

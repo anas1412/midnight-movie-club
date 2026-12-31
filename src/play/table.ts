@@ -108,7 +108,7 @@ export class CardTable {
       return { mesh, look, now: 0 };
     });
     this.placard = new Placard(mats, 0.232, 0.157);
-    this.placard.group.position.set(-0.226, 0.001, 0.052); this.placard.group.rotation.y = 0.25;
+    this.placard.group.position.set(-0.186, 0.001, -0.11); this.placard.group.rotation.y = 0.25;
     this.plates = [-1, 0, 1].map((k) => {
       const p = new Plate(0.142, 0.046), a = k * 0.153, r = JACK.r - 0.03;
       p.group.position.set(Math.sin(a) * r, 0.0025, Math.cos(a) * r - 0.74); p.group.rotation.y = a;

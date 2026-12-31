@@ -10,21 +10,22 @@ import { drawn, FELT, GOLD, SERIF } from './signs';
 
 export { cellOf, CLOTH, isRed, ORDER, paintOf, WHEEL } from '../../play/cloth';
 
+const WORDS = 0.024;
 function cloth(): ReturnType<typeof drawn> {
   const { w, d, x, zero, column, row, rows, outside } = CLOTH, S = 1400;
   return drawn(w * S, d * S, (c, W, H) => {
     c.fillStyle = FELT; c.fillRect(0, 0, W, H);
     c.strokeStyle = GOLD; c.lineWidth = 5; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const cell = (at: { x: number; z: number; w: number; d: number }, text: string, fill: string | null, size: number, turn = Math.PI): void => {
+    const cell = (at: { x: number; z: number; w: number; d: number }, text: string, fill: string | null, size: number, turn = Math.PI, nearer = 0): void => {
       const u = (at.x - x + w / 2) * S, v = (at.z + d / 2) * S, cw = at.w * S, ch = at.d * S;
       if (fill) { c.fillStyle = fill; c.fillRect(u - cw / 2, v - ch / 2, cw, ch); }
       c.strokeRect(u - cw / 2, v - ch / 2, cw, ch);
-      c.save(); c.translate(u, v); c.rotate(turn); c.fillStyle = '#efe0b8'; c.font = `700 ${size}px ${SERIF}`; c.fillText(text, 0, 0); c.restore();
+      c.save(); c.translate(u, v - nearer * S); c.rotate(turn); c.fillStyle = '#efe0b8'; c.font = `700 ${size}px ${SERIF}`; c.fillText(text, 0, 0); c.restore();
     };
     for (let n = 0; n <= 36; n++) cell(cellOf(n), String(n), paintOf(n), n ? 62 : 80, n ? Math.PI : -Math.PI / 2);
     for (let r = 0; r < 3; r++) cell({ x: zero - column * 12.5, z: rows + row * (r + 0.5), w: column, d: row }, '2 to 1', null, 36, -Math.PI / 2);
-    ['1st 12', '2nd 12', '3rd 12'].forEach((t, i) => cell({ x: zero - column * (i * 4 + 2), z: rows - outside / 2, w: column * 4, d: outside }, t, null, 56));
-    ['1 to 18', 'EVEN', 'RED', 'BLACK', 'ODD', '19 to 36'].forEach((t, i) => cell({ x: zero - column * (i * 2 + 1), z: rows - outside * 1.5, w: column * 2, d: outside }, t, t === 'RED' ? paintOf(1) : t === 'BLACK' ? paintOf(2) : null, 46));
+    ['1st 12', '2nd 12', '3rd 12'].forEach((t, i) => cell({ x: zero - column * (i * 4 + 2), z: rows - outside / 2, w: column * 4, d: outside }, t, null, 56, Math.PI, WORDS));
+    ['1 to 18', 'EVEN', 'RED', 'BLACK', 'ODD', '19 to 36'].forEach((t, i) => cell({ x: zero - column * (i * 2 + 1), z: rows - outside * 1.5, w: column * 2, d: outside }, t, t === 'RED' ? paintOf(1) : t === 'BLACK' ? paintOf(2) : null, 46, Math.PI, WORDS));
   });
 }
 

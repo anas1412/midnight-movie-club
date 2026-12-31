@@ -79,7 +79,7 @@ export class Desk implements Game {
 
   private say(): void {
     const { key, players, me, nameOf } = this.h, on = this.standing;
-    const yes: Engraving = { keys: [key('interact')], says: 'I am 18', lit: true }, away: Engraving = { keys: [key('back')], says: 'Step away', lit: true };
+    const yes: Engraving = { keys: [key('interact')], says: 'I am 18', lit: true }, away: Engraving = { keys: [key('jump')], says: 'Step away', lit: true };
     this.view.say([tellAccount(this.at, on && this.h.bank.signedIn ? nameOf(players.indexOf(me())) : '', key), EARNING], [on && this.young ? yes : null, on ? away : null]);
   }
 
