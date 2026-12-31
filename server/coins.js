@@ -1,6 +1,6 @@
 import { opens } from './key.js';
 import { HELD, today } from './holds.js';
-import { MOST_EARNED } from './limits.js';
+import { MOST_EARNED, dayOf } from './limits.js';
 import { PRICES } from './pieces.js';
 import { isGame } from './games/index.js';
 import { drawn } from './wages.js';
@@ -8,7 +8,7 @@ import { Tables } from './tables.js';
 
 export { Tables };
 
-const MINUTE = 60_000, LONGEST = 4, GAP = LONGEST * MINUTE, DAY = 86_400_000;
+const MINUTE = 60_000, LONGEST = 4, GAP = LONGEST * MINUTE;
 
 const STAYING = `?2 - seen BETWEEN 0 AND ${GAP}`;
 const TODAY = 'CASE WHEN day = ?3 THEN today ELSE 0 END';
@@ -29,7 +29,7 @@ async function look(env, { who }) {
 
 async function stay(env, { who, room }) {
   const now = Date.now();
-  if (await isPublic(env, room)) await env.COINS.prepare(STAY).bind(who, now, Math.floor(now / DAY), ...drawn(LONGEST)).run();
+  if (await isPublic(env, room)) await env.COINS.prepare(STAY).bind(who, now, dayOf(now), ...drawn(LONGEST)).run();
   return look(env, { who });
 }
 

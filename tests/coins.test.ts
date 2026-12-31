@@ -70,6 +70,11 @@ describe('staying in a public room', () => {
     await stay(); expect(await evening(198)).toBe(198); expect(await evening(20)).toBe(200);
     vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); await stay(); expect(await stay(2 * MINUTE)).toBe(202);
   });
+  it('begins the day at midnight GMT+1, an hour before midnight UTC, and only once', async () => {
+    const full = async (): Promise<unknown> => ((await (await worker('/look', { who: EDNA.id })).json()) as { full?: boolean }).full; await stay(); await evening(200);
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 22, 58)); expect(await full()).toBe(true); await stay(); expect(await stay(MINUTE)).toBe(200); expect(await stay(MINUTE)).toBe(201); expect(await full()).toBeUndefined();
+    expect(await evening(210)).toBe(400); expect(await full()).toBe(true);
+  });
   it('says when the most of the day is reached, and no longer the day after', async () => {
     const look = async (): Promise<unknown> => (await worker('/look', { who: EDNA.id })).json(); await stay(); await evening(198); expect(await look()).toEqual({ coins: 198, owned: [] });
     await stay(2 * MINUTE); expect(await look()).toEqual({ coins: 200, owned: [], full: true }); vi.setSystemTime(Date.UTC(2027, 0, 11, 1)); expect(await look()).toEqual({ coins: 200, owned: [] });
@@ -198,7 +203,7 @@ describe('the coins on the screen', () => {
     const signs: boolean[] = [], p = new Purse((_, __, full) => { signs.push(full); }, () => clock); await stay(); await evening(200);
     await p.opens(EDNA); expect(signs).toEqual([false, true]); p.counts(150); expect(signs.at(-1)).toBe(true); await p.glance(''); expect(signs.at(-1)).toBe(true);
     vi.setSystemTime(Date.UTC(2027, 0, 11, 0, 1)); await p.glance(''); expect(signs.at(-1)).toBe(false);
-    vi.setSystemTime(Date.UTC(2027, 0, 10, 23)); await p.opens(null); await p.opens(EDNA); expect(signs.at(-1)).toBe(true); signIn(null); await p.opens(null); expect(signs.at(-1)).toBe(false);
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 22)); await p.opens(null); await p.opens(EDNA); expect(signs.at(-1)).toBe(true); signIn(null); await p.opens(null); expect(signs.at(-1)).toBe(false);
   });
   it('are never those of the one before', async () => {
     await purse.opens(EDNA); await purse.glance(ROOM); await wait(EVERY); signIn(BOB); await purse.opens(BOB); expect(shown.slice(-2)).toEqual([[null, 0], [0, 0]]);

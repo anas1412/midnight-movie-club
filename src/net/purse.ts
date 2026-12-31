@@ -1,9 +1,10 @@
 import type { WareId } from '../characters/pieces';
 import type { Play, Seen } from '../play/cointable';
 import type { User } from './account';
+import { dayOf } from '../../server/limits.js';
 
 export const EVERY = 61_000;
-const today = (): number => Math.floor(Date.now() / 86_400_000);
+const today = (): number => dayOf(Date.now());
 const GUEST = 'mmc.guest';
 
 interface Held { coins: number; who: string; owned?: string[]; full?: boolean; table?: Seen }
