@@ -55,6 +55,7 @@ vi.mock('../src/play/grand', async () => {
 });
 const { hearHold, MENUS, Pastimes, tellHold } = await import('../src/play/pastimes');
 const { ASIDE, CALM, LINE } = await import('../src/play/darts');
+const { colourOf } = await import('../src/play/roulette');
 
 class Body {
   hands: { busy: boolean } | null = null; x = 0; z = 0; floor = 0; yaw = 0; seat: Seat | null = null; hold: Hold | null = null; present = true; underWay = false; got = 0; steps: unknown[] = [];
@@ -107,7 +108,7 @@ function house(online = false, isHost = true) {
   const it = {
     bank: new Cashier(),
     players, me: players[0], up: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false, gaming: false,
-    noises: [] as string[], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], bets: [] as number[][], wheels: [] as [Wheel, number | undefined][], orders: [] as number[][], matches: [] as [Match, number | undefined][], pulls: [] as number[][], slots: [] as [Slots, number | undefined][], heldKeys: new Set<string>(), spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
+    noises: [] as string[], heard: [] as unknown[][], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], bets: [] as number[][], wheels: [] as [Wheel, number | undefined][], orders: [] as number[][], matches: [] as [Match, number | undefined][], pulls: [] as number[][], slots: [] as [Slots, number | undefined][], heldKeys: new Set<string>(), spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
     session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askBet: (what: number, spot: number) => { it.bets.push([what, spot]); }, showWheel: (w: Wheel, to?: number) => { it.wheels.push([structuredClone(w), to]); }, askDarts: (...o: number[]) => { it.orders.push(o); }, askPull: (...o: number[]) => { it.pulls.push(o); }, showSlots: (m: Slots, to?: number) => { it.slots.push([structuredClone(m), to]); }, showDarts: (m: Match, to?: number) => { it.matches.push([structuredClone(m), to]); }, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
     input: { bindings: { primary: (a: string) => ({ interact: 'KeyE', use: 'KeyR', drop: 'KeyX', left: 'KeyA', right: 'KeyD', back: 'KeyS', forward: 'KeyW', jump: 'Space', view: 'KeyV', subtitles: 'KeyC' })[a] }, isHeld: (a: string) => it.heldKeys.has(a), alone: false, locked: true, taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
     p: null as unknown as InstanceType<typeof Pastimes>,
@@ -119,7 +120,7 @@ function house(online = false, isHost = true) {
   it.p = new Pastimes({
     bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: {}, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
-    sounds: { noise: (n: string) => { it.noises.push(n); }, run: () => {}, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
+    sounds: { noise: (n: string, ...how: unknown[]) => { it.noises.push(n); it.heard.push([n, ...how]); }, run: (...how: unknown[]) => { it.heard.push(how); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
   it.keys = grand.made;
   return it;
@@ -363,7 +364,12 @@ describe('the roulette table', () => {
   it('keeps the number, the win and the purse back until the ball is down on the screen, however early the cashier pays', async () => {
     await sat(h); await does(h, 'interact', 'use'); rim.made.falling = true; const wheel = (): Wheel => (h.p as unknown as { roulette: { wheel: Wheel } }).roulette.wheel, asked = (): string[] => h.bank.plays_.map((p) => p.what);
     h.bank.croupier.tick(12); h.bank.coins = 77; h.bank.v++; await soon(h, 21); expect(spun(h).rolling).toBe(false); expect(wheel().rolling).toBe(true); expect(rim.made.said!.head).toBe('Watch the ball'); expect(h.bank.counted).not.toContain(77); await does(h, 'use'); expect(asked().filter((w) => w === 'ready' || w === 'again')).toEqual(['ready']);
-    rim.made.falling = false; await soon(h); expect(wheel().rolling).toBe(false); expect(rim.made.said!.lines[0]).toMatch(/red|black|Zero/); expect(h.bank.counted.at(-1)).toBe(77);
+    rim.made.falling = false; await soon(h); expect(wheel().rolling).toBe(false); expect(rim.made.said!.lines[0]).toBe(`The ball fell on ${colourOf(wheel().last[0])}`); expect(h.bank.counted.at(-1)).toBe(77);
+  });
+  it('is heard where the ball is: rolling as loud as it is quick until it stops, and each knock from the bowl', () => {
+    const ball = rim.made as unknown as { onRun(pace: number, at: { x: number; z: number }, since: number): void; onHit(what: string, hard: number): void }, y = WHEEL.top, at = { x: expect.closeTo(WHEEL.x - 0.4, 9), y, z: expect.closeTo(WHEEL.z + 0.3, 9) }, bowl = { x: expect.closeTo(WHEEL.x + WHEEL.bowl.x, 9), y, z: WHEEL.z }, near = (n: number): unknown => expect.closeTo(n, 9);
+    h.heard.length = 0; for (const pace of [9, 1.4, 0]) ball.onRun(pace, { x: -0.4, z: 0.3 }, 5); expect(h.heard).toEqual([['rim', at, near(0.75), 5, true], ['rim', at, near(0.375), 5, true], ['rim', at, 0, 5, false]]);
+    h.heard.length = 0; ball.onHit('diamond', 2); ball.onHit('settle', 0.5); ball.onHit('wood', 0.5); expect(h.heard).toEqual([['diamond', bowl, near(0.8)], ['settle', bowl, near(0.42)], ['fret', bowl, near(0.245)]]);
   });
   it('has its own rules lying on it', () => { h.me.x = WHEEL_BOOK.x - 0.3; h.me.z = WHEEL_BOOK.z + 0.4; expect(h.p.prompt(null)!.text).toBe('Read how to play'); h.act('interact'); expect(h.me.hold).toEqual({ what: 'book', which: BOOKS.findIndex((b) => b.title === 'How to Play Roulette') }); });
 });

@@ -1,9 +1,9 @@
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three';
+import { Box3, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
 import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, stepSpot, type Wheel } from '../src/play/wheel';
-import { BALL, BOWL, CRUISE, handed, pocketAt, seedOf, TAKES, thrown } from '../src/play/spin';
+import { BALL, BOWL, CRUISE, handed, pocketAt, seedOf, SETTLES, TAKES, thrown } from '../src/play/spin';
 import { chipAt, LINGERS, payout, WheelView } from '../src/play/wheelview';
 import { changeFor, KINDS, ownOf } from '../src/world/props/chips';
 import type { Materials } from '../src/render/materials/library';
@@ -99,6 +99,11 @@ describe('the card and the plates', () => {
     const t = table(20, 0), foot = (held: number): string => tellBet(t.wheel, 0, 0, false, false, key as never, held).foot!; expect(foot(540)).toBe('You can bet 100 more today. V hides this help'); expect(foot(100)).toBe('You have 100 coins to bet. V hides this help');
     t.ask(0, 'put', on(17)); expect(foot(100)).toBe('You have 90 coins to bet. V hides this help');
   });
+  it('say when a spot, or a spin, can take no more', () => {
+    const t = table(20, 0), red = SPOTS.findIndex((s) => s.says === 'Red'), at = (cursor: number): [string, boolean] => { const p = wheelPlates(t.wheel, 0, cursor, key as never)[1]; return [p.says, p.lit]; }; t.ask(0, 'put', on(17)); expect(at(on(17))).toEqual(['Raise to 20', true]); t.ask(0, 'put', on(17)); t.ask(0, 'put', on(17));
+    expect([at(on(17)), at(red)]).toEqual([['Bet 50', false], ['Bet', false]]); expect(tellBet(t.wheel, 0, red, false, false, key as never).lines[0]).toBe('50 is the most for one spin'); expect(tellBet(t.wheel, 0, on(17), false, false, key as never).lines[0]).toBe('You bet 50 to win 1750');
+    t.ask(0, 'ready'); t.tick(0.01); t.tick(ROLL); expect(wheelPlates(t.wheel, 0, red, key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Same again']);
+  });
   it('follow the spin from the last bet to the money', () => {
     expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => [p.says, p.lit])).toEqual([['Move', true], ['Bet 10', true], ['Take back', false], ['Spin', false], ['Leave', true]]);
     c.ask(0, 'put', on(20)); expect(say(on(20)).lines).toEqual(['You bet 10 to win 350', 'Press R when you are done.']); expect(wheelPlates(c.wheel, 0, on(20), key as never).filter((p) => p.best).map((p) => p.says)).toEqual(['Spin']); expect(wheelPlates(c.wheel, 0, on(20), key as never).map((p) => p.lit)).toEqual([true, true, true, true, true]);
@@ -136,7 +141,17 @@ describe('the wheel', () => {
   it('is never still: it turns before anybody comes, between two spins and long after the last', () => {
     const { v, rotor } = made(), turns = (): number => { const was = rotor.rotation.y; go(v, 1); return rotor.rotation.y - was; };
     expect(turns()).toBeCloseTo(CRUISE, 1); go(v, 200); expect(turns()).toBeCloseTo(CRUISE, 1);
-    v.show({ ...emptyWheel(), spin: 1, number: 12, rolling: true }); go(v, 20); v.show({ ...emptyWheel(), spin: 1, number: 12, last: [12] }); for (let i = 0; i < 4; i++) { expect(turns()).toBeGreaterThan(1.5); go(v, 20); } expect(ballOn(v, rotor)).toBe(12);
+    v.show({ ...emptyWheel(), spin: 1, number: 12, rolling: true }); go(v, 20); v.show({ ...emptyWheel(), spin: 1, number: 12, last: [12] }); for (let i = 0; i < 4; i++) { expect(turns()).toBeGreaterThan(1.5); go(v, 20); } expect(turns()).toBeCloseTo(CRUISE, 1); expect(ballOn(v, rotor)).toBe(12);
+  });
+  it('draws the streak only behind a rolling ball, and the ring only for somebody who bets', () => {
+    const { v } = made(), streak = (): boolean => v.group.children.some((o) => o instanceof Mesh && !(o instanceof InstancedMesh) && o.visible && o.material instanceof MeshBasicMaterial && o.material.vertexColors), ring = (): boolean => v.group.children.some((o) => o instanceof Mesh && o.visible && o.geometry instanceof TorusGeometry);
+    expect([streak(), ring()]).toEqual([false, false]); const c = table(20, 0); v.who = 0; v.show(structuredClone(c.wheel)); go(v, 0.1); expect([streak(), ring()]).toEqual([false, true]);
+    c.ask(0, 'put', on(20)); c.ask(0, 'ready'); v.show(structuredClone(c.wheel)); go(v, 2); expect([streak(), ring()]).toEqual([true, false]); c.tick(0.01); c.tick(ROLL); v.show(structuredClone(c.wheel)); expect(streak()).toBe(false);
+  });
+  it('has the hourglass standing on the felt, clear of the bowl, the numbers and the last spins, and big enough to read', () => {
+    const { v } = made(); v.group.updateMatrixWorld(true); const glass = new Box3().setFromObject(v.group.children.at(-1)!), across = glass.getSize(new Vector3()); glass.translate(new Vector3(-WHEEL.x, -WHEEL.top, -WHEEL.z)); const mid = glass.getCenter(new Vector3());
+    expect(across.y).toBeGreaterThan(0.12); expect(glass.min.y).toBeGreaterThan(-0.005); expect(Math.hypot(mid.x - WHEEL.bowl.x, mid.z)).toBeGreaterThan(WHEEL.bowl.r + across.x / 2);
+    expect(Math.abs(mid.x)).toBeLessThan(WHEEL.w / 2); expect(Math.abs(mid.z)).toBeLessThan(WHEEL.d / 2); expect(nearestSpot(mid.x, mid.z)).toBe(-1); expect(glass.max.x < SPINS.x - SPINS.w / 2 || glass.min.x > SPINS.x + SPINS.w / 2).toBe(true);
   });
   it('keeps every one of the last ten inside a box of its own', () => {
     const all = Array.from({ length: SPINS.many }, (_, i) => spinCell(i)); expect(new Set(all.map((c) => c.w)).size).toBe(1);
@@ -166,6 +181,30 @@ describe('the wheel', () => {
       }
     });
   });
+  it('rests the ring on top of your own pile, or on the cloth where you have none', () => {
+    const { v } = made(), c = table(20, 0), ring = v.group.children.find((o) => o instanceof Mesh && o.geometry instanceof TorusGeometry)!; v.who = 0; v.cursor = on(17); c.wheel.sides[0]!.bets = [[on(17), 30]]; v.show(c.wheel); go(v, 2);
+    const pile = chips(v).filter((p) => Math.hypot(p.x - ring.position.x, p.z - ring.position.z) < 0.004), over = ring.position.y - Math.max(...pile.map((p) => p.y)); expect(pile).toHaveLength(changeFor(30).length); expect(over).toBeGreaterThan(0.003); expect(over).toBeLessThan(0.006);
+    v.cursor = on(20); go(v, 0.1); expect(ring.position.y).toBeLessThan(0.006); expect(Math.hypot(ring.position.x - SPOTS[on(20)].x, ring.position.z - SPOTS[on(20)].z)).toBeLessThan(0.001);
+  });
+  it('glows on the numbers you point at, then on those you bet on, then on the one that came, on the cloth and on the wheel alike', () => {
+    const { v, rotor } = made(), c = table(20, 0), cloth = v.group.children.find((o) => o instanceof InstancedMesh && o.count === 37) as InstancedMesh, wheel = rotor.children[0] as InstancedMesh, tint = new Color();
+    const bright = (m: InstancedMesh): number[] => Array.from({ length: 37 }, (_, n) => n).filter((n) => { m.getColorAt(n, tint); return tint.r > 0.2; }), alike = (...n: number[]): void => { expect(bright(cloth)).toEqual(n); expect(bright(wheel)).toEqual(n); };
+    v.who = 0; v.cursor = on(17, 20); v.show(structuredClone(c.wheel)); go(v, 1); alike(17, 20); cloth.getColorAt(17, tint); expect(tint.r).toBeGreaterThan(0.4);
+    c.ask(0, 'put', on(19, 20)); c.ask(0, 'ready'); v.show(structuredClone(c.wheel)); go(v, 1); alike(19, 20); wheel.getColorAt(19, tint); expect(tint.r).toBeGreaterThan(tint.g * 5); wheel.getColorAt(20, tint); expect(tint.g).toBeGreaterThan(tint.r * 0.3);
+    go(v, down(c.wheel) + 0.2); c.tick(0.01); c.tick(ROLL); v.cursor = on(1); v.show(structuredClone(c.wheel)); let most = 0; for (let i = 0; i < 20; i++) { go(v, 0.1); cloth.getColorAt(20, tint); most = Math.max(most, tint.r); } expect(most).toBeGreaterThan(1); expect(bright(cloth)).toContain(1);
+  });
+  it('has every light face the guest, not the floor', () => {
+    const { v, rotor } = made();
+    for (const m of [v.group.children.find((o) => o instanceof InstancedMesh && o.count === 37) as InstancedMesh, rotor.children[0] as InstancedMesh]) {
+      const g = m.geometry, at = g.getAttribute('position'), idx = g.index!, p = (i: number): Vector3 => new Vector3().fromBufferAttribute(at, idx.getX(i)); expect(idx.count).toBeGreaterThan(5);
+      for (let i = 0; i < idx.count; i += 3) expect(p(i + 1).sub(p(i)).cross(p(i + 2).sub(p(i))).y).toBeGreaterThan(0);
+    }
+  });
+  it('sends a chip home when a bet is lowered, and swaps small chips for a bigger one', () => {
+    const { v } = made(), c = table(20, 0), bet = (n: number): void => { c.wheel.sides[0]!.bets = n ? [[on(17), n]] : []; v.show(structuredClone(c.wheel)); };
+    bet(0); go(v, 0.1); const purse = chips(v).length; bet(30); go(v, 2); expect(near(v, on(17))).toBe(changeFor(30).length); bet(10); go(v, 0.2); expect(chips(v).length).toBeGreaterThan(purse + 1); go(v, 1); expect(near(v, on(17))).toBe(1); expect(chips(v)).toHaveLength(purse + 1);
+    bet(50); go(v, 1.5); expect(near(v, on(17))).toBe(changeFor(50).length); bet(0); go(v, 1); expect(chips(v)).toHaveLength(purse);
+  });
   it('lights the edge of a number and leaves its middle nearly dark, so it can still be read', () => {
     const { v } = made(), lit = v.group.children.find((o) => o instanceof InstancedMesh && o.count === 37) as InstancedMesh, at = lit.geometry.getAttribute('position'), ink = lit.geometry.getAttribute('color');
     for (let i = 0; i < at.count; i++) { const rim = Math.max(Math.abs(at.getX(i)), Math.abs(at.getZ(i))) > 0.49; if (rim) expect(ink.getX(i)).toBe(1); else expect(ink.getX(i)).toBeLessThan(0.1); }
@@ -193,6 +232,13 @@ describe('the throw', () => {
       for (let t = 0.5; t < s.rolls; t += 0.5) { const run = s.ball(t).a - s.ball(t - 0.5).a; expect(run).toBeGreaterThan(0); expect(run).toBeLessThan(was); was = run; expect(s.rotor(t) - s.rotor(t - 0.5)).toBeLessThan(0); expect(s.pace(t)).toBeGreaterThan(0); }
       const first = s.hits[0].t; expect(s.pace(first - 0.01)).toBeGreaterThan(0); expect(s.pace(first - 0.01)).toBeLessThan(s.pace(s.rolls)); expect(s.pace(first + 0.01)).toBe(0);
       expect(s.hits.at(-1)!.what).toBe('settle'); expect(s.hits.filter((h) => h.what === 'settle')).toHaveLength(1);
+    }
+  });
+  it('is heard slowing without a break as it leaves the rim, silent from the first knock, and settling after the last', () => {
+    for (const { s } of some) {
+      const first = s.hits[0].t, leaves = s.pace(s.rolls), [last, settle] = s.hits.slice(-2); expect(s.pace(s.rolls - 1e-6)).toBeCloseTo(leaves, 4); expect(s.pace(0)).toBeGreaterThan(leaves * 1.5);
+      expect(s.pace((s.rolls + first) / 2) / leaves).toBeCloseTo(0.7, 6); expect(s.pace(first - 1e-6) / leaves).toBeCloseTo(0.4, 3); expect(s.pace(first)).toBe(0);
+      expect(settle.t - last.t).toBeGreaterThan(0.049); expect(s.down - settle.t).toBeLessThan(SETTLES + 1e-9);
     }
   });
   it('takes long enough to hope and not so long that anybody leaves', () => { for (const { s } of some) { expect(s.down).toBeGreaterThan(10); expect(s.down).toBeLessThan(18); } });
