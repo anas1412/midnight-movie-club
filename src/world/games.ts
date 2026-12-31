@@ -40,6 +40,13 @@ export const BANDITS = [-1.16, 1.16].map((aside) => GAMES.door.x + aside).map((x
 export type BanditPlace = (typeof BANDITS)[number];
 export const CASHIER = { x: GAMES.x0, z: -5.5 }, TANK = { x: GAMES.x0, z: -10.05 }, SOFA = { x: GAMES.x0 + 0.52, z: -7.36 };
 
+export const SHADE = { r: 0.225, low: 1.95, apart: 0.75 };
+export const LAMPS = [
+  { over: 'blackjack', ...inRoom({ x: 0, z: -0.44 }), yaw: JACK.yaw, shades: [-1, 0, 1] },
+  { over: 'roulette', x: WHEEL.x, z: WHEEL.z, yaw: 0, shades: [-1, 0, 1] },
+  { over: 'chess', x: CHESS.x, z: CHESS.z, yaw: 0, shades: [0] },
+].map((l) => ({ ...l, shades: l.shades.map((s) => s * SHADE.apart).map((along) => ({ along, x: l.x + along * Math.cos(l.yaw), z: l.z - along * Math.sin(l.yaw) })) }));
+
 const BESIDE = { x: 0.3, z: -0.65 };
 
 function greened(mats: Materials): Materials {
@@ -116,18 +123,18 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
   for (const at of [LAID.blackjack, LAID.gamesDoor]) carpet(group, carpets, at.which, at.width, at);
 
   const enamel = new MeshPhysicalMaterial({ color: 0x0e4a2c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
-  const LOW = 1.95, lamps: [number, number, number, number[]][] = [[JACK.x, JACK.z - 0.35, 0.42, [-1, 0, 1]], [WHEEL.x, WHEEL.z, 0.75, [-1, 0, 1]], [CHESS.x, CHESS.z, 0.06, [0]]];
-  for (const [x, z, apart, shades] of lamps) {
-    const l = new Group();
-    l.position.set(x, 0, z); group.add(l);
-    for (const s of [-1, 1]) add(l, new CylinderGeometry(0.005, 0.005, H - LOW - 0.14, 6), mats.brass, { x: s * apart * 0.6, y: (H + LOW + 0.14) / 2, cast: false });
-    for (const s of shades) {
-      const at = { x: s * apart, cast: false };
-      add(l, turned([[0.22, LOW], [0.225, LOW + 0.006], [0.21, LOW + 0.05], [0.15, LOW + 0.11], [0.06, LOW + 0.145], [0.03, LOW + 0.15]], 32), enamel, at);
+  const LOW = SHADE.low;
+  for (const { x, z, yaw, shades } of LAMPS) {
+    const l = new Group(), reach = shades.length > 1 ? SHADE.apart : 0.06;
+    l.position.set(x, 0, z); l.rotation.y = yaw; group.add(l);
+    for (const s of [-1, 1]) add(l, new CylinderGeometry(0.005, 0.005, H - LOW - 0.14, 6), mats.brass, { x: s * reach * 0.6, y: (H + LOW + 0.14) / 2, cast: false });
+    for (const { along } of shades) {
+      const at = { x: along, cast: false };
+      add(l, turned([[0.22, LOW], [SHADE.r, LOW + 0.006], [0.21, LOW + 0.05], [0.15, LOW + 0.11], [0.06, LOW + 0.145], [0.03, LOW + 0.15]], 32), enamel, at);
       add(l, turned([[0.03, LOW + 0.145], [0.06, LOW + 0.14], [0.148, LOW + 0.105], [0.206, LOW + 0.048], [0.22, LOW]], 32), mats.glow(0xffdca0, 0.9), { ...at, receive: false });
       add(l, turned([[0, LOW + 0.035], [0.022, LOW + 0.045], [0.028, LOW + 0.07], [0, LOW + 0.12]], 14), mats.glow(0xffe2b0, 2), { ...at, receive: false });
     }
-    add(l, new CylinderGeometry(0.014, 0.014, apart * 2 + 0.2, 10).rotateZ(Math.PI / 2), mats.brass, { y: LOW + 0.16, cast: false });
+    add(l, new CylinderGeometry(0.014, 0.014, reach * 2 + 0.2, 10).rotateZ(Math.PI / 2), mats.brass, { y: LOW + 0.16, cast: false });
   }
 
   const spot = (at: [number, number, number], to: [number, number, number], angle: number, reach: number, colour: number, intensity: number): GamesRoom['bulbs'][number] => {
@@ -139,7 +146,7 @@ export function buildGames(mats: Materials, group: Group, boxes: Box[], seats: S
     slate: board, spins, rotor: wheel, tank, tick: tank.swim,
     sconces: [[-3.6, z0, 0], [-0.75, z0, 0], [door.x + 1.49, z0, 0], [-2.1, z1, Math.PI], [x1, -6.4, -Math.PI / 2], [x0, -8.72, Math.PI / 2]],
     bulbs: [
-      ...lamps.flatMap(([x, z, apart, shades]) => shades.map((s) => s * apart).map((d) => spot([x + d, LOW + 0.07, z], [x + d, 0, z], 1.12, 5, AMBER, 4.5))),
+      ...LAMPS.flatMap(({ shades }) => shades.map(({ x, z }) => spot([x, LOW + 0.07, z], [x, 0, z], 1.12, 5, AMBER, 4.5))),
       spot([DARTS.x, 2.75, z1 - 0.9], [DARTS.x, 1.7, z1], 0.6, 5, AMBER, 9), spot([DARTS.slate - 0.15, 2.85, z1 - 1.1], [DARTS.slate - 0.25, 1.6, z1], 0.7, 5, AMBER, 7),
       spot([x0 + 0.9, 2.8, CASHIER.z], [x0 + 0.3, 0.9, CASHIER.z], 0.9, 5, AMBER, 6), spot([x0 + 0.36, 1.98, CASHIER.z], [x0 + 0.14, 1.1, CASHIER.z], 1.2, 2.2, AMBER, 1.6),
       spot([x0 + 0.35, 1.25, TANK.z], [x0 + 1.6, 0.6, TANK.z], 1.3, 4, 0xd8d6a0, 2),
