@@ -38,7 +38,7 @@ import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareAway, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type LightRoom, type RoomName } from './render/lightmap';
 import { castersIn } from './render/merge';
-import { Breather, Chores, drawnOut, handfuls, putAway, reveal } from './render/behind';
+import { Breather, bySurface, Chores, drawnOut, handfuls, putAway, reveal, Settled } from './render/behind';
 import { paintDue, paintingTime, stillBlank } from './render/once';
 import { weld } from './render/weld';
 import type { Fittings } from './world/props/fittings';
@@ -246,9 +246,9 @@ renderer.info.autoReset = false;
 const resetInfo = (): void => { renderer.info.reset(); requestAnimationFrame(resetInfo); };
 requestAnimationFrame(resetInfo);
 
-const prepareShaders = async (roots: Object3D[], mirror?: MirrorProp): Promise<void> => {
+const prepareShaders = async (roots: Object3D[], mirror?: MirrorProp, some?: () => () => void): Promise<void> => {
   (renderer.info as { calls: number }).calls++;
-  const drawing = (how: () => Promise<void> | undefined): Promise<void> | undefined => { const hide = reveal(roots), drawn = how(); hide(); return drawn; };
+  const drawing = (how: () => Promise<void> | undefined): Promise<void> | undefined => { const hide = reveal(roots), rest = some?.(), drawn = how(); rest?.(); hide(); return drawn; };
   await drawing(() => post.compileAsync(renderer));
   await drawing(() => mirror?.compileAsync(renderer, scene, camera));
 };
@@ -318,11 +318,17 @@ const rested = (): boolean => {
   return true;
 };
 const onlyTheDoor = (): (() => void) => putAway(scene.children.filter((o) => !atTheDoor.includes(o as never)));
-const liftCurtain = (): void => {
-  curtain?.classList.add('gone');
-  curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) curtain.remove(); });
+const FADE = 1500;
+const liftCurtain = async (): Promise<void> => {
   loaded.shown = Math.round(performance.now() - started);
   console.info('Door (ms):', loaded.shown);
+  const faded = new Promise<void>((done) => { curtain?.addEventListener('transitionend', (e) => { if (e.target === curtain) done(); }); setTimeout(done, FADE); });
+  breather.longest = 0;
+  curtain?.classList.add('gone');
+  await faded;
+  curtain?.remove();
+  await cardDone();
+  loaded.still = Math.round(breather.longest);
 };
 const porchFrame = (dt: number, time: number): void => {
   chores.one();
@@ -333,23 +339,21 @@ const porchFrame = (dt: number, time: number): void => {
   back();
 };
 if (!baking) {
-  await new Promise<void>((shown) => {
-    let steady = 0, waited = 0;
-    step = (dt, time) => {
-      greet(greeter, dt);
-      const back = onlyTheDoor();
-      streetFrame(0, time);
-      back();
-      progress(1, 'Doors open');
-      waited += dt;
-      steady = dt < 1 / 40 ? steady + 1 : 0;
-      if (steady < 12 && waited < 0.6) return;
-      step = porchFrame;
-      liftCurtain();
-      shown();
-    };
-    engine.start();
-  });
+  for (const eyes = new Settled(); !eyes.ready;) {
+    await nextFrame();
+    const from = performance.now();
+    greet(greeter, 1 / 60);
+    const back = onlyTheDoor();
+    streetFrame(0, 1);
+    back();
+    await cardDone();
+    eyes.saw(performance.now() - from);
+  }
+  progress(1, 'Doors open');
+  await nextFrame();
+  step = porchFrame;
+  engine.start();
+  await liftCurtain();
 }
 
 const hall = await hallComing;
@@ -1905,6 +1909,10 @@ const uploadAll = async (roots: Object3D[]): Promise<void> => {
   await painted(textures);
   await chores.add([() => !stillBlank(), () => { for (const from = performance.now(); textures.length && performance.now() - from < MOMENT;) renderer.initTexture(textures.pop()!); return !textures.length; }]);
 };
+const prepareGently = (roots: Object3D[], mirror?: MirrorProp): Promise<void> => bySurface(scene, async (some) => {
+  await prepareShaders(roots, mirror, some);
+  await nextFrame();
+}, undefined, (o) => o.userData.drawsAScene === true);
 const makeReady = async (): Promise<void> => {
   const guests = Promise.all(players.map((_, i) => (here.has(i) ? null : arrive(i)))).then(() => mark('guestsHere'));
   for (const coming of indoorsLater) await lightUp(await coming);
@@ -1912,12 +1920,12 @@ const makeReady = async (): Promise<void> => {
   mark('indoors');
   const house = [hall.group, room.group, screen.object];
   await uploadAll(house);
-  await prepareShaders(house);
+  await prepareGently(house);
   mark('rooms');
   await guests;
   builder.close();
   await uploadAll([scene]);
-  await prepareShaders([scene], hall.mirror);
+  await prepareGently([scene], hall.mirror);
   mark('shaders');
   await chores.add(warmUp());
   mark('warm');

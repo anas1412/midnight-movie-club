@@ -1,6 +1,6 @@
 import { AmbientLight, DirectionalLight, PointLight, type Object3D, type SpotLight } from 'three';
 import { placeFill } from '../render/ambience';
-import { LAYOUT } from './layout';
+import { LAYOUT, UP } from './layout';
 import { lampLight } from './props/lamp';
 
 export interface HouseLights {
@@ -18,8 +18,8 @@ export function houseLights(scene: Object3D, shadowSize: number): HouseLights {
   const lamps = ['lampA', 'lampB'].map((name) => {
     const at = LAYOUT.find((p) => p.prop === name)!;
     const pool = lampLight(shadowSize);
-    pool.position.set(at.x, 1.5, at.z);
-    pool.target.position.set(at.x, 0, at.z);
+    pool.position.set(at.x, UP + 1.5, at.z);
+    pool.target.position.set(at.x, UP, at.z);
     return pool;
   });
   const porch = new PointLight(0xffc27a, 0, 7, 2);

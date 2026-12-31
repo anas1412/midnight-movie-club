@@ -63,10 +63,6 @@ export function lamp(mats: Materials, pool: SpotLight): LampProp {
   const bulb = mats.glow(AMBER, 1.3);
   add(g, turned([[0, 0], [0.03, 0.01], [0.045, 0.05], [0.03, 0.1], [0, 0.11]], 12), bulb, { y: 1.44, cast: false });
 
-  pool.position.set(0, 1.5, 0);
-  pool.target.position.set(0, 0, 0);
-  g.add(pool, pool.target);
-
   return {
     object: g,
     setShadowSize(pixels: number) {

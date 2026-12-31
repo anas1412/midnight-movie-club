@@ -78,6 +78,7 @@ if (soft) await send('Emulation.setDeviceMetricsOverride', { width: 384, height:
 await send('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('DOMContentLoaded', () => { const late = document.createElement('style'); late.textContent = '.arrival.on { transition-delay: 1.5s }'; document.head.append(late); })" });
 let from;
 const doors = await step('the house loads and shows its door', () => send('Page.navigate', { url }), "g.state.current === 'title' && !document.querySelector('#loading:not(.gone)')", LOAD / PATIENCE);
+if (doors) await step('the picture keeps moving while the loading screen fades', nothing, `g.loaded.still < ${soft ? 3000 : 500}`);
 if (doors && doorSilent) {
   const shut = "g.state.current === 'title' && !g.walk && document.querySelector('.arrival').classList.contains('locked') && document.querySelector('.arrival-field').disabled";
   await step('while the server does not say who they are, E opens nothing', async () => { await press('KeyE'); await sleep(1000); }, shut);

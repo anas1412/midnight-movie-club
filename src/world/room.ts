@@ -115,9 +115,6 @@ export function* raiseRoom(mats: Materials, _quality: Quality, lights: HouseLigh
   }
   carpet(group, carpets, LAID.cinema.which, LAID.cinema.width, LAID.cinema);
 
-  const fill = lights.fill;
-  group.add(fill);
-
   const lamps = lights.lamps.map((pool) => lamp(mats, pool));
   yield;
   const gram = gramophone(mats), proj = projector(mats);
@@ -127,7 +124,7 @@ export function* raiseRoom(mats: Materials, _quality: Quality, lights: HouseLigh
   const cart = popcornCart(mats);
   yield;
   yield;
-  const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, projector: proj, coffee, fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
+  const room: Room = { group, boxes: [], seats: [], lamps, gramophone: gram, projector: proj, coffee, fill: lights.fill, fittings: { bulbs: [], attachBulbs: () => {} }, show: () => {}, tick: cart.tick };
 
   const make: Record<string, () => Prop> = {
     futon: () => futon(mats), cocktail: () => cocktailTable(mats),

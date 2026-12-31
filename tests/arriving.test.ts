@@ -8,7 +8,7 @@ import { weavesIn } from '../src/characters/clothes';
 import { dressed } from '../src/characters/wardrobe';
 import { Builder } from '../src/core/builder';
 import { atOnce, slowly } from '../src/core/slowly';
-import { Breather, Chores, drawnOut, handfuls, putAway, reveal } from '../src/render/behind';
+import { Breather, bySurface, Chores, drawnOut, handfuls, putAway, reveal, Settled } from '../src/render/behind';
 import { roundedBox } from '../src/render/geometry';
 import { LAYER } from '../src/render/layers';
 import { prepareAway, prepareRoom } from '../src/render/lightmap';
@@ -127,13 +127,17 @@ describe('work behind the front door', () => {
     await next;
   });
   it('leaves a slow card room to breathe, and never holds a quick one back', async () => {
-    const quick = new Breather(), slow = new Breather();
-    quick.drew(0, Promise.resolve(), () => 8); slow.drew(0, Promise.resolve(), () => 200);
-    await soon();
-    expect([quick.rests(9), slow.rests(1700), slow.rests(1900)]).toEqual([false, true, false]);
-    slow.drew(2000, Promise.resolve(), () => 90000);
-    await soon();
-    expect([slow.rests(99000), slow.rests(100001)]).toEqual([true, false]);
+    const card = new Breather();
+    const drew = async (at: number, took: number): Promise<void> => { card.drew(at, Promise.resolve(), () => at + took); await soon(); };
+    await drew(0, 8);
+    expect(card.rests(9)).toBe(false);
+    for (const at of [1000, 3000]) { await drew(at, 500); expect(card.rests(at + 501), 'one slow picture is no reason to stand still').toBe(false); }
+    await drew(5000, 200);
+    expect([card.rests(6100), card.rests(6201)]).toEqual([true, false]);
+    await drew(7000, 90000);
+    expect([card.rests(97900), card.rests(98001)], 'never still for more than a second').toEqual([true, false]);
+    await drew(102000, 8); await drew(103000, 500);
+    expect(card.rests(103501)).toBe(false);
   });
   it('knows when a card without WebGPU has finished a picture, so the street rests there too', async () => {
     const answers = [1, 1, 2], turns: (() => void)[] = [];
@@ -143,6 +147,40 @@ describe('work behind the front door', () => {
     for (const wanted of [false, false, true]) { turns.shift()!(); await soon(); expect(done).toBe(wanted); }
     expect([kept, turns.length]).toEqual([0, 0]);
     await drawnOut({ fenceSync: () => null } as unknown as WebGL2RenderingContext, () => undefined);
+  });
+  it('never piles up pictures on a card that is still busy, and remembers the longest wait', async () => {
+    const card = new Breather(), finish: (() => void)[] = [];
+    let clock = 0;
+    const draw = (): void => card.drew(clock, new Promise((r) => { finish.push(r); }), () => clock);
+    draw(); expect(card.rests(1)).toBe(false);
+    clock = 10; draw(); expect(card.rests(11)).toBe(true);
+    clock = 600; finish[0](); await soon();
+    expect([card.rests(601), card.longest]).toEqual([false, 600]);
+  });
+  it('opens the curtain only once the card has drawn the street and keeps up', () => {
+    const ready = (...took: number[]): boolean[] => { const eyes = new Settled(); return took.map((ms) => { eyes.saw(ms); return eyes.ready; }); };
+    expect(ready(4000, 9, 8)).toEqual([false, false, true]);
+    expect(ready(6000, 2000, 700, 500)).toEqual([false, false, false, true]);
+    expect(ready(...Array.from({ length: 12 }, (_, i) => 100000 / 2 ** i)).indexOf(true)).toBe(11);
+  });
+  it('prepares every surface once, a few at a time, and more at a time when the card is quick', async () => {
+    const scene = new Group(), woods = Array.from({ length: 8 }, () => new MeshStandardMaterial());
+    for (const wood of [...woods, ...woods]) scene.add(new Mesh(new BoxGeometry(), wood));
+    const run = async (took: number): Promise<number[]> => {
+      let clock = 0;
+      const seen: number[] = [], done = new Set<unknown>();
+      await bySurface(scene, async (some) => {
+        const back = some(), shown = new Set((scene.children as Mesh[]).filter((m) => m.layers.mask).map((m) => m.material));
+        back();
+        shown.forEach((m) => { expect(done.has(m)).toBe(false); done.add(m); });
+        seen.push(shown.size); clock += took;
+      }, () => clock);
+      expect(done.size).toBe(8);
+      return seen;
+    };
+    expect(await run(5)).toEqual([1, 2, 4, 1]);
+    expect(await run(500)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(scene.children.every((m) => m.layers.mask === 1)).toBe(true);
   });
   it('draws what is hidden to get it ready, and puts it all back as it was', () => {
     const scene = new Group(), hidden = new Mesh(), lamp = new PointLight(), mirror = new Mesh();

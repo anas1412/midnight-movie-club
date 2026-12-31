@@ -1,4 +1,4 @@
-import { AmbientLight, Mesh, MeshBasicMaterial, PointLight, SpotLight, Texture } from 'three';
+import { AmbientLight, Group, Mesh, MeshBasicMaterial, PointLight, SpotLight, Texture } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CAST } from '../src/characters/cast';
 import { radiusOf } from '../src/characters/gesture';
@@ -29,15 +29,22 @@ const ink: object = new Proxy(() => ink, { get: (_, k) => (k === 'data' ? new Ui
 
 interface Floor { boxes: Box[]; bounds: Bounds; seats: Seat[]; from: { x: number; z: number } }
 let below: Floor, above: Floor;
+const street = new Group();
 beforeAll(() => {
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) });
   const hall = buildHall(mats, quality, new PointLight(), anyPicture, anyPicture, new Texture());
   below = { boxes: hall.boxes, bounds: GROUND_BOUNDS, seats: hall.seats, from: { x: 0, z: 2.5 } };
-  const lights = { fill: new AmbientLight(), lamps: [new SpotLight(), new SpotLight()], hall: new PointLight(), porch: new SpotLight(), moon: new SpotLight() } as never;
+  const fill = new AmbientLight(), lamps = [new SpotLight(), new SpotLight()];
+  street.add(fill, ...lamps);
+  const lights = { fill, lamps, hall: new PointLight(), porch: new SpotLight(), moon: new SpotLight() } as never;
   const room = buildRoom(mats, quality, lights, anyPicture, anyPicture, new Texture());
   above = { boxes: room.boxes, bounds: ROOM, seats: room.seats, from: SPAWN };
 });
 afterAll(() => vi.unstubAllGlobals());
+
+it('leaves every lamp where it hangs while the cinema is built, or each surface on the street would be prepared again', () => {
+  expect(street.children).toHaveLength(3);
+});
 
 const STEP = 0.04;
 function ground(f: Floor, r: number): { x: number; z: number }[] {
