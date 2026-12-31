@@ -55,13 +55,12 @@ export class SlotMachine implements Game {
     this.view = new BanditView(h.mats, BANDIT, this.base.stops);
     this.coins = new CoinTable({ game: 'slots', bank: h.bank, is: isSlots, show: () => this.refresh(), again: () => { if (h.session.online && h.players.some((p) => p !== h.me() && p.present)) this.ask('stir'); } });
     const at = before(new Vector3(), 0, MACHINE.base + 0.3, 0.3), cup = before(new Vector3(), 0, MACHINE.base, MACHINE.cup.z);
-    this.view.onPull = () => h.sounds.noise('lever', at, 0.4);
-    this.view.onFeed = () => h.sounds.noise('coin', at, 0.3);
-    this.view.onRing = () => h.sounds.noise('bell', at, 0.45);
-    this.view.onLatch = () => h.sounds.noise('latch', at, 0.5);
-    this.view.onTurn = () => h.sounds.noise('reels', at, 0.35);
-    this.view.onStop = () => h.sounds.noise('thud', at, 0.35);
-    this.view.onCoins = () => h.sounds.noise('coins', cup, 0.4);
+    this.view.onPull = () => h.sounds.noise('pull', at, 0.6);
+    this.view.onFeed = () => h.sounds.noise('coin', at, 0.22);
+    this.view.onWhirl = (reels, since) => h.sounds.run('whirr', at, 0.1 + 0.08 * reels, since, reels > 0);
+    this.view.onJackpot = (on, since) => h.sounds.run('jackpot', cup, 0.5, since, on);
+    this.view.onStop = () => h.sounds.noise('stop', at, 0.55);
+    this.view.onCoins = () => h.sounds.noise('pay', cup, 0.4);
     this.view.onDone = (prize, back) => { this.prize = back ? prize : -1; this.told = back ? Math.max(TELLS, CHEERS[prize]) : TELLS; this.say(); };
   }
 

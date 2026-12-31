@@ -11,7 +11,7 @@ const { PI, sin, cos, exp, min, max } = Math, STEP = (PI * 2) / PLACES;
 export const DOWN = 0.5, UP_AGAIN = 0.7, STOPS_AT = [1.5, 2.3, 3.1] as const, DONE = STOPS_AT[2] + 0.3;
 const SWEEP = 1.42, REST = 0.1, IN_CUP = 60, MOST_COINS = 160, EACH = 0.055, POURS = 4.5, FALLS = 0.32, SPILLS = 0.6, LIES = 5;
 export const CHEERS = [10, 7, 5, 3, 3, 2, 2] as const;
-const COIN = 0.0122, PITCH = 0.0248, SHADE = 0.0222, RINGS = [18, 10, 6, 3, 2, 0, 0] as const, RING = 0.36;
+const COIN = 0.0122, PITCH = 0.0248, SHADE = 0.0222, BELLS = 5;
 
 export function reelAt(from: number, stop: number, reel: number, t: number): number {
   const ends = STOPS_AT[reel], turns = 3 + reel * 2, to = stop * STEP, start = ((from % (PI * 2)) + PI * 2) % (PI * 2), way = ((to - start) % (PI * 2) + PI * 2) % (PI * 2) + turns * PI * 2;
@@ -66,14 +66,13 @@ export function lampsAt(): { x: number; y: number }[] {
 
 export class BanditView {
   readonly group = new Group();
-  onLatch: (() => void) | null = null;
-  onTurn: (() => void) | null = null;
   onStop: ((reel: number) => void) | null = null;
   onCoins: ((n: number) => void) | null = null;
   onDone: ((prize: number, back: number) => void) | null = null;
   onFeed: (() => void) | null = null;
   onPull: (() => void) | null = null;
-  onRing: (() => void) | null = null;
+  onWhirl: ((reels: number, since: number) => void) | null = null;
+  onJackpot: ((on: boolean, since: number) => void) | null = null;
   beckons = false;
   private machine = new Group();
   private reels: Mesh[];
@@ -100,8 +99,6 @@ export class BanditView {
   private hoard: InstancedMesh;
   private fed = 0;
   private cheer = 0;
-  private rings = 0;
-  private nextRing = 0;
   private each = EACH;
   private drained = 0;
   private lit = '';
@@ -197,10 +194,11 @@ export class BanditView {
   private settle(): void {
     const prize = prizeOf(this.stops);
     this.won = this.back > 0 ? prize : -1; this.lists(this.stake);
-    if (this.won >= 0) { this.paid = 0; this.poured = 0; this.coins.count = 0; this.each = min(EACH, POURS / this.many); this.cheer = CHEERS[prize]; this.rings = RINGS[prize]; this.nextRing = 0; }
+    if (this.won >= 0) { this.paid = 0; this.poured = 0; this.coins.count = 0; this.each = min(EACH, POURS / this.many); this.cheer = CHEERS[prize]; }
     this.onDone?.(prize, this.back);
   }
 
+  private get belled(): boolean { return this.won >= 0 && this.won < BELLS; }
   private get many(): number { return clamp(Math.round(min(this.back, 20) + max(0, this.back - 20) / 10), 1, MOST_COINS); }
 
   lists(stake: number): void {
@@ -240,9 +238,8 @@ export class BanditView {
   update(dt: number): void {
     this.clock += dt; for (const p of this.plates) p.update(dt);
     if (this.wanted) {
-      const was = this.down; this.down = min(1, this.down + dt / DOWN);
-      if (was < 1 && this.down >= 1) this.onLatch?.();
-      if (this.down >= 1 && this.due) { this.stops = this.due.stops; this.stake = this.due.stake; this.back = this.due.back; this.due = null; this.wanted = false; this.from = this.reels.map((r) => r.rotation.x); this.t = 0; this.onTurn?.(); this.won = -1; this.paid = Infinity; this.coins.count = 0; this.cheer = this.rings = 0; this.lists(this.stake); }
+      this.down = min(1, this.down + dt / DOWN);
+      if (this.down >= 1 && this.due) { this.stops = this.due.stops; this.stake = this.due.stake; this.back = this.due.back; this.due = null; this.wanted = false; this.from = this.reels.map((r) => r.rotation.x); this.t = 0; this.won = -1; this.paid = Infinity; this.coins.count = 0; this.cheer = 0; this.lists(this.stake); }
     } else this.down = max(0, this.down - dt / UP_AGAIN);
     const eased = this.wanted ? smoothstep(0, 1, this.down) : this.down * this.down * (3 - 2 * this.down) - 0.05 * sin(this.down * PI * 3) * (1 - this.down);
     this.arm.rotation.x = lerp(REST, SWEEP, eased);
@@ -254,7 +251,8 @@ export class BanditView {
     this.pour(dt);
     if (this.fed > 0) this.feed((this.fed = max(0, this.fed - (dt * 5) / DOWN / 2)));
     this.cheer = max(0, this.cheer - dt);
-    if (this.rings > 0 && (this.nextRing -= dt) <= 0) { this.nextRing = RING; this.rings--; this.onRing?.(); }
+    this.onWhirl?.(this.turning ? STOPS_AT.filter((at) => at > this.t).length : 0, this.t);
+    this.onJackpot?.(this.belled && this.cheer > 0, CHEERS[max(0, this.won)] - this.cheer);
     const wins = this.won >= 0 && this.cheer > 0, beat = 0.5 + 0.5 * sin(this.clock * 11);
     this.sharp.forEach((m, i) => { m.emissiveIntensity = wins && PRIZES[this.won].row[i] ? 0.45 + 0.75 * beat : 0.42; });
     this.ball.emissiveIntensity = this.beckons && !this.busy ? 0.35 + 0.35 * sin(this.clock * 4) : 0;
@@ -278,7 +276,7 @@ export class BanditView {
     if (this.paid === Infinity) return;
     this.paid += dt;
     const n = this.many, out = min(n, Math.floor(this.paid / this.each) + 1), over = n * this.each + LIES, home = smoothstep(over, over + 0.5, this.paid);
-    if (out > this.poured) { if (this.poured === 0 || Math.floor(out / 5) > Math.floor(this.poured / 5)) this.onCoins?.(out); this.poured = out; }
+    if (out > this.poured) { if (!this.belled && (this.poured === 0 || Math.floor(out / 5) > Math.floor(this.poured / 5))) this.onCoins?.(out); this.poured = out; }
     for (let i = 0; i < out; i++) {
       const s = this.spots[i], u = clamp((this.paid - i * this.each) / (s.out ? SPILLS : FALLS), 0, 1), fall = u * u, spin = (1 - u) * 9;
       this.one.position.set(s.x * u, lerp(0.085, s.y, fall) + (s.out ? 0.5 * u * (1 - u) * 0.6 : 0) + 0.1 * home, lerp(MACHINE.d - 0.03, s.z, s.out ? u : min(1, u * 1.3))); this.one.rotation.set(s.a + spin, 0, s.b + spin * 0.6); this.one.scale.setScalar(max(0.001, 1 - home)); this.one.updateMatrix(); this.coins.setMatrixAt(i, this.one.matrix);

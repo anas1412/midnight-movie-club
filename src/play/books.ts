@@ -205,6 +205,7 @@ export const BOOKS: readonly Book[] = [
       'It takes your own coins. You must be 18 and signed in, and you can lose 200 in a day at all the games together.',
       'The house draws the reels before they stop, and pays then too. If you walk away while they turn, what you won is still yours.',
       'This is the quickest game in the house, and so the quickest way to be out of coins. The roulette keeps less.',
+      '# What you hear', 'A real one-armed bandit. The arm, the stops, the bell and the big pour of coins are from \u201cPeliautomaatti, Yksik\u00e4tinen rosvo / Old slot machine\u201d by YleArkisto, taped at the Linnanm\u00e4ki amusement park in Helsinki in 1975, cut for this house and used under the licence Creative Commons Attribution 4.0. The small coins were dropped into a slot machine by lartti, and the reels whirr with a clockwork recorded by robindouglasjohnson.',
     ],
   },
   {
