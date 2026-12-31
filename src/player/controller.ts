@@ -108,6 +108,14 @@ export class Player {
   crossing: ((from: { x: number; z: number }, to: { x: number; z: number }) => void) | null = null;
   tailOver: ((x: number, z: number, yaw: number, floor: number) => number) | null = null;
   private tailLift = 0;
+  tread: ((x: number, z: number, floor: number) => number) | null = null;
+  headroom: ((x: number, z: number, floor: number) => number) | null = null;
+  private steps = { floor: 0, at: (x: number, z: number): number => this.tread!(x, z, this.floor) };
+
+  private aboveFloor(): number {
+    const rise = this.leap === null ? 0 : riseAt(this.leap);
+    return rise && this.headroom ? Math.min(rise, Math.max(0, this.headroom(this.x, this.z, this.floor) - this.character.height)) : rise;
+  }
 
   takeControl(): void {
     this.active = true;
@@ -136,7 +144,7 @@ export class Player {
   }
 
   jump(): void {
-    if (!this.active || this.still || this.seat || this.going || this.rising > 0 || this.height || this.leap !== null) return;
+    if (!this.active || this.still || this.seat || this.going || this.rising > 0 || this.leap !== null) return;
     this.leap = 0;
     this.launch = this.speed;
     this.doing = null;
@@ -296,7 +304,7 @@ export class Player {
       this.heard = far.jump;
     }
     this.emoteOn(dt);
-    this.off = this.leap === null ? 0 : riseAt(this.leap);
+    this.off = this.aboveFloor();
     if (far) this.floor = Math.abs(far.y - this.floor) > 1 ? far.y : lerp(this.floor, far.y, damp(12, dt));
     if (far && !this.seat) {
       const k = damp(12, dt), dx = (far.x - this.x) * k, dz = (far.z - this.z) * k;
@@ -362,6 +370,10 @@ export class Player {
     m.beat = this.rhythm?.() ?? 0;
     m.hold = this.hold;
     m.hands = this.hands;
+    if (this.height && !far) this.floor = this.height(this.x, this.z);
+    this.off = this.aboveFloor();
+    this.steps.floor = this.floor;
+    m.tread = this.tread && this.steps;
     const lift = this.tailOver && !this.seat ? this.tailOver(this.x, this.z, this.yaw, this.floor) : 0;
     this.tailLift = lerp(this.tailLift, lift, damp(10, dt));
     m.tailLift = this.tailLift;
@@ -380,7 +392,6 @@ export class Player {
       m.gazeYaw = angleDelta(this.yaw, Math.atan2(dx, dz));
       m.gazePitch = 0;
     }
-    if (this.height && !far) this.floor = this.height(this.x, this.z);
     this.character.place(this.x, this.z, this.yaw, this.floor + this.off);
     this.character.update(dt, m);
     this.character.group.visible = true;

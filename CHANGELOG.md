@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Changed
+- You can jump on the stairs too, standing, walking or running, up or down, and everyone in the room sees it. Feet now stand on the steps, also when you walk or stand still, where they used to sink into them.
 - A book goes back by itself as soon as your hands are wanted: at every game, the piano, the bar, the mirror, the shop and the gramophone, and when you dance, wave or jump. You keep it while you read, walk or sit, and you can still give it to somebody. A drink stays in your hand at the games, and at darts the spare darts no longer float beside it.
 - The chess pieces are easier to see. You sit closer to the board, the knights show their side, and C or the plate on the table switches between looking from above and looking low across the table. The help card stands behind the score sheet and the booklet, so nothing on the table lies on anything else.
 - At roulette there is no limit for a whole spin any more, where it was 50. The most for one spot is still 50, and you can bet on as many spots as you like. You can still lose 200 in a day at most. When you can bet no more the card and the E plate say why: the most for one spot, the most for today, or no coins left.

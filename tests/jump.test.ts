@@ -81,7 +81,7 @@ describe('jumping', () => {
     run(0.5);
     expect(seen.y).toBe(3.4);
   });
-  it('is not begun on the stairs, and one carried onto them comes down on the steps', () => {
+  it('comes down on the steps when it is carried onto the stairs, and another can begin there', () => {
     const stairs: Level = { boxes: [], bounds: HALL, seats: [], height: (_x, z) => Math.max(0, -z * 0.6) };
     const { p, keys, seen, run } = jumper();
     keys.z = 1; keys.run = true;
@@ -95,7 +95,7 @@ describe('jumping', () => {
     expect(seen.y).toBe(p.floor);
     run(0.3);
     p.jump();
-    expect(p.jumping).toBeNull();
+    expect(p.jumping).toBe(0);
   });
   it('is not for a guest who is seated, getting up, on the way to a seat, busy, or played by someone else', () => {
     const none = (p: Player): void => { p.jump(); expect(p.jumping).toBeNull(); };

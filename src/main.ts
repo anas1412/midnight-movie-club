@@ -81,7 +81,6 @@ import { STREET_VIEW } from './world/street/window';
 import { PARLOUR_VIEW } from './world/props/looking-glass';
 import { photograph } from './render/photograph';
 import { loadPhotos } from './render/photos';
-import { boxAt, PANELLING, type Box } from './world/colliders';
 import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
 import { DOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
 import { KEEPER, SHOP, SHOP_LAMP } from './world/shop';
@@ -93,6 +92,7 @@ import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
 import { buildRoom, ROOM } from './world/room';
+import { crossing, headroomAt, stairHeight, storeys, tailLiftAt, treadAt } from './world/stairs';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const settings = loadSettings();
@@ -350,62 +350,14 @@ outside.group.traverse((o) => { o.castShadow = false; });
 mark('light');
 progress(0.38, 'Getting the guests ready');
 
-const hallLevel: Level = { boxes: hall.boxes, bounds: GROUND_BOUNDS, seats: hall.seats };
-const roomLevel: Level = { boxes: room.boxes, bounds: ROOM, seats: room.seats };
-const { first: FLIGHT1, second: FLIGHT2 } = STAIRS;
-const stairHeight = (x: number, z: number): number => {
-  if (x >= FLIGHT1.x0) return z < FLIGHT1.z1 ? (UP / 2) * clamp((z - FLIGHT1.z0) / (FLIGHT1.z1 - FLIGHT1.z0), 0, 1) : UP / 2;
-  return UP / 2 + (UP / 2) * clamp((FLIGHT2.x0 - x) / (FLIGHT2.x0 - FLIGHT2.x1), 0, 1);
-};
-const STAIR_AREA = { x0: -0.2, x1: HALL.x1, z0: -1, z1: HALL.z1 };
-const groundAt = (x: number, z: number, floor: number): number => {
-  const flight = x >= FLIGHT1.x0 && x <= FLIGHT1.x1 && z >= STAIR_AREA.z0 && z <= FLIGHT2.z1;
-  const top = z >= FLIGHT2.z0 && z <= FLIGHT2.z1 && x >= STAIR_AREA.x0 && x <= FLIGHT1.x0;
-  return flight || top ? stairHeight(x, z) : floor;
-};
-const tailLiftAt = (x: number, z: number, yaw: number, floor: number, reach: number): number => {
-  let lift = 0;
-  for (const f of [0.35, 0.65, 0.95]) {
-    const d = reach * f, rise = groundAt(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, floor) - floor;
-    if (rise > 0.02) lift = Math.max(lift, Math.atan2(rise + 0.1, d));
-  }
-  return Math.min(1.2, lift);
-};
-const overlapsArea = (b: Box, x0: number, x1: number, z0: number, z1: number): boolean => b.maxX > x0 && b.minX < x1 && b.maxZ > z0 && b.minZ < z1;
-const KNEE = 0.45;
-const isFlight1 = (b: Box): boolean => overlapsArea(b, FLIGHT1.x0, FLIGHT1.x1, FLIGHT1.z0, FLIGHT1.z0 + 0.01);
-const isWellRail = (b: Box): boolean => overlapsArea(b, FLIGHT2.x1, FLIGHT2.x0, FLIGHT2.z0, FLIGHT2.z1);
-hallLevel.tailBoxes = hall.boxes.map((b) => (isFlight1(b) ? { ...b, minZ: FLIGHT1.z0 + (KNEE / (UP / 2)) * (FLIGHT1.z1 - FLIGHT1.z0) } : b));
-roomLevel.tailBoxes = room.boxes.flatMap((b) => (isWellRail(b) ? [{ ...b, maxZ: FLIGHT2.z0 }] : [b]));
-const OPEN = 0.5;
-hallLevel.boxes = hall.boxes.flatMap((b) => (isFlight1(b) ? [
-  { ...b, minZ: FLIGHT1.z0 + OPEN },
-  { minX: FLIGHT1.x0, maxX: FLIGHT1.x0 + PANELLING, minZ: FLIGHT1.z0, maxZ: FLIGHT1.z0 + OPEN, height: 1 },
-] : [b]));
-roomLevel.boxes = room.boxes.flatMap((b) => (isWellRail(b) ? [
-  { ...b, maxZ: FLIGHT2.z0 + PANELLING },
-  { ...b, minX: FLIGHT2.x1 + OPEN, minZ: FLIGHT2.z0 + PANELLING },
-] : [b]));
-const stairsLevel: Level = {
-  boxes: [boxAt((STAIR_AREA.x0 + FLIGHT1.x0 + PANELLING) / 2, (STAIR_AREA.z0 + FLIGHT2.z0 + PANELLING) / 2, FLIGHT1.x0 + PANELLING - STAIR_AREA.x0, FLIGHT2.z0 + PANELLING - STAIR_AREA.z0, UP + ROOM.height)],
-  bounds: { x: (STAIR_AREA.x0 + STAIR_AREA.x1) / 2, halfWidth: (STAIR_AREA.x1 - STAIR_AREA.x0) / 2, z: (STAIR_AREA.z0 + STAIR_AREA.z1) / 2, halfDepth: (STAIR_AREA.z1 - STAIR_AREA.z0) / 2, height: UP + ROOM.height },
-  seats: [],
-  height: stairHeight,
-  view: { boxes: [], bounds: { ...HALL_BOUNDS, height: UP + ROOM.height } },
-};
+const LEVELS = storeys(hall, room), { hall: hallLevel, room: roomLevel, stairs: stairsLevel } = LEVELS;
 const view = new FollowCamera(camera, hall.boxes, GROUND_BOUNDS);
 let level = hallLevel;
 const goLevel = (to: Level): void => { level = to; player.setLevel(to); view.setLevel(to.view?.boxes ?? to.boxes, to.view?.bounds ?? to.bounds); };
-const crossStairs = (from: { x: number; z: number }, to: { x: number; z: number }): void => {
+const crossStairs = (to: { x: number; z: number }): void => {
   if (walk) return;
-  if (level === hallLevel) {
-    if (to.z > FLIGHT1.z0 && to.x > FLIGHT1.x0 && to.x < FLIGHT1.x1) goLevel(stairsLevel);
-  } else if (level === roomLevel) {
-    if (to.x > FLIGHT2.x1 && to.z > FLIGHT2.z0 && to.z < FLIGHT2.z1) goLevel(stairsLevel);
-  } else if (level === stairsLevel) {
-    if (to.z < FLIGHT1.z0) goLevel(hallLevel);
-    else if (to.x < FLIGHT2.x1) goLevel(roomLevel);
-  }
+  const next = crossing(level, LEVELS, to);
+  if (next !== level) goLevel(next);
 };
 const OUTSIDE = { x: 0, z: FRONT + 0.6, yaw: Math.PI };
 const players: Player[] = [];
@@ -425,7 +377,8 @@ builder.close();
 mark('guests');
 for (const one of players) {
   one.others = players.filter((p) => p !== one);
-  one.crossing = (from, to) => { if (one === player) crossStairs(from, to); };
+  one.crossing = (_from, to) => { if (one === player) crossStairs(to); };
+  one.tread = treadAt; one.headroom = headroomAt;
   one.tailOver = (x, z, yaw, floor) => tailLiftAt(x, z, yaw, floor, one.character.tailReach);
 }
 const sight = new Sightlines(players.length, camera);
@@ -757,7 +710,7 @@ const walkOn = (dt: number): void => {
   player.x = at.x; player.z = at.z; player.yaw = w.yaw;
   player.character.place(at.x, at.z, w.yaw, at.y);
   const tailLift = tailLiftAt(at.x, at.z, w.yaw, at.y ?? 0, player.character.tailReach);
-  player.character.update(dt, { speed: w.speed, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: voice.myLevel(), tailLift });
+  player.character.update(dt, { speed: w.speed, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: voice.myLevel(), tailLift, tread: { floor: at.y ?? 0, at: (x, z) => treadAt(x, z, at.y ?? 0) } });
   player.character.group.visible = true;
   player.character.anchor(headAt);
 
