@@ -140,6 +140,10 @@ describe('the shop under the stairs', () => {
     const owned: string[][] = [], purse = new Purse(() => {}, () => 0, (o) => { owned.push([...o]); });
     saved(1200); await purse.opens(EDNA); await Promise.all([purse.glance(ROOM), purse.buys('ringmaster')]); expect(owned.at(-1)).toEqual(['ringmaster']);
   });
+  it('shows a bet leave and the whole prize come back, and lets the minute that pays in between say nothing of it', async () => {
+    const steps: [number | null, number][] = [], purse = new Purse((c, gained) => { steps.push([c, gained]); }, () => 0); saved(100); await purse.opens(EDNA); steps.length = 0;
+    purse.lays(1); expect(steps).toEqual([[99, -1]]); d1.db.exec('UPDATE purses SET coins = 101'); await purse.glance(ROOM); expect(purse.coins).toBe(99); purse.counts(101); expect(steps.at(-1)).toEqual([101, 2]); purse.lays(5); purse.lays(-5); expect(steps.at(-1)).toEqual([101, 5]); expect(purse.coins).toBe(101);
+  });
 });
 
 describe('the tables, through the site', () => {

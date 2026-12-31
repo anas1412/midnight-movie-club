@@ -55,7 +55,7 @@ function club() {
   for (const i of [0, 1]) boards.push(new Chessboard({
     mats: {}, sounds: { noise() {} }, players: guests, me: () => guests[i], seats: chairs, nameOf: (k: number) => NAMES[k], key, held: () => false,
     session: { online: true, askChess: (what: number, spot: number) => { if (online[1]) boards[0].asked(1, what, spot); }, showChess: (m: Match) => { if (online[1]) boards[1].hear(structuredClone(m)); } },
-    bank: { get signedIn() { return signed[i]; }, counts() {}, plays: (p: Play) => { const answer = (async () => { asked[i].push(p); if (lost[i] || !signed[i]) return null; return await post('/table', { who: WHO[i], room: 'ABC234', ...p }) as { coins: number; table: Seen }; })(); flying.add(answer); void answer.finally(() => flying.delete(answer)); return answer; } },
+    bank: { get signedIn() { return signed[i]; }, counts() {}, lays() {}, plays: (p: Play) => { const answer = (async () => { asked[i].push(p); if (lost[i] || !signed[i]) return null; return await post('/table', { who: WHO[i], room: 'ABC234', ...p }) as { coins: number; table: Seen }; })(); flying.add(answer); void answer.finally(() => flying.delete(answer)); return answer; } },
   } as never, () => i === 0));
   const views = drawn.slice(-2) as Drawn[], away = [false, false];
   const go = async (s: number): Promise<void> => {

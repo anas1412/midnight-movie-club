@@ -276,8 +276,8 @@ export class Hud {
     if (coins === null) return;
     this.purseCount.textContent = coins.toLocaleString('en');
     this.purseCount.setAttribute('aria-label', coins === 1 ? '1 coin' : `${coins} coins`);
-    if (gained <= 0) return;
-    this.purseGain.textContent = `+${gained}`;
+    if (!gained) return;
+    this.purseGain.textContent = gained > 0 ? `+${gained.toLocaleString('en')}` : `\u2212${(-gained).toLocaleString('en')}`;
     this.purseGain.getAnimations().forEach((a) => a.cancel());
     this.purseGain.animate([{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none', offset: 0.12 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500);
   }

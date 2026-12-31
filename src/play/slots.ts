@@ -95,7 +95,7 @@ export class SlotMachine implements Game {
   private pull(): void {
     if (this.view.busy || this.coins.waits || this.h.me().underWay || !this.mine || this.coins.mine < 0) return;
     if (!mayPull(this.machine, this.who, 'spin', this.bet)) { this.prize = null; this.say(); return; }
-    this.prize = null; this.late = 0; this.view.start(STAKES[this.bet]); this.say();
+    this.prize = null; this.late = 0; this.view.start(STAKES[this.bet]); this.coins.lays(STAKES[this.bet]); this.say();
     this.ask('spin', this.bet);
   }
   point(ray: Ray, pressed: boolean): boolean {

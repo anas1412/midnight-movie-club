@@ -158,7 +158,7 @@ describe('at the board', () => {
       return { coins: 1000, table: { v: ++v, rest: null, mine: what === 'leave' ? -1 : at, grown: true, may: 1000, state: desk.save() } };
     };
     const it = { me: fox };
-    const board = new Chessboard({ mats: {}, bank: { signedIn: true, plays, counts() {} }, session: { online, askChess: (...a: number[]) => { sent.push(a); }, showChess: (m: Match) => { shows.push(m); } }, sounds: { noise() {} }, players: [fox, owl], me: () => it.me, seats: [...chairs, seat(9, 9)], nameOf: (i: number) => ['Fox', 'Owl'][i], key, held: (a: string) => held.has(a), wide: () => 16 / 9 } as never, () => host);
+    const board = new Chessboard({ mats: {}, bank: { signedIn: true, plays, counts() {}, lays() {} }, session: { online, askChess: (...a: number[]) => { sent.push(a); }, showChess: (m: Match) => { shows.push(m); } }, sounds: { noise() {} }, players: [fox, owl], me: () => it.me, seats: [...chairs, seat(9, 9)], nameOf: (i: number) => ['Fox', 'Owl'][i], key, held: (a: string) => held.has(a), wide: () => 16 / 9 } as never, () => host);
     const soon = (): Promise<void> => new Promise((d) => { setTimeout(d, 0); }), act = async (...a: Action[]): Promise<void> => { for (const x of a) { board.act(x); await soon(); } }, go = (s: number): void => { for (let t = 0; t < s; t += 0.1) board.update(0.1, host); };
     const click = async (says: string): Promise<void> => { seen.made.square = squareOf(says); board.point(new Ray(), true, false); board.press(false); await soon(); };
     const asks = async (i: number, what: Ask, spot = 0): Promise<void> => { desk.move(i, what, spot); board.asked(i, ASKS.indexOf('stir')); go(0.1); await soon(); };

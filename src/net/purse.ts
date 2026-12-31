@@ -13,6 +13,7 @@ export class Purse {
   coins: number | null = null;
   full = false;
   private day = 0;
+  private out = 0;
   private who = '';
   private asked = -Infinity;
   private line: Promise<unknown> = Promise.resolve();
@@ -24,7 +25,7 @@ export class Purse {
   opens(user: User | null): Promise<unknown> {
     const who = user?.id ?? '';
     if (who === this.who) return Promise.resolve();
-    this.who = who; this.asked = -Infinity; this.full = false;
+    this.who = who; this.asked = -Infinity; this.full = false; this.out = 0;
     this.holds(null);
     return who ? this.ask() : Promise.resolve();
   }
@@ -48,7 +49,8 @@ export class Purse {
     return held?.table ? { coins: held.coins, table: held.table } : null;
   }
 
-  counts(coins: number): void { if (this.who && coins !== this.coins) this.holds(coins); }
+  counts(coins: number): void { this.out = 0; if (this.who && coins !== this.coins) this.holds(coins); }
+  lays(coins: number): void { if (this.who && this.coins !== null) { this.out += coins; this.holds(this.coins - coins); } }
 
   private ask(about?: { room: string } | { piece: WareId } | (Play & { room: string })): Promise<Held | null> {
     const { who } = this, playing = !!about && 'game' in about, turn = this.line.then(async () => {
@@ -57,7 +59,7 @@ export class Purse {
         if ((answer.status === 401 || answer.status === 409) && who && who === this.who) this.refused();
         const held: unknown = answer.ok ? await answer.json() : null;
         if (!isHeld(held) || held.who !== who || who !== this.who) return null;
-        if (!playing) { this.full = held.full === true; this.day = today(); this.holds(held.coins); }
+        if (!playing) { this.full = held.full === true; this.day = today(); this.holds(this.out ? this.coins : held.coins); }
         if (held.owned) this.owns(held.owned);
         return held;
       } catch { return null; }

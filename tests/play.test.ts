@@ -75,6 +75,8 @@ const boardside = [0, 1].map((i) => seat(chessChair(i).x, chessChair(i).z)), sto
 class Cashier {
   signedIn = true; grown = true; away = false; coins = 100; may = 100; v = 1; counted: number[] = []; plays_: Play[] = []; rest: number | null = null;
   dealer = new Dealer(() => 5); croupier = new Croupier(() => 17); bandit = new Bandit(() => [0, 0, 0]); marker = new Marker(); mine = -1;
+  laid: number[] = [];
+  lays(coins: number): void { this.laid.push(coins); }
   counts(coins: number): void { this.counted.push(coins); }
   async plays(p: Play): Promise<{ coins: number; table: Seen } | null> {
     this.plays_.push(p);
@@ -414,6 +416,10 @@ describe('the slot machine', () => {
     v.onWhirl(3, 0.5); v.onWhirl(1, 2.4); v.onWhirl(0, 9); v.onJackpot(true, 1); v.onJackpot(false, 4); const [full, last, still, bell, quiet] = h.heard; expect([full, last, still, bell, quiet].map((x) => [x[0], x[3], x[4]])).toEqual([['whirr', 0.5, true], ['whirr', 2.4, true], ['whirr', 9, false], ['jackpot', 1, true], ['jackpot', 4, false]]); expect(full[2] as number).toBeGreaterThan(last[2] as number);
     expect(BOOKS.find((b) => b.title === 'How to Play the Midnight Bell')!.text.join(' ')).toContain('YleArkisto');
   });
+  it('takes the bet off the counter as the arm is pulled, and adds the whole prize once the reels stand', async () => {
+    stand(h); await soon(h); h.bank.counted.length = 0; h.act('right'); h.bank.coins = 595; h.act('interact'); expect(h.bank.laid).toEqual([5]); await soon(h, 1); expect(h.bank.counted).toEqual([]); arm.made.stops(0, 500); await soon(h); expect(h.bank.counted).toEqual([595]); expect(h.bank.laid).toEqual([5]);
+  });
+  it('gives the bet back on the counter when the pull did not happen', async () => { stand(h); await soon(h); h.bank.away = true; h.act('interact'); expect(h.bank.laid).toEqual([1]); await soon(h, 1); expect(h.bank.laid).toEqual([1, -1]); });
   it('says why a cherry that is not on the left wins nothing, and gives no reason when there is none to give', () => {
     const [left, middle, right] = STRIPS, lost = (stops: [number, number, number]): string[] => [...tellPull({ ...emptySlots(), pull: 1, stops, sides: [{ who: 0, chips: 9, ready: false, bet: 1, back: 0 }] }, -1).lines], why = ['A cherry must be on the left to win'];
     const orange = left.indexOf('orange'), moon = right.indexOf('moon'), bell = middle.indexOf('bell'); expect(lost([orange, middle.indexOf('cherry'), moon])).toEqual(why); expect(lost([orange, bell, right.indexOf('cherry')])).toEqual(why); expect(lost([orange, bell, moon])).toEqual(['You have 9 coins to bet']);

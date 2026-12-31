@@ -5,7 +5,7 @@ import type { Saying } from '../world/props/signs';
 export type GameName = 'blackjack' | 'roulette' | 'darts' | 'chess' | 'slots';
 export interface Play { game: GameName; what: string; at: number; spot: number }
 export interface Seen { v: number; rest: number | null; mine: number; grown: boolean; may: number; pair?: boolean; state: unknown }
-export interface Bank { readonly signedIn: boolean; plays(play: Play): Promise<{ coins: number; table: Seen } | null>; counts(coins: number): void }
+export interface Bank { readonly signedIn: boolean; plays(play: Play): Promise<{ coins: number; table: Seen } | null>; counts(coins: number): void; lays(coins: number): void }
 export type Trouble = 'away' | 'sign' | 'age' | 'short' | 'enough' | 'pair';
 
 export const isSeen = (v: unknown): v is Seen => {
@@ -28,6 +28,7 @@ export class CoinTable<T> {
   held: number | null = null;
   private look = 0;
   private counted = true;
+  private laid = 0;
   private v = 0;
   private may = 0;
   private paired = false;
@@ -44,6 +45,8 @@ export class CoinTable<T> {
 
   constructor(private s: Serving<T>) {}
 
+  lays(coins: number): void { this.tells(); this.laid += coins; this.s.bank.lays(coins); }
+  private tells(): void { if (!this.counted && this.held !== null && this.s.bank.signedIn) { this.counted = true; this.s.bank.counts(this.held); } }
   get waits(): boolean { return this.busy && this.wants !== 'look'; }
   get left(): number | null { return this.due === null ? null : Math.max(0, (this.due - Date.now()) / 1000); }
   get away(): boolean { return this.fails > 0; }
@@ -85,7 +88,7 @@ export class CoinTable<T> {
   update(dt: number, near: boolean, at: number, hiding: boolean): void {
     this.beat += dt;
     this.hold = Math.max(0, this.hold - dt);
-    if (!this.counted && !hiding && this.held !== null && this.s.bank.signedIn) { this.counted = true; this.s.bank.counts(this.held); }
+    if (!hiding && !this.waits) { if (this.laid && this.counted) this.s.bank.lays(-this.laid); this.laid = 0; this.tells(); }
     if (this.busy || this.hold > 0) return;
     const wants = at >= 0 && this.mine < 0 && this.s.bank.signedIn && this.grown !== false;
     if (wants && (this.wants !== 'join' || this.beat > AGAIN)) void this.ask('join', at);
