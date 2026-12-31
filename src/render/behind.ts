@@ -64,6 +64,20 @@ export class Chores {
   }
 }
 
+export function drawnOut(gl: WebGL2RenderingContext, later: (again: () => void) => unknown = requestAnimationFrame): Promise<void> {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fence) return Promise.resolve();
+  gl.flush();
+  return new Promise((done) => {
+    const look = (): void => {
+      if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) { later(look); return; }
+      gl.deleteSync(fence);
+      done();
+    };
+    later(look);
+  });
+}
+
 const SMOOTH = 34;
 const CRAWL = 80;
 const LONGEST = 10000;

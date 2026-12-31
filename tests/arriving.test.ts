@@ -8,7 +8,7 @@ import { weavesIn } from '../src/characters/clothes';
 import { dressed } from '../src/characters/wardrobe';
 import { Builder } from '../src/core/builder';
 import { atOnce, slowly } from '../src/core/slowly';
-import { Breather, Chores, handfuls, putAway, reveal } from '../src/render/behind';
+import { Breather, Chores, drawnOut, handfuls, putAway, reveal } from '../src/render/behind';
 import { roundedBox } from '../src/render/geometry';
 import { LAYER } from '../src/render/layers';
 import { prepareAway, prepareRoom } from '../src/render/lightmap';
@@ -134,6 +134,15 @@ describe('work behind the front door', () => {
     slow.drew(2000, Promise.resolve(), () => 90000);
     await soon();
     expect([slow.rests(99000), slow.rests(100001)]).toEqual([true, false]);
+  });
+  it('knows when a card without WebGPU has finished a picture, so the street rests there too', async () => {
+    const answers = [1, 1, 2], turns: (() => void)[] = [];
+    let kept = 1, done = false;
+    const gl = { SYNC_GPU_COMMANDS_COMPLETE: 9, TIMEOUT_EXPIRED: 1, fenceSync: () => ({}), flush: () => undefined, clientWaitSync: () => answers.shift(), deleteSync: () => { kept--; } } as unknown as WebGL2RenderingContext;
+    void drawnOut(gl, (again) => turns.push(again)).then(() => { done = true; });
+    for (const wanted of [false, false, true]) { turns.shift()!(); await soon(); expect(done).toBe(wanted); }
+    expect([kept, turns.length]).toEqual([0, 0]);
+    await drawnOut({ fenceSync: () => null } as unknown as WebGL2RenderingContext, () => undefined);
   });
   it('draws what is hidden to get it ready, and puts it all back as it was', () => {
     const scene = new Group(), hidden = new Mesh(), lamp = new PointLight(), mirror = new Mesh();

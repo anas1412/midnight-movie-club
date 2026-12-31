@@ -38,7 +38,7 @@ import { placeLights, setAmbience } from './render/ambience';
 import { applyEnvironment, createRenderer, gpuName } from './render/renderer';
 import { bakeRoom, dimmer, prepareAway, prepareRoom, useBakedLight, type BakeLight, type BakeLights, type LightRoom, type RoomName } from './render/lightmap';
 import { castersIn } from './render/merge';
-import { Breather, Chores, handfuls, putAway, reveal } from './render/behind';
+import { Breather, Chores, drawnOut, handfuls, putAway, reveal } from './render/behind';
 import { paintDue, paintingTime, stillBlank } from './render/once';
 import { weld } from './render/weld';
 import type { Fittings } from './world/props/fittings';
@@ -236,7 +236,10 @@ const streetFrame = (dt: number, time: number): void => {
   post.render(1, Math.min(1, time * 0.9));
 };
 const chores = new Chores(), breather = new Breather();
-const cardDone = (): Promise<void> | undefined => (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
+const cardDone = (): Promise<void> | undefined => {
+  const { device, gl } = renderer.backend as { device?: GPUDevice; gl?: WebGL2RenderingContext };
+  return device?.queue.onSubmittedWorkDone() ?? (gl && drawnOut(gl));
+};
 let step: (dt: number, time: number) => void = streetFrame;
 const engine = new Engine((dt, time) => step(dt, time));
 renderer.info.autoReset = false;
