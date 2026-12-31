@@ -50,7 +50,7 @@ These two don't depend on the engine. Run them at the same time as the spike, or
 
 ### 1a. Gameplay tests (one agent)
 
-Use Playwright with Chromium. The tests drive the game through the debug handle (`window.game`): positions, levels, `standAt`, `climb`, `enter`, `leave`. They never click pixels, so the same tests run against the three.js build now and the Babylon build later. That's how the port proves it changed nothing.
+Use Playwright with Chromium. The tests drive the game through the debug handle (`window.game`): positions, levels, `standAt`, `enter`, `leave`. They never click pixels, so the same tests run against the three.js build now and the Babylon build later. That's how the port proves it changed nothing.
 
 - **Walkability sweep:**
   - for every guest, walk a grid of routes on each floor at walking speed, reading the position every frame
@@ -206,7 +206,7 @@ Each workstream runs in its own git worktree and branch, owns its folders, and i
 - **Floors and stairs:** Havok static bodies for floors, walls and stairs, with real step geometry.
 - **Props:** each prop's collider comes from its own geometry. Boxes and capsules built from the prop's parts, never the room's square around them.
 - **Guests:** each guest gets a character controller. It's a capsule sized from the built body, with `maxStepHeight` set to one stair riser. Tails and snouts are separate small shapes that push the guest, as today.
-- **Removed:** `crossStairs`, `stairHeight`, `tailLiftAt`, `tailBoxes`, the `OPEN` gaps, the scripted stair walk (`climb`) and the turned-box code. Leaving the house still uses the scripted walk out of the front door.
+- **Removed:** `crossStairs`, `stairHeight`, `tailLiftAt`, `tailBoxes`, the `OPEN` gaps and the turned-box code. Leaving the house still uses the scripted walk out of the front door.
 - **Known risk:** forum reports say the controller loses ground contact for a frame on the way down stairs. Smooth the "on ground" state over 3 frames before using it for animation.
 
 ### 3c. Characters: `characters/`

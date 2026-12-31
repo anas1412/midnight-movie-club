@@ -12,6 +12,7 @@ Everyone in a room has to refresh the page after this update.
 - You can feed the goldfish. Stand at the aquarium in the games room and press E: you pull the chain of the new brass feeder on top, the flakes fall in, float, soften and sink, and the fish race each other for them. Everyone in the room sees it. It is free, and after four portions the fish have had enough for a while.
 
 ### Changed
+- Leaving by the front door is one smooth move too. Your guest used to walk through the door as it swung open, and the view whipped round in the doorway. Now they turn to the door, step back as it opens, walk out through the middle, and the view follows them out and turns round once to face the house.
 - Walking in from the street is one smooth move. The view used to swing round to the guest's side, whip back behind them at the door, tip down when you got control and slide back once the door had shut. It now glides in behind your guest and stays exactly where it is when you take over, and moving the mouse on the way in no longer turns the view all at once at the end. Guests slow down before they stop, a step further into the hall.
 - The game takes about a quarter less memory. Every picture and shape used to be kept twice, once by the page and once by the graphics card, and is now kept once. The signs, cloths and cards of the games room are painted one at a time while you stand at the front door, so the game no longer stops for a moment when the walk in ends, and guests nobody is playing leave the graphics card. Nothing in the house looks different.
 - The games room is arranged by feng shui like the rest of the house. The roulette has moved out of the line of the door, so the way in lies open to the far wall and nobody sits in the draught. The two slot machines stand at the same distance from the door, with more room beside it, and the darts have moved along to make place. The Card Players hang straight across from the door, and a palm stands between the chess table and the slot machine.
@@ -52,6 +53,9 @@ Everyone in a room has to refresh the page after this update.
 - On a slow computer the roulette ball fell behind the clock and took most of the time to bet with it. It now keeps real time.
 - Hiding the help at blackjack, roulette or chess really puts it away. The card used to fall on its face over your keys and cards. Now only a small brass plate stays where it stood, which says which key shows the help again, and you can click it too. What you must know, such as signing in first, is shown even with the help hidden.
 - The cashier's book says 200 a day, which is what the house has paid since today. It still said 180.
+
+### Removed
+- "Leave the house" is gone from the menu, and the walk down the stairs that came with it. You leave by the front door, with E.
 
 ## 2026-12-30
 

@@ -130,10 +130,6 @@ export class Hud {
     feedback.type = 'button';
     feedback.append(icon('letter'), 'Send feedback');
     feedback.addEventListener('click', () => { feedback.blur(); actions.feedback(); });
-    const leave = el('button', 'row press', keys);
-    leave.type = 'button';
-    leave.append(icon('leave'), 'Leave the house');
-    leave.addEventListener('click', () => { leave.blur(); actions.leave(); });
 
     this.bar = el('div', 'bar', this.root);
     this.hints = el('div', 'hints', this.bar);

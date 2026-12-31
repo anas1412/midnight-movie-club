@@ -2,13 +2,17 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { clamp, damp } from '../core/math';
 import { castArm, type Bounds, type Box } from '../world/colliders';
 
+const CALM = { most: 2.2, gain: 4 };
+
 export class FollowCamera {
   yaw = 0;
   pitch = 0.22;
   zoom = 2.6;
   private arm = 2.6;
-  private focus = new Vector3();
+  readonly focus = new Vector3();
   private ready = false;
+  calm = false;
+  private pull = 0;
 
   constructor(readonly camera: PerspectiveCamera, private boxes: readonly Box[], private bounds: Bounds) {}
 
@@ -47,7 +51,9 @@ export class FollowCamera {
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dir = { x: Math.sin(this.yaw) * cp, y: sp, z: Math.cos(this.yaw) * cp };
     const reach = this.firstPerson ? 0 : castArm(this.focus, dir, this.zoom, this.boxes, this.bounds, 0.22);
-    this.arm += (reach - this.arm) * damp(reach < this.arm ? 20 : 5, dt);
+    const step = (reach - this.arm) * damp(reach < this.arm ? 20 : 5, dt);
+    this.pull = step > 0 ? Math.min(CALM.most, this.pull + CALM.gain * dt) : 0;
+    this.arm += this.calm ? Math.min(step, this.pull * dt) : step;
     this.camera.position.set(this.focus.x + dir.x * this.arm, this.focus.y + dir.y * this.arm, this.focus.z + dir.z * this.arm);
     this.camera.lookAt(this.camera.position.x - dir.x, this.camera.position.y - dir.y, this.camera.position.z - dir.z);
   }

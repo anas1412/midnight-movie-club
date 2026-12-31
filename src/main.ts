@@ -1,4 +1,4 @@
-import { Box3, CatmullRomCurve3, Frustum, Matrix4, PerspectiveCamera, PointLight, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
+import { Box3, Frustum, Matrix4, PerspectiveCamera, PointLight, Quaternion, Scene, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { CAST } from './characters/cast';
 import { Character } from './characters/character';
 import { labelFor } from './core/keyboard-layout';
@@ -21,7 +21,7 @@ import { StateMachine } from './core/state';
 import { FollowCamera } from './player/camera';
 import { looksAt } from './player/seats';
 import { Player, type Level } from './player/controller';
-import { along, clearOfLeaf, followsGuest, intoEyes, paceTo, pathLength, wayIn, type Point } from './player/doorway';
+import { along, clearOfLeaf, followsGuest, gently, glide, intoEyes, leafTouches, opensAfter, paceTo, pathLength, wayIn, wayOut, type Point } from './player/doorway';
 import { createMaterials } from './render/materials/library';
 import { Post } from './render/post';
 import { GpuTimer } from './render/gpu-timer';
@@ -84,17 +84,17 @@ import { PARLOUR_VIEW } from './world/props/looking-glass';
 import { photograph } from './render/photograph';
 import { loadPhotos } from './render/photos';
 import { buildHall, GROUND_BOUNDS, HALL_BOUNDS, propAt, PROPS } from './world/hall';
-import { DOOR, GROUND_FLOOR, HALL, LAYOUT, MIRROR, PORCH, STAIR_PATH, STAIRS, UP, WELL } from './world/layout';
+import { DOOR, GROUND_FLOOR, HALL, LAYOUT, MIRROR, PORCH, UP, WELL } from './world/layout';
 import { atCounter, KEEPER, NOOK_END, SHOP, SHOP_LAMP, shopInSight } from './world/shop';
 import { ShopStock } from './world/shop-stock';
 import { houseLights } from './world/lights';
-import { frontDoor, loadPaintings } from './world/props/fixtures';
+import { frontDoor, loadPaintings, SWING } from './world/props/fixtures';
 import { loadCarpets } from './world/props/carpets';
 import { loadWallpaper } from './world/props/wallpaper';
 import { LAMP_INTENSITY } from './world/props/lamp';
 import type { MirrorProp } from './world/props/mirror';
 import { buildRoom, ROOM } from './world/room';
-import { crossing, headroomAt, stairHeight, storeys, tailLiftAt, treadAt } from './world/stairs';
+import { crossing, headroomAt, storeys, tailLiftAt, treadAt } from './world/stairs';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const settings = loadSettings();
@@ -148,7 +148,7 @@ const gpu = new GpuTimer(renderer);
 const post = new Post(renderer, scene, camera, quality);
 
 const menuActions: MenuActions = {
-  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, leave: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
+  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
 };
 
 let afford = Infinity;
@@ -165,12 +165,6 @@ const FRONT = STREET.front;
 const HALF_FOV = Math.tan((52 * Math.PI) / 360);
 interface Shot { from: Vector3; at: Vector3 }
 const backFor = (w: number, h: number): number => Math.max(h / 2 / HALF_FOV, w / 2 / (HALF_FOV * camera.aspect));
-const shotAtDoor = (out: Shot): Shot => {
-  const back = backFor(3.6, 2.3);
-  out.from.set(-0.3, 1.3, FRONT + back);
-  out.at.set(-0.36, 1.18, FRONT);
-  return out;
-};
 const shotOfGuest = (out: Shot): Shot => {
   const back = backFor(3.3, 2.2);
   out.from.set(0.0, 1.3, FRONT + back + 0.3);
@@ -202,7 +196,7 @@ const streetCamera = (dt: number, time: number): void => {
   camera.lookAt(lookAt);
 };
 
-let doorOpen = 0, doorWanted = false;
+let doorOpen = 0, doorWanted = false, doorHeld = false;
 let indoors = 0, upstairs = 0;
 const ease = (t: number): number => t * t * (3 - 2 * t);
 const houseLight = (show: number): number => 1 - show * 0.84;
@@ -212,7 +206,7 @@ lights.porch.intensity = PORCH_LAMP;
 lights.moon.intensity = MOON;
 let shopSeen = false;
 const lightTheNight = (dt: number, house: number): void => {
-  doorOpen = clamp(doorOpen + (doorWanted ? dt / 1.1 : -dt / 1.3), 0, 1);
+  if (!doorHeld) doorOpen = clamp(doorOpen + (doorWanted ? dt / 1.1 : -dt / 1.3), 0, 1);
   door.setOpen(ease(doorOpen));
   indoors = camera.position.y > UP && camera.position.z < INNER ? 1 : smoothstep(FRONT + 0.4, INNER - 0.3, camera.position.z);
   upstairs = smoothstep(UP + 0.3, UP + 1.4, camera.position.y);
@@ -630,8 +624,8 @@ const cancelDressing = (): void => {
   stopDressing();
 };
 
-const WALK_PACE = 1.15, STAIR_PACE = 0.85;
-type Way = 'in' | 'out' | 'up' | 'down';
+const WALK_PACE = 1.15, BACK_PACE = 0.8, TURN_PACE = 3.6;
+type Way = 'in' | 'out';
 interface Walk {
   way: Way;
   t: number;
@@ -639,19 +633,18 @@ interface Walk {
   covered: number;
   speed: number;
   yaw: number;
-  y: number;
-  camera?: CatmullRomCurve3;
-  cameraT: number;
+  waits: number;
+  view: { yaw: number; pitch: number; zoom: number };
+  glides: { from: Vector3; to: Vector3; speed: Vector3; t: number; lasts: number } | null;
   arrived: number;
   ownEyes: boolean;
-  then?: () => void;
 }
 let walk: Walk | null = null;
 const headAt = new Vector3(), fromPos = new Vector3(), chase = new Vector3(), fromQ = new Quaternion(), toQ = new Quaternion();
 const INSIDE_DOOR = { x: 0.3, z: INNER - 3.32 };
 const ENTRY = { ...HALL_BOUNDS };
 const leafClear = (): number => clearOfLeaf(camera.position.x, INNER, HINGE_X, DOOR.w + 0.12);
-const BEHIND_GUEST = 2.6;
+const BEHIND_GUEST = 2.6, GLIDE_PACE = 1.55, WIDE_ENOUGH = 0.62;
 let entering = false;
 const CAMERA_ROOM = 0.22;
 const easeEntry = (): void => {
@@ -661,9 +654,9 @@ const easeEntry = (): void => {
   ENTRY.halfDepth = (far - HALL.z0) / 2;
   ENTRY.z = (far + HALL.z0) / 2;
 };
-const startWalk = (way: Way, path: Point[], then?: () => void): void => {
+const startWalk = (way: Way, path: Point[], waits = 0): void => {
   player.land();
-  walk = { way, t: 0, path, covered: 0, speed: 0, yaw: player.character.group.rotation.y, y: path[0].y ?? 0, cameraT: 0, arrived: 0, ownEyes: view.firstPerson, then };
+  walk = { way, t: 0, path, covered: 0, speed: 0, yaw: player.character.group.rotation.y, waits, view: { yaw: view.yaw, pitch: view.pitch, zoom: view.zoom }, glides: null, arrived: 0, ownEyes: view.firstPerson };
 };
 const enterHouse = (): void => {
   player.standAt(PORCH.x, PORCH.z, player.character.group.rotation.y);
@@ -672,47 +665,70 @@ const enterHouse = (): void => {
   view.setLevel(hallLevel.boxes, ENTRY);
   startWalk('in', wayIn({ x: PORCH.x, z: PORCH.z }, INSIDE_DOOR, INNER));
   view.yaw = 0; view.pitch = 0.22;
-  if (view.firstPerson) view.standOff(BEHIND_GUEST);
+  if (view.firstPerson || view.zoom > BEHIND_GUEST) view.standOff(BEHIND_GUEST);
   view.snap();
 };
-const climb = (way: 'up' | 'down', then?: () => void): void => {
-  let path: Point[] = way === 'up' ? STAIR_PATH.map((p) => ({ ...p })) : STAIR_PATH.map((p) => ({ ...p })).reverse();
-  const y = level === stairsLevel ? stairHeight(player.x, player.z) : way === 'up' ? 0 : UP;
-  if (level === stairsLevel) path = path.filter((p) => (way === 'up' ? (p.y ?? 0) > y + 0.01 : (p.y ?? 0) < y - 0.01));
-  path.unshift({ x: player.x, z: player.z, y });
-  goLevel(stairsLevel);
-  startWalk(way, path, then);
-};
+const LEAF = { x: HINGE_X, z: INNER, w: DOOR.w };
 const leaveHouse = (): void => {
-  const out = (): void => {
-    const from = { x: player.x, z: player.z };
-    const round: Point[] = from.x > STAIRS.first.x0 - 0.6 && from.z < STAIRS.first.z0 + 0.4 ? [{ x: STAIRS.first.x0 - 0.6, z: STAIRS.first.z0 - 0.3 }] : [];
-    startWalk('out', [from, ...round, { x: 0, z: INNER - 0.6 }, { x: 0, z: INNER + 0.9 }, { x: PORCH.x, z: PORCH.z }]);
-  };
-  if (level === roomLevel || level === stairsLevel) climb('down', out);
-  else out();
+  stopUsing();
+  cancelDressing();
+  counter.leave();
+  stopTuning();
+  shareBox.close();
+  if (share.active) share.stop();
+  showOn = false; leanIn = false; lean = 0; showLevel = 0;
+  input.unlock();
+  state.go('title');
+  const { path, waits } = wayOut({ x: player.x, z: player.z }, PORCH, player.character.radius, LEAF);
+  startWalk('out', path, waits);
+  view.calm = true;
+};
+const followOut = (w: Walk, dt: number, passing: boolean): void => {
+  const round = angleDelta(w.view.yaw, Math.PI), k = gently(w.t / (1.2 + 0.45 * Math.abs(round)));
+  if (w.ownEyes) { const brow = (1 - k) * player.character.brow; headAt.x += Math.sin(w.yaw) * brow; headAt.z += Math.cos(w.yaw) * brow; }
+  view.yaw = w.view.yaw + round * k;
+  view.pitch = lerp(w.view.pitch, 0.22, k);
+  view.zoom = lerp(w.view.zoom, BEHIND_GUEST, k);
+  fromPos.copy(camera.position);
+  view.update(dt, headAt);
+  if (!w.glides) {
+    if (!passing || dt <= 0) return;
+    const speed = camera.position.clone().sub(fromPos).divideScalar(dt), from = camera.position.clone();
+    arrival = 1; shotReady = false;
+    streetCamera(0, engine.time);
+    w.glides = { from, to: camera.position.clone(), speed, t: -dt, lasts: from.distanceTo(camera.position) / GLIDE_PACE };
+  }
+  const g = w.glides;
+  g.t += dt;
+  const u = Math.min(1, g.t / g.lasts);
+  streetCamera(dt, engine.time);
+  g.to.copy(camera.position);
+  const by = (axis: 'x' | 'y' | 'z'): number => glide(g.from[axis], g.speed[axis] * g.lasts, camera.position[axis], u);
+  camera.position.set(by('x'), by('y'), by('z'));
+  lookAt.lerpVectors(view.focus, lookAt, gently((u - 0.4) / 0.6));
+  camera.lookAt(lookAt);
+  if (u >= 1 && w.arrived > 0.5 && doorOpen === 0) finishWalk();
 };
 const walkOn = (dt: number): void => {
   const w = walk!;
   w.t += dt;
-  const length = pathLength(w.path);
-  const stairs = w.way === 'up' || w.way === 'down';
-  const going = w.t > (w.way === 'in' ? 0.45 : stairs ? 0.15 : 0.3) && w.covered < length;
-  w.speed = lerp(w.speed, going ? (stairs ? STAIR_PACE : w.way === 'in' ? paceTo(length - w.covered, WALK_PACE) : WALK_PACE) : 0, damp(going ? 5 : 9, dt));
-  w.covered = Math.min(length, w.covered + w.speed * dt);
+  const length = pathLength(w.path), out = w.way === 'out', waiting = out && w.covered < w.waits;
+  const until = out && w.covered <= w.waits && doorOpen < WIDE_ENOUGH ? w.waits : length;
+  const going = w.t > (out ? 0.3 : 0.45) && w.covered < until && (!out || w.covered > 0 || Math.abs(angleDelta(w.yaw, 0)) < 0.9);
+  w.speed = lerp(w.speed, going ? paceTo(until - w.covered, waiting ? BACK_PACE : WALK_PACE) : 0, damp(going ? 5 : 9, dt));
+  w.covered = Math.min(until, w.covered + w.speed * dt);
   const at = along(w.path, w.covered);
-  w.y = at.y;
-  if (w.way === 'in') doorWanted = camera.position.z > leafClear();
-  else if (w.way === 'out') doorWanted = at.z > INNER - 2 && w.covered < length - 0.6;
   if (w.covered >= length) w.arrived += dt;
-  const facing = w.arrived > 0
-    ? (w.way === 'in' || w.way === 'up' ? Math.PI : w.way === 'out' ? Math.atan2(camera.position.x - at.x, camera.position.z - at.z) : at.yaw)
-    : at.yaw;
-  w.yaw += angleDelta(w.yaw, facing) * damp(6, dt);
+  const facing = w.arrived > 0 ? (out ? Math.atan2((w.glides?.to ?? camera.position).x - at.x, (w.glides?.to ?? camera.position).z - at.z) : Math.PI) : out && w.covered <= w.waits ? 0 : at.yaw;
+  const turned = clamp(angleDelta(w.yaw, facing) * damp(6, dt), -TURN_PACE * dt, TURN_PACE * dt), back = waiting && Math.cos(at.yaw - w.yaw) < -0.3;
+  w.yaw += turned;
+  doorWanted = out ? w.t > 0.3 && w.covered >= opensAfter(w.path[0], w.waits) && !(at.z > FRONT + 0.2 && camera.position.z > INNER + 0.3) : camera.position.z > leafClear();
+  const wider = ease(Math.min(1, doorOpen + 0.06)) * SWING;
+  doorHeld = out && doorWanted && (leafTouches(at, player.character.radius, wider, LEAF) || leafTouches(camera.position, 0.15, wider, LEAF));
   player.x = at.x; player.z = at.z; player.yaw = w.yaw;
-  player.character.place(at.x, at.z, w.yaw, at.y);
-  const tailLift = tailLiftAt(at.x, at.z, w.yaw, at.y ?? 0, player.character.tailReach);
-  player.character.update(dt, { speed: w.speed, turn: 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: voice.myLevel(), tailLift, tread: { floor: at.y ?? 0, at: (x, z) => treadAt(x, z, at.y ?? 0) } });
+  player.character.place(at.x, at.z, w.yaw, 0);
+  const tailLift = tailLiftAt(at.x, at.z, w.yaw, 0, player.character.tailReach);
+  player.character.update(dt, { speed: w.speed, back, turn: out ? clamp(turned / Math.max(dt, 1e-4), -6, 6) : 0, seated: false, seat: null, gazeYaw: 0, gazePitch: 0, talking: voice.myLevel(), tailLift, tread: { floor: 0, at: (x, z) => treadAt(x, z, 0) } });
   player.character.group.visible = true;
   player.character.anchor(headAt);
 
@@ -732,29 +748,7 @@ const walkOn = (dt: number): void => {
     if (w.arrived > 0.25) finishWalk();
     return;
   }
-  if (!w.camera) {
-    view.yaw += angleDelta(view.yaw, w.yaw + Math.PI) * damp(stairs ? 2.2 : 3, dt);
-    view.pitch = lerp(view.pitch, stairs ? 0.32 : 0.22, damp(2, dt));
-    view.update(dt, headAt);
-    lookAt.copy(headAt);
-  }
-  if (stairs) {
-    if (w.arrived > 0.4) finishWalk();
-    return;
-  }
-  if (!w.camera && at.z > INNER - 1.1) {
-    const end = shotAtDoor({ from: new Vector3(), at: new Vector3() });
-    w.camera = new CatmullRomCurve3([camera.position.clone(), new Vector3(0, 1.6, INNER - 0.2), new Vector3(0.2, 1.5, FRONT + 1.2), end.from]);
-  }
-  if (w.camera) {
-    w.cameraT = Math.min(1, w.cameraT + dt / 3);
-    const u = smoothstep(0, 1, w.cameraT);
-    camera.position.copy(w.camera.getPoint(u));
-    shotAtDoor(wanted);
-    lookAt.lerpVectors(headAt, wanted.at, smoothstep(0.55, 1, u));
-    camera.lookAt(lookAt);
-    if (u >= 1 && w.arrived > 0.5 && doorOpen === 0) finishWalk();
-  }
+  followOut(w, dt, at.z > INNER + 0.4);
 };
 const finishWalk = (): void => {
   const w = walk!;
@@ -763,12 +757,9 @@ const finishWalk = (): void => {
     player.standAt(player.x, player.z, w.yaw);
     if (w.ownEyes) view.standOff(0);
     state.go('room');
-  } else if (w.way === 'up' || w.way === 'down') {
-    goLevel(w.way === 'up' ? roomLevel : hallLevel);
-    player.standAt(player.x, player.z, w.yaw);
-    w.then?.();
   } else {
-    shot.from.copy(camera.position); shot.at.copy(lookAt); arrival = 1;
+    view.standOff(w.view.zoom);
+    view.calm = false;
     if (session.online) session.close();
     cinema.clear();
     pastimes.empty();
@@ -923,18 +914,6 @@ Object.assign(menuActions, {
   feedback: () => feedbackBox.show(),
   giveHost: (i: number) => session.giveHost(i),
   giveRemote: (i: number | null) => run({ do: 'give', to: i ?? session.me }),
-  leave: () => {
-    stopUsing();
-    cancelDressing();
-    counter.leave();
-    stopTuning();
-    shareBox.close();
-    if (share.active) share.stop();
-    showOn = false; leanIn = false; lean = 0; showLevel = 0;
-    input.unlock();
-    state.go('title');
-    leaveHouse();
-  },
   back: () => {
     if (calling && calling === using && session.me < 0) { session.close(); calling = null; }
     stopUsing();
@@ -1172,7 +1151,7 @@ const netLine = (): void => {
 };
 const snapshot = (): GuestState => {
   const g = player.gaze, doing = player.emoting;
-  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? walk.y : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }), ...(player.hold && { h: tellHold(player.hold) }), ...pastimes.saying, ...tellLook(mine(session.me)) };
+  return { i: session.me, x: player.x, z: player.z, yaw: player.yaw, seat: player.seat ? allSeats.indexOf(player.seat) : -1, gy: g.yaw, gp: g.pitch, y: walk ? 0 : player.floor, ...(player.jumping !== null && { j: player.jumping }), ...(doing && { e: EMOTES.indexOf(doing.what), et: doing.t, ...(doing.dance && { d: DANCES.indexOf(doing.dance) }) }), ...(player.hold && { h: tellHold(player.hold) }), ...pastimes.saying, ...tellLook(mine(session.me)) };
 };
 setInterval(() => { if (session.online && session.me >= 0) session.sendState(snapshot()); }, 66);
 const roomParam = (params.get('room') ?? '').toUpperCase();
@@ -1530,7 +1509,7 @@ const act = (action: Action): void => {
     if (prop) startUsing(prop);
     else if (atMirror()) startDressing();
     else if (atShop()) enterShop();
-    else if (atDoor()) menuActions.leave();
+    else if (atDoor()) leaveHouse();
     else if (atGramophone()) startTuning();
     else player.interact();
   }
@@ -1618,7 +1597,7 @@ const frame = (dt: number, time: number): void => {
   showLevel = lerp(showLevel, showOn ? 1 : 0, damp(2.2, dt));
   const house = houseLight(showLevel);
   const street = state.current === 'title';
-  if (!walk) doorWanted = false;
+  if (!walk) doorWanted = doorHeld = false;
   if (entering && !walk) {
     easeEntry();
     if (doorOpen === 0 || level !== hallLevel) { entering = false; view.setLevel(level.view?.boxes ?? level.boxes, level.view?.bounds ?? level.bounds); }
@@ -1744,7 +1723,7 @@ const frame = (dt: number, time: number): void => {
 
   for (const p of players) {
     p.character.setDistance(camera.position.distanceTo(p.character.group.position));
-    p.character.setOwnEyes(p === player && (walk ? walk.way === 'in' && walk.ownEyes : !street) && !dressing && !counter.on && (pastimes.eyes || counter.open || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
+    p.character.setOwnEyes(p === player && (walk ? walk.ownEyes : !street) && !dressing && !counter.on && (pastimes.eyes || counter.open || camera.position.distanceTo(player.eyes(focus)) < NEAR_EYES), !pastimes.bodiless);
   }
 
   if (testCamera) {
@@ -1897,8 +1876,7 @@ Object.assign(window, {
     enter: () => stepInside(),
     get walk() { return walk; },
     get level() { return level === hallLevel ? 'hall' : level === roomLevel ? 'cinema' : 'stairs'; },
-    climb: (way: 'up' | 'down') => climb(way),
-    leave: () => menuActions.leave(),
+    leave: () => leaveHouse(),
     bench: async (n = 30) => {
       frame(1 / 60, engine.time);
       await cardDone();

@@ -11,7 +11,6 @@ export interface MenuActions {
   confirm(): void;
   copyLink(): void;
   back(): void;
-  leave(): void;
   feedback(): void;
   giveHost(i: number): void;
   giveRemote(i: number | null): void;

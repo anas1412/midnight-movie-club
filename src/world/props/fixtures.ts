@@ -13,7 +13,7 @@ export interface FrontDoor {
   setOpen(t: number): void;
 }
 
-const SWING = 2.6;
+export const SWING = 2.6;
 
 function raised(w: number, h: number, rise: number, slope: number): BufferGeometry {
   const a = w / 2 - slope, b = h / 2 - slope, face = new Shape().moveTo(-a, -b).lineTo(a, -b).lineTo(a, b).lineTo(-a, b).lineTo(-a, -b);

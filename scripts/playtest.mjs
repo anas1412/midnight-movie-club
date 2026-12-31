@@ -129,10 +129,15 @@ if (doors && await arrive()) {
     await step('E sits down at the chess table', async () => { await ask('(() => { const s = g.hall.seats.reduce((a, b) => (Math.hypot(b.x + 2.24, b.z + 5.53) < Math.hypot(a.x + 2.24, a.z + 5.53) ? b : a)), yaw = Math.atan2(s.x - s.stand.x, s.z - s.stand.z); g.player.standAt(s.stand.x, s.stand.z, yaw); g.view.yaw = yaw + Math.PI; return true; })()'); await press('KeyE'); }, 'g.pastimes.chess.playing && !g.player.underWay && g.pastimes.chess.match.sides.some((s) => s)');
     await step('the keys move a pawn, and the house answers', async () => { for (const k of ['KeyW', 'KeyE', 'KeyW', 'KeyW', 'KeyE']) await press(k); }, 'g.pastimes.chess.match.moves.length === 2 && !g.pastimes.chess.view.moving', 30);
     await step('Space gets up from it', () => press('Space'), 'g.player.seat === null && !g.player.underWay && !g.pastimes.busy');
+    await stand(0, 3.4, 0);
+    await longStep('E at the front door walks them out to the street', () => press('KeyE'), "g.state.current === 'title' && !g.walk && g.player.z > 4.5", 30);
+    if (part === 'all') await longStep('and E there takes them in again', () => press('KeyE'), "g.state.current === 'room' && !g.walk", 30);
   }
   if (part !== 'downstairs') {
-    await stand(2.55, -3.1, Math.PI);
-    await longStep('they go upstairs', () => ask("(g.climb('up'), true)"), "g.level === 'cinema' && !g.walk", 30);
+    await stand(4, -0.2, 0);
+    await longStep('W takes them up the first stairs', () => key('KeyW', true), "g.level === 'stairs' && g.player.z > 3.3", 30);
+    await longStep('and, turning on the landing, up to the cinema', () => ask('(g.view.yaw = Math.PI / 2, true)'), "g.level === 'cinema'", 30);
+    await key('KeyW', false);
     await ask("(g.player.hold = { what: 'glass', which: 0, left: 0.8, sip: null, toast: null }, true)"); await stand(0, -0.05, Math.PI);
     await step('E puts a drink on the table before the screen', () => press('KeyE'), 'g.player.hold === null');
     await step('E there again shows what lies on it', () => press('KeyE'), 'g.pastimes.still');
@@ -155,7 +160,6 @@ if (doors && await arrive()) {
     await step('Escape shuts the form and leaves the menu', () => press('Escape'), "!g.feedbackBox.open && g.state.current === 'paused'");
     await step('and Escape goes back to the room', () => press('Escape'), "g.state.current === 'room'");
   }
-  await step('they leave by the door', () => ask('(g.leave(), true)'), "g.state.current === 'title'", 30);
   await step('every guest is still in one piece', nothing, 'g.players.every((p) => [p.x, p.z, p.floor, p.yaw].every(Number.isFinite))');
 }
 await sleep(500);

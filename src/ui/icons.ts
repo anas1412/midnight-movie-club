@@ -6,7 +6,6 @@ import chat from 'lucide-static/icons/message-circle.svg?raw';
 import mic from 'lucide-static/icons/mic.svg?raw';
 import menu from 'lucide-static/icons/menu.svg?raw';
 import copy from 'lucide-static/icons/copy.svg?raw';
-import leave from 'lucide-static/icons/log-out.svg?raw';
 import crown from 'lucide-static/icons/crown.svg?raw';
 import watch from 'lucide-static/icons/eye.svg?raw';
 import full from 'lucide-static/icons/maximize.svg?raw';
@@ -45,7 +44,7 @@ const remote = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
 const applaud = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.8 10.9 8.500a1.700 1.700 0 0 1 2.400 2.400l1.900-1.900a1.700 1.700 0 0 1 2.400 2.400l1-1a1.700 1.700 0 0 1 2.400 2.400l-5.700 6.300a6.200 6.200 0 0 1-8.900.2l-1.800-1.900a1.900 1.900 0 0 1 0-2.600z"/><path d="M3 11.200 8.300 5.900a1.700 1.700 0 0 1 2.400 0"/><path d="M14 2v2M18.500 3.500 17.200 5M21.500 7l-1.800.6"/></svg>';
 
-const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, leave, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, glass, cup, food, give, book, drop, charleston, shimmy, truckin, snakehips, wave, applaud, laugh, image, letter, door, coins };
+const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, glass, cup, food, give, book, drop, charleston, shimmy, truckin, snakehips, wave, applaud, laugh, image, letter, door, coins };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {
