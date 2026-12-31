@@ -13,6 +13,7 @@ import { LONG, LETS_GO } from '../characters/hands';
 const S = CHESS.square, HALF = S * 4, LIFTS = LONG.place * 0.28, LANDS = LONG.place * LETS_GO, DROPPED = LANDS + 0.05, CLEARED = 0.5, ARC = 0.075, SAME = 10;
 const WOODS = [0xd9b06c, 0x2a1712], UP = new Vector3(0, 1, 0), { PI, sin, cos, abs } = Math;
 const SIDEWAYS = PI + 0.3;
+const HALFWAY = S * Math.SQRT1_2, INSIDE = 0.76, CURSOR = [[0.74, 1.06, 0x0b0806, 0.0016], [0.8, 1.01, 0xffb300, 0.0018]] as const;
 export interface Shown { cursor: number; picked: number; can: readonly number[]; free: readonly number[]; advice: number; into: { from: number; to: number; kind: Kind } | null }
 export const NOTHING: Shown = { cursor: -1, picked: -1, can: [], free: [], advice: -1, into: null };
 export interface Hour { left: readonly [number, number]; turn: number; on: boolean; fell: number }
@@ -41,6 +42,7 @@ export class ChessView {
   private wash: InstancedMesh;
   private dots: InstancedMesh;
   private rings: InstancedMesh;
+  readonly cursor = new Group();
   private glow: number[] = Array.from({ length: 64 }, () => 0);
   private shown: Shown = NOTHING;
   private kit = new Group();
@@ -73,6 +75,8 @@ export class ChessView {
     };
     this.tint = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2, true); this.wash = flat(new PlaneGeometry(S - 0.001, S - 0.001), 2);
     Object.assign(this.wash.material, { blending: CustomBlending, blendSrc: ZeroFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, opacity: 1 }); this.dots = flat(new CircleGeometry(S * 0.15, 24), 3); this.rings = flat(new RingGeometry(S * 0.39, S * 0.47, 40), 3);
+    for (const [inner, outer, colour, y] of CURSOR) { const m = add(this.cursor, new RingGeometry(inner * HALFWAY, outer * HALFWAY, 4, 1, PI / 4).rotateX(-PI / 2), new MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false, toneMapped: false }), { y, cast: false }); m.receiveShadow = false; m.renderOrder = 4; }
+    this.cursor.children[1].renderOrder = 5; this.cursor.visible = false; this.group.add(this.cursor);
     const W = 1024, B = HALF + 0.034, map = drawn(W, W, (c) => {
       const at = (v: number): number => W / 2 + (v / B) * (W / 2);
       c.fillStyle = '#d9b25a'; c.font = `600 34px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -255,8 +259,11 @@ export class ChessView {
       const hue = red ? 0 : tip && (tip.from === s || tip.to === s) && s !== picked ? 1 : open ? 3 : 2;
       this.tint.setColorAt(s, this.colour.copy([RED, BLUE, GOLD, GREEN][hue]).multiplyScalar(light && hue !== 1 ? 0 : this.glow[s] * (light ? 0.35 : 1))); this.wash.setColorAt(s, this.colour.setScalar(1).lerp(WASHES[hue], light ? Math.min(1, this.glow[s] * (hue === 1 ? 2.1 : 1.7)) : 0));
       this.dots.setMatrixAt(s, this.one.makeScale(big(goes && !takes), 1, big(goes && !takes)).setPosition(x, 0.0013, z)); this.dots.setColorAt(s, light ? INKED : GOLD);
-      this.rings.setMatrixAt(s, this.one.makeScale(takes || here ? 1 : 0, 1, takes || here ? 1 : 0).setPosition(x, 0.0014, z)); this.rings.setColorAt(s, takes ? TAKEN : GOLD);
+      const ring = takes ? (here ? INSIDE : 1) : 0;
+      this.rings.setMatrixAt(s, this.one.makeScale(ring, 1, ring).setPosition(x, 0.0014, z)); this.rings.setColorAt(s, TAKEN);
     }
+    this.cursor.visible = cursor >= 0;
+    if (cursor >= 0) { const { x, z } = placeOf(cursor, this.white); this.cursor.position.set(x, 0, z); }
     for (const m of [this.tint, this.wash, this.dots, this.rings]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
   }
 
