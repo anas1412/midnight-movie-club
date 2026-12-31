@@ -301,25 +301,25 @@ export class Pastimes {
           this.h.sounds.noise(which === 0 ? 'pop' : 'page', p.character.group.position, 0.45);
           this.tell('snack', ['KeyR', 'to eat'], ['KeyH', 'to give it to somebody']);
         }
-      } else if (action === 'back' || action === 'pause') this.close();
+      } else if (action === 'jump' || action === 'pause') this.close();
       else return !['mic', 'chat'].includes(action);
       return true;
     }
     if (this.mode === 'tray') {
       if (action === 'left' || action === 'right') { this.pick.tray += action === 'left' ? -1 : 1; this.choose(); }
       else if (action === 'interact') { const t = this.picked; this.close(); if (t) this.lift(t); }
-      else if (action === 'back' || action === 'pause') this.close();
+      else if (action === 'jump' || action === 'pause') this.close();
       else return !['mic', 'chat'].includes(action);
       return true;
     }
     if (this.mode === 'read') {
       if (action === 'left' || action === 'right') { if (this.reader.turn(action === 'left' ? -1 : 1)) { this.h.sounds.noise('page', p.character.group.position, 0.5); this.caption(); } }
-      else if (action === 'interact' || action === 'back' || action === 'use' || action === 'pause') this.close();
+      else if (action === 'jump' || action === 'pause') this.close();
       else if (action === 'drop') { this.close(); p.hold = null; }
       else return !['mic', 'chat'].includes(action);
       return true;
     }
-    if (this.mode === 'cards') { const free = this.mouse, done = this.game?.act(action) ?? false; if (free && !this.game) this.h.input.lock(); return done; }
+    if (this.mode === 'cards') { const free = this.mouse, done = (this.game?.act(action) ?? false) || action === 'view'; if (free && !this.game) this.h.input.lock(); return done; }
     if (action === 'interact') {
       const at = this.place(seat);
       if (!at) return false;
@@ -383,7 +383,7 @@ export class Pastimes {
   }
   private caption(): void {
     const h = this.h.me().hold, { page, of } = this.reader.at;
-    if (h?.what === 'book') this.h.hud.setChooser({ name: `${page} of ${of}`, confirm: 'Close the book', more: [{ action: 'drop', text: 'Put it back' }] });
+    if (h?.what === 'book') this.h.hud.setChooser({ name: `${page} of ${of}`, confirm: '', leave: 'Close the book', more: [{ action: 'drop', text: 'Put it back' }] });
   }
 
   close(): void {

@@ -10,7 +10,7 @@ import { ANGLES, JACK, onTable } from '../src/world/props/jack-table';
 import { Placard } from '../src/world/props/signs';
 
 const c = (rank: number, suit = 0): number => rank - 1 + suit * 13;
-const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W', jump: 'Space', view: 'V' })[a] ?? '?';
+const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', subtitles: 'C', left: 'A', right: 'D', back: 'S', forward: 'W', jump: 'Space', view: 'V' })[a] ?? '?';
 
 describe('the odds on the hint card', () => {
   it('are exact: sixteen against an eight breaks 29 times in 49 and should still take a card', () => {
@@ -52,7 +52,7 @@ describe('the card before the player', () => {
   });
   it('asks for no sums: every order is one key and one reason, with no odds', () => {
     const order = (mine: number[], up: number): string => { const h = structuredClone(t); h.sides[1]!.cards = mine; h.house[0] = up; const s = tellHand(h, 1, adviceFor(h, 1), key as never, () => '')!; return [s.head, ...s.lines].join(' | '); };
-    expect(order([c(10), c(12)], c(6))).toBe('Stop here | Press R | 20 is a great hand.'); expect(order([c(10), c(3)], c(5))).toBe('Stop here | Press R | Another card is too risky.'); expect(order([c(5), c(6)], c(6, 1))).toBe('Double your bet | Press X | Good cards! You get one more.'); expect(order([c(2), c(3)], c(10))).toBe('Take a card | Press E | It cannot take you over 21.');
+    expect(order([c(10), c(12)], c(6))).toBe('Stop here | Press R | 20 is a great hand.'); expect(order([c(10), c(3)], c(5))).toBe('Stop here | Press R | Another card is too risky.'); expect(order([c(5), c(6)], c(6, 1))).toBe('Double your bet | Press C | Good cards! You get one more.'); expect(order([c(2), c(3)], c(10))).toBe('Take a card | Press E | It cannot take you over 21.');
   });
   it('makes one plate glow, the best one, and none for whoever hides the help', () => {
     const glow = (best: 'hit' | 'stand' | null): (boolean | undefined)[] => platesFor(t, 1, false, key as never, best).map((p) => p!.best); expect(glow('hit')).toEqual([true, false, false]); expect(glow('stand')).toEqual([false, true, false]); expect(glow(null)).toEqual([undefined, undefined, undefined]);

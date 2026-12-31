@@ -64,7 +64,7 @@ export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number
   board.keys = [
     over && mine ? { keys: key('interact'), says: 'Get your darts back', lit: true } : { keys: key('interact'), says: 'Hold, then let go to throw', lit: mine },
     { keys: 'Mouse', says: `Aim, or ${key('forward')} ${key('left')} ${key('back')} ${key('right')}`, lit: mine && !over },
-    { keys: key('view'), says: hint ? 'Hide the blue spot' : 'Show the blue spot', lit: true },
+    { keys: key('view'), says: hint ? 'Hide the help' : 'Show the help', lit: true },
     m.thrown ? { keys: key('jump'), says: 'Leave', lit: true } : { keys: key('use'), says: `Play ${m.from === 501 ? 301 : 501} instead.  ${key('jump')}: leave`, lit: true },
   ];
   return board;

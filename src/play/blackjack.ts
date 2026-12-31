@@ -27,7 +27,7 @@ export function tellHand(t: Table, by: number, advice: Advice | null, key: (a: A
   if (!s) return null;
   const mine = total(s.cards).points, house = total(t.house).points, foot = `${key('view')} hides this help`;
   if (t.turn === by && advice) {
-    if (advice.best === 'double') return { head: 'Double your bet', foot, lines: [`Press ${key('drop')}`, 'Good cards! You get one more.'] };
+    if (advice.best === 'double') return { head: 'Double your bet', foot, lines: [`Press ${key('subtitles')}`, 'Good cards! You get one more.'] };
     if (advice.best === 'hit') return { head: 'Take a card', foot, lines: [`Press ${key('interact')}`, advice.breaks < 0.005 ? 'It cannot take you over 21.' : `${mine} is too low to win.`] };
     return { head: 'Stop here', foot, lines: [`Press ${key('use')}`, mine >= 19 ? `${mine} is a great hand.` : 'Another card is too risky.'] };
   }
@@ -50,11 +50,11 @@ export function unseenBet(was: Table, now: Table, by: number): number {
   return now.hand !== was.hand ? s.bet : o.won === null ? s.bet - o.bet : 0;
 }
 
-export const PRESSES: readonly (readonly Action[])[] = [['interact', 'use', 'drop'], ['interact', 'right', 'jump']];
+export const PRESSES: readonly (readonly Action[])[] = [['interact', 'use', 'subtitles'], ['interact', 'right', 'jump']];
 export function platesFor(t: Table, by: number, busy: boolean, key: (a: Action) => string, best: Advice['best'] | null = null): (Engraving | null)[] {
   const s = t.sides[by], may = busy ? [] : mayAt(t, by), glows = (what: Advice['best']): { lit: boolean; best?: boolean } => ({ lit: may.includes(what), ...(best && { best: best === what }) });
   if (!s) return [null, null, null];
-  if (t.turn >= 0 || busy) return [{ keys: [key('interact')], says: 'Take a card', ...glows('hit') }, { keys: [key('use')], says: 'Stop', ...glows('stand') }, may.includes('double') ? { keys: [key('drop')], says: 'Double bet', ...glows('double') } : null];
+  if (t.turn >= 0 || busy) return [{ keys: [key('interact')], says: 'Take a card', ...glows('hit') }, { keys: [key('use')], says: 'Stop', ...glows('stand') }, may.includes('double') ? { keys: [key('subtitles')], says: 'Double bet', ...glows('double') } : null];
   const deals = may.includes('deal');
   return [{ keys: [key('interact')], says: s.won === null ? 'Play' : 'Play again', lit: deals, best: deals }, { keys: [key('left'), key('right')], says: `Bet ${s.stake}`, lit: may.includes('more') || may.includes('less'), best: false }, { keys: [key('jump')], says: 'Get up', lit: true, best: false }];
 }
@@ -91,11 +91,11 @@ export class Blackjack implements Game {
   act(action: Action): boolean {
     const by = this.side;
     if (by < 0) return false;
-    if (action === 'jump' || action === 'back') { this.leave(); this.h.me().interact(); return true; }
+    if (action === 'jump') { this.leave(); this.h.me().interact(); return true; }
     if (action === 'view') { this.view.fold(this.h.key('view')); this.say(); return true; }
     if (action === 'interact' && this.coins.trouble(by) === 'age') { void this.coins.ask('grown', by); return true; }
     const between = this.table.turn < 0, may = this.coins.mine !== by ? [] : mayAt(this.table, by);
-    const want: Move | null = action === 'interact' ? (between ? 'deal' : 'hit') : action === 'use' ? 'stand' : action === 'drop' ? 'double' : action === 'right' ? 'more' : action === 'left' ? 'less' : null;
+    const want: Move | null = action === 'interact' ? (between ? 'deal' : 'hit') : action === 'use' ? 'stand' : action === 'subtitles' ? 'double' : action === 'right' ? 'more' : action === 'left' ? 'less' : null;
     if (!want) return false;
     if (may.includes(want) && !this.view.settling && !this.coins.waits) void this.coins.ask(want, by);
     return true;

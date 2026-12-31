@@ -149,7 +149,7 @@ export class Hud {
     this.give = this.item('give', 'Give', 'give', hands);
     this.setHolding(null);
     this.side = el('div', 'side', this.root);
-    this.stand = this.item('armchair', 'Stand up', 'interact');
+    this.stand = this.item('armchair', 'Stand up', 'jump');
     this.stand.root.classList.add('stand');
     this.mic = this.item('mic', 'Mic off', 'mic');
     this.share = this.item('share', 'Share', 'share');
@@ -184,7 +184,7 @@ export class Hud {
     this.dressMore = el('div', 'dress-more', this.dress);
     this.dressBack = el('div', 'row', this.dress);
     this.dressLeave = el('span', '', this.dressBack);
-    this.keycap('back', this.dressBack);
+    this.keycap('jump', this.dressBack);
 
     this.purse = el('div', 'purse off', this.root);
     const held = el('div', 'item', this.purse);

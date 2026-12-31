@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Object3D, PerspectiveCamera } from 'three';
 import type { Bindings } from '../src/core/bindings';
 import type { MenuActions, MenuStep } from '../src/ui/menu';
-import { Plates, type PlateStyle } from '../src/ui/plates';
+import { codeLetter, Plates, type PlateStyle } from '../src/ui/plates';
 
 const PAPER = '#dcc398';
 let written: { text: string; ink: string; font: string }[] = [];
@@ -14,7 +14,7 @@ function pen(): unknown {
     measureText: (t: string) => ({ width: t.length * 5 }),
     fillText: (text: string) => { if (text) written.push({ text, ink: g.fillStyle, font: g.font }); },
     stroke: () => { drawn.push(g.globalAlpha); },
-    clearRect: () => {}, beginPath: () => {}, moveTo: () => {}, lineTo: () => {},
+    clearRect: () => {}, beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, createLinearGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, strokeRect: () => {}, roundRect: () => {}, arc: () => {}, fill: () => {}, save: () => {}, restore: () => {},
   };
   return g;
 }
@@ -59,4 +59,41 @@ it('the blanks for the room code and the lines under the choices are not see-thr
   lay('card', { step: 'code' });
   expect(drawn).toHaveLength(8);
   for (const alpha of drawn) expect(alpha).toBeGreaterThanOrEqual(0.8);
+});
+
+it.each([
+  ['KeyQ', 'a', 'A'], ['KeyW', 'z', 'Z'], ['KeyA', 'q', 'Q'], ['Semicolon', 'm', 'M'], ['KeyM', ',', ''],
+  ['KeyQ', 'q', 'Q'], ['KeyQ', 'Q', 'Q'], ['Digit2', '\u00e9', '2'], ['Numpad7', '7', '7'], ['KeyA', '\u0634', 'A'], ['Space', ' ', ''],
+])('a room code takes the letter printed on the key: %s that types %s gives %s', (code, key, letter) => {
+  expect(codeLetter(code, key)).toBe(letter);
+});
+
+describe('Space', () => {
+  let did: string[] = [], press: (code: string, more?: object) => void = () => {};
+  const open = (style: PlateStyle, step: MenuStep): void => {
+    did = [];
+    vi.stubGlobal('HTMLInputElement', class {});
+    vi.stubGlobal('addEventListener', (on: string, fn: (e: object) => void) => { if (on === 'keydown') press = (code, more) => fn({ code, key: code === 'Space' ? ' ' : code, timeStamp: Infinity, preventDefault: () => {}, ...more }); });
+    const canvas = Object.assign(new EventTarget(), { style: {} }) as unknown as HTMLCanvasElement;
+    const act = new Proxy({}, { get: (_, what: string) => () => { did.push(what); } }) as MenuActions;
+    const plates = new Plates(new Object3D(), style, new PerspectiveCamera(), canvas, { actionFor: (code: string) => (code === 'KeyS' ? 'back' : undefined) } as unknown as Bindings, act);
+    plates.active = true;
+    plates.show(step);
+  };
+  it.each<[PlateStyle, MenuStep]>([
+    ['book', { step: 'host' }], ['card', { step: 'code' }], ['card', { step: 'inside', code: 'ABCDEF', host: true }],
+    ['board', { step: 'rooms', seats: 8, board: { rooms: [], find: '', page: 0, pages: 1 } as never }],
+  ])('leaves the %s even with a line picked, and the line that leaves says so (%o)', (style, step) => {
+    open(style, step);
+    expect(written.some((w) => /^space: /i.test(w.text))).toBe(true);
+    if (step.step !== 'code') press('KeyS');
+    press('Space');
+    expect(did).toEqual(['back']);
+  });
+  it('held down leaves once', () => { open('book', { step: 'host' }); press('Space'); press('Space', { repeat: true }); expect(did).toEqual(['back']); });
+  it('is a letter like any other while a host is looked for', () => {
+    open('board', { step: 'rooms', seats: 8, board: { rooms: [], find: '', page: 0, pages: 1 } as never });
+    press('KeyS'); press('Enter'); did = []; press('Space');
+    expect(did).toEqual(['find']);
+  });
 });

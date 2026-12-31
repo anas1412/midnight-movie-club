@@ -147,10 +147,11 @@ export abstract class Folio<Stock> {
     g.fillText(s.text, from, base);
     if (s.on || held) { g.fillRect(from, base + 7, long, 3); }
     if (!key) return;
-    const kx = right ? from - 60 : from + long + 18;
+    g.font = `700 26px ${SERIF}`;
+    const wide = Math.max(42, g.measureText(key).width + 20), kx = right ? from - 18 - wide : from + long + 18;
     g.strokeStyle = g.fillStyle; g.lineWidth = 2.5;
-    g.beginPath(); g.roundRect(kx, base - 32, 42, 42, 8); g.stroke();
-    g.font = `700 26px ${SERIF}`; g.textAlign = 'center'; g.fillText(key, kx + 21, base - 2, 36);
+    g.beginPath(); g.roundRect(kx, base - 32, wide, 42, 8); g.stroke();
+    g.textAlign = 'center'; g.fillText(key, kx + wide / 2, base - 2, wide - 6);
   }
 
   private swatch(g: CanvasRenderingContext2D, s: Spot, x: number, held: boolean): void {
