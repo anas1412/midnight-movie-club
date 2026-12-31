@@ -252,7 +252,7 @@ export class ChessView {
       const goes = can.includes(s), takes = goes && !!p && (p.board[s] !== 0 || (s === p.past && abs(p.board[picked] ?? 0) === 1)), here = s === cursor, big = (on: boolean): number => (on ? (here ? 1.25 : 1) : 0), light = (fileOf(s) + rankOf(s)) % 2 === 1;
       this.one.makeTranslation(x, 0.0009, z); this.tint.setMatrixAt(s, this.one); this.wash.setMatrixAt(s, this.one);
       const hue = red ? 0 : tip && (tip.from === s || tip.to === s) && s !== picked ? 1 : open ? 3 : 2;
-      this.tint.setColorAt(s, this.colour.copy([RED, BLUE, GOLD, GREEN][hue]).multiplyScalar(light ? 0 : this.glow[s])); this.wash.setColorAt(s, this.colour.setScalar(1).lerp(WASHES[hue], light ? Math.min(1, this.glow[s] * 1.7) : 0));
+      this.tint.setColorAt(s, this.colour.copy([RED, BLUE, GOLD, GREEN][hue]).multiplyScalar(light && hue !== 1 ? 0 : this.glow[s] * (light ? 0.35 : 1))); this.wash.setColorAt(s, this.colour.setScalar(1).lerp(WASHES[hue], light ? Math.min(1, this.glow[s] * (hue === 1 ? 2.1 : 1.7)) : 0));
       this.dots.setMatrixAt(s, this.one.makeScale(big(goes && !takes), 1, big(goes && !takes)).setPosition(x, 0.0013, z)); this.dots.setColorAt(s, light ? INKED : GOLD);
       this.rings.setMatrixAt(s, this.one.makeScale(takes || here ? 1 : 0, 1, takes || here ? 1 : 0).setPosition(x, 0.0014, z)); this.rings.setColorAt(s, takes ? TAKEN : GOLD);
     }
@@ -269,5 +269,5 @@ export class ChessView {
     });
   }
 }
-const WASHES = [new Color(0xf0402c), new Color(0x6aa6ff), new Color(0xf2b53a), new Color(0x5fbf5a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), GREEN = new Color(0x58e06a), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
+const WASHES = [new Color(0xf0402c), new Color(0x4f8fff), new Color(0xf2b53a), new Color(0x5fbf5a)], INKED = new Color(0x3b1d10), TAKEN = new Color(0xc4161c), GOLD = new Color(0xffc861), RED = new Color(0xff4a2e), BLUE = new Color(0x6fc4ff), GREEN = new Color(0x58e06a), TIP = new Quaternion(), SIDE = new Vector3(1, 0, 0.35).normalize();
 

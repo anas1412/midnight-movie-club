@@ -108,9 +108,9 @@ export class CardTable {
       return { mesh, look, now: 0 };
     });
     this.placard = new Placard(mats, 0.232, 0.157);
-    this.placard.group.position.set(-0.186, 0.001, -0.11); this.placard.group.rotation.y = 0.25;
+    this.placard.group.position.set(-0.182, 0.001, -0.088);
     this.plates = [-1, 0, 1].map((k) => {
-      const p = new Plate(0.142, 0.046), a = k * 0.153, r = JACK.r - 0.03;
+      const p = new Plate(0.134, 0.046), a = k * 0.144, r = JACK.r - 0.03;
       p.group.position.set(Math.sin(a) * r, 0.0025, Math.cos(a) * r - 0.74); p.group.rotation.y = a;
       this.kit.add(p.group);
       return p;
@@ -135,7 +135,7 @@ export class CardTable {
     if (!this.kit.visible) return -1;
     this.group.updateMatrixWorld();
     const at = new Vector3();
-    return this.plates.findIndex((p) => { if (!p.group.visible) return false; p.group.worldToLocal(at.set(x, JACK.top, z)); return Math.abs(at.x) < 0.071 && Math.abs(at.z) < 0.023; });
+    return this.plates.findIndex((p) => { if (!p.group.visible) return false; p.group.worldToLocal(at.set(x, JACK.top, z)); return Math.abs(at.x) < 0.067 && Math.abs(at.z) < 0.023; });
   }
 
   private count(): void {

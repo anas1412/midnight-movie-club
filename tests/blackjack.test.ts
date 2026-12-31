@@ -1,6 +1,6 @@
 import { Box3, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Ray, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { adviceFor, platesFor, tellHand } from '../src/play/blackjack';
+import { adviceFor, platesFor, REACH, tellHand } from '../src/play/blackjack';
 import { Dealer, emptyTable, moment, newSide, patience, THINKING, total, WAITING, type Table } from '../src/play/cards';
 import { advise, houseEnds } from '../src/play/odds';
 import { betChips, CardTable, countFor, houseCount } from '../src/play/table';
@@ -10,7 +10,7 @@ import { ANGLES, JACK, onTable } from '../src/world/props/jack-table';
 import { Placard } from '../src/world/props/signs';
 
 const c = (rank: number, suit = 0): number => rank - 1 + suit * 13;
-const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W' })[a] ?? '?';
+const key = (a: string): string => ({ interact: 'E', use: 'R', drop: 'X', left: 'A', right: 'D', back: 'S', forward: 'W', jump: 'Space', view: 'V' })[a] ?? '?';
 
 describe('the odds on the hint card', () => {
   it('are exact: sixteen against an eight breaks 29 times in 49 and should still take a card', () => {
@@ -47,7 +47,7 @@ describe('the card before the player', () => {
   const t: Table = { ...emptyTable(), hand: 3, sides: [null, { ...newSide(), cards: [c(9), c(7)], done: false, bet: 10, chips: 90 }, { ...newSide(), cards: [c(10), c(12)], bet: 10 }, null], house: [c(8), c(2)], hidden: true, turn: 1 };
   it('says what is best and why, only to the one whose turn it is', () => {
     const said = tellHand(t, 1, adviceFor(t, 1), key as never, () => 'Fox')!;
-    expect(said).toEqual({ head: 'Take a card', lines: ['Press E', '16 is too low to win.'], foot: 'W hides this help' });
+    expect(said).toEqual({ head: 'Take a card', lines: ['Press E', '16 is too low to win.'], foot: 'V hides this help' });
     expect(adviceFor(t, 2)).toBeNull(); expect(tellHand(t, 2, null, key as never, () => 'Fox')!.lines).toEqual(['Fox is playing']); expect(tellHand(t, 0, null, key as never, () => '')).toBeNull();
   });
   it('asks for no sums: every order is one key and one reason, with no odds', () => {
@@ -97,6 +97,18 @@ describe('the table', () => {
     expect(p.tabbed(down(0, 0))).toBe(true); expect(p.tabbed(down(0, 0.05))).toBe(false);
     p.say({ head: 'Sign in to play', lines: [], must: true }); expect(p.away).toBe(false); p.fold('Z'); expect(p.shut).toBe(true);
     p.say({ head: 'Take a card', lines: [] }); p.fold('Z'); expect(p.away).toBe(false);
+  });
+  it('lays the help card clear of every purse, every ring and the writing on the felt', () => {
+    for (let mine = 0; mine < 4; mine++) {
+      const v = new CardTable(mats); v.show({ hand: 1, look: 0, sides: ANGLES.map(() => ({ ...newSide(), chips: 186 })), house: [], hidden: false, turn: -1 }); v.mine = mine; v.say({ head: 'Play', lines: [] }, []); go(v, 0.1); v.group.updateMatrixWorld(true);
+      const card = (v as unknown as { placard: Placard }).placard.group, away = (x: number, z: number): number => { const p = card.worldToLocal(v.group.localToWorld(new Vector3(x, 0, z))); return Math.hypot(Math.max(0, Math.abs(p.x) - 0.116), Math.max(0, Math.abs(p.z) - 0.0785)); };
+      for (const p of chipsAt(v)) expect(away(p.x, p.z), `seat ${mine}`).toBeGreaterThan(0.022);
+      for (const a of ANGLES) { const ring = onTable(a, JACK.ring); expect(away(ring.x, ring.z), `seat ${mine}`).toBeGreaterThan(0.062); }
+      for (let a = 0.6; a < 2.6; a += 0.05) { const word = onTable(a, 0.47); expect(away(word.x, word.z), `seat ${mine}`).toBeGreaterThan(0.02); }
+    }
+  });
+  it('leaves room between the hands of two who sit side by side', () => {
+    const palms = ANGLES.flatMap((a, i) => [-REACH, REACH].map((s) => ({ i, ...onTable(a, 0.955, s) }))); for (const a of palms) for (const b of palms) if (a.i !== b.i) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.11);
   });
   it('doubles a bet with a second one like the first, and never with one bigger chip', () => { expect(betChips(100, true).map((k) => KINDS[k].worth)).toEqual([50, 50]); expect(betChips(100).map((k) => KINDS[k].worth)).toEqual([100]); });
   it('shows a doubled bet in the ring as two chips', () => {

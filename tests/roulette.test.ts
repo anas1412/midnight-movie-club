@@ -4,10 +4,10 @@ import { isMessage } from '../src/net/protocol';
 import { colourOf, tellBet, wheelPlates } from '../src/play/roulette';
 import { anyNumber, ASKS, backOn, BETTING, Croupier, emptyWheel, isWheel, mayAsk, MOST, nearestSpot, paysOn, PLAYERS, pocketOf, ROLL, sideOf, SPOTS, staked, stepSpot, type Wheel } from '../src/play/wheel';
 import { BALL, BOWL, CRUISE, handed, pocketAt, seedOf, TAKES, thrown } from '../src/play/spin';
-import { LINGERS, payout, WheelView } from '../src/play/wheelview';
+import { chipAt, LINGERS, payout, WheelView } from '../src/play/wheelview';
 import { changeFor, KINDS, ownOf } from '../src/world/props/chips';
 import type { Materials } from '../src/render/materials/library';
-import { CLOTH, isRed, ORDER, spinCell, SPINS, WHEEL } from '../src/world/props/wheel-table';
+import { cellOf, CLOTH, isRed, ORDER, spinCell, SPINS, WHEEL } from '../src/world/props/wheel-table';
 
 vi.mock('../src/play/pays', async (real) => ({ ...await real<typeof import('../src/play/pays')>(), STAKES: [10, 20, 50] }));
 
@@ -155,6 +155,24 @@ describe('the wheel', () => {
     const { v } = made(), c = table(20, 0, 1); for (const w of [0, 1]) for (let i = 0; i < w + 2; i++) c.ask(w, 'put', on(8)); v.show(c.wheel); go(v, 1);
     const all = chips(v).filter((p) => Math.hypot(p.x - SPOTS[on(8)].x, p.z - SPOTS[on(8)].z) < 0.03), sides = [all.filter((p) => p.x > SPOTS[on(8)].x), all.filter((p) => p.x < SPOTS[on(8)].x)];
     expect(sides.map((s) => s.length)).toEqual([1, 1]); expect(sides[0][0].x - sides[1][0].x).toBeGreaterThan(0.041);
+  });
+  it('has room on every spot for a chip of all six guests, apart, and never on the words', () => {
+    SPOTS.forEach((s, spot) => {
+      for (let many = 1; many <= PLAYERS; many++) {
+        const at = Array.from({ length: many }, (_, k) => chipAt(spot, k, many));
+        at.forEach((a, i) => { for (const b of at.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z), `${s.says}, ${many}`).toBeGreaterThan(0.041); });
+        if (s.kind === 'number' && s.covers[0] > 0) { const c = cellOf(s.covers[0]); for (const a of at) { expect(Math.abs(a.x - c.x) + 0.0205, s.says).toBeLessThan(c.w / 2 + 0.001); expect(Math.abs(a.z - c.z) + 0.0205, s.says).toBeLessThan(c.d / 2 + 0.001); } }
+        if ((s.kind === 'half' || s.kind === 'dozen') && many < 4) for (const a of at) expect(a.z - s.z).toBeGreaterThan(0.02);
+      }
+    });
+  });
+  it('lights the edge of a number and leaves its middle nearly dark, so it can still be read', () => {
+    const { v } = made(), lit = v.group.children.find((o) => o instanceof InstancedMesh && o.count === 37) as InstancedMesh, at = lit.geometry.getAttribute('position'), ink = lit.geometry.getAttribute('color');
+    for (let i = 0; i < at.count; i++) { const rim = Math.max(Math.abs(at.getX(i)), Math.abs(at.getZ(i))) > 0.49; if (rim) expect(ink.getX(i)).toBe(1); else expect(ink.getX(i)).toBeLessThan(0.1); }
+  });
+  it('lays the marker round the winning number and never over it', () => {
+    const { v } = made(); v.show({ ...emptyWheel(), spin: 4, number: 26, last: [26] }); go(v, 0.1); const marker = (v as unknown as { marker: Mesh }).marker, at = marker.geometry.getAttribute('position'), c = cellOf(26);
+    expect(marker.visible).toBe(true); expect([marker.position.x, marker.position.z]).toEqual([c.x, c.z]); for (let i = 0; i < at.count; i++) expect(Math.abs(at.getX(i)) > c.w / 2 - 0.01 || Math.abs(at.getZ(i)) > c.d / 2 - 0.01).toBe(true);
   });
   it('puts the marker on the number for whoever walks in later', () => {
     const { v, heard } = made(); v.show({ ...emptyWheel(), spin: 4, number: 9, last: [9] }); go(v, 0.1); expect(heard).toEqual([]); expect(v.landed).toBe(true);

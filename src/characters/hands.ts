@@ -74,7 +74,7 @@ export class ThrowingHands implements Hands {
     this.up += ((ready || flying ? 1 : 0) - this.up) * k * 0.7;
     mix(l, eye, brow + 0.2, -0.17, -0.36);
     mix(spot, eye, brow + 0.12, 0.17, -0.42);
-    mix(to, eye, brow + lerp(0.3 - 0.09 * this.drawn, 0.4, out) + 0.06 * after, 0.056 + 0.009 * this.drawn - 0.001 * out, lerp(-0.085 + 0.055 * this.drawn, 0.005, out) - 0.12 * after);
+    mix(to, eye, brow + lerp(0.3 - 0.09 * this.drawn, 0.4, out) + 0.06 * after, 0.056 + 0.009 * this.drawn - 0.001 * out, lerp(-0.053 + 0.023 * this.drawn, 0.005, out) - 0.12 * after);
     if (flying) to.lerp(on.copy(spot), home);
     spot.lerp(to, flying ? 1 : this.up);
     if (pulling) spot.copy(pulling);

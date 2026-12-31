@@ -13,7 +13,7 @@ import type { Player } from '../player/controller';
 import { advise, type Advice } from './odds';
 import { CardTable } from './table';
 
-export const REACH = 0.265;
+export const REACH = 0.285;
 const onFelt = (i: number, r: number, along = 0): Vector3 => { const { x, z } = inRoom(onTable(ANGLES[Math.max(0, i)], r, along)); return new Vector3(x, JACK.top, z); };
 
 export function adviceFor(t: Table, by: number): Advice | null {

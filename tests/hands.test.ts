@@ -63,7 +63,7 @@ describe.each(CAST.map((make) => [make().name, make] as const))('the %s at the t
 describe('the throwing arm', () => {
   const eye = new Vector3(3.5, 1.5, -7), go = (h: ThrowingHands, s: number, drawing = false, ready = true, pull: Vector3 | null = null): void => { for (let t = 0; t < s - 1e-6; t += 0.01) h.update(0.01, eye, 0, 0.1, drawing, ready, pull); };
   it('holds the dart before the right eye, draws it back, throws it out and opens', () => {
-    const h = new ThrowingHands(); go(h, 1.5); const aim = h.at[1].clone(); expect(aim.x).toBeLessThan(eye.x - 0.05); expect(aim.z).toBeGreaterThan(eye.z + 0.3); expect(h.grip[1]).toBeGreaterThan(0.5);
+    const h = new ThrowingHands(); go(h, 1.5); const aim = h.at[1].clone(); expect(aim.x).toBeLessThan(eye.x - 0.05); expect(aim.x, 'clear of the slate').toBeGreaterThan(eye.x - 0.07); expect(aim.z).toBeGreaterThan(eye.z + 0.3); expect(h.grip[1]).toBeGreaterThan(0.5);
     go(h, 1, true); expect(h.at[1].z).toBeLessThan(aim.z - 0.05); h.throw(); expect(h.throwing).toBe(true); go(h, LETS_FLY); expect(h.at[1].z).toBeGreaterThan(aim.z + 0.05); expect(h.grip[1]).toBeLessThan(0.2); go(h, 0.2); expect(h.at[1].y).toBeLessThan(eye.y - 0.05); go(h, 1.5); expect(h.throwing).toBe(false); expect(h.at[1].distanceTo(aim)).toBeLessThan(0.02);
   });
   it('comes down when it is not their turn, goes to the dart it pulls out, and turns with them', () => {

@@ -301,16 +301,16 @@ describe('the blackjack table', () => {
   const dealt = (x: House): Table => x.bank.dealer.table, sat = async (x: House): Promise<void> => { sit(x); await soon(x); };
   it('deals to whoever sits down alone, and is played by the keys on its plates', async () => {
     await sat(h); expect([h.p.eyes, h.p.atCards, h.gaming, h.chooser]).toEqual([true, true, true, null]);
-    expect(view.made.said!.head).toBe('Press E to play'); expect(view.made.plates.map((p) => [p!.keys.join(), p!.says, p!.lit])).toEqual([['E', 'Play', true], ['A,D', 'Bet 1', true], ['S', 'Get up', true]]);
+    expect(view.made.said!.head).toBe('Press E to play'); expect(view.made.plates.map((p) => [p!.keys.join(), p!.says, p!.lit])).toEqual([['E', 'Play', true], ['A,D', 'Bet 1', true], ['Space', 'Get up', true]]);
     await does(h, 'interact'); expect(dealt(h).hand).toBe(1); expect(dealt(h).sides[2]!.cards).toHaveLength(2); expect(last(h).hand).toBe(0);
     for (let i = 0; i < 9 && dealt(h).turn === 2; i++) { expect(view.made.said!.lines[0]).toMatch(/^Press [ERX]$/); expect(view.made.plates[1]).toMatchObject({ keys: ['R'], says: 'Stop', lit: true }); expect(view.made.plates.filter((p) => p?.best).map((p) => `Press ${p!.keys[0]}`)).toEqual([view.made.said!.lines[0]]); await does(h, 'use'); }
-    expect(dealt(h).sides[2]!.won).not.toBeNull(); h.act('back'); expect(h.me.got).toBe(1); h.go(0.05); expect([h.p.busy, h.gaming, view.made.said]).toEqual([false, false, null]);
+    expect(dealt(h).sides[2]!.won).not.toBeNull(); h.act('jump'); expect(h.me.got).toBe(1); h.go(0.05); expect([h.p.busy, h.gaming, view.made.said]).toEqual([false, false, null]);
   });
   it('changes the bet with left and right, but not below one or above what they have', async () => {
     await sat(h); await does(h, 'left'); expect(dealt(h).sides[2]!.stake).toBe(1); await does(h, 'right', 'right', 'right', 'right', 'right'); expect(dealt(h).sides[2]!.stake).toBe(50); expect(view.made.plates[1]!.says).toBe('Bet 50'); await does(h, 'interact'); expect(dealt(h).sides[2]!.bet).toBe(50);
   });
-  it('turns the hint card over with the way forward, and does nothing while the cards are still flying', async () => {
-    await sat(h); h.act('forward'); expect(view.made.folded).toBe(1); view.made.settling = true; await does(h, 'interact'); expect(dealt(h).hand).toBe(0); view.made.settling = false; await does(h, 'interact'); expect(dealt(h).hand).toBe(1);
+  it('puts the help card away with the key every table uses, and does nothing while the cards are still flying', async () => {
+    await sat(h); h.act('view'); expect(view.made.folded).toBe(1); view.made.settling = true; await does(h, 'interact'); expect(dealt(h).hand).toBe(0); view.made.settling = false; await does(h, 'interact'); expect(dealt(h).hand).toBe(1);
   });
   it('does with a click what the plate says, and frees the mouse for it', async () => {
     const click = async (plate: number, button = 0): Promise<void> => { view.made.plate = plate; const c = (h.p as unknown as { h: { canvas: unknown } }).h.canvas; h.p.place3d(new PerspectiveCamera(), 0.05); for (const f of h.page.get('pointerdown')!) f({ target: c, pointerType: 'mouse', button, clientX: 0, clientY: 0 }); await soon(h); }, stake = (): number => dealt(h).sides[2]!.stake;
