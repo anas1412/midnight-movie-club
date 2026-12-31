@@ -16,7 +16,7 @@ import { SONGS } from '../src/play/songs';
 import { TREATS } from '../src/play/snacks';
 import { emptySpread, isSpread, lying, PLACES, type Dish, type Spread } from '../src/play/spread';
 import { ARCH, COCKTAIL, COFFEE_BAR, COUNTERS, GROUND_FLOOR, POPCORN } from '../src/world/layout';
-import { BANDIT_BOOK, BANDIT_SEAT, BOOKLET, DARTS_BOOK, STOOLS, WHEEL_BOOK } from '../src/world/games';
+import { BANDIT_BOOK, BANDIT_SEAT, BOOKLET, DARTS_BOOK, STOOLS, WHEEL_BOOK, TANK } from '../src/world/games';
 import { ASKS, Croupier, ROLL, SPOTS, staked, type Asked, type Wheel } from '../src/play/wheel';
 import { Bandit, emptySlots, KEEPS, PRIZES, PULLS, STRIPS, type Pulls, type Slots } from '../src/play/reels';
 import { tellPull } from '../src/play/slots';
@@ -115,7 +115,8 @@ function house(online = false, isHost = true) {
     bank: new Cashier(),
     players, me: players[0], up: false, elsewhere: false, look: 0, said: [] as string[], chooser: null as { name: string; note?: string; confirm: string; more?: { text: string }[] } | null, holding: [] as unknown[], offer: null as string | null, playing: false, gaming: false,
     noises: [] as string[], heard: [] as unknown[][], struck: [] as number[], late: [] as number[], opened: 0, off: 0, sent: [] as number[][], asked: [] as number[], tables: [] as [Table, number | undefined][], bets: [] as number[][], wheels: [] as [Wheel, number | undefined][], orders: [] as number[][], matches: [] as [Match, number | undefined][], pulls: [] as number[][], slots: [] as [Slots, number | undefined][], heldKeys: new Set<string>(), spreads: [] as [Spread, number | undefined][], wants: [] as (Dish | number)[], locks: 0, unlocks: 0, keys: null as unknown as Fake, page: new Map<string, ((e: unknown) => void)[]>(),
-    session: { online, isHost, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askBet: (what: number, spot: number) => { it.bets.push([what, spot]); }, showWheel: (w: Wheel, to?: number) => { it.wheels.push([structuredClone(w), to]); }, askDarts: (...o: number[]) => { it.orders.push(o); }, askPull: (...o: number[]) => { it.pulls.push(o); }, showSlots: (m: Slots, to?: number) => { it.slots.push([structuredClone(m), to]); }, showDarts: (m: Match, to?: number) => { it.matches.push([structuredClone(m), to]); }, askChess: () => {}, showChess: () => {}, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
+    chain: 0, portions: 0, begged: 0, fed: [] as number[],
+    session: { online, isHost, askFeed: () => { it.begged++; }, showFed: (by: number) => { it.fed.push(by); }, playNotes: (n: number[][]) => { it.sent.push(...n); }, askPlay: (m: number) => { it.asked.push(m); }, showTable: (t: Table, to?: number) => { it.tables.push([structuredClone(t), to]); }, showSpread: (s: Spread, to?: number) => { it.spreads.push([structuredClone(s), to]); }, askBet: (what: number, spot: number) => { it.bets.push([what, spot]); }, showWheel: (w: Wheel, to?: number) => { it.wheels.push([structuredClone(w), to]); }, askDarts: (...o: number[]) => { it.orders.push(o); }, askPull: (...o: number[]) => { it.pulls.push(o); }, showSlots: (m: Slots, to?: number) => { it.slots.push([structuredClone(m), to]); }, showDarts: (m: Match, to?: number) => { it.matches.push([structuredClone(m), to]); }, askChess: () => {}, showChess: () => {}, askLay: (d: Dish) => { it.wants.push(d); }, askLift: (id: number) => { it.wants.push(id); } },
     input: { bindings: { primary: (a: string) => ({ interact: 'KeyE', use: 'KeyR', drop: 'KeyX', left: 'KeyA', right: 'KeyD', back: 'KeyS', forward: 'KeyW', jump: 'Space', view: 'KeyV', subtitles: 'KeyC' })[a] }, isHeld: (a: string) => it.heldKeys.has(a), alone: false, locked: true, taken: null as null | ((code: string, down: boolean, again: boolean) => boolean), lock: () => { it.locks++; }, unlock: () => { it.unlocks++; } },
     p: null as unknown as InstanceType<typeof Pastimes>,
     act: (...a: Action[]): boolean[] => a.map((x) => it.p.act(x, null)),
@@ -124,7 +125,7 @@ function house(online = false, isHost = true) {
   const listen = (name: string, f: (e: unknown) => void): void => { it.page.set(name, [...(it.page.get(name) ?? []), f]); };
   vi.stubGlobal('addEventListener', listen);
   it.p = new Pastimes({
-    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, elsewhere: () => it.elsewhere, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: {}, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
+    bank: it.bank, canvas: { addEventListener: listen, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, scene: new Scene(), mats: {}, session: it.session, input: it.input, players, seats: [bench, stool, ...chairs, ...stools, wing, nook, ...boardside], me: () => it.me, elsewhere: () => it.elsewhere, downstairs: () => !it.up, upstairs: () => it.up, lookYaw: () => it.look, near: () => true, coffee: { tick: () => {} }, games: { tank: { pull: (k: number) => { it.chain = k; }, sprinkle: () => { it.portions++; } }, }, nameOf: (i: number) => ['Fox', 'Owl', 'Cat'][i],
     hud: { currentLayout: 'qwerty', say: (t: string) => { it.said.push(t); }, setChooser: (c: never) => { it.chooser = c; }, setPlaying: (on: boolean) => { it.playing = on; }, setGaming: (on: boolean) => { it.gaming = on; }, setHolding: (...h: unknown[]) => { it.holding = h; }, setOffer: (t: string | null) => { it.offer = t; } },
     sounds: { noise: (n: string, ...how: unknown[]) => { it.noises.push(n); it.heard.push([n, ...how]); }, run: (...how: unknown[]) => { it.heard.push(how); }, openPiano: () => { it.opened++; }, note: (n: number, _hard: number, _at: unknown, late: number) => { it.struck.push(n); it.late.push(late); return { off: () => { it.off++; } }; } },
   } as never);
@@ -589,6 +590,24 @@ describe('the table before the screen', () => {
     const one = { id: 1, what: 'glass', which: 0, left: 1 }, s = (things: unknown[], more = {}): unknown => ({ ...emptySpread(), last: 5, things: [...things, ...Array.from({ length: PLACES - things.length }, () => null)], ...more });
     expect(isSpread(JSON.parse(JSON.stringify(s([one, { ...one, id: 2, what: 'snack' }]))))).toBe(true);
     for (const bad of [null, {}, s([one, one]), s([{ ...one, left: 2 }]), s([{ ...one, what: 'book' }]), s([{ ...one, which: -1 }]), s([{ ...one, id: 6 }]), s([], { did: 'stole' }), s([], { by: 1.5 }), s([], { things: [] })]) expect(isSpread(bad)).toBe(false);
+  });
+});
+
+describe('the aquarium', () => {
+  const toTank = (x: House, p = x.me): void => { p.x = TANK.x + 0.8; p.z = TANK.z; };
+  it('is fed with E, once at a time, and the book goes back first', () => {
+    toTank(h); h.me.hold = { what: 'book', which: 0 }; expect(h.p.prompt(null)!.text).toBe('Feed the fish'); expect(h.act('interact')).toEqual([true]);
+    expect([h.p.busy, h.p.still]).toEqual([true, true]); expect(h.p.prompt(null)).toBeNull(); expect(h.act('interact', 'forward')).toEqual([true, true]); expect(h.me.steps).toHaveLength(1);
+    h.go(5); expect(h.portions).toBe(1); expect(h.me.hold).toBeNull(); expect(h.chain).toBe(0); expect(h.p.busy).toBe(false); expect(h.p.prompt(null)!.text).toBe('Feed the fish');
+  });
+  it('gives four portions, then says that the fish are full', () => {
+    toTank(h); for (let i = 0; i < 6; i++) { h.act('interact'); h.go(4); }
+    expect(h.portions).toBe(4); expect(h.said.at(-1)).toContain('had enough'); h.go(45, 0.1); h.act('interact'); h.go(4); expect(h.portions).toBe(5);
+  });
+  it('is asked of the host by a guest, and everybody sees the one who was heard first', () => {
+    const g = house(true, false); toTank(g); g.act('interact'); expect(g.begged).toBe(1); expect(g.p.busy).toBe(true); g.p.hearFed(0); g.go(4); expect(g.portions).toBe(1); expect(g.p.busy).toBe(false);
+    const k = house(true, true); k.p.askedFeed(1); expect(k.fed).toEqual([]); for (const q of k.players.slice(1)) toTank(k, q);
+    k.p.askedFeed(1); k.p.askedFeed(2); expect(k.fed).toEqual([1]); expect(k.p.busy).toBe(false); k.go(4); expect(k.portions).toBe(1); k.p.askedFeed(2); expect(k.fed).toEqual([1, 2]);
   });
 });
 
