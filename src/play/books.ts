@@ -244,6 +244,7 @@ export const BOOKS: readonly Book[] = [
       '# At the table',
       'Click a piece, then the square it should go to, or drag it there. Or use [KeyW], [KeyA], [KeyS] and [KeyD] to move the light over the board and [KeyE] to choose.',
       'When you choose a piece, a dot marks every square it can go to, and a red ring every piece it can take. A piece with no dots cannot move now, and the card beside you says why. When it is your turn in a game, the pieces that can move glow green. The last move stays lit.',
+      '[KeyC] changes your view: from above, to see the whole board, or low over the table, to see the pieces from the side.',
       '# The pawn',
       'One step forward, or two from where it starts. It takes slantwise, one step ahead. A pawn that reaches the far side becomes a queen, a rook, a bishop or a knight, whichever you like.',
       'If a pawn takes its two steps and lands beside an enemy pawn, that pawn may take it as if it had gone only one. Only at once, on the very next move. This is called en passant.',

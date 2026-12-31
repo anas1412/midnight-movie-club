@@ -7,11 +7,12 @@ import { CHESS } from '../world/props/chess-table';
 import { BASE, CARVED, TALL } from '../world/props/chessmen';
 import { drawn, INK, Placard, Plate, SERIF, type Engraving, type Saying } from '../world/props/signs';
 import { kingOf, inCheck, KINDS, men, now, rankOf, fileOf, start, unpack, written, type Kind, type Line, type Man } from './chess';
+import { CARD, DEEP, GAP, lookFrom, PLATES, ROW, wideRow } from './chesslook';
 import { LONG, LETS_GO } from '../characters/hands';
 
 const S = CHESS.square, HALF = S * 4, LIFTS = LONG.place * 0.28, LANDS = LONG.place * LETS_GO, DROPPED = LANDS + 0.05, CLEARED = 0.5, ARC = 0.075, SAME = 10;
 const WOODS = [0xd9b06c, 0x2a1712], UP = new Vector3(0, 1, 0), { PI, sin, cos, abs } = Math;
-export const PLATES = [0.122, 0.124, 0.116, 0.116] as const;
+const SIDEWAYS = PI + 0.3;
 export interface Shown { cursor: number; picked: number; can: readonly number[]; free: readonly number[]; advice: number; into: { from: number; to: number; kind: Kind } | null }
 export const NOTHING: Shown = { cursor: -1, picked: -1, can: [], free: [], advice: -1, into: null };
 export interface Hour { left: readonly [number, number]; turn: number; on: boolean; fell: number }
@@ -78,9 +79,9 @@ export class ChessView {
       for (let i = 0; i < 8; i++) for (const s of [-1, 1]) for (const [text, x, y] of [['abcdefgh'[i], at((i - 3.5) * S), at(s * (HALF + 0.0175))], [String(i + 1), at(s * (HALF + 0.0175)), at((3.5 - i) * S)]] as const) { c.save(); c.translate(x, y); if (s < 0) c.rotate(PI); c.fillText(text, 0, 2); c.restore(); }
     });
     this.labels = new Mesh(new PlaneGeometry(B * 2, B * 2).rotateX(-PI / 2), new MeshStandardMaterial({ map, transparent: true, roughness: 0.5, depthWrite: false })); this.labels.position.y = 0.0006; this.labels.receiveShadow = true;
-    this.placard = new Placard(mats, 0.225, 0.152); this.placard.group.position.set(-0.386, 0, 0.187); this.placard.group.rotation.y = 0.34;
-    let x = -PLATES.reduce((a, b) => a + b + 0.006, -0.006) / 2;
-    this.plates = PLATES.map((w) => { const p = new Plate(w, 0.036); p.group.position.set(x + w / 2, 0.0012, 0.283); x += w + 0.006; this.kit.add(p.group); return p; });
+    this.placard = new Placard(mats, CARD.w, CARD.h, CARD.lean);
+    let x = -wideRow / 2;
+    this.plates = PLATES.map((w) => { const p = new Plate(w, DEEP); p.group.position.set(x + w / 2, 0.0012, ROW); x += w + GAP; this.kit.add(p.group); return p; });
     this.kit.add(this.placard.group); this.kit.visible = false;
     this.group.add(this.labels, this.kit);
     this.dials(mats);
@@ -158,7 +159,8 @@ export class ChessView {
   mark(shown: Shown): void { this.shown = shown; }
   time(h: Hour): void { this.hour = h; }
 
-  sits(chair: number): void { this.reader = chair === 0 ? PI : 0; this.kit.rotation.y = chair === 0 ? PI : 0; this.pad.mesh.rotation.y = chair === 0 ? PI : 0; }
+  sits(chair: number): void { this.reader = chair === 0 ? PI : 0; this.kit.rotation.y = chair === 0 ? PI : 0; this.pad.mesh.rotation.y = chair === 0 ? PI : 0; this.stand(0); }
+  stand(low: number): void { const side = this.reader ? 1 : -1, { card } = lookFrom(low), { position, rotation } = this.placard.group; position.set(side * card.x, 0, card.z); rotation.y = -side * CARD.yaw; }
   say(saying: Saying | null, plates: readonly (Engraving | null)[]): void {
     this.kit.visible = saying !== null;
     if (!saying) return;
@@ -210,7 +212,7 @@ export class ChessView {
       const c = p.man.colour, k = KINDS.indexOf(kind), n = counts[c][k];
       if (n >= SAME) return;
       counts[c][k]++;
-      const faces = (c === 0) === (this.white === 0) ? -PI / 2 : PI / 2;
+      const faces = kind === 'n' ? this.reader + SIDEWAYS : (c === 0) === (this.white === 0) ? -PI / 2 : PI / 2;
       this.q.setFromAxisAngle(UP, faces);
       if (p.fall > 0) { const a = p.fall * (PI / 2 - 0.09); this.q.premultiply(TIP.setFromAxisAngle(SIDE, a)); this.spot.set(at.x, at.y + sin(a) * BASE[kind] * 0.75, at.z); } else this.spot.copy(at);
       this.one.compose(this.spot, this.q, this.size); this.sets[c][k].setMatrixAt(n, this.one);

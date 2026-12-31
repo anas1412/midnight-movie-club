@@ -16,6 +16,7 @@ export interface GameHouse {
   nameOf(i: number): string;
   key(action: Action): string;
   held(action: Action): boolean;
+  wide(): number;
   room: GamesRoom;
 }
 

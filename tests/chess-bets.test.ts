@@ -20,7 +20,7 @@ vi.mock('../src/play/chessview', async () => {
     group = new Group(); onPiece = null; onChips = null; said = null; plates = []; line = { moves: [] }; bets = [0, 0]; won = null; folded = false; moving = false; square = -1; plate = -1;
     constructor() { drawn.push(this); }
     world(): unknown { return new V(); } at(): unknown { return new V(); } lever(): unknown { return new V(); } pot(): unknown { return new V(); }
-    show(l: never): void { this.line = l; } topple(): void {} mark(): void {} time(): void {} sits(): void {} say(s: never, p: never): void { this.said = s; this.plates = p; } write(): void {} update(): void {} tabbed(): boolean { return false; } fold(): void {}
+    show(l: never): void { this.line = l; } topple(): void {} mark(): void {} time(): void {} sits(): void {} stand(): void {} say(s: never, p: never): void { this.said = s; this.plates = p; } write(): void {} update(): void {} tabbed(): boolean { return false; } fold(): void {}
     bet(ins: never, won: never): void { this.bets = ins; this.won = won; }
     under(): unknown { return { square: this.square, plate: this.plate }; }
   } };
