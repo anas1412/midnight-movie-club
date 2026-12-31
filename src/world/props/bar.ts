@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
+import { CylinderGeometry, Group, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
 import { seeded } from '../../core/math';
 import { add, finer, frame, mould, rbox, turned } from '../../render/geometry';
 import type { Materials } from '../../render/materials/library';
@@ -71,7 +71,7 @@ function front(mats: Materials, g: Group, size: BarSize): void {
   for (const s of [-1, 1]) add(g, new SphereGeometry(0.023, 12, 8), brass, { x: s * (W / 2 - 0.01), y: 0.2, z: D + 0.1, cast: false });
 }
 
-function shelving(mats: Materials, g: Group, size: BarSize, mirror?: Material): void {
+function shelving(mats: Materials, g: Group, size: BarSize): void {
   const { w: W, h: H, top: TOP } = size, wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), { brass } = mats, { bottles, crystal } = glassware();
   add(g, rbox(W - 0.1, TOP - H, 0.02, 0.002), dark, { y: (H + TOP) / 2, z: 0.012 });
   for (const x of [-W / 2 + 0.07, ...size.posts, W / 2 - 0.07]) {
@@ -81,7 +81,6 @@ function shelving(mats: Materials, g: Group, size: BarSize, mirror?: Material): 
   add(g, rbox(W - 0.06, 0.05, DEEP + 0.02, 0.004), wood, { y: TOP - 0.02, z: DEEP / 2 });
   add(g, mould(W - 0.06, DEEP + 0.02, [[0, TOP - 0.05], [0.008, TOP - 0.03], [0.012, TOP], [0.022, TOP + 0.014], [0.042, TOP + 0.034], [0.06, TOP + 0.046], [0.066, TOP + 0.052], [0.066, TOP + 0.07], [-0.11, TOP + 0.071]]), wood, { z: DEEP / 2 });
   if (TOP < 2) add(g, rbox(W - 0.2, 0.012, DEEP - 0.04, 0.003), wood, { y: TOP + 0.064, z: DEEP / 2, cast: false });
-  if (mirror) add(g, new PlaneGeometry(0.75, TOP - H - 0.07), mirror, { y: (H + TOP) / 2 - 0.015, z: 0.024, cast: false, receive: false });
   const SHELVES = size.shelves.map((y) => H + y), { bays } = size;
   for (const y of SHELVES) for (const [a, b] of bays) {
     add(g, rbox(b - a, 0.022, DEEP - 0.03, 0.007), wood, { x: (a + b) / 2, y: y - 0.011, z: DEEP / 2 - 0.01 });
@@ -142,11 +141,11 @@ export function bar(mats: Materials, size: BarSize = MINI_BAR): Prop {
   return { object: g, boxes: [{ x: 0, z: D / 2 - 0.02, w: W, d: D + 0.04, h: H }], seats: [] };
 }
 
-export function staffedBar(mats: Materials, mirror: Material): Prop {
+export function staffedBar(mats: Materials): Prop {
   const g = new Group(), back = new Group(), { w: W, d: D, h: H } = BAR, { aisle, niche, floor } = BEHIND, wood = mats.wood(PALETTE.mahogany, 0.9), dark = mats.wood(PALETTE.walnut, 0.9), deep = niche - 0.01;
   front(mats, g, BAR);
   back.position.z = -aisle - niche; g.add(back);
-  shelving(mats, back, BAR, mirror);
+  shelving(mats, back, BAR);
   add(back, rbox(W - 0.06, H - 0.04, deep, 0.004), wood, { y: (H - 0.04) / 2, z: deep / 2 });
   add(back, rbox(W - 0.06, 0.04, niche + 0.015, 0.008), dark, { y: H - 0.02, z: (niche + 0.015) / 2 });
   for (let i = 0; i < 4; i++) {

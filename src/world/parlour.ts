@@ -72,7 +72,7 @@ export function* raiseParlour(mats: Materials, group: Group, boxes: Box[], seats
   place(pianoStool(mats), STOOL.x, STOOL.z, Math.PI, into);
   yield;
   const { below } = COUNTERS;
-  place(staffedBar(mats, reflected), below.x, below.z, below.yaw, into);
+  place(staffedBar(mats), below.x, below.z, below.yaw, into);
   yield;
   for (const at of BAR_STOOLS) { const seat = stool(mats); place({ ...seat, seats: seat.seats.map((s) => ({ ...s, from: [0, -0.6] as [number, number] })) }, at.x, at.z, Math.PI, into); }
   yield;

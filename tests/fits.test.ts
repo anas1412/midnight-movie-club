@@ -1,4 +1,4 @@
-import { AmbientLight, MeshBasicMaterial, PointLight, SpotLight, Texture } from 'three';
+import { AmbientLight, Mesh, MeshBasicMaterial, PointLight, SpotLight, Texture } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CAST } from '../src/characters/cast';
 import { radiusOf } from '../src/characters/gesture';
@@ -17,7 +17,7 @@ import { BANDITS, BOOKLET, STOOLS, TANK } from '../src/world/games';
 import { BOOKTABLE, HEARTH, SHELVES, WING } from '../src/world/parlour';
 import { chairAt } from '../src/world/props/jack-table';
 import { DARTS } from '../src/world/props/dartboard';
-import { BAR } from '../src/world/props/bar';
+import { BAR, staffedBar } from '../src/world/props/bar';
 import { MACHINE } from '../src/world/props/bandit';
 import { MACHINES } from '../src/play/reels';
 import { buildRoom, ROOM } from '../src/world/room';
@@ -140,6 +140,11 @@ it('has the shop at the end of the reading nook, wall to wall, and lets nobody w
   for (const p of [KEEPER, FORM]) expect(inside(NOOK_END.x + p.x, NOOK_END.z + p.z)).toBe(true);
   for (const x of [GROUND_FLOOR.x0 + 0.02, SHOP.x, HALL.x0 - PARTITION - 0.02]) expect(inside(x, NOOK_END.z - 0.5)).toBe(true);
   for (const [, r] of guests) expect(ground(below, r).filter((p) => p.x < HALL.x0 - PARTITION && p.z > NOOK_END.z - COUNTER.deep)).toEqual([]);
+});
+
+it('has plain wood behind the glasses of the bar, and no mirror', () => {
+  const shapes: string[] = []; staffedBar(mats).object.traverse((o) => { if (o instanceof Mesh) shapes.push(o.geometry.type); });
+  expect(shapes.length).toBeGreaterThan(50); expect(shapes).not.toContain('PlaneGeometry');
 });
 
 it('lets nobody walk behind the bar', () => {
