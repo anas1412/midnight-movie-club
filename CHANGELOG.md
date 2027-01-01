@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- Draught beer at both bars. A brass beer tap stands on each counter. Downstairs the otter holds a glass mug under it, opens the tap and slides you a golden beer with bubbles and a white head, with its handle turned to your hand. At the small bar upstairs you pull your own. You carry the mug by its handle, and sip it, raise it, give it away or leave it on the cinema's table like any other drink. The Bar Book says how to pour one.
 - You can point. Press 6, or pick Point on the emote wheel: your guest turns to where you look and holds out an arm with one finger at it, and the arm follows your view for as long as you hold the key. Seated guests point to the side with the nearest arm, a glass stays in the other hand, and in first person you see your own hand do it.
 - An eleventh guest: the Monkey, a bellhop in a red jacket with brass buttons and a round cap worn at a tilt, with a long curled tail. He dances the Charleston, squeals like a real capuchin when he laughs and has a page in the Who's Who.
 - Three new outfits at everybody's mirror, free and cut to each guest: the bellhop's suit, a striped boating blazer with cream trousers, and an aviator's leather jacket with a fleece collar. Their hats are there too, the bellhop's cap, a straw boater and a flying helmet with goggles, and so are their shoes.

@@ -8,7 +8,7 @@ import { stockSpec, type StockName } from '../characters/stock';
 import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import { BEFORE_DESK } from '../play/desk';
 import { DRINKS, Glass } from '../play/drinks';
-import { courseOf, glassAt, glassX, GLIDE, onCounter, pours, servedNow, type Order } from '../play/service';
+import { atTap, courseOf, glassAt, glassX, GLIDE, onCounter, pours, servedNow, type Order } from '../play/service';
 import type { Player } from '../player/controller';
 import type { Materials } from '../render/materials/library';
 import type { Quality } from '../render/quality';
@@ -17,10 +17,11 @@ import { COUNTERS, GAMES, GROUND_FLOOR, UP } from './layout';
 import { seesBarman } from './openings';
 import { BAR, BEHIND } from './props/bar';
 import { CAGE, DESK } from './props/cashier';
+import { TAPS } from './props/tap';
 
 const CELL = 0.012, ROOM_TO_WALK = 0.85, IDLE_FOR = 15, POLISHES = 0, AFTER = 1.4, COINS = 9, COUNTS = 2.6;
 const { below } = COUNTERS;
-export const BARMAN = { idle: below.z - 0.31, serves: below.z - 0.17, hand: 0.1 };
+export const BARMAN = { idle: below.z - 0.31, serves: below.z - 0.17, draws: below.z - 0.24, hand: 0.1 };
 export const TELLER = { x: CASHIER.x + CAGE.stand.z, y: CAGE.floor, z: CASHIER.z, yaw: Math.PI / 2 };
 const onDesk = (x: number, z: number, y = 0): Vector3 => new Vector3(CASHIER.x + z, DESK.top + y, CASHIER.z - x);
 export const BOOK_IN = DESK.grille - 0.11, BOOK_OUT = DESK.grille + 0.137;
@@ -56,7 +57,7 @@ export class Barman {
     this.since = o ? 0 : this.since + dt;
     if (o && o.t < 0.2) this.greets = 0.9;
     this.greets = Math.max(0, this.greets - dt);
-    const goal = guest && o ? glassX(guest.x) - BARMAN.hand : below.x + 0.5 * Math.sin(Math.floor(time / IDLE_FOR) * 2.4), { set, laid } = courseOf(o?.which ?? POLISHES), near = o && o.t > set - 0.35 && o.t < laid + 0.12 ? BARMAN.serves : BARMAN.idle;
+    const draws = !!o && atTap(o), goal = draws ? TAPS.below.x : guest && o ? glassX(guest.x) - BARMAN.hand : below.x + 0.5 * Math.sin(Math.floor(time / IDLE_FOR) * 2.4), { set, laid } = courseOf(o?.which ?? POLISHES), near = draws ? BARMAN.draws : o && o.t > set - 0.35 && o.t < laid + 0.12 ? BARMAN.serves : BARMAN.idle;
     const dx = clamp(goal, below.x - ROOM_TO_WALK, below.x + ROOM_TO_WALK) - this.x, far = Math.abs(dx), pace = o ? clamp(far * 5, 0.5, 2.2) : clamp(far * 3, 0.15, 0.6), by = Math.min(far, pace * dt);
     if (far > 0.004 && (o || this.since > AFTER)) this.x += Math.sign(dx) * by;
     const walked = far > 0.03 && (o || this.since > AFTER) ? pace : 0;
@@ -194,6 +195,7 @@ export class Staff {
       if (!laid) { this.glasses.set(i, (laid = { which: o.which, glass: new Glass(this.mats, DRINKS[o.which]) })); this.group.add(laid.glass.group); }
       const { group } = laid.glass, slid = clamp((o.t - courseOf(o.which).laid) / GLIDE, 0, 1);
       group.position.copy(glassAt(o.which, o.t, p.x, spot)).setY(BAR.h);
+      group.rotation.y = Math.PI * slid;
       group.scale.setScalar(lerp(from, p.character.handSize, slid));
     });
   }

@@ -19,6 +19,7 @@ import { BOOKTABLE, PIANO, SHELVES, STOOL, WING } from '../world/parlour';
 import { atCounter } from '../world/shop';
 import { BAR, MINI_BAR } from '../world/props/bar';
 import { BREW, CART, COFFEE, standOff, type CoffeeBar } from '../world/props/refreshments';
+import { BeerTap, beforeTap, PINT, SPOUT, tapAt, TAPS } from '../world/props/tap';
 import type { HouseSounds, Spot } from '../world/sounds';
 import { Blackjack } from './blackjack';
 import { BLACKJACK, BOOKS, CHESS_BOOK, DARTS_RULES, ROULETTE, SLOTS_RULES } from './books';
@@ -103,6 +104,7 @@ export class Pastimes {
   private pick = { order: 0, coffee: 0, cart: 0, shelf: 0, tray: 0 };
   private laid: Laid;
   private feeding: Feeding;
+  private taps: { below: BeerTap; above: BeerTap };
   private waiter = new Waiter();
   private spread: Spread = emptySpread();
   private waiting = 0;
@@ -155,6 +157,9 @@ export class Pastimes {
     this.bandits = BANDITS.map((place, i) => new SlotMachine(gaming, () => this.keeper, place, i));
     this.games = [this.jack, this.roulette, this.darts, this.chess, this.desk, ...this.bandits];
     this.laid = new Laid(h.mats);
+    const beer = DRINKS.find((d) => d.draught)!.color;
+    this.taps = { below: new BeerTap(h.mats, TAPS.below, beer), above: new BeerTap(h.mats, TAPS.above, beer) };
+    h.scene.add(this.taps.below.group, this.taps.above.group);
     this.feeding = new Feeding(h.games.tank, h.sounds, h.me);
     this.laid.group.position.set(COCKTAIL.x, UP + COCKTAIL.h + 0.001, COCKTAIL.z); this.laid.group.userData.dynamic = true;
     h.scene.add(this.jack.view.group, this.roulette.view.group, this.darts.view.group, this.chess.view.group, this.desk.view.group, ...this.bandits.map((b) => b.view.group), this.laid.group, this.reader.group);
@@ -310,7 +315,7 @@ export class Pastimes {
         if (m === 'shelf') { this.takeBook(this.pick.shelf); this.read(); return true; }
         const { what, which } = MENUS[m][this.pick[m]];
         this.giving.withdraw();
-        if (what === 'drink') { p.hold = null; this.making = { which, t: 0, served: m === 'order' && p.floor < 1 && this.h.tended() }; this.queued = 0; }
+        if (what === 'drink') { p.hold = null; this.making = { which, t: 0, served: m === 'order' && p.floor < 1 && this.h.tended() }; this.queued = 0; if (DRINKS[which].draught && p.floor > 1) p.stepTo(beforeTap(TAPS.above, p.character.radius)); }
         else {
           p.hold = { what: 'snack', which, left: 1, bite: null };
           this.h.sounds.noise(which === 0 ? 'pop' : 'page', p.character.group.position, 0.45);
@@ -694,10 +699,10 @@ export class Pastimes {
     const h = p.hold;
     if (this.making?.served) { if (!p.underWay) this.beServed(this.making.which, dt); }
     else if (this.making && !p.underWay) {
-      const m = this.making, { shaken, hot } = DRINKS[m.which], from = shaken ? SHAKE : 0, all = hot ? BREW.done : from + MIXED, was = m.t, here = p.character.group.position, passes = (t: number): boolean => was < t && m.t >= t;
+      const m = this.making, { shaken, hot, draught } = DRINKS[m.which], tap = draught && p.floor > 1, from = shaken ? SHAKE : 0, all = hot ? BREW.done : tap ? PINT.done : from + MIXED, was = m.t, here = p.character.group.position, passes = (t: number): boolean => was < t && m.t >= t;
       m.t += dt;
       if (from && passes(0.25)) sounds.noise('ice', here, 0.5);
-      if (hot ? passes(BREW.run) : passes(from + POUR)) sounds.noise(hot ? 'steam' : 'pour', here, hot ? 0.35 : 0.5);
+      if (hot ? passes(BREW.run) : tap ? passes(PINT.run) || passes(PINT.run + 0.95) : passes(from + POUR)) sounds.noise(hot ? 'steam' : 'pour', here, hot ? 0.35 : 0.5);
       if (hot && passes(BREW.run + 0.3)) sounds.noise('pour', here, 0.2);
       if (hot && passes(BREW.take)) sounds.noise('clink', here, 0.15);
       if (m.t < all) p.hold = { what: 'mix', which: m.which, t: m.t };
@@ -722,6 +727,8 @@ export class Pastimes {
     this.clink();
     const brewer = this.h.players.find((q) => (q === p || q.present) && q.hold?.what === 'mix' && DRINKS[q.hold.which].hot)?.hold;
     this.h.coffee.tick(this.clock, brewer?.what === 'mix' ? brewer.which : null, brewer?.what === 'mix' ? brewer.t : 0);
+    const drawing = this.h.players.find((q) => (q === p || q.present) && q.floor > 1 && q.hold?.what === 'mix' && DRINKS[q.hold.which].draught)?.hold, served = this.h.players.find((q) => (q === p || q.present) && q.hold?.what === 'order' && q.hold.t > COME && DRINKS[q.hold.which].draught)?.hold;
+    this.taps.above.show(drawing?.what === 'mix' ? drawing.t : null); this.taps.below.show(served?.what === 'order' ? served.t - COME : null);
     const by = this.offered(), to = this.mode || this.making ? null : this.giving.to ?? this.receiver();
     if (by !== null && by !== this.seen) hud.say(`${this.h.nameOf(by)} is holding out ${this.h.players[by].hold?.what === 'book' ? '' : 'the '}${nameOfHold(this.h.players[by].hold)} to you`);
     this.seen = by ?? -1;
@@ -764,7 +771,8 @@ export class Pastimes {
     const was = o.t, { set, laid, grab, done } = courseOf(which), passes = (t: number): boolean => was < t && o.t >= t, bar = { x: glassX(p.x), y: BAR.h, z: this.counter.z };
     o.t += dt;
     if (DRINKS[which].shaken && passes(COME + 0.25)) sounds.noise('ice', bar, 0.5);
-    if (passes(set - MIXED + POUR)) sounds.noise('pour', bar, 0.5);
+    if (DRINKS[which].draught) { if (passes(COME + PINT.run) || passes(COME + PINT.run + 0.95)) sounds.noise('pour', tapAt(TAPS.below, SPOUT, this.spot), 0.5); }
+    else if (passes(set - MIXED + POUR)) sounds.noise('pour', bar, 0.5);
     if (passes(laid - 0.1)) sounds.noise('clink', bar, 0.18);
     if (passes(grab)) sounds.noise('clink', bar, 0.08);
     takes(o, p.x);

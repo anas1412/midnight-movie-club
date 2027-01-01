@@ -3,10 +3,11 @@ import { smoothstep } from '../core/math';
 import { turned } from '../render/geometry';
 import type { Materials } from '../render/materials/library';
 import { openBook } from '../play/book';
-import { DRINKS, Glass, GRIP, HELD, MOUTH, RIM, vesselOf, type Drink, type Vessel } from '../play/drinks';
+import { DRINKS, Glass, GRIP, HANDLE, HELD, MOUTH, RIM, vesselOf, type Drink, type Vessel } from '../play/drinks';
 import { kernel, peanut, Snack, TREATS } from '../play/snacks';
 import { COUPE, glassware, TUMBLER } from '../world/props/bar';
 import { BREW, COFFEE, knobAt, pulled, standOff } from '../world/props/refreshments';
+import { leverAt, opened, PINT, poured, SPOUT, TAPS, tapAt, TRAY, type Tap } from '../world/props/tap';
 import { graspOf, heldAt, type Grasp } from './grasp';
 import { arm, bent, bring, leanFor, nothing, put, radiusOf, reachOf, type Arm, type Gesture, type Reach } from './gesture';
 import type { Rig } from './rig';
@@ -100,7 +101,7 @@ export class Holder {
     this.mouth = mouthOf(spec, rig);
     this.seen = rig.rest('head').clone().sub(rig.rest('chest')).setX(0.13).setZ(brow + 0.3 - rig.rest('chest').z);
     const hand = spec.paws.grip, k = this.size = min(1.5, max(1, hand.half / 0.042));
-    this.stem = { tumbler: graspOf(hand, HELD.tumbler * k), coupe: graspOf(hand, HELD.coupe * k), cup: graspOf(hand, HELD.cup * k), demi: graspOf(hand, HELD.demi * k) };
+    this.stem = { tumbler: graspOf(hand, HELD.tumbler * k), coupe: graspOf(hand, HELD.coupe * k), cup: graspOf(hand, HELD.cup * k), demi: graspOf(hand, HELD.demi * k), mug: graspOf(hand, HELD.mug * k) };
     this.lever = graspOf(hand, 0.0135);
     this.rag = graspOf(hand, 0.024);
     this.pinch = { ...this.lever, fingers: this.lever.fingers * 0.45, tips: this.lever.tips * 0.4 };
@@ -122,6 +123,10 @@ export class Holder {
     return { k: smoothstep(0, 1, this.weight), g: this.pose(this.now, seated), free: this.now.what === 'glass' || (this.now.what === 'snack' && !(TREATS[this.now.which].box && this.now.bite !== null)) };
   }
 
+  private get tap(): Tap | null { return this.bench > -Infinity ? TAPS.below : this.root.getWorldPosition(this.here).y > 1 ? TAPS.above : null; }
+  private here = new Vector3();
+  private tapFor(h: Hold): Tap | null { return h.what === 'mix' && DRINKS[h.which]?.draught ? this.tap : null; }
+
   private carry(): void {
     const h = this.now, drink = h?.what === 'glass' || h?.what === 'mix' || h?.what === 'order' || h?.what === 'polish' ? DRINKS[h.which] : undefined, key = !h || h.what === 'piano' ? '' : drink ? `${h.what === 'polish' ? 'polish' : 'glass'}${h.which}` : `${h.what}${h.which}`;
     if (key !== this.made) {
@@ -142,7 +147,7 @@ export class Holder {
     if (h?.what === 'glass') this.glass?.fill(h.left); else if (h?.what === 'order') this.glass?.fill(1);
     if (h?.what === 'snack') this.snack?.fill(h.left);
     this.glass?.tick(this.t);
-    const from = h?.what === 'mix' && drink && !drink.hot ? `${h.which}` : '';
+    const from = h?.what === 'mix' && drink && !drink.hot && !this.tapFor(h) ? `${h.which}` : '';
     if (from !== this.poured) {
       this.poured = from;
       this.vessel?.group.removeFromParent(); this.stream?.removeFromParent(); this.stream?.geometry.dispose();
@@ -154,7 +159,7 @@ export class Holder {
         this.root.add(this.vessel.group, this.stream); this.onItem?.();
       }
     }
-    if (h?.what === 'mix') this.glass?.fill(drink?.hot ? 1 : smoothstep(POUR + 0.1, FULL, pouring(h)));
+    if (h?.what === 'mix') this.glass?.fill(drink?.hot ? 1 : this.tapFor(h) ? poured(h.t) : smoothstep(POUR + 0.1, FULL, pouring(h)));
   }
 
   private pose(h: Hold, seated: boolean): Gesture {
@@ -180,7 +185,7 @@ export class Holder {
     else if (h.what === 'order') this.hand(h, g);
     else if (h.what === 'polish') this.polish(h, g);
     else if (drawnHot(h)) this.draw(h as Hold & { what: 'mix' }, g);
-    else if (h.what === 'mix') this.mix(h, g);
+    else if (h.what === 'mix') { const tap = this.tapFor(h); if (tap) this.pint(h, tap, g); else this.mix(h, g); }
     else if (h.what === 'book') {
       const y = r.belly + (r.shoulder.y - r.belly) * (seated ? 0.3 : 0.42) + 0.05 * this.out, z = r.front(y) + 0.17 + 0.13 * this.out;
       for (const [i, side] of [[0, 1], [1, -1]] as const) {
@@ -215,8 +220,9 @@ export class Holder {
   private above(k: number): number { const r = this.reach; return max(r.belly + (r.shoulder.y - r.belly) * k, this.bench + CLEAR); }
   private rest(to: Vector3): Vector3 {
     const r = this.reach, y = this.above(0.34);
-    to.set(r.shoulder.x * 0.8, y, r.front(y) + 0.13);
-    return to.lerp(this.seen, this.up);
+    to.set(r.shoulder.x * 0.8, y, r.front(y) + 0.13).lerp(this.seen, this.up);
+    to.x -= this.handle * 0.7;
+    return to;
   }
   private offer(at: Vector3): void {
     const r = this.reach;
@@ -282,6 +288,20 @@ export class Holder {
     g.head.set(0.16 * smoothstep(0.4, 1, t) * (1 - got) - over, 0.1 * smoothstep(0.4, 1, t) * (1 - got), 0);
     g.spine.set(over, 0, 0);
   }
+  private get handle(): number { const h = this.now; return h && 'which' in h && h.what !== 'book' && h.what !== 'snack' ? HANDLE[DRINKS[h.which]?.glass ?? 'tumbler'] * this.size : 0; }
+  private pint(h: Hold & { what: 'mix' }, tap: Tap, g: Gesture): void {
+    const { reach: r, size: k } = this, { t } = h, [left, right] = g.arms, chest = this.rig.bone('chest'), long = r.upper + r.fore + r.palm * 0.8;
+    const there = smoothstep(0, PINT.there, t), got = smoothstep(PINT.take, PINT.done, t), pulls = smoothstep(0, PINT.there, t) * (1 - smoothstep(PINT.stop + 0.2, PINT.take + 0.15, t));
+    chest.updateWorldMatrix(true, false);
+    const mug = chest.worldToLocal(tapAt(tap, [SPOUT[0], TRAY.top + GRIP.mug * k, SPOUT[2]], this.cup)), knob = chest.worldToLocal(tapAt(tap, leverAt(opened(t)), this.book));
+    const far = max(to.copy(mug).setX(mug.x + HANDLE.mug * k).distanceTo(r.shoulder), to.copy(knob).setX(-knob.x).distanceTo(r.shoulder)) / long;
+    this.over = max(0, min(0.6, this.over + (got < 0.05 ? max(-0.6, min(0.6, (far - 0.93) * 5)) * this.dt * 4 : -this.dt * 1.5)));
+    const lean = this.over * there * (1 - got);
+    right.share = pulls;
+    this.take(right, -1, knob, this.lever, this.stands.setFromAxisAngle(X, 0.5 - lean), pole.set(-1, -0.5, -0.2));
+    this.take(left, 1, this.rest(at).lerp(mug, there * (1 - got)), this.stem.mug, q.setFromAxisAngle(X, -lean), pole.set(0.9, -0.7, -0.25));
+    g.spine.set(lean, 0, 0); g.head.set(0.24 * there * (1 - got) - lean * 0.6, 0, 0.03 * there);
+  }
   private tipped(h: Hold & { what: 'glass' | 'snack' }): number {
     if (h.what === 'snack') return h.bite === null ? 0 : 0.3 * smoothstep(0.15, 0.6, h.bite) * (1 - smoothstep(BITE - 0.65, BITE - 0.2, h.bite));
     return h.sip === null ? 0 : (0.35 + 0.75 * (1 - h.left)) * smoothstep(0.4, 0.85, h.sip) * (1 - smoothstep(SIP - 0.8, SIP - 0.4, h.sip));
@@ -291,9 +311,11 @@ export class Holder {
     a.grasp = how;
     a.fingers.set(-side * 0.2, 0, 1).normalize(); a.palm.set(-side * a.fingers.z, 0, -0.2 * a.fingers.z);
     a.fingers.applyQuaternion(turn); a.palm.applyQuaternion(turn);
+    if (how === this.stem.mug) middle.add(this.aside.set(this.handle, 0, 0).applyQuaternion(turn));
     bring(a, r, side, (a, to) => to.copy(middle).addScaledVector(a.palm, -how.y).addScaledVector(a.fingers, r.palm - how.x), elbow);
   }
 
+  private aside = new Vector3();
   private hand(h: Hold & { what: 'order' }, g: Gesture): void {
     const { reach: r } = this, a = g.arms[0], kind = DRINKS[h.which].glass, chest = this.rig.bone('chest');
     g.uses[1] = false;
@@ -349,6 +371,7 @@ export class Holder {
     if (h.what === 'order') return [h.has ? 1 : 0.001, 0.001];
     if (h.what !== 'mix') return [all, 0.001];
     if (drawnHot(h)) return [h.t >= BREW.take ? 1 : 0.001, 0.001];
+    if (this.tapFor(h)) return [all, 0.001];
     const p = pouring(h);
     return [max(0.001, DRINKS[h.which].shaken ? smoothstep(0.12, 0.42, p) : all), max(0.001, all * (1 - smoothstep(MIXED - 0.35, MIXED - 0.1, p)))];
   }
@@ -357,7 +380,7 @@ export class Holder {
     heldAt(how, side, at, q);
     this.root.worldToLocal(hand.localToWorld(at));
     o.scale.setScalar(this.size * scale); o.quaternion.copy(turn);
-    o.position.copy(at).sub(to.set(0, up * this.size * scale, 0).applyQuaternion(turn));
+    o.position.copy(at).sub(to.set(how === this.stem.mug ? this.handle * scale : 0, up * this.size * scale, 0).applyQuaternion(turn));
   }
 
   settle(): void {

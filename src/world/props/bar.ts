@@ -13,9 +13,10 @@ const BOTTLES: [number, number][][] = [
 ];
 
 export const glassware = (() => {
-  let made: { bottles: Material[]; crystal: Material; milk: Material } | null = null;
-  return (): { bottles: Material[]; crystal: Material; milk: Material } => made ??= {
+  let made: { bottles: Material[]; crystal: Material; milk: Material; foam: Material } | null = null;
+  return (): { bottles: Material[]; crystal: Material; milk: Material; foam: Material } => made ??= {
     milk: new MeshStandardMaterial({ color: 0xefe9dc, roughness: 0.18, envMapIntensity: 1.5 }),
+    foam: new MeshStandardMaterial({ color: 0xfff3da, roughness: 0.95 }),
     bottles: [[0x11331d, 0x06180b], [0x6b340e, 0x331402], [0x4a0f12, 0x1f0304], [0x39463f, 0x070a08]].map(([color, emissive]) => new MeshStandardMaterial({ color, emissive, roughness: 0.12, metalness: 0.1, envMapIntensity: 3.5 })),
     crystal: new MeshStandardMaterial({ color: 0xcdd6d0, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.17, envMapIntensity: 5, depthWrite: false }),
   };

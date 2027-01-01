@@ -16,6 +16,7 @@ const NOTES: Record<string, readonly string[]> = {
   'Gin Rickey': ['Half a lime, squeezed and dropped in. Gin, ice, soda. No sugar at all. A drink for hot rooms and long films.'],
   'Ginger Ale': ['For whoever is driving, flying, or keeping an eye on the Raccoon. Plenty of ice and a slice of lemon. Nobody can tell.'],
   'Glass of Milk': ['Pour. Serve. Say nothing.'],
+  'Draught Beer': ['A clean glass, held under the tap. Open it all the way, stop two fingers below the rim, and let the foam do the rest. A beer without a head is an apology.'],
 };
 
 export const BOOKS: readonly Book[] = [
@@ -27,7 +28,7 @@ export const BOOKS: readonly Book[] = [
       'Nobody here is in charge of the evening. Everything in this book is yours to use.',
       'The space bar takes you away from anything you have sat down at or opened. Only the piano keeps it, for its pedal.',
       '# The bar',
-      'Through the arch. Stand at the counter, choose a drink and it is mixed for you. Carry it anywhere in the house. [KeyR] takes a sip and [KeyX] puts the glass down. The small bar upstairs, by the window, pours the same.',
+      'Through the arch. Stand at the counter, choose a drink and it is mixed for you. Carry it anywhere in the house. [KeyR] takes a sip and [KeyX] puts the glass down. The small bar upstairs, by the window, pours the same. Both have beer on tap.',
       'Two guests with a glass each should not stand about in silence. [Digit5] raises yours.',
       '# The piano',
       'Sit on the green stool and the piano takes over your keyboard. Its keys show which letter plays them, and the book on its stand explains the rest. Everyone in the house hears you, so choose your moment.',
@@ -53,7 +54,7 @@ export const BOOKS: readonly Book[] = [
     ],
   },
   {
-    title: 'The Bar Book', about: 'Eight drinks and how they are made', color: 0x6e4726,
+    title: 'The Bar Book', about: 'Every drink in the house and how it is made', color: 0x6e4726,
     text: [
       '# Before you begin',
       'Shake a drink with juice in it. Stir one without. Use more ice than seems reasonable.',

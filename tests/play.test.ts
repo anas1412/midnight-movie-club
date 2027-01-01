@@ -25,7 +25,8 @@ import { dartAt, emptyMatch, Marker, ORDERS, type Match, type Order } from '../s
 import { WHEEL } from '../src/world/props/wheel-table';
 import { BAR_STOOLS, SHELVES, STOOL, WING } from '../src/world/parlour';
 import { BAR } from '../src/world/props/bar';
-import { courseOf } from '../src/play/service';
+import { COME, courseOf } from '../src/play/service';
+import { PINT, TAPS } from '../src/world/props/tap';
 import { SHOP } from '../src/world/shop';
 import { chairAt, JACK } from '../src/world/props/jack-table';
 import { chessChair } from '../src/world/props/chess-table';
@@ -41,6 +42,8 @@ vi.mock('../src/play/wheelview', async () => { const { Group } = await import('t
 const slip = vi.hoisted(() => ({ made: null as unknown as { plates: ({ says: string; lit: boolean } | null)[] } }));
 vi.mock('../src/play/deskview', async () => { const { Group } = await import('three'); return { DeskView: class { group = new Group(); plates: ({ says: string; lit: boolean } | null)[] = []; constructor() { slip.made = this; } say(_: unknown, plates: never): void { this.plates = plates; } } }; });
 vi.mock('../src/play/chessview', async () => { const { Group, Vector3 } = await import('three'); return { NOTHING: {}, ChessView: class { group = new Group(); onPiece: unknown = null; world(): unknown { return new Vector3(); } sits(): void {} bet(): void {} topple(): void {} tabbed(): boolean { return false; } fold(): void {} time(): void {} show(): void {} mark(): void {} say(): void {} write(): void {} update(): void {} } }; });
+const taps = vi.hoisted(() => ({ shown: {} as Record<number, number | null> }));
+vi.mock('../src/world/props/tap', async (real) => { const { Group } = await import('three'); return { ...(await real<typeof import('../src/world/props/tap')>()), BeerTap: class { group = new Group(); constructor(_: unknown, private at: { y: number }) {} show(t: number | null): void { taps.shown[this.at.y > 2 ? 1 : 0] = t; } } }; });
 vi.mock('../src/play/laid', async () => { const { Group } = await import('three'); return { Laid: class { group = new Group(); chosen: number | null = null; show(): void {} update(): void {} } }; });
 const oche = vi.hoisted(() => ({ made: null as unknown as { busy: boolean; aim: { x: number; y: number; steady: number } | null; target: { n: number; times: number } | null; flew: number[][]; darts: number; held: number }, slate: null as unknown as { head: string; news: string; visit: string; advice: string; keys: { says: string }[] } }));
 vi.mock('../src/play/dartsview', async () => { const { Group, Vector3 } = await import('three'); return { chalkUp: (_: unknown, t: typeof oche.slate) => { oche.slate = t; }, DartsView: class { group = new Group(); busy = false; aim = null; target = null; flew: number[][] = []; darts = 0; held = 0; carry(): void {} onStuck: unknown = null; constructor() { oche.made = this; } show(_: number, d: unknown[]): void { this.darts = d.length; } fly(side: number, _: unknown, d: { x: number; y: number }): void { this.flew.push([side, d.x, d.y]); } hold(): void { this.held++; } world(): unknown { return new Vector3(3.5, 1.7, -4.6); } update(): void {} } }; });
@@ -197,6 +200,14 @@ describe('the view over the bar', () => {
   });
 });
 
+describe('a draught beer', () => {
+  it('is drawn by the otter at the tap of the bar below, where everybody hears it', () => {
+    toBar(); h.act('interact'); while (h.chooser!.name !== 'Draught Beer') h.act('right'); h.act('interact'); h.go(COME - 0.2); expect(taps.shown[0]).toBeNull();
+    h.go(1.5); expect(taps.shown[0]).toBeGreaterThan(PINT.run); expect(taps.shown[1]).toBeNull(); h.go(7); expect(taps.shown[0]).toBeNull();
+    expect(h.me.hold).toMatchObject({ what: 'glass', which: DRINKS.findIndex((d) => d.draught), left: 1 }); const poured = h.heard.filter(([n]) => n === 'pour'); expect(poured).toHaveLength(2); expect((poured[0][1] as { x: number }).x).toBeCloseTo(TAPS.below.x);
+  });
+});
+
 describe('the mini bar upstairs', () => {
   it('serves those who stand at it, and nobody across the room or below it', () => {
     toMiniBar(); expect(h.p.prompt(null)!.text).toBe('Order a drink'); expect(h.p.prompt(null)!.at.y).toBeGreaterThan(4);
@@ -205,6 +216,12 @@ describe('the mini bar upstairs', () => {
   it('has the same drinks as the bar below, mixed the same way', () => {
     toMiniBar(); h.act('interact'); const names = MENUS.order.map(() => { const { name } = h.chooser!; h.act('right'); return name; }); expect(names).toEqual(DRINKS.filter((d) => !d.hot).map((d) => d.name));
     h.act('right', 'interact'); h.go(12); expect(h.me.hold).toMatchObject({ what: 'glass', which: MENUS.order[1].which, left: 1 }); expect(h.noises.filter((n) => n === 'pour')).toHaveLength(1);
+  });
+  it('pours a beer at its tap: the guest steps up to it, pulls it, and has a full mug', () => {
+    toMiniBar(); h.act('interact'); while (h.chooser!.name !== 'Draught Beer') h.act('right'); h.me.steps = []; h.act('interact');
+    const [to] = h.me.steps as { x: number; z: number; yaw: number }[]; expect(to.z).toBeCloseTo(TAPS.above.z); expect(to.x).toBeGreaterThan(COUNTERS.above.x + 0.5 + h.me.character.radius); expect(Math.sin(to.yaw)).toBeCloseTo(-1);
+    h.go(1.5); expect(taps.shown[1]).toBeGreaterThan(PINT.run); expect(taps.shown[0]).toBeNull(); h.go(PINT.done); expect(taps.shown[1]).toBeNull();
+    expect(h.me.hold).toMatchObject({ what: 'glass', which: DRINKS.findIndex((d) => d.draught), left: 1 }); expect(h.noises.filter((n) => n === 'pour')).toHaveLength(2);
   });
   it('turns them to its wall and shows them from behind it', () => {
     toMiniBar(); h.act('interact'); expect(Math.sin(h.p.facing!)).toBeCloseTo(-1); const [to] = h.me.steps as { x: number; z: number; yaw: number }[]; expect(to.x).toBeCloseTo(COUNTERS.above.x + 1.02); expect(to.z).toBeCloseTo(COUNTERS.above.z); expect(Math.sin(to.yaw)).toBeCloseTo(-1);

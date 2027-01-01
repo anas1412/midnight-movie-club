@@ -146,7 +146,7 @@ it('makes every small sound, none of them louder than another or cut off', () =>
 });
 
 it('leaves less in a glass the more is drunk, and never spills', () => {
-  for (const g of ['tumbler', 'coupe', 'cup', 'demi'] as const) { const top = (k: number): number => liquid(g, k)[liquid(g, k).length - 1][1]; for (let k = 0.1; k <= 1; k += 0.1) expect(top(k)).toBeGreaterThan(top(k - 0.1)); expect(top(1)).toBeLessThan(g === 'tumbler' ? 0.078 : 0.116); }
+  for (const g of ['tumbler', 'coupe', 'cup', 'demi', 'mug'] as const) { const top = (k: number): number => liquid(g, k)[liquid(g, k).length - 1][1]; for (let k = 0.1; k <= 1; k += 0.1) expect(top(k)).toBeGreaterThan(top(k - 0.1)); expect(top(1)).toBeLessThan(g === 'tumbler' ? 0.078 : 0.116); }
 });
 
 it('sets every book in pages that hold it', () => {
