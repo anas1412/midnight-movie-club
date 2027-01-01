@@ -35,6 +35,7 @@ describe('room protocol', () => {
     expect(isMessage({ t: 'over' })).toBe(true); expect(isMessage({ t: 'open', on: true, about: 'Jazz' })).toBe(true); expect(isMessage({ t: 'open', on: 'yes', about: '' })).toBe(false); expect(isMessage({ t: 'open', on: true, about: 'x'.repeat(41) })).toBe(false);
     const gone = { k: 'a'.repeat(32), name: 'Ana', mark: 'b'.repeat(24) };
     expect(isMessage({ t: 'keepout', out: [gone, { ...gone, mark: '' }] })).toBe(true);
+    expect(isMessage({ t: 'open', on: true, about: '\u{1F47B}'.repeat(40) })).toBe(true); expect(isMessage({ t: 'keepout', out: Array(32).fill(gone) })).toBe(true); expect(isMessage({ t: 'keepout', out: Array(33).fill(gone) })).toBe(false);
     for (const bad of [{ ...gone, k: 'a' }, { ...gone, name: '' }, { ...gone, mark: 'b' }, null]) expect(isMessage({ t: 'keepout', out: [bad] })).toBe(false);
   });
   it('makes room codes that pass its own check', () => {

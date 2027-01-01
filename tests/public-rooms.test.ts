@@ -92,6 +92,12 @@ describe('a public room', () => {
     const d = h.player('D', 3); d.s.join(a.s.code); await run(2000); expect(d.s.about).toBe('Horror night');
     a.s.close(); await run(30000); expect(told.at(-1)).toMatchObject({ host: 'B', about: 'Horror night' });
   });
+  it('has that line on the list at once, is told apart from a public one still without it, and the next room starts with none', async () => {
+    const a = h.player('A', 0); await openRoom(a, true); await run(100); const changes = a.heard(/^changed/).length; a.s.setAbout('Jazz'); await run(50); expect(told.at(-1)!.about).toBe('Jazz'); expect(a.heard(/^changed/)).toHaveLength(changes + 1);
+    a.s.setAbout('Jazz'); await run(50); expect(a.heard(/^changed/)).toHaveLength(changes + 1);
+    a.s.close(); expect(a.s.about).toBe(''); await run(1000); await openRoom(a, true); expect(told.at(-1)!.about).toBe('');
+    const b = h.player('B', 1); b.s.about = 'Old'; b.s.join(a.s.code); expect(b.s.about).toBe('');
+  });
   it('tells the list nothing of that line while it is private', async () => {
     const [a] = await h.room(); a.s.setAbout('Secret'); a.s.setPublic(true); await run(100); a.s.setPublic(false); await run(100); expect(told.map((n) => n.about)).toEqual(['Secret', '']);
   });

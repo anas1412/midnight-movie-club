@@ -23,7 +23,7 @@ const full = async (): Promise<[Player, Player, Player]> => {
 
 describe('a guest the host removes', () => {
   it('goes at once, is told why, and the others stay', async () => {
-    const [a, b, c] = await full(); expect(a.s.remove(1)).toBe(true); await run(1000);
+    const [a, b, c] = await full(); expect(a.s.remove(1)).toBe(true); expect(a.roster).toEqual([0, 2]); await run(100); expect(c.roster).toEqual([0, 2]); await run(900);
     expect(b.closed).toBe(PUT_OUT); expect(b.s.online).toBe(false); expect([a.closed, c.closed]).toEqual(['', '']); expect([a.roster, c.roster]).toEqual([[0, 2], [0, 2]]);
   });
   it('stops showing their screen', async () => {
