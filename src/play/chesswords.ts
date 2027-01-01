@@ -26,7 +26,8 @@ export function tellPiece(l: Line, s: number, up: string | null = null): Saying 
 
 export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
   const foot = `${key('view')} hides this help`, s = m.sides[e.me], stake = amount(m.stake), them = m.sides[1 - e.me];
-  if (e.gone && !m.on) return { head: `${e.other} got up`, lines: [e.gone, 'Whoever gets up in the middle resigns.', 'Alone you can warm up until a guest sits down.'], foot };
+  if (m.knock && !s) return m.knock === 1 ? { head: `${e.other} is playing`, lines: ['Wait for their answer', 'They were asked to play you.', 'You can watch meanwhile.'], foot } : { head: 'Not just now', lines: [`${e.other} plays on alone`, 'They are asked again after this game.', `Watch, or ${key('jump')} gets you up.`], foot };
+  if (e.gone && !m.on && m.knock !== 1) return { head: `${e.other} got up`, lines: [e.gone, 'Whoever gets up in the middle resigns.', 'Alone you can warm up until a guest sits down.'], foot };
   if (!s) return { head: 'Chess', lines: ['One moment'], foot };
   const own = `You have ${amount(e.held ?? s.chips)}.`;
   if (e.into) return { head: `A new ${CALLED[e.into].toLowerCase()}`, lines: [`${key('left')} ${key('right')} choose another`, 'Your pawn has crossed the board.', `${key('interact')} puts it down.`], foot };
@@ -41,6 +42,7 @@ export function tellChess(m: Match, l: Line, e: Eye, key: Key): Saying {
   }
   if (e.warm) {
     const partner = 'Bets begin when a guest sits down.', blue = e.advice >= 0;
+    if (m.knock === 1) return { head: `${e.other} wants to play`, must: true, lines: [`${key('use')} plays them, ${key('drop')} says not now`, 'Playing them ends this game.', 'Until you answer, you play on.'], foot };
     if (l.finish) return { head: l.finish === 'mate' ? (colourAt(m, e.me) === now(l).turn ? 'Checkmate' : 'Checkmate, well played') : 'A draw', lines: [`${key('drop')} sets them up again`, WHY[l.finish], partner], foot };
     if (e.thinking) return { head: 'The house is thinking', lines: ['Wait for your turn', partner], foot };
     const at = e.picked >= 0 ? e.picked : e.cursor, piece = at >= 0 ? tellPiece(l, at, e.picked >= 0 ? null : key('interact')) : null;
@@ -64,6 +66,7 @@ export function chessPlates(m: Match, e: Eye, key: Key): (Engraving | null)[] {
   if (e.into) return [{ keys: [key('interact')], says: 'Put down', lit: true }, { keys: [key('left'), key('right')], says: 'Other', lit: true }, null, away];
   if (m.on) return [
     { keys: [key('interact')], says: e.picked >= 0 ? 'Move here' : 'Choose', lit: turnOf(m) === i && !e.wait }, { keys: [key('use')], says: m.offer === 1 - i ? 'Take the draw' : 'Offer a draw', lit: may('draw') }, { keys: [key('drop')], says: e.sure ? 'Yes, resign' : 'Resign', lit: may('resign') }, away];
-  if (e.warm) return [{ keys: [key('interact')], says: e.picked >= 0 ? 'Move here' : 'Choose', lit: !e.thinking }, { keys: [key('use')], says: `Level: ${LEVELS[e.partner].name.toLowerCase()}`, lit: true }, { keys: [key('drop')], says: 'Start again', lit: may('again') }, away];
+  if (m.knock && !m.sides[i]) return [null, null, null, away];
+  if (e.warm) return [{ keys: [key('interact')], says: e.picked >= 0 ? 'Move here' : 'Choose', lit: !e.thinking }, ...(m.knock === 1 ? [{ keys: [key('use')], says: 'Play them', lit: true }, { keys: [key('drop')], says: 'Not now', lit: true }, away] : [{ keys: [key('use')], says: `Level: ${LEVELS[e.partner].name.toLowerCase()}`, lit: true }, { keys: [key('drop')], says: 'Start again', lit: may('again') }, away])];
   return [{ keys: [key('interact')], says: 'Play', lit: may('ready') && !m.sides[i]?.ready, best: may('ready') && !m.sides[i]?.ready }, { keys: [key('left'), key('right')], says: `Bet ${m.stake}`, lit: may('more') || may('less') }, { keys: [key('forward'), key('back')], says: `${m.minutes} min`, lit: may('longer') || may('shorter') }, away];
 }

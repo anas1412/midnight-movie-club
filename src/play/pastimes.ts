@@ -601,6 +601,7 @@ export class Pastimes {
   }
 
   private get keeper(): boolean { return !this.h.session.online || this.h.session.isHost; }
+  playsForCoins(i: number): boolean { const p = this.h.players[i]; return !!p && (this.chess.playsForCoins(p) || this.darts.playsForCoins(i)); }
   askedBet(by: number, what: number, spot: number): void { this.roulette.asked(by, what, spot); }
   askedDart(by: number, what: number, x: number, y: number): void { this.darts.asked(by, what, x, y); }
   askedChess(by: number, what: number, spot: number): void { this.chess.asked(by, what, spot); }

@@ -216,7 +216,7 @@ export const BOOKS: readonly Book[] = [
     text: [
       '# The idea',
       'Start at 501 and throw your way down to exactly 0. Whoever gets there first wins, with any dart. Three darts are one visit to the board, and then it is the other one\u2019s turn.',
-      'Two play for coins. Until somebody joins you, you are warming up and nothing is staked. Before the first dart of a leg, [KeyR] makes it 301, which is shorter.',
+      'Two play for coins. Until somebody joins you, you are warming up and nothing is staked. Somebody who comes in the middle of it waits until you say yes, and your warm-up stays as it is until then. Before the first dart of a leg, [KeyR] makes it 301, which is shorter.',
       '# The stake',
       'Before each leg both put in the same: 1, 5, 10, 20 or 50. [KeyA] and [KeyD] change it, and [KeyE] puts yours in. Whoever changes anything takes back both, so nobody plays for something they did not agree to. The winner of the leg takes it all.',
       `You must both be 18 and signed in. You can take no more than ${MOST_FROM_ONE} coins a day off the same person.`,
@@ -270,7 +270,7 @@ export const BOOKS: readonly Book[] = [
       '# Leaving',
       '[KeyX] twice resigns, and so does getting up in the middle. Before each side has made a move, the game is only called off and the bets go back.',
       '# Waiting for somebody',
-      'Alone at the board you can warm up. The house moves the other pieces and [KeyR] makes it gentle, fair or sharp. The two blue squares show a good move. [KeyV] puts the card away, and they go out. When a second guest sits down, the board is set up fresh and there is no more advice.',
+      'Alone at the board you can warm up. The house moves the other pieces and [KeyR] makes it gentle, fair or sharp. The two blue squares show a good move. [KeyV] puts the card away, and they go out. When a second guest sits down in the middle of a game, you are asked first: [KeyR] plays them, [KeyX] goes on alone. Once you play them, the board is set up fresh and there is no more advice.',
       '# How to begin well',
       'Put a pawn in the middle. Bring out the knights and bishops before the queen. Castle early. Before you let go, look at what the other one attacks.',
       'A pawn is worth 1, a knight or a bishop 3, a rook 5, a queen 9. Do not swap a 5 for a 3 without a reason.',

@@ -14,7 +14,7 @@ import { chessPlates, tellChess, type Eye } from './chesswords';
 import type { Game, GameHouse } from './game';
 import { Gestures } from './gestures';
 
-const HOLD = 0.38, AGAIN = 0.12, SURE = 4, REPLIES = 0.7, KNOWS = 2, LISTENS = 4, TELLS = 20, TRIES = 4, LOWERS = 0.45;
+const HOLD = 0.38, AGAIN = 0.12, SURE = 4, REPLIES = 0.7, KNOWS = 2, LISTENS = 4, TELLS = 20, TRIES = 4, LOWERS = 0.45, NOTICED = 0.8;
 const WAYS = { left: [-1, 0], right: [1, 0], forward: [0, 1], back: [0, -1] } as const;
 const isWay = (a: Action): a is keyof typeof WAYS => a in WAYS;
 const PLATED: readonly Action[] = ['interact', 'use', 'drop', 'jump', 'subtitles'];
@@ -68,6 +68,7 @@ export class Chessboard implements Game {
   private advice = { for: 'none', move: -1 };
   private brain = new Partner();
   private there = false;
+  private knocked = 0;
   private said = '';
   private gestures: Gestures;
 
@@ -81,11 +82,14 @@ export class Chessboard implements Game {
   }
 
   private chairOf(p: Player): number { return p.seat ? this.chairs.indexOf(p.seat) : -1; }
+  playsForCoins(p: Player): boolean { const i = this.side; return i >= 0 && this.match.on && p.seat === this.chairs[1 - i]; }
   private get seated(): Player[] { const me = this.h.me(); return this.h.players.filter((p) => (p === me || p.present) && this.chairOf(p) >= 0); }
   private get side(): number { return this.chairOf(this.h.me()); }
   get playing(): boolean { return this.side >= 0; }
   private nameAt(i: number): string { const { players, me, nameOf } = this.h, who = players.findIndex((p) => (p === me() || p.present) && p.seat === this.chairs[i]); return who >= 0 ? (this.known[i] = nameOf(who)) : this.known[i]; }
-  private get warm(): boolean { return this.side >= 0 && alone(this.base); }
+  private get warm(): boolean { return this.side >= 0 && alone(this.base) && !!this.base.sides[this.side]; }
+  private get waiting(): boolean { return this.side >= 0 && !!this.base.knock && !this.base.sides[this.side]; }
+  private get place(): number { return this.waiting ? -1 : this.side; }
   private get open(): boolean { return this.match.on || this.warm; }
   private get myTurn(): boolean { const m = this.match, i = this.side; return m.on ? turnOf(m) === i : this.warm && !this.line.finish && !!m.sides[i] && this.line.moves.length % 2 === colourAt(m, i); }
 
@@ -106,6 +110,7 @@ export class Chessboard implements Game {
   }
   private turn(what: Ask, spot = 0): void { if (this.keeping()) { if (this.arbiter.move(this.side, what, spot)) this.tell(); } else this.h.session.askChess(ASKS.indexOf(what), spot); }
   private get stuck(): Trouble | null {
+    if (this.waiting) return null;
     const why = this.coins.trouble(this.side), m = this.match;
     if (!why || m.on) return why === 'away' ? why : null;
     if (this.warm) return null;
@@ -133,6 +138,7 @@ export class Chessboard implements Game {
       if (action === 'left' || action === 'right') { this.into.k = (this.into.k + (action === 'right' ? 1 : 3)) % 4; this.show(); } else if (action === 'interact') this.crown(); else if (action === 'drop') { this.into = null; this.show(); }
       return true;
     }
+    if (this.warm && m.knock === 1 && (action === 'use' || action === 'drop')) { if (action === 'drop') this.want('refuse'); else if (this.knocked >= NOTICED) this.want('let'); return true; }
     const board = this.open;
     if (isWay(action)) { if (board) { this.step(action); this.holding = HOLD; } else this.want(action === 'right' ? 'more' : action === 'left' ? 'less' : action === 'forward' ? 'longer' : 'shorter'); return true; }
     if (action === 'interact') { if (board) this.choose(this.cursor); else this.want('ready'); return true; }
@@ -225,6 +231,7 @@ export class Chessboard implements Game {
     if (m.ends && m.ends.won >= 0) this.view.topple(1 - m.ends.won);
     else if (!m.on && line.finish === 'mate') this.view.topple(chairOf(m, now(line).turn));
     if (mine && m.offer === 1 - i && was.offer !== m.offer) this.h.sounds.noise('clink', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.12);
+    if (mine && m.knock === 1 && was.knock !== 1) this.h.sounds.noise('clink', { x: CHESS.x, y: CHESS.top, z: CHESS.z }, 0.12);
     this.view.write(line, this.names);
     this.show();
   }
@@ -236,7 +243,7 @@ export class Chessboard implements Game {
   }
   private reach(m: Match, l: Line): void {
     const { from, to } = unpack(l.moves[l.moves.length - 1]), colour = (l.moves.length - 1) % 2, i = chairOf(m, colour as 0 | 1), p = this.seated.find((q) => this.chairOf(q) === i);
-    if (!p) return;
+    if (!p || !m.sides[i]) return;
     const kind = kindOf(now(l).board[to]), hands = this.gestures.of(p);
     hands.do('place', this.view.at(from, kind), this.view.at(to, kind));
     if (m.on) hands.do('tap', this.view.lever(i), this.view.lever(i));
@@ -277,7 +284,7 @@ export class Chessboard implements Game {
     void this.brain.ask(this.line.moves, this.partner).then((move) => { if (move >= 0 && this.thinking === at && `${this.match.game}/${this.line.moves.join()}` === at) this.ask('move', move); });
   }
 
-  hush(dt: number): void { if (this.side >= 0) this.coins.update(dt, true, this.side, true); }
+  hush(dt: number): void { if (this.side >= 0) this.coins.update(dt, true, this.place, true); }
   hosts(dt: number): void {
     const me = this.h.me(), on = this.chairs.map((c) => this.h.players.some((q) => q.seat === c && (q === me || q.present)));
     if (this.arbiter.seat(on)) this.tell();
@@ -286,9 +293,10 @@ export class Chessboard implements Game {
   update(dt: number, keeper: boolean): void {
     if (keeper) this.hosts(dt);
     const { x, z, floor } = this.h.me();
-    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - CHESS.x, z - CHESS.z) < 7, this.side, this.view.moving);
+    this.coins.update(dt, this.base.sides.some((s) => s) && floor < 1 && Math.hypot(x - CHESS.x, z - CHESS.z) < 7, this.place, this.view.moving);
     if (this.told > 0 && (this.told -= dt) <= 0) this.gone = '';
     const m = this.match;
+    this.knocked = m.knock === 1 ? this.knocked + dt : 0;
     if (m.on && m !== this.base && alone(this.base) && !this.coins.waits && (this.listens += dt) > LISTENS) { this.listens = 0; void this.coins.ask('look', this.side); }
     if (m.on) { const i = turnOf(m); this.left[i] = Math.max(0, this.left[i] - dt); }
     this.view.time({ left: this.left, turn: m.on ? turnOf(m) : -1, on: m.on, fell: m.ends && (m.ends.how === 'time' || m.ends.how === 'unwinnable') ? turnOf(m) : -1 });

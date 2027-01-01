@@ -6,9 +6,9 @@ export interface Dart { x: number; y: number }
 export interface Thrower { who: number; left: number; legs: number; last: number | null; chips: number; ready: boolean }
 export interface Bet { leg: number; staked: number; winner: number | null }
 export type Ends = 'bust' | 'won' | null;
-export interface Match extends Backed { from: 301 | 501; sides: (Thrower | null)[]; turn: number; darts: Dart[]; start: number; ends: Ends; thrown: number; serial: number; best: { who: number; score: number } | null; leg: number; stake: number; bet: Bet | null }
+export interface Match extends Backed { from: 301 | 501; sides: (Thrower | null)[]; turn: number; darts: Dart[]; start: number; ends: Ends; thrown: number; serial: number; best: { who: number; score: number } | null; leg: number; stake: number; bet: Bet | null; knock?: { who: number; no: boolean } }
 
-export const ORDERS = ['join', 'throw', 'fetch', 'swap', 'leave', 'more', 'less', 'ready', 'stir'] as const;
+export const ORDERS = ['join', 'throw', 'fetch', 'swap', 'leave', 'more', 'less', 'ready', 'stir', 'let', 'refuse'] as const;
 export type Order = (typeof ORDERS)[number];
 export const FINE = 10000, FAR = { x: 0.29, y: 0.33 }, FETCHED = 30, IDLE = 60;
 export { STAKES as BETS };
@@ -69,9 +69,10 @@ export const emptyMatch = (): Match => ({ look: 0, leg: 0, stake: STAKES[0], bet
 
 export function mayOrder(m: Match, who: number, what: Order): boolean {
   const at = seatOf(m, who);
-  if (what === 'join') return at < 0 && m.sides.includes(null);
-  if (at < 0) return false;
+  if (what === 'join') return at < 0 && m.sides.includes(null) && !m.knock;
+  if (at < 0) return what === 'leave' && m.knock?.who === who;
   if (what === 'leave' || what === 'stir') return true;
+  if (what === 'let' || what === 'refuse') return !inPair(m) && m.knock?.no === false;
   if (what === 'swap') return !m.thrown && !isOn(m);
   if (what === 'more') return agreeing(m) && m.stake < STAKES[STAKES.length - 1];
   if (what === 'less') return agreeing(m) && m.stake > STAKES[0];
@@ -91,12 +92,21 @@ export class Marker {
   get rest(): number | null { const { most } = this; return most === null ? null : Math.max(0, most - this.idle); }
   adopt(m: Match): void { this.match = structuredClone(m); this.first = m.turn; this.idle = 0; }
 
+  arrives(who: number): boolean {
+    const m = this.match;
+    if (!mayOrder(m, who, 'join')) return false;
+    if (!m.thrown || m.sides.every((s) => !s)) return this.order(who, 'join');
+    m.knock = { who, no: false };
+    return true;
+  }
   order(who: number, what: Order, x = 0, y = 0): boolean {
     const m = this.match;
     if (!mayOrder(m, who, what)) return false;
     if (what !== 'stir') this.idle = 0;
     if (what === 'join') { m.sides[m.sides.indexOf(null)] = { who, left: m.from, legs: 0, last: null, chips: 0, ready: false }; m.bet = null; if (m.sides.every((s) => s)) this.deal(this.first); else this.deal(seatOf(m, who)); }
     else if (what === 'leave') this.drop(seatOf(m, who));
+    else if (what === 'let') { const { who: guest } = m.knock!; delete m.knock; this.order(guest, 'join'); }
+    else if (what === 'refuse') m.knock!.no = true;
     else if (what === 'stir') m.look++;
     else if (what === 'more' || what === 'less') { m.stake = STAKES[STAKES.indexOf(m.stake as 10) + (what === 'more' ? 1 : -1)]; this.unready(); }
     else if (what === 'ready') { m.sides[seatOf(m, who)]!.ready = true; if (m.sides.every((s) => s?.ready)) { this.unready(); m.bet = { leg: ++m.leg, staked: m.stake, winner: null }; } }
@@ -118,6 +128,7 @@ export class Marker {
     this.unready();
     const m = this.match;
     for (const s of m.sides) if (s) { s.left = m.from; s.last = null; }
+    if (m.knock) m.knock.no = false;
     m.turn = this.first = turn; m.darts = []; m.ends = null; m.thrown = 0; m.start = m.from;
   }
   private land(d: Dart): void {
@@ -136,6 +147,7 @@ export class Marker {
     m.turn = other; m.darts = []; m.ends = null; m.start = m.sides[other]!.left;
   }
   private drop(at: number): void {
+    if (at < 0) { delete this.match.knock; return; }
     this.forfeit(at);
     const m = this.match, other = m.sides[1 - at];
     m.sides[at] = null;
@@ -146,6 +158,7 @@ export class Marker {
 
   keep(here: (who: number) => boolean): boolean {
     let changed = false;
+    if (this.match.knock && !here(this.match.knock.who)) { delete this.match.knock; changed = true; }
     for (const [i, s] of [...this.match.sides.entries()]) if (s && this.match.sides[i] && !here(s.who)) { this.drop(i); changed = true; }
     return changed;
   }
@@ -169,5 +182,5 @@ export function isMatch(v: unknown): v is Match {
   return object(v) && isBacked(v) && (v.from === 301 || v.from === 501) && Array.isArray(v.sides) && v.sides.length === 2 && v.sides.every((s) => s === null || isThrower(s)) && whole(v.turn, 0, 1) && (v.sides[v.turn] !== null || v.sides[1 - v.turn] === null)
     && Array.isArray(v.darts) && v.darts.length <= 3 && v.darts.every(isDart) && whole(v.start, 0, 501) && (v.ends === null || v.ends === 'bust' || v.ends === 'won') && whole(v.thrown, 0, 1e9) && whole(v.serial, 0, 1e9)
     && (v.best === null || (object(v.best) && whole(v.best.who, 0, 63) && whole(v.best.score, 0, 180)))
-    && whole(v.leg, 0, 1e9) && STAKES.includes(v.stake as 10) && (v.bet === null || (isBet(v.bet) && (v.bet.winner !== null || v.sides.every((s) => s !== null))));
+    && (v.knock === undefined || (object(v.knock) && whole(v.knock.who, 0, 63) && typeof v.knock.no === 'boolean')) && whole(v.leg, 0, 1e9) && STAKES.includes(v.stake as 10) && (v.bet === null || (isBet(v.bet) && (v.bet.winner !== null || v.sides.every((s) => s !== null))));
 }

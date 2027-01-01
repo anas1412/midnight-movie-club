@@ -59,10 +59,22 @@ export function tellDarts(m: Match, who: number, hint: boolean, name: (i: number
     return board;
   }
   if (at >= 0 && !inPair(m) && !m.thrown) { board.about = `Warming up: get from ${m.from} to 0`; if (till.gone) board.news = `The other one got up. ${till.gone}`; }
+  const { knock } = m, other = knock && name(knock.who);
+  if (knock && at < 0 && knock.who === who) {
+    const plays = name(now.who);
+    return { ...board, about: knock.no ? 'Not just now' : `${plays} is in the middle of a game`, news: knock.no ? `${plays} plays on alone` : `${plays} was asked to play you`, advice: knock.no ? 'They are asked again after this game' : 'Wait for the answer', keys: [{ keys: key('jump'), says: 'Leave', lit: true }] };
+  }
   if (isOn(m)) board.about = `${amount(both)} for the winner`;
   if (at < 0) { if (may('join')) board.keys = [{ keys: key('interact'), says: 'at the brass line to play too', lit: true }]; return board; }
+  const throwing = over && mine ? { keys: key('interact'), says: 'Get your darts back', lit: true } : { keys: key('interact'), says: 'Hold, then let go to throw', lit: mine };
+  if (may('let')) {
+    board.advice = 'Playing them ends this game';
+    if (!won) board.news = `${other} wants to play you`;
+    board.keys = [{ keys: key('use'), says: `Play ${other}`, lit: true }, { keys: key('drop'), says: 'Not now, play on alone', lit: true }, throwing, { keys: key('jump'), says: 'Leave', lit: true }];
+    return board;
+  }
   board.keys = [
-    over && mine ? { keys: key('interact'), says: 'Get your darts back', lit: true } : { keys: key('interact'), says: 'Hold, then let go to throw', lit: mine },
+    throwing,
     { keys: 'Mouse', says: `Aim, or ${key('forward')} ${key('left')} ${key('back')} ${key('right')}`, lit: mine && !over },
     { keys: key('view'), says: hint ? 'Hide the help' : 'Show the help', lit: true },
     m.thrown ? { keys: key('jump'), says: 'Leave', lit: true } : { keys: key('use'), says: `Play ${m.from === 501 ? 301 : 501} instead.  ${key('jump')}: leave`, lit: true },
@@ -112,26 +124,30 @@ export class Darts implements Game {
   private get who(): number { return this.h.players.indexOf(this.h.me()); }
   get playing(): boolean { return this.standing; }
   get still(): boolean { return this.standing; }
-  get free(): boolean { return this.base.sides.some((s) => !s || !this.beside(s.who)); }
+  get free(): boolean { const { sides, knock } = this.base; return !(knock && this.beside(knock.who)) && sides.some((s) => !s || !this.beside(s.who)); }
   get zoom(): number { return lerp(lerp(CALM.far, CALM.near, this.near), CALM.watching, this.watching); }
   get facing(): number | null { return 0; }
   private get mine(): boolean { const at = seatOf(this.match, this.who); return at >= 0 && at === this.match.turn; }
   private get ready(): boolean { return this.mine && mayOrder(this.match, this.who, 'throw') && !(this.served && this.coins.waits) && !this.view.busy && this.waits <= 0 && this.at === 'line' && !this.h.me().underWay; }
 
   stand(): void { this.standing = true; }
+  private get waiting(): boolean { return this.there && this.base.knock?.who === this.who; }
+  playsForCoins(i: number): boolean { return isOn(this.match) && seatOf(this.match, this.who) >= 0 && i !== this.who && seatOf(this.match, i) >= 0; }
+  private does(by: number, what: Order, x: number, y: number): boolean { return what === 'join' ? this.marker.arrives(by) : this.marker.order(by, what, x, y); }
 
   private ask(what: Order, x = 0, y = 0): void {
     if (this.served && !KEPT.includes(what)) { if (this.coins.mine >= 0) void this.coins.ask(what, this.who, what === 'throw' ? spotOf({ x, y }) : 0); return; }
-    if (this.keeping()) { if (this.marker.order(this.who, what, x, y)) this.tell(); } else this.h.session.askDarts(ORDERS.indexOf(what), x, y);
+    if (this.keeping()) { if (this.does(this.who, what, x, y)) this.tell(); } else this.h.session.askDarts(ORDERS.indexOf(what), x, y);
   }
   asked(by: number, what: number, x = 0, y = 0): void {
-    if (this.keeping() && this.beside(by) && (KEPT.includes(ORDERS[what]) || !inPair(this.base)) && this.marker.order(by, ORDERS[what], x, y)) this.tell();
+    if (this.keeping() && this.beside(by) && (KEPT.includes(ORDERS[what]) || !inPair(this.base)) && this.does(by, ORDERS[what], x, y)) this.tell();
   }
   private beside(i: number): boolean { const p = this.h.players[i], at = p && lastSeen(p); return !!p && (p === this.h.me() || p.present) && !p.seat && at.floor < 1 && Math.hypot(at.x - DARTS.x, at.z - LINE.z) < BESIDE_BOARD; }
 
   act(action: Action): boolean {
     if (action === 'jump') { this.leave(); return true; }
     if (action === 'view') { this.hint = !this.hint; this.chalk(); return true; }
+    if ((action === 'use' || action === 'drop') && mayOrder(this.match, this.who, 'let')) { this.ask(action === 'use' ? 'let' : 'refuse'); return true; }
     if (action === 'use') { if (mayOrder(this.match, this.who, 'swap')) this.ask('swap'); return true; }
     if (action === 'interact' && this.stuck === 'age') { void this.coins.ask('grown', this.who); return true; }
     if (agreeing(this.match) && !this.coins.waits) {
@@ -206,6 +222,7 @@ export class Darts implements Game {
   private take(m: Match): void {
     const was = this.match, side = m.sides[m.turn], threw = m.serial === was.serial + 1 && m.darts.length > 0;
     this.match = m;
+    if (m.knock?.no === false && was.knock?.no !== false && seatOf(m, this.who) >= 0) this.h.sounds.noise('clink', { x: this.h.me().x, y: 1.1, z: this.h.me().z }, 0.12);
     if (threw) {
       if (side?.who === this.who && this.flew) this.flew--;
       else { const p = side && this.h.players[side.who]; if (p && this.beside(side.who)) { this.view.show(m.turn, m.darts.slice(0, -1)); this.launch(p, m.turn, m.darts[m.darts.length - 1]); } }
@@ -231,8 +248,8 @@ export class Darts implements Game {
 
   private walk(): void {
     const me = this.h.me(), at = seatOf(this.match, this.who);
-    if (at < 0 || this.at === 'board') return;
-    const to = this.mine || !this.match.sides[1 - at] ? 'line' : 'aside';
+    if ((at < 0 && !this.waiting) || this.at === 'board') return;
+    const to = at >= 0 && (this.mine || !this.match.sides[1 - at]) ? 'line' : 'aside';
     if (to === this.at || this.view.busy) return;
     const first = this.at === null && Math.hypot(me.x - BEFORE.x, me.z - BEFORE.z) > 0.6;
     this.at = to; me.stepTo({ ...(to === 'line' ? LINE : ASIDE), yaw: 0 }, !first);
@@ -240,7 +257,8 @@ export class Darts implements Game {
 
   private play(dt: number): void {
     const me = this.h.me();
-    if (seatOf(this.base, this.who) < 0) {
+    if (this.waiting) this.walk();
+    else if (seatOf(this.base, this.who) < 0) {
       if ((this.knock -= dt) <= 0) { this.knock = KNOCK; if (mayOrder(this.base, this.who, 'join') || !this.keeping()) this.ask('join'); }
     } else this.walk();
     if (this.at === 'board' && !me.underWay) {

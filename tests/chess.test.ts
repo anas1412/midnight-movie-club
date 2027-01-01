@@ -5,7 +5,7 @@ import { isMessage } from '../src/net/protocol';
 import type { Seat } from '../src/player/seats';
 import { canEverMate, follow, fromFen, further, legal, men, MOST_PACKED, nameOf, newLine, now, pack, play, squareOf, start, tooFew, unpack, written, type Kind, type Line, type Position } from '../src/play/chess';
 import { choose, LEVELS, ponder } from '../src/play/chesshouse';
-import { Arbiter, ASKS, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from '../src/play/chessmatch';
+import { Arbiter, ASKS, both, colourAt, emptyMatch, isMatch, lineOf, mayAsk, turnOf, type Ask, type Match } from '../src/play/chessmatch';
 import { CARD, DEEP, lookFrom, mustShow, onScreen, ROW, zoomFor } from '../src/play/chesslook';
 import { tellChess, chessPlates, tellPiece, timeOf, type Eye } from '../src/play/chesswords';
 import type { Play, Seen } from '../src/play/cointable';
@@ -92,7 +92,12 @@ describe('a match for two', () => {
   });
   it('cannot be entered with less than the bet, and the bet comes down to what both have', () => { const a = two(50); a.match.sides[0]!.chips = 10; plays(a, FOOLS); expect(a.match.stake).toBe(10); a.match.sides[0]!.chips = 5; expect([mayAsk(a.match, 0, 'ready'), mayAsk(a.match, 1, 'ready')]).toEqual([false, true]); });
   it('goes on in other hands where it was', () => { const a = two(); plays(a, 'e2e4'); a.tick(7); const b = new Arbiter().load(JSON.parse(JSON.stringify(a.save())) as Match); expect(b.match).toEqual(a.match); plays(b, 'e7e5'); expect(a.match.moves).toHaveLength(1); });
-  it('is only a warm-up for one, and starts fresh with the second', () => { const a = new Arbiter(); a.seat([false, true]); expect(a.match.white).toBe(1); expect(a.move(1, 'ready')).toBe(false); plays(a, 'e2e4 e7e5'.split(' ')[0]); a.move(1, 'move', mv('e7e5')); expect(a.match.moves).toHaveLength(2); a.move(1, 'again'); expect(a.match.moves).toEqual([]); a.move(1, 'move', mv('d2d4')); a.seat([true, true]); expect(a.match).toMatchObject({ moves: [], white: 0, game: 0 }); });
+  it('is only a warm-up for one, and starts fresh with the second', () => { const a = new Arbiter(); a.seat([false, true]); expect(a.match.white).toBe(1); expect(a.move(1, 'ready')).toBe(false); plays(a, 'e2e4 e7e5'.split(' ')[0]); a.move(1, 'move', mv('e7e5')); expect(a.match.moves).toHaveLength(2); a.move(1, 'again'); expect(a.match.moves).toEqual([]); a.move(1, 'move', mv('d2d4')); a.seat([true, true]); expect(a.match).toMatchObject({ knock: 1, moves: [mv('d2d4')], sides: [null, {}] }); expect(a.seat([true, true])).toBe(false); expect(a.move(0, 'let')).toBe(false); expect(a.move(1, 'let')).toBe(true); expect(a.match.knock).toBeUndefined(); expect(a.match).toMatchObject({ moves: [], white: 0, game: 0 }); });
+  it('takes the second at once when no game is going on, and asks nobody', () => { const a = new Arbiter(); a.seat([true, false]); a.seat([true, true]); expect(both(a.match)).toBe(true); expect(a.match.knock).toBeUndefined(); });
+  it('asks again when the game they wanted to finish is over, and not before', () => {
+    const a = new Arbiter(); a.seat([true, false]); a.move(0, 'move', mv('f2f3')); a.seat([true, true]); expect(a.move(0, 'refuse')).toBe(true); expect(a.move(0, 'let')).toBe(false); for (const m of ['e7e5', 'g2g4']) { a.move(0, 'move', mv(m)); expect(a.match.knock).toBe(2); } a.move(0, 'move', mv('d8h4')); expect(a.match.knock).toBe(1); expect(isMatch(JSON.parse(JSON.stringify(a.match)))).toBe(true); expect(isMatch({ ...a.match, knock: 3 })).toBe(false);
+    a.seat([true, false]); expect(a.match.knock).toBeUndefined(); expect(a.match.moves).toHaveLength(4);
+  });
   it('counts how often the others should look again', () => { const a = pair(); expect(a.move(1, 'stir')).toBe(true); expect(a.match).toMatchObject({ look: 1, on: false }); });
 });
 

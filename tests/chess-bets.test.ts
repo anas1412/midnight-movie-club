@@ -74,7 +74,7 @@ function club() {
   const card = (i: number): string => [views[i].said?.head, ...(views[i].said?.lines ?? []), views[i].said?.foot].join(' | ');
   const start = async (): Promise<void> => { await sit(0, 1); await press(0, 'interact'); await press(1, 'interact'); };
   const gets = (i: number): void => { boards[i].leave(); guests[i].seat = null; };
-  return { boards, guests, views, asked, lost, signed, away, online, go, sit, press, click, moves, card, start, gets };
+  return { boards, guests, chairs, views, asked, lost, signed, away, online, go, sit, press, click, moves, card, start, gets };
 }
 const FOOLS = 'f2f3 e7e5 g2g4 d8h4';
 
@@ -100,7 +100,21 @@ describe('chess for coins', () => {
   it('ends when the flag falls, though nobody touches anything', async () => {
     const c = club(); await c.sit(0, 1); await c.press(0, 'back', 'back', 'interact'); await c.press(1, 'interact'); await c.moves('e2e4 e7e5'); await c.go(183); expect(c.card(1)).toContain('You win 20 coins | Time ran out'); expect(c.card(0)).toContain('Owl wins | Your time ran out'); expect(await coinsOf(1)).toBe(1010);
   });
-  it('is a warm-up for one, which never costs a coin', async () => { const c = club(); await c.sit(0); expect(c.card(0)).toContain('Bets begin when a guest sits down.'); await c.moves('e2e4'); await c.go(2); expect(c.views[0].line.moves).toEqual([mv('e2e4')]); expect(c.asked[0].some((p) => p.what === 'move')).toBe(false); await c.sit(1); expect(c.views[0].line.moves).toEqual([]); expect(c.card(0)).toContain('to play Owl'); });
+  it('is a warm-up for one, which never costs a coin', async () => { const c = club(); await c.sit(0); expect(c.card(0)).toContain('Bets begin when a guest sits down.'); await c.moves('e2e4'); await c.go(2); expect(c.views[0].line.moves).toEqual([mv('e2e4')]); expect(c.asked[0].some((p) => p.what === 'move')).toBe(false); await c.sit(1); await c.press(0, 'use'); expect(c.views[0].line.moves).toEqual([]); expect(c.card(0)).toContain('to play Owl'); });
+  it('asks the one who warms up before anybody else joins, and keeps their game until they say yes', async () => {
+    const c = club(); await c.sit(0); await c.moves('e2e4'); await c.sit(1); expect(c.card(0)).toContain('Owl wants to play | R plays them, X says not now'); expect(c.views[0].plates.map((p) => p?.says)).toEqual(['Choose', 'Play them', 'Not now', 'Get up', 'Change view']); expect(c.views.map((v) => v.line.moves)).toEqual([[mv('e2e4')], [mv('e2e4')]]);
+    expect(c.card(1)).toContain('Fox is playing | Wait for their answer'); expect(c.views[1].plates.map((p) => p?.says)).toEqual([undefined, undefined, undefined, 'Get up', 'Change view']); expect(c.asked[1].some((p) => p.what === 'join')).toBe(false);
+    await c.press(0, 'use'); await c.go(1); expect(c.views[0].line.moves).toEqual([]); expect(c.card(1)).toContain('Press E to play Fox'); expect(c.asked[1].some((p) => p.what === 'join')).toBe(true);
+  });
+  it('goes on alone after a no, tells the newcomer so, and asks once more when that game is over', async () => {
+    const c = club(); await c.sit(0); await c.moves('e2e4'); await c.sit(1); await c.press(0, 'drop'); expect(c.card(0)).not.toContain('wants to play'); expect(c.card(1)).toContain('Not just now | Fox plays on alone'); expect(c.views[1].line.moves).toEqual([mv('e2e4')]);
+    await c.press(0, 'drop'); expect(c.views[0].line.moves).toEqual([]); expect(c.card(0)).toContain('Owl wants to play'); await c.press(0, 'drop'); c.gets(1); await c.go(0.5); expect(c.card(0)).toContain('Your turn'); await c.sit(1); expect(c.card(0)).toContain('to play Owl');
+  });
+  it('does not take the key that was changing the level for a yes', async () => {
+    const c = club(); await c.sit(0); await c.moves('e2e4'); c.guests[1].seat = c.chairs[1]; c.boards[0].update(0.01, true); c.boards[1].sit(); await c.press(0, 'use'); expect(c.views[0].line.moves).toEqual([mv('e2e4')]); await c.go(1); await c.press(0, 'use'); expect(c.views[0].line.moves).toEqual([]);
+  });
+  it('leaves the board to the newcomer when the one who was asked gets up', async () => { const c = club(); await c.sit(0); await c.moves('e2e4'); await c.sit(1); c.gets(0); await c.go(0.5); expect(c.views[1].line.moves).toEqual([]); expect(c.card(1)).toContain('Bets begin when a guest sits down.'); });
+  it('knows who plays whom for coins, and only while they do', async () => { const c = club(), against = (): boolean => c.boards[0].playsForCoins(c.guests[1] as never); await c.sit(0, 1); expect(against()).toBe(false); await c.press(0, 'interact'); await c.press(1, 'interact'); expect(against()).toBe(true); expect(c.boards[0].playsForCoins(c.guests[0] as never)).toBe(false); await c.moves(FOOLS); expect(against()).toBe(false); });
   it('begins nothing while the cashier is out, and goes on by itself', async () => { const c = club(); c.lost[0] = c.lost[1] = true; await c.sit(0, 1); await c.press(0, 'interact'); await c.press(1, 'interact'); await c.moves('e2e4'); expect(c.card(0)).toContain('The cashier is not answering'); expect(c.views[0].line.moves).toEqual([]); c.lost[0] = c.lost[1] = false; await c.go(22); expect(c.card(0)).toContain('Press E to play Owl | 10 coins each'); await c.press(0, 'interact'); await c.press(1, 'interact'); await c.moves(FOOLS); expect(await coinsOf(1)).toBe(1010); });
   it('is never dealt by the room itself while the server does it', async () => { const c = club(); await c.sit(0, 1); c.boards[0].asked(1, ASKS.indexOf('ready')); c.boards[0].asked(0, ASKS.indexOf('ready')); await c.go(0.5); expect(c.card(0)).toContain('to play Owl'); });
   it('takes from neither when one of them no longer has it', async () => { purse(0, 100); purse(1, 10); const c = club(); await c.sit(0, 1); await c.press(0, 'interact'); purse(1, 0); await c.press(1, 'interact'); expect(await coinsOf(0)).toBe(100); expect(count('wagers')).toBe(0); expect(c.views[0].bets[1]).toBe(0); });

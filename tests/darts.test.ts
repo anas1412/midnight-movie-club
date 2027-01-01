@@ -62,6 +62,15 @@ describe('a leg of darts', () => {
     const k = alone(); throws(k, 4, 'T20'); pair(k); expect(k.match).toMatchObject({ thrown: 0, darts: [], turn: 0, sides: [{ left: 501 }, { left: 501 }] }); expect(k.order(9, 'join')).toBe(false); expect(k.order(4, 'join')).toBe(false); k.order(4, 'ready'); k.order(7, 'ready');
     throws(k, 4, '20'); k.order(4, 'leave'); expect(k.match).toMatchObject({ turn: 1, darts: [], start: 501 }); throws(k, 7, '20', '20', '20'); k.order(7, 'fetch'); expect(k.match.turn).toBe(1); expect(k.keep(() => false)).toBe(true); expect(k.match).toMatchObject({ sides: [null, null], darts: [], best: { score: 60 } }); expect(k.keep(() => false)).toBe(false);
   });
+  it('keeps the warm-up of whoever is in the middle of it until they say yes to a newcomer', () => {
+    const k = alone(); throws(k, 4, 'T20'); expect(k.arrives(7)).toBe(true); expect(k.match).toMatchObject({ thrown: 1, knock: { who: 7, no: false }, sides: [{ left: 441 }, null] }); expect([k.arrives(7), k.arrives(9), k.order(7, 'let'), k.order(9, 'leave')]).toEqual([false, false, false, false]); throws(k, 4, '1'); expect(isMatch(JSON.parse(JSON.stringify(k.match)))).toBe(true); expect(isMatch({ ...k.match, knock: { who: 64, no: false } })).toBe(false);
+    expect(k.order(4, 'let')).toBe(true); expect(k.match).toMatchObject({ thrown: 0, darts: [], sides: [{ who: 4, left: 501 }, { who: 7, left: 501 }] }); expect(k.match.knock).toBeUndefined();
+  });
+  it('takes a newcomer at once before the first dart', () => { const k = alone(); expect(k.arrives(7)).toBe(true); expect(k.match.sides.map((s) => s!.who)).toEqual([4, 7]); });
+  it('hears a no until the leg is over, then asks again, and forgets a newcomer who goes away', () => {
+    const k = alone(501, 40); k.arrives(7); expect(k.order(4, 'refuse')).toBe(true); expect(k.match.knock).toEqual({ who: 7, no: true }); expect(k.order(4, 'let')).toBe(false); throws(k, 4, 'D20'); expect(k.match.knock!.no).toBe(true); k.order(4, 'fetch'); expect(k.match.knock!.no).toBe(false); expect(k.match.sides[1]).toBeNull();
+    expect(k.order(7, 'leave')).toBe(true); expect(k.match.knock).toBeUndefined(); throws(k, 4, '1'); k.arrives(7); expect(k.keep((who) => who !== 7)).toBe(true); expect(k.match).toMatchObject({ thrown: 1, sides: [{ who: 4 }, null] }); expect(k.match.knock).toBeUndefined();
+  });
   it('does not wait for ever in company, and does alone', () => {
     const k = two(); expect(k.tick(IDLE - 1)).toBe(false); expect(k.tick(2)).toBe(true); expect(k.match.turn).toBe(1); throws(k, 7, '1', '1', '1'); expect(k.tick(FETCHED - 1)).toBe(false); expect(k.tick(2)).toBe(true); expect(k.match).toMatchObject({ turn: 0, darts: [] });
     k.order(4, 'leave'); expect(k.tick(1000)).toBe(false);
@@ -114,6 +123,10 @@ describe('the slate', () => {
   it('says what to aim for and how to finish, unless they would rather not know', () => {
     expect(says(alone()).advice).toBe('Hit the blue spot'); expect(says(alone(501, 40)).advice).toBe('Hit the blue and you win!'); expect(says(two(), 7).advice).toBe(''); expect(says(alone(), 4, false).advice).toBe(''); expect(says(alone(), 4, false).keys.map((k) => k.says)).toContain('Show the help');
     const k = alone(501, 100); throws(k, 4, 'T20'); expect(says(k).visit).toBe('60'); expect(says(k).advice).toBe('Hit the blue and you win!'); expect(says(k).sides[0]).toMatchObject({ name: 'You', left: '40', on: true });
+  });
+  it('puts the question to the one who throws, and tells the newcomer what was answered', () => {
+    const k = alone(501, 100); k.arrives(7); expect(says(k)).toMatchObject({ news: 'Owl wants to play you', advice: 'Playing them ends this game' }); expect(says(k).keys.slice(0, 2)).toMatchObject([{ keys: 'R', says: 'Play Owl', lit: true }, { keys: 'X', lit: true }]); expect(says(k, 7)).toMatchObject({ news: 'Fox was asked to play you', advice: 'Wait for the answer' }); expect(says(k, 9).keys).toEqual([]);
+    k.order(4, 'refuse'); expect(says(k).news).not.toContain('wants'); expect(says(k, 7)).toMatchObject({ about: 'Not just now', news: 'Fox plays on alone' });
   });
   it('explains a bust, and says who won', () => {
     for (const [left, beds, why] of [[19, ['20'], 'Too many points'], [10, ['5', '6'], 'Too many points']] as const) { const k = alone(501, left); throws(k, 4, ...beds); expect(says(k).news).toContain(why); expect(says(k).news).toContain(`Back to ${left}`); }

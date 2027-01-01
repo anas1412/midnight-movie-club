@@ -3,7 +3,7 @@ import { canEverMate, follow, INTO, MOST_PACKED, now, type Colour, type Line } f
 
 export { STAKES };
 export const MINUTES = [3, 5, 10, 30] as const, LONGEST = 1000;
-export const ASKS = ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw', 'again', 'stir'] as const;
+export const ASKS = ['ready', 'more', 'less', 'longer', 'shorter', 'move', 'resign', 'draw', 'again', 'stir', 'let', 'refuse'] as const;
 export type Ask = (typeof ASKS)[number];
 export type How = 'mate' | 'stalemate' | 'material' | 'thrice' | 'fifty' | 'time' | 'unwinnable' | 'resign' | 'agreed' | 'off';
 const HOWS: readonly How[] = ['mate', 'stalemate', 'material', 'thrice', 'fifty', 'time', 'unwinnable', 'resign', 'agreed', 'off'];
@@ -14,6 +14,7 @@ export interface Match extends Backed {
   white: 0 | 1; moves: number[]; on: boolean;
   stake: number; minutes: number; left: [number, number]; offer: -1 | 0 | 1;
   ends: { how: How; won: -1 | 0 | 1 } | null;
+  knock?: 1 | 2;
 }
 export const emptyMatch = (): Match => ({ look: 0, game: 0, sides: [null, null], white: 0, moves: [], on: false, stake: STAKES[0], minutes: 10, left: [600, 600], offer: -1, ends: null });
 export const newChair = (chips = 0): Chair => ({ chips, ready: false, bet: 0, back: null, wins: 0 });
@@ -28,6 +29,7 @@ export function mayAsk(m: Match, i: number, what: Ask, spot = 0): boolean {
   const s = m.sides[i];
   if (!s) return false;
   if (what === 'stir') return true;
+  if (what === 'let' || what === 'refuse') return alone(m) && !m.on && m.knock === 1;
   if (what === 'again') return alone(m) && !m.on && m.moves.length > 0;
   if (what === 'move') return (m.on ? turnOf(m) === i : alone(m)) && !!lineOf(m).can.includes(spot);
   if (what === 'resign') return m.on;
@@ -62,11 +64,17 @@ export class Arbiter {
   }
   seat(taken: readonly boolean[]): boolean {
     let changed = false;
-    for (const i of [0, 1]) if (taken[i] !== !!this.match.sides[i]) changed = (taken[i] ? this.sit(i) : this.rise(i)) || changed;
+    const m = this.match;
+    if (m.knock && !(taken[0] && taken[1])) { delete m.knock; changed = true; }
+    for (const i of [0, 1]) {
+      if (taken[i] === !!m.sides[i]) continue;
+      if (taken[i] && taken[1 - i] && m.sides[1 - i] && !m.on && (m.knock || m.moves.length)) { if (!m.knock) { m.knock = 1; changed = true; } } else changed = (taken[i] ? this.sit(i) : this.rise(i)) || changed;
+    }
     return changed;
   }
   private clear(): void {
     const m = this.match;
+    delete m.knock;
     m.moves = []; m.ends = null; m.offer = -1; m.left = [m.minutes * 60, m.minutes * 60];
     for (const s of m.sides) if (s) { s.ready = false; s.bet = 0; s.back = null; }
   }
@@ -75,7 +83,9 @@ export class Arbiter {
     const m = this.match, s = m.sides[i];
     if (!s || !mayAsk(m, i, what, spot)) return false;
     if (what === 'stir') m.look++;
-    else if (what === 'again') m.moves = [];
+    else if (what === 'let') this.sit(1 - i);
+    else if (what === 'refuse') m.knock = 2;
+    else if (what === 'again') { m.moves = []; if (m.knock) m.knock = 1; }
     else if (what === 'more' || what === 'less') { m.stake = STAKES[STAKES.indexOf(m.stake as 10) + (what === 'more' ? 1 : -1)]; this.unready(); }
     else if (what === 'longer' || what === 'shorter') { m.minutes = MINUTES[MINUTES.indexOf(m.minutes as 3) + (what === 'longer' ? 1 : -1)]; this.unready(); }
     else if (what === 'ready') { if (s.ready) return false; s.ready = true; if (m.sides.every((o) => o?.ready)) this.begin(); }
@@ -83,7 +93,7 @@ export class Arbiter {
     else if (what === 'draw') { if (m.offer >= 0) this.end('agreed', -1); else m.offer = i as 0 | 1; }
     else {
       m.moves.push(spot);
-      if (!m.on) return true;
+      if (!m.on) { if (m.knock && lineOf(m).finish) m.knock = 1; return true; }
       if (m.offer === 1 - i) m.offer = -1;
       const { finish } = lineOf(m);
       if (finish) this.end(finish, finish === 'mate' ? (i as 0 | 1) : -1); else if (m.moves.length >= LONGEST) this.end('fifty', -1);
@@ -126,6 +136,7 @@ export function isMatch(v: unknown): v is Match {
   if (!object(v) || !isBacked(v) || !whole(v.game, 1e9) || !whole(v.white, 1) || typeof v.on !== 'boolean') return false;
   if (!Array.isArray(v.sides) || v.sides.length !== 2 || !v.sides.every((s) => s === null || isChair(s)) || (v.on && v.sides.includes(null))) return false;
   if (!STAKES.includes(v.stake as 10) || !MINUTES.includes(v.minutes as 3) || !Array.isArray(v.left) || v.left.length !== 2 || !v.left.every(isTime) || !(v.offer === -1 || whole(v.offer, 1))) return false;
+  if (v.knock !== undefined && v.knock !== 1 && v.knock !== 2) return false;
   if (v.ends !== null && !(object(v.ends) && HOWS.includes(v.ends.how as How) && (v.ends.won === -1 || whole(v.ends.won, 1)) && !v.on)) return false;
   return Array.isArray(v.moves) && v.moves.length <= LONGEST && v.moves.every((n) => whole(n, MOST_PACKED) && n >> 12 <= INTO.length) && follow(v.moves as number[]) !== null;
 }
