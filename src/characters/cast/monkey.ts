@@ -10,8 +10,8 @@ import { tailOf } from './tails';
 import type { Fabric, Wear } from '../tailoring/wear';
 
 const COCOA = 0x5f3d28, FACE = 0xe3bd92, SKIN = 0xb98560, NOSE = 0xba8761;
-const TAIL: V3[] = [[0, 0.5, -0.06], [0, 0.42, -0.17], [0, 0.35, -0.28], [0, 0.37, -0.4], [0, 0.47, -0.47], [0, 0.58, -0.45], [0, 0.63, -0.37], [0, 0.58, -0.31]];
-const TAILED = tailOf(TAIL, [0.026, 0.025, 0.024, 0.023, 0.022, 0.021, 0.02, 0.016], { color: COCOA, fur: 0.5 });
+const TAIL: V3[] = [[0, 0.5, -0.06], [0, 0.41, -0.17], [0, 0.35, -0.3], [0, 0.4, -0.43], [0, 0.53, -0.48], [0, 0.63, -0.41], [0, 0.59, -0.32]];
+const TAILED = tailOf(TAIL, [0.026, 0.025, 0.024, 0.023, 0.022, 0.02, 0.016], { color: COCOA, fur: 0.5 });
 const B: Build = {
   hips: 0.52, spine: 0.63, chest: 0.78, neck: 0.92, head: [0, 1.0, 0.005],
   shoulder: [0.155, 0.88, 0], upperArm: 0.2, foreArm: 0.19,
