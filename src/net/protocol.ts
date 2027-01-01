@@ -21,7 +21,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 51;
+export const PROTOCOL = 52;
 
 export const NAME_LIMIT = 14;
 
@@ -81,8 +81,10 @@ export type Message =
   | { t: 'hello'; v?: number; taken: number[] }
   | { t: 'pick'; v?: number; i: number; k: string; name: string }
   | { t: 'mismatch' }
-  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; open: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][]; about: string; out: KeptOut[] }
+  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; open: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][]; about: string; out: KeptOut[]; code: string; room: string }
   | { t: 'full' }
+  | { t: 'stale' }
+  | { t: 'moved'; code: string }
   | { t: 'out' }
   | { t: 'keepout'; out: KeptOut[] }
   | { t: 'state'; s: GuestState }
@@ -167,7 +169,7 @@ export function isMessage(v: unknown): v is Message {
   if (typeof v !== 'object' || v === null) return false;
   const m = v as Record<string, unknown>;
   switch (m.t) {
-    case 'full': case 'out': case 'mismatch': case 'over': return true;
+    case 'full': case 'stale': case 'out': case 'mismatch': case 'over': return true;
     case 'hello': return Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
     case 'leave': return index(m.i) && m.i >= 0;
     case 'pick': return index(m.i) && m.i >= 0 && validKey(m.k) && validName(m.name);
@@ -178,6 +180,7 @@ export function isMessage(v: unknown): v is Message {
     case 'media': return index(m.by) && m.by >= 0 && mediaId(m.id);
     case 'lock': case 'show': return typeof m.on === 'boolean';
     case 'open': return typeof m.on === 'boolean' && isAbout(m.about);
+    case 'moved': return typeof m.code === 'string' && validCode(m.code);
     case 'keepout': return areKeptOut(m.out);
     case 'channel': return index(m.i) && m.i >= 0;
     case 'reel': return (m.reel === null || isReel(m.reel)) && Array.isArray(m.next) && m.next.length <= 64 && m.next.every(isClip) && num(m.h);
@@ -206,7 +209,7 @@ export function isMessage(v: unknown): v is Message {
     case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && typeof m.lock === 'boolean' && typeof m.open === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
       && Array.isArray(m.ids) && m.ids.length < 64 && m.ids.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && address(p[1]))
       && Array.isArray(m.names) && m.names.length < 64 && m.names.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validName(p[1]))
-      && isAbout(m.about) && areKeptOut(m.out) && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
+      && [m.code, m.room].every((c) => typeof c === 'string' && validCode(c)) && isAbout(m.about) && areKeptOut(m.out) && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
     case 'state': {
       const s = m.s as Record<string, unknown> | null;
       return typeof s === 'object' && s !== null && index(s.i) && s.i >= 0 && index(s.seat)

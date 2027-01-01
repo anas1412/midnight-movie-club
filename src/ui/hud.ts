@@ -45,6 +45,7 @@ export class Hud {
   private roomRow: HTMLElement;
   private feedback: HTMLElement;
   private code: HTMLElement;
+  private renew: HTMLButtonElement;
   private lockRow: HTMLElement;
   private lockLabel: HTMLElement;
   private openRow: HTMLButtonElement;
@@ -96,6 +97,11 @@ export class Hud {
     invite.type = 'button';
     invite.append(icon('copy'), 'Copy invite');
     invite.addEventListener('click', () => { invite.blur(); actions.copyLink(); });
+    const renew = this.renew = el('button', 'press off', this.roomRow);
+    renew.type = 'button';
+    renew.title = renew.ariaLabel = 'Make a new code. The old one stops working';
+    renew.append(icon('renew'));
+    renew.addEventListener('click', () => { renew.blur(); renew.disabled = true; void actions.newCode().finally(() => { renew.disabled = false; }); });
     const film = el('label', 'row', menu);
     el('span', 'volume-of', film).textContent = 'Screen volume';
     this.volume = slider('Volume of the big screen and the gramophone', (v) => onSound(v, false));
@@ -384,7 +390,7 @@ export class Hud {
   }
 
   setHost(host: boolean, locked: boolean, open: boolean): void {
-    this.closeRow.classList.toggle('off', !host);
+    this.closeRow.classList.toggle('off', !host); this.renew.classList.toggle('off', !host);
     this.root.classList.toggle('hosting', host);
     (this.lockRow as HTMLButtonElement).disabled = !host;
     this.openRow.disabled = !host; this.isOpen = open;

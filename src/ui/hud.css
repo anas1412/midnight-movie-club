@@ -61,7 +61,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .hud[data-state='paused'] .menu-shade { opacity: 1; visibility: visible; pointer-events: auto; cursor: pointer; }
 .menu { position: absolute; left: 1.4em; top: 0; box-sizing: border-box; width: 25.4em; max-width: calc(100vw - 2em); max-height: calc(100vh - 3em); padding: 1.6em .5em .4em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #f1e6cf40 transparent; cursor: auto; }
 .menu > .row:first-child { justify-content: space-between; }
-.menu-code { font-size: 1.35em; letter-spacing: .06em; user-select: text; }
+.menu-code { margin-right: auto; font-size: 1.35em; letter-spacing: .06em; user-select: text; }
 .menu .row > .press { display: flex; align-items: center; gap: .5em; }
 .volume-of { flex: none; box-sizing: border-box; width: 8.6em; overflow: hidden; text-overflow: ellipsis; }
 .person .volume-of { width: 5.45em; }

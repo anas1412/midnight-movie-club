@@ -11,6 +11,7 @@ export interface MenuActions {
   turn(by: -1 | 1): void;
   confirm(): void;
   copyLink(): void;
+  newCode(): Promise<void>;
   back(): void;
   feedback(): void;
   giveHost(i: number): void;

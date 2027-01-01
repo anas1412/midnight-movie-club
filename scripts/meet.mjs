@@ -90,6 +90,11 @@ if (met) {
   await step('a guest who turns the microphone on in the middle of it is heard by the host and by the other guest', async () => { if (await sharer.ask('net.talk()') !== 'on') throw new Error('the microphone did not come on'); }, () => all([host, watcher], (p) => hears(p, sharer)));
   await step('a screen a guest shares moves on the host\'s screen and on the other guest\'s', async () => { const said = await sharer.ask('net.showScreen()'); if (said !== 'shared') throw new Error(JSON.stringify(said)); }, () => all([host, watcher], sees));
   let before = await screens([host, watcher]);
+  await step('the host makes a new code, and nobody leaves, goes dark or goes silent', async () => { if (!(await host.ask('net.session.newCode()'))) throw new Error('there was no new code'); await sleep(3000); },
+    async () => String(await screens([host, watcher])) === String(before) && await all([host, watcher], async (p) => await sees(p) && hears(p, sharer)) && all([host, sharer, watcher], async (p) => (await p.ask('net.status()')).roster.join() === '0,1,2' && (await p.ask('net.status().code')) !== code));
+  const late = await guest('Late', 3);
+  await step('somebody with the old code stays outside', async () => { while (!(await late.ask('Boolean(window.net)').catch(() => false))) await sleep(100); await late.ask(`net.join('${code}')`); }, () => late.ask("net.log.some((l) => l.includes('closed That invite no longer works'))"));
+  await late.close();
   await step('it comes back by itself after the sharer\'s connection drops', async () => { if (!(await sharer.ask('net.dropHostLink()'))) throw new Error('there was no connection to drop'); }, () => seesAnew([host, watcher], before), 40);
   await step('and the sharer is still heard', nothing, () => all([host, watcher], (p) => hears(p, sharer)));
   before = await screens([watcher]);

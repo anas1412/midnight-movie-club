@@ -166,7 +166,7 @@ const gpu = new GpuTimer(renderer);
 const post = new Post(renderer, scene, camera, quality);
 
 const menuActions: MenuActions = {
-  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {}, remove: () => {}, letIn: () => {}, setAbout: () => {}, leaf: () => {},
+  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, newCode: async () => {}, back: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {}, remove: () => {}, letIn: () => {}, setAbout: () => {}, leaf: () => {},
 };
 
 let afford = Infinity;
@@ -992,6 +992,11 @@ Object.assign(menuActions, {
     session.pick(players.indexOf(player));
   },
   copyLink,
+  newCode: async () => {
+    const from = session.code, made = await session.newCode();
+    if (made) { houses.closed(from); hud.say(`The new code is ${session.code}. ${from} lets nobody in any more`); }
+    else if (session.isHost) hud.say('Could not make a new code. The old one still works');
+  },
   feedback: () => feedbackBox.show(),
   giveHost: (i: number) => session.giveHost(i),
   remove: (i: number) => {
@@ -1232,6 +1237,11 @@ const session = new Session(players.length, {
   chat: (by, text) => chat.add(nameOf(by), text),
   unshare: (by) => { if (share.own) share.stop(); hud.say(by === 'host' ? 'The host ended your screen share' : 'Somebody else is sharing now, so your screen share stopped'); },
   opened: (on) => hud.say(on ? 'The host made this room public: anyone can come in' : 'The host made this room private'),
+  moved: (from, to) => {
+    if (params.get('room')?.toUpperCase() !== from) return;
+    params.set('room', to);
+    history.replaceState(history.state, '', `?${params}${location.hash}`);
+  },
   listed: () => houses.refresh(),
   unlisted: () => tell('This room could not be put on the public list. Friends can still come in with the code'),
   changed: () => { netLine(); listPeople(); session.setShow(showOn); },
@@ -1490,7 +1500,7 @@ function heed(p: Player): void {
 players.forEach(heed);
 const pastimes: Pastimes = new Pastimes({
   canvas, scene, mats, hud, input, session, sounds, players,
-  bank: { get signedIn() { return purse.signedIn; }, get room() { return session.online && session.me >= 0 ? session.code : ''; }, plays(play) { return purse.plays({ ...play, room: this.room! }); }, counts: (coins) => purse.counts(coins), lays: (coins) => purse.lays(coins) },
+  bank: { get signedIn() { return purse.signedIn; }, get room() { return session.online && session.me >= 0 ? session.room : ''; }, plays(play) { return purse.plays({ ...play, room: this.room! }); }, counts: (coins) => purse.counts(coins), lays: (coins) => purse.lays(coins) },
   me: () => player, seats: hall.seats, near,
   downstairs: () => level === hallLevel && !walk && state.current === 'room', lookYaw: () => view.yaw, upstairs: () => level === roomLevel && !walk && state.current === 'room', coffee: room.coffee, games: hall.games, nameOf,
   tended: () => staff.tends, paused: () => state.current === 'paused', elsewhere: () => dressing !== null || counter.open || tuning || using !== null || leanIn || shareBox.open,
@@ -2042,7 +2052,7 @@ countVisit(() => {
     house: inside, room: inside && joined, video: upstairs && (kind === 'film' || kind === 'link'), youtube: upstairs && kind === 'youtube', share: upstairs && share.active, channels: inside && tuning,
     mic: joined && voice.micOn, piano: held === 'piano', cards: pastimes.atCards, drinks: held === 'glass' || held === 'mix' || held === 'order', food: held === 'snack', books: held === 'book',
   };
-  return { room: joined ? session.code : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
+  return { room: joined ? session.room : '', doing: (Object.keys(doing) as Doing[]).filter((what) => doing[what]), here: document.visibilityState === 'visible' || joined, who: account.standing.user?.id ?? '', pass: account.standing.visit };
 });
 setInterval(() => { if (document.hidden) pastimes.hush(1); }, 1000);
 setInterval(() => void purse.glance(session.online && session.me >= 0 && session.isPublic ? session.code : ''), 5000);

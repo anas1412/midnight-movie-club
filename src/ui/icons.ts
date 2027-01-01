@@ -37,6 +37,7 @@ import emotes from 'lucide-static/icons/smile.svg?raw';
 import image from 'lucide-static/icons/image-plus.svg?raw';
 import door from 'lucide-static/icons/door-closed.svg?raw';
 import letter from 'lucide-static/icons/message-square-text.svg?raw';
+import renew from 'lucide-static/icons/refresh-cw.svg?raw';
 import coins from 'lucide-static/icons/coins.svg?raw';
 import remove from 'lucide-static/icons/x.svg?raw';
 
@@ -46,7 +47,7 @@ const applaud = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 
 const point = truckin.replace('<svg', '<svg style="transform: rotate(90deg)"');
 
-const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, glass, cup, food, give, book, drop, charleston, shimmy, truckin, snakehips, wave, applaud, laugh, point, image, letter, door, coins };
+const ICONS = { armchair, mouse, share, sound, chat, mic, menu, copy, crown, watch, full, link, film, play, pause, back, ahead, captions, speed, picture, list, repeat, remove, remote, emotes, dance, glass, cup, food, give, book, drop, charleston, shimmy, truckin, snakehips, wave, applaud, laugh, point, image, letter, door, coins, renew };
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): HTMLSpanElement {

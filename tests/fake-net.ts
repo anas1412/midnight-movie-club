@@ -177,6 +177,14 @@ export class FakePeer extends Emitter {
     this.emit('disconnected', this.id);
   }
 
+  disconnect(): void {
+    if (this.disconnected || this.destroyed) return;
+    const names = FakePeer.net.names.get(this.broker)!;
+    if (names.get(this.id) === this) names.delete(this.id);
+    this.open = false; this.disconnected = true;
+    this.emit('disconnected', this.id);
+  }
+
   reconnect(): void {
     if (!this.disconnected || this.destroyed) throw new Error('cannot reconnect');
     this.disconnected = false;

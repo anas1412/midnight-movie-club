@@ -19,6 +19,7 @@ import { cleanAbout, cleanName, isMessage, MOST_KEPT_OUT, newKey, pickFree, PROT
 export const TOO_MANY = 'Too many tries from your network. Wait a minute, then try again.';
 export const STRANGER = 'The house does not know you yet. Sign in at the front door again, then try once more.';
 export const PUT_OUT = 'The host has removed you from this room';
+export const STALE = 'That invite no longer works. Ask the host for the new one';
 const MISMATCH = 'This room is running a different version of the game. Everyone should refresh the page, the host first.';
 
 export const inviteLink = (code: string): string => `${location.origin}${location.pathname}?room=${code}`;
@@ -34,7 +35,7 @@ const OPEN_LIMIT = 8000;
 const CODE_TRIES = 3;
 const EXPECT = 10000;
 const GOODBYE = 250;
-const SHOWN_OUT = 500;
+const SHOWN_OUT = 500, OLD_DOORS = 3;
 const FAILED = 'failed';
 const LIST_AGAIN = 30000, LIST_RETRY = 10000;
 const TEN_SECONDS = 10000, CHATS = 10, CHATS_HEARD = 15, MESSAGES = 600;
@@ -75,6 +76,7 @@ export interface SessionEvents {
   unshare(by: 'host' | 'somebody else'): void;
   changed(): void;
   opened(on: boolean): void;
+  moved(from: string, to: string): void;
   listed(): void;
   unlisted(): void;
   arrived(i: number): void;
@@ -88,6 +90,7 @@ export interface SessionEvents {
 
 export class Session {
   code = '';
+  room = '';
   isHost = false;
   me = -1;
   hostIndex = -1;
@@ -112,6 +115,11 @@ export class Session {
   private keys = new Map<number, string>();
   private marks = new Map<number, string>();
   private readonly key = newKey();
+  private known = new Set<string>();
+  private oldDoors: Peer[] = [];
+  private shutDoors: Peer[] = [];
+  private moving = false;
+  private onceHost = new Set<string>();
   private voices = new Map<number, MediaConnection>();
   private mouth: MediaStream | null = null;
   private stream: MediaStream | null = null;
@@ -135,6 +143,7 @@ export class Session {
   private listedAs = '';
   private listDue = 0;
   private listing = false;
+  private listings = 0;
   private unlistedSaid = false;
   private onList = false;
   private readonly said = new Pace(CHATS, TEN_SECONDS);
@@ -187,6 +196,7 @@ export class Session {
     for (let k = 0; k < CODE_TRIES && why === 'held'; k++) {
       this.code = roomCode();
       try {
+        this.room = this.code;
         await this.claim(epoch);
         return this.code;
       } catch (e) {
@@ -274,6 +284,45 @@ export class Session {
     this.keepListed();
   }
 
+  async newCode(): Promise<boolean> {
+    const { peer: old, broker, epoch, code: from, pass } = this;
+    if (!this.isHost || !old || !broker || this.moving) return false;
+    this.moving = true;
+    try {
+      for (let k = 0; k < CODE_TRIES; k++) {
+        const code = roomCode();
+        let peer: Peer;
+        try { peer = await this.start(epoch, broker, PREFIX + code); } catch (why) { if (why === 'held') continue; return false; }
+        if (epoch !== this.epoch || !this.isHost) { peer.destroy(); return false; }
+        this.peer = peer; this.code = code;
+        this.oldDoors.push(old);
+        if (this.oldDoors.length > OLD_DOORS) this.shutDoor(this.oldDoors[0]);
+        this.ids.set(this.me, peer.id);
+        this.send({ t: 'moved', code });
+        for (const conn of this.atDoor) if (conn.open) void conn.send({ t: 'moved', code } satisfies Message);
+        if (this.onList || this.listing) void tellDirectory(broker, { code: from, token: pass, open: false, host: this.myName, guests: this.everyone.size, showing: false, about: '', v: PROTOCOL }).then((ok) => { if (!ok && epoch === this.epoch) this.shutDoor(old); });
+        this.listing = false; this.listedAs = ''; this.listDue = 0; this.onList = false; this.listings++;
+        this.on.changed();
+        this.keepListed();
+        return true;
+      }
+      return false;
+    } finally { this.moving = false; }
+  }
+
+  private shutDoor(door: Peer): void {
+    if (!this.oldDoors.includes(door)) return;
+    this.oldDoors = this.oldDoors.filter((d) => d !== door);
+    this.shutDoors.push(door);
+    door.disconnect();
+  }
+
+  private closeDoors(): Peer[] {
+    const doors = [...this.oldDoors, ...this.shutDoors];
+    this.oldDoors = []; this.shutDoors = []; this.known.clear(); this.onceHost.clear();
+    return doors;
+  }
+
   setAbout(text: string): void {
     const about = cleanAbout(text);
     if (!this.isHost || this.about === about) return;
@@ -286,6 +335,7 @@ export class Session {
   remove(i: number): boolean {
     const conn = this.links.get(i), k = this.keys.get(i);
     if (!this.isHost || i === this.me || !conn || !k) return false;
+    this.known.delete(k);
     this.keepOut([...this.keptOut.filter((o) => o.k !== k), { k, name: this.nameOf(i), mark: this.marks.get(i) ?? '' }].slice(-MOST_KEPT_OUT));
     this.turnAway(conn);
     this.dismiss(i);
@@ -314,10 +364,10 @@ export class Session {
     if (!this.isHost || !this.broker || this.listing) return;
     const now = Date.now(), line = this.isPublic ? `${this.everyone.size} ${this.showing} ${this.myName} ${this.about}` : '';
     if (line === this.listedAs ? !line || now < this.listDue : this.listedAs === FAILED && now < this.listDue) return;
-    const epoch = this.epoch, open = this.isPublic;
+    const { epoch, listings } = this, open = this.isPublic;
     this.listing = true; this.listedAs = line; this.listDue = now + LIST_AGAIN;
     void tellDirectory(this.broker, { code: this.code, token: this.pass, open, host: this.myName, guests: this.everyone.size, showing: this.showing, about: open ? this.about : '', v: PROTOCOL }).then((ok) => {
-      if (epoch !== this.epoch) return;
+      if (epoch !== this.epoch || listings !== this.listings) return;
       this.listing = false;
       if (ok) {
         this.unlistedSaid = false;
@@ -346,8 +396,8 @@ export class Session {
     this.endVoices();
     this.studio.leave(); this.den = this.entering = ''; this.lost = 0;
     this.ids.clear(); this.keys.clear(); this.marks.clear(); this.names.clear(); this.media.clear(); this.met.clear();
-    const { peer } = this;
-    if (told) window.setTimeout(() => peer?.destroy(), GOODBYE); else peer?.destroy();
+    const peers = [this.peer, ...this.closeDoors()], gone = (): void => { for (const p of peers) p?.destroy(); };
+    if (told) window.setTimeout(gone, GOODBYE); else gone();
     this.peer = null; this.broker = null;
     this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear(); this.expected.clear();
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
@@ -374,7 +424,7 @@ export class Session {
 
   private linkVoices(): void {
     if (!this.peer || !this.mouth || this.me < 0) return;
-    for (const [i, call] of this.voices) if (this.ids.get(i) !== call.peer || this.way(this.me, i) === 'studio') { call.close(); this.voices.delete(i); this.on.voice(i, null); }
+    for (const [i, call] of this.voices) if ((this.ids.get(i) !== call.peer && !(i === this.hostIndex && this.onceHost.has(call.peer))) || this.way(this.me, i) === 'studio') { call.close(); this.voices.delete(i); this.on.voice(i, null); }
     for (const [i, id] of this.ids) {
       if (i <= this.me || this.voices.has(i) || this.way(this.me, i) !== 'direct') continue;
       const call = this.peer.call(id, this.mouth, { metadata: { kind: 'voice', from: this.me } });
@@ -560,14 +610,14 @@ export class Session {
       const peer = id ? new Peer(id, options) : new Peer(options);
       let opened = false;
       const limit = window.setTimeout(() => { if (!opened) { peer.destroy(); reject('unreachable'); } }, OPEN_LIMIT);
-      peer.on('open', () => { opened = true; clearTimeout(limit); if (id) this.pass = token; resolve(peer); });
+      peer.on('open', () => { opened = true; clearTimeout(limit); if (id && epoch === this.epoch) this.pass = token; resolve(peer); });
       peer.on('error', (e) => {
         if (refusal(e) === 'stranger') forgetPass();
         if (!opened) { clearTimeout(limit); peer.destroy(); reject(e.type === 'unavailable-id' ? 'held' : refusal(e) ?? 'unreachable'); return; }
         if (e.type === 'unavailable-id' && peer === this.peer && this.isHost) this.nameLost();
       });
-      peer.on('call', (call) => { if (peer === this.peer) this.receive(call); else call.close(); });
-      peer.on('connection', (conn) => { if (peer === this.peer && this.isHost) this.admit(conn); else conn.close(); });
+      peer.on('call', (call) => { if (peer === this.peer || this.oldDoors.includes(peer)) this.receive(call); else call.close(); });
+      peer.on('connection', (conn) => { if (this.isHost && (peer === this.peer || this.oldDoors.includes(peer))) this.admit(conn, peer !== this.peer); else conn.close(); });
     }), () => Promise.reject<Peer>('unreachable'));
   }
 
@@ -666,8 +716,7 @@ export class Session {
 
   private watch(): void {
     const now = Date.now();
-    const peer = this.peer;
-    if (peer && peer.disconnected && !peer.destroyed && navigator.onLine !== false) {
+    for (const peer of [this.peer, ...this.oldDoors]) if (peer && peer.disconnected && !peer.destroyed && navigator.onLine !== false) {
       try { peer.reconnect(); } catch {}
     }
     for (const [i, at] of this.heard) {
@@ -681,7 +730,7 @@ export class Session {
     this.keepListed();
   }
 
-  private admit(conn: DataConnection): void {
+  private admit(conn: DataConnection, oldDoor: boolean): void {
     conn.on('open', () => {
       const taken = (): number[] => this.here, mark = markOf(conn);
       if (this.unwelcome(mark)) { this.turnAway(conn); return; }
@@ -699,6 +748,7 @@ export class Session {
         }
         if (d.v !== PROTOCOL) { void conn.send({ t: 'mismatch' } satisfies Message); return; }
         if (this.unwelcome(mark, d.k)) { this.atDoor.delete(conn); this.turnAway(conn); return; }
+        if (oldDoor && !this.known.has(d.k)) { this.atDoor.delete(conn); void conn.send({ t: 'stale' } satisfies Message); window.setTimeout(() => conn.close(), SHOWN_OUT); return; }
         if (d.i >= this.castSize) { void conn.send({ t: 'hello', v: PROTOCOL, taken: taken() } satisfies Message); return; }
         const back = this.everyone.has(d.i) && d.i !== this.me && this.keys.get(d.i) === d.k;
         if (this.everyone.has(d.i) && !back) { void conn.send({ t: 'hello', v: PROTOCOL, taken: taken() } satisfies Message); return; }
@@ -706,6 +756,7 @@ export class Session {
         this.atDoor.delete(conn);
         this.names.set(mine, d.name);
         this.marks.set(mine, mark ?? '');
+        this.known.add(d.k);
         if (back) this.readmit(mine, conn); else this.seat(mine, conn, d.k);
       });
       conn.on('close', () => { this.atDoor.delete(conn); const now = this.guestOf(conn); if (now >= 0) this.dismiss(now); });
@@ -742,7 +793,7 @@ export class Session {
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, about: this.about, out: [...this.keptOut], show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, about: this.about, out: [...this.keptOut], code: this.code, room: this.room, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
   }
 
   private guestOf(conn: DataConnection): number {
@@ -865,7 +916,7 @@ export class Session {
       }
       this.on.door(data.taken, this.asked); this.asked = false;
     } else if (data.t === 'welcome') {
-      this.me = data.you; this.hostIndex = data.host; this.locked = data.lock; this.isPublic = data.open; this.about = data.about; this.keptOut = data.out;
+      this.me = data.you; this.hostIndex = data.host; this.locked = data.lock; this.isPublic = data.open; this.about = data.about; this.keptOut = data.out; this.move(data.code); this.room = data.room;
       this.asked = false; this.returning = false; this.plan = null;
       this.everyone = new Set([...data.taken, data.you]);
       for (const i of this.everyone) this.expected.delete(i);
@@ -888,6 +939,8 @@ export class Session {
       this.askTime();
     } else if (data.t === 'reel') { this.clock.hint(data.h); if (this.me >= 0) this.on.reel(data.reel, data.next); }
     else if (data.t === 'pong') { this.clock.answer(data.c, data.h); if (!this.clock.sure) this.askTime(); }
+    else if (data.t === 'stale') this.fail(STALE);
+    else if (data.t === 'moved') this.move(data.code);
     else if (data.t === 'out') this.fail(PUT_OUT);
     else if (data.t === 'keepout') this.keptOut = data.out;
     else if (data.t === 'full') this.fail('The house is full');
@@ -930,6 +983,17 @@ export class Session {
     }
   }
 
+  private move(code: string): void {
+    if (code === this.code) return;
+    const from = this.code, was = PREFIX + from, now = PREFIX + code, film = this.sentTo.get(was);
+    this.code = code;
+    this.onceHost.add(was);
+    if (this.ids.get(this.hostIndex) === was) this.ids.set(this.hostIndex, now);
+    if (film) { this.sentTo.delete(was); this.sentTo.set(now, film); }
+    this.on.moved(from, code);
+    this.on.changed();
+  }
+
   private hostLost(): void {
     if (this.isHost) return;
     if (this.returning && this.plan) {
@@ -965,7 +1029,7 @@ export class Session {
     this.endCalled();
     this.ids.clear(); this.keys.clear(); this.marks.clear();
     this.links.clear(); this.heard.clear();
-    this.peer?.destroy();
+    for (const p of [this.peer, ...this.closeDoors()]) p?.destroy();
     this.peer = null;
     if (this.stream && !wasSharing) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;

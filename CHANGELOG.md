@@ -7,6 +7,7 @@ What changed in Midnight Movie Club, newest first. Every change goes live at htt
 Everyone in a room has to refresh the page after this update.
 
 ### Added
+- A room can have a new code. Press the two arrows beside "Copy invite" in the Esc menu: the old code and its invite links stop letting people in, and everybody already inside stays, with the film, the voices and the games as they were. Only the host can do it.
 - The host can remove a guest. Press the cross beside their name in the Esc menu and say yes: they are out at once, and a refresh or another name does not bring them back. It holds until the room closes, also when somebody else becomes the host, and the guest book can let them in again under "Kept out". You cannot remove somebody while you are playing them for coins.
 - A public room can say what is on. Write one line in the guest book, such as "Horror night, French subtitles", and it stands under your name on the board in the hall.
 - Nobody ends your warm-up at chess or darts any more without your word. When a guest sits down at the board or steps up to the line in the middle of your game, you are asked first: R plays them, X goes on alone, and until you answer you play on. The newcomer is told that you were asked and what you said, and can watch. After a no, you are asked once more when that game is over.
