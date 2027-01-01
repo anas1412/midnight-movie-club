@@ -23,19 +23,19 @@ describe('room protocol', () => {
     expect(successors([4, 0, 2, 7], 0)).toEqual([2, 4, 7]);
     expect(successors([7, 2, 4, 0], 0)).toEqual([2, 4, 7]);
     expect(successors([3], 3)).toEqual([]);
-    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, open: false, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, 'Ana']], studio: 'a'.repeat(32), media: [[0, '']], about: '', out: [], code: 'ABC234', room: 'XYZ234', heir: -1 })).toBe(true);
+    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, open: false, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, 'Ana']], studio: 'a'.repeat(32), media: [[0, '']], about: '', out: [], code: 'ABC234', room: 'XYZ234', line: [] })).toBe(true);
     expect(isMessage({ t: 'media', by: 1, id: `d6f73f6f0c6645a7bb8f74e3fcb00a2f.${'a'.repeat(32)}` })).toBe(true);
     expect(isMessage({ t: 'media', by: 1, id: 'someone' })).toBe(false);
-    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, open: false, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, '']], studio: 'a'.repeat(32), media: [], about: '', out: [], code: 'ABC234', room: 'XYZ234', heir: -1 })).toBe(false);
+    expect(isMessage({ t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, open: false, show: true, channel: 0, ids: [[0, 'abc']], names: [[0, '']], studio: 'a'.repeat(32), media: [], about: '', out: [], code: 'ABC234', room: 'XYZ234', line: [] })).toBe(false);
     expect(isMessage({ t: 'lock', on: 'yes' })).toBe(false);
   });
   it('lets a guest follow the next host only with a sound key, name and address', () => {
     const follow = { t: 'follow', k: 'a'.repeat(32), name: 'Ana', id: 'guest-1' }; expect(isMessage(follow)).toBe(true);
     for (const bad of [{ k: 'a' }, { name: '' }, { id: '' }, { id: 'x'.repeat(81) }]) expect(isMessage({ ...follow, ...bad })).toBe(false);
-    for (const [good, bad] of [[{ t: 'heir', i: 2 }, { t: 'heir', i: 'x' }], [{ t: 'marks', marks: [[1, 'b'.repeat(24)]] }, { t: 'marks', marks: [[1, 'b']] }], [{ t: 'ready', n: 2 }, { t: 'ready', n: -1 }], [{ t: 'taken', studio: 'a'.repeat(32) }, { t: 'taken', studio: '' }]]) { expect(isMessage(good)).toBe(true); expect(isMessage(bad)).toBe(false); }
+    for (const [good, bad] of [[{ t: 'line', line: [2, 0] }, { t: 'line', line: [2, -1] }], [{ t: 'here' }, { t: 'there' }], [{ t: 'marks', marks: [[1, 'b'.repeat(24)]] }, { t: 'marks', marks: [[1, 'b']] }], [{ t: 'ready', n: 2 }, { t: 'ready', n: -1 }], [{ t: 'taken', studio: 'a'.repeat(32) }, { t: 'taken', studio: '' }]]) { expect(isMessage(good)).toBe(true); expect(isMessage(bad)).toBe(false); }
   });
   it('says to everyone who comes in whether the room is public', () => {
-    const welcome = { t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [], about: '', out: [], code: 'ABC234', room: 'XYZ234', heir: -1 };
+    const welcome = { t: 'welcome', you: 1, taken: [0], sharing: -1, host: 0, lock: true, show: true, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [], about: '', out: [], code: 'ABC234', room: 'XYZ234', line: [] };
     expect(isMessage({ ...welcome, open: true })).toBe(true); expect(isMessage(welcome)).toBe(false);
     expect(isMessage({ t: 'over' })).toBe(true); expect(isMessage({ t: 'moved', code: 'ABC234' })).toBe(true); expect(isMessage({ t: 'moved', code: 'abc' })).toBe(false); expect(isMessage({ ...welcome, open: true, room: '' })).toBe(false); expect(isMessage({ t: 'open', on: true, about: 'Jazz' })).toBe(true); expect(isMessage({ t: 'open', on: 'yes', about: '' })).toBe(false); expect(isMessage({ t: 'open', on: true, about: 'x'.repeat(41) })).toBe(false);
     const gone = { k: 'a'.repeat(32), name: 'Ana', mark: 'b'.repeat(24) };
@@ -53,7 +53,7 @@ describe('room protocol', () => {
     expect(isMessage({ t: 'state', s: { ...s, x: Infinity } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, i: -1 } })).toBe(false);
     expect(isMessage({ t: 'state', s: { ...s, y: 99 } })).toBe(false);
-    expect(isMessage({ t: 'welcome', you: 1, taken: ['x'], sharing: -1, host: 0, lock: false, show: false, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [], about: '', out: [], code: 'ABC234', room: 'XYZ234', heir: -1 })).toBe(false);
+    expect(isMessage({ t: 'welcome', you: 1, taken: ['x'], sharing: -1, host: 0, lock: false, show: false, channel: 0, ids: [], names: [], studio: 'a'.repeat(32), media: [], about: '', out: [], code: 'ABC234', room: 'XYZ234', line: [] })).toBe(false);
     expect(isMessage({ t: 'hello', taken: [0, 3] })).toBe(true);
     expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef', name: 'Ana' })).toBe(true);
     expect(isMessage({ t: 'pick', i: 2, k: '0123456789abcdef' })).toBe(false);

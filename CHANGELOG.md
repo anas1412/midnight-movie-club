@@ -18,6 +18,7 @@ Everyone in a room has to refresh the page after this update.
 
 ### Changed
 - When the host leaves, the room goes on as if nothing had happened. The next host is connected to everybody beforehand and takes over in about a tenth of a second: only the host goes, and nobody else freezes, disappears, goes silent or loses the film. It used to take up to eight seconds, and much longer when the host's computer crashed. Giving the room to somebody in the Esc menu is just as quiet, and the lock on sharing now stays as it was. The next host is whoever has been in the room longest.
+- The same when others leave together with the host, however many: as long as somebody stays, they go on in about a tenth of a second. When the host took the next in line along, the rest used to stand still for eight seconds, and for more than half a minute when four went with them.
 - A guest whose connection drops for a moment stays in the others' sight while they come back, instead of vanishing and coming in again.
 
 ### Fixed

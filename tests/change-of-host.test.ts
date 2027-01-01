@@ -52,8 +52,8 @@ describe('a host who leaves', () => {
     const a = h.player('A', 0), b = h.player('B', 1), c = h.player('C', 2), code = await h.open(a); a.s.clock.offset = 5000; b.s.join(code); c.s.join(code); await run(10000); expect([b, c].map((p) => Math.round(p.s.clock.offset / 100))).toEqual([50, 50]);
     a.s.close(); await run(100); expect(b.s.isHost).toBe(true); expect([b, c].map((p) => Math.round(p.s.clock.offset / 100))).toEqual([50, 50]); await run(30000); expect([b, c].map((p) => Math.round(p.s.clock.offset / 100))).toEqual([50, 50]);
   });
-  it('may take the one next in line along: the room goes to somebody who stayed', async () => {
-    const [a, b, c, d] = await four(); b.s.close(); a.s.close(); await run(20000); settled([c, d], 2, [2, 3]);
+  it('may take the one next in line along: the room goes at once to the one after them', async () => {
+    const [a, b, c, d] = await four(); b.s.close(); a.s.close(); await run(500); settled([c, d], 2, [2, 3]);
   });
   it('is followed by one host after another, until one is left', async () => {
     const [a, b, c, d] = await four(), { code } = a.s; a.s.close(); await run(1500); b.s.close(); await run(1500); settled([c, d], 2, [2, 3]); c.s.close(); await run(1500); settled([d], 3, [3]); expect(names()).toEqual([`midnight-movie-club-${code}`]); d.s.close(); expect(names()).toEqual([]);
@@ -64,6 +64,29 @@ describe('a host who leaves', () => {
   it('leaves the next host able to keep out whoever they remove, after a refresh too', async () => {
     const [a, b, c] = await h.room(), ana = 'a'.repeat(24), d = h.player('D', 3); d.browser.mark = ana; d.s.join(a.s.code); await run(2000); a.s.close(); await run(1000); expect(b.s.remove(3)).toBe(true); await run(1000); expect(d.closed).toBe(PUT_OUT);
     const again = h.player('E', 4); again.browser.mark = ana; again.s.join(b.s.code); await run(2000); expect(again.closed).toBe(PUT_OUT); settled([b, c], 1, [1, 2]);
+  });
+});
+
+describe('a host who leaves with others', () => {
+  const seven = async (): Promise<Player[]> => { const all = [h.player('A', 0)], code = await h.open(all[0]); for (let i = 1; i < 7; i++) { const p = h.player('BCDEFG'[i - 1], i); p.s.join(code); await run(700); all.push(p); } await run(5000); return all; };
+  const unmoved = (list: Player[]): void => { for (const p of list) expect(p.heard(/^(note|assigned)/), p.name).toEqual([]); };
+  it('leaves the rest going on, however many go and in whatever order', async () => {
+    for (const [order, pause] of [[[0, 1, 2, 3, 4], 0], [[1, 2, 3, 4, 0], 0], [[4, 3, 2, 1, 0], 20], [[0, 1, 2, 3, 4], 20], [[2, 0, 4, 1, 3], 60]] as const) {
+      h = house(); const all = await seven(), rest = [all[5], all[6]]; await speak(all); fresh(rest); for (const i of order) { all[i].s.close(); await run(pause); }
+      expect(await longestGap(rest, 5000), `${order}`).toBeLessThan(300); settled(rest, 5, [5, 6]); unmoved(rest); expect(rest.map((p) => p.voiced.filter((v) => !/^[0-4] off$/.test(v)))).toEqual([[], []]); await run(40000); settled(rest, 5, [5, 6]); expect(names()).toHaveLength(1); for (const p of rest) p.s.close();
+    }
+  });
+  it('leaves the last one the room at once', async () => { const all = await seven(); for (const p of all.slice(0, 6)) p.s.close(); await run(200); settled([all[6]], 6, [6]); unmoved([all[6]]); });
+  it('whose pages die without a word, leaves the rest waiting no longer than for one of them', async () => {
+    const all = await seven(), rest = all.slice(4); fresh(rest); for (const p of all.slice(1, 4)) { h.net.crash(p.peer()); p.asleep = true; } all[0].s.close(); expect(await longestGap(rest, 8000)).toBeLessThan(2500); unmoved(rest); await run(40000); settled(rest, 4, [4, 5, 6]);
+    h = house(); const more = await seven(), two = [more[5], more[6]]; fresh(two); for (const p of more.slice(0, 5)) { h.net.crash(p.peer()); p.asleep = true; } expect(await longestGap(two, 20000)).toBeLessThan(12000); unmoved(two); await run(30000); settled(two, 5, [5, 6]);
+  });
+  it('after giving the room away, takes the new one along just as well', async () => {
+    const all = await seven(), rest = all.slice(3); fresh(rest); all[0].s.giveHost(1); await run(70); for (const i of [1, 0, 2]) all[i].s.close(); expect(await longestGap(rest, 5000)).toBeLessThan(300); settled(rest, 3, [3, 4, 5, 6]); unmoved(rest);
+  });
+  it('leaves the next host the list of who is who, to keep somebody out by their account', async () => {
+    const [a, b, c] = await h.room(), ana = 'a'.repeat(24), d = h.player('D', 3); d.browser.mark = ana; d.s.join(a.s.code); await run(2000); b.s.close(); a.s.close(); await run(1000); settled([c, d], 2, [2, 3]); expect(c.s.remove(3)).toBe(true); await run(1000);
+    const again = h.player('E', 4); again.browser.mark = ana; again.s.join(c.s.code); await run(2000); expect(again.closed).toBe(PUT_OUT);
   });
 });
 

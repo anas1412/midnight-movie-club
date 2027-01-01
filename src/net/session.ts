@@ -35,7 +35,7 @@ const OPEN_LIMIT = 8000;
 const CODE_TRIES = 3;
 const EXPECT = 10000, EXPECT_LONGER = 30000;
 const QUIET = 8000, CUT_OFF = 4000, MOURNING = 4000, HEED = 500, DOUBT = 3000, LISTENING = 1000, FRESH = 3000;
-const SPARE_LIMIT = 10000, SPARE_RETRY = 2000, HAND_LIMIT = 4000, HAND_LOOK = 50, PART = 1000;
+const SPARE_LIMIT = 10000, SPARE_RETRY = 2000, SPARE_REST = 60000, MUTE = 1500, HAND_LIMIT = 4000, HAND_LOOK = 50, PART = 1000;
 const NAME_RETRY = [200, 400, 800, 1500], ASK_HOLDER = 4;
 const GOODBYE = 250;
 const SHOWN_OUT = 500, OLD_DOORS = 3;
@@ -50,7 +50,7 @@ const markOf = (conn: DataConnection): string | null => { const mark = (conn.met
 type Said<T extends Message['t']> = Extract<Message, { t: T }>;
 const isCut = (conn: DataConnection | undefined): boolean => ['disconnected', 'failed', 'closed'].includes(conn?.peerConnection?.iceConnectionState ?? '');
 
-interface Mourning { since: number; sure: boolean; handed: boolean }
+interface Mourning { since: number; sure: boolean; handed: boolean; asking: number; turn: number }
 interface Answer { peer: Peer; conn: DataConnection; broker: Broker; first: unknown }
 
 export interface SessionEvents {
@@ -112,11 +112,13 @@ export class Session {
   private self: Peer | null = null;
   private named = false;
   private broker: Broker | null = null;
-  private spare: DataConnection | null = null;
-  private spareAt = 0;
-  private spareTo = '';
   private askedIn = 0;
+  private askedOf: DataConnection | null = null;
   private spares = new Map<DataConnection, string>();
+  private signs = new Map<DataConnection, number>();
+  private tries = new Map<string, { at: number; n: number }>();
+  private left = new Set<string>();
+  private dropped = new Set<string>();
   private reports = new Map<DataConnection, { said: Said<'follow'>; at: number }>();
   private mourning: Mourning | null = null;
   private ready = 0;
@@ -153,7 +155,7 @@ export class Session {
   private met = new Map<number, number>();
   private playing = new Map<number, MediaStream>();
   private asked = false;
-  private heir = -1;
+  private line: number[] = [];
   private returning = false;
   private plan: Rejoin | null = null;
   private epoch = 0;
@@ -407,8 +409,8 @@ export class Session {
 
   close(): void {
     if (!this.isHost) this.on.ownTime(this.clock.reset());
-    const told = this.me >= 0 && [...this.links.values()].some((c) => c.open);
-    if (told) this.send({ t: 'leave', i: this.me });
+    const open = this.me < 0 ? [] : [...this.links.values(), ...this.spares.keys()].filter((c) => c.open), told = open.length > 0;
+    for (const conn of open) void conn.send({ t: 'leave', i: this.me } satisfies Message);
     this.epoch++;
     clearTimeout(this.timer);
     this.endCalls();
@@ -423,7 +425,7 @@ export class Session {
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false; this.isPublic = false; this.about = ''; this.keptOut = [];
-    this.asked = false; this.returning = false; this.plan = null; this.heir = -1; this.carried = null;
+    this.asked = false; this.returning = false; this.plan = null; this.line = []; this.carried = null;
   }
 
   sendState(s: GuestState): void {
@@ -503,7 +505,7 @@ export class Session {
     }
     this.watchFilm();
     this.sendFilm();
-    this.keepSpare();
+    this.keepSpares();
   }
 
   private watchFilm(): void {
@@ -654,7 +656,7 @@ export class Session {
         const peer = await this.start(epoch, b, PREFIX + this.code);
         if (epoch !== this.epoch) { peer.destroy(); throw 'cancelled'; }
         this.peer = this.self = peer; this.broker = b; this.named = true;
-        this.isHost = true; this.hostIndex = this.me; this.heir = -1;
+        this.isHost = true; this.hostIndex = this.me; this.line = [];
         if (!this.returning) { this.locked = false; this.showing = false; }
         this.on.ownTime(this.returning ? 0 : this.clock.reset());
         this.everyone = new Set([this.me]);
@@ -683,16 +685,17 @@ export class Session {
     return new Map([...map].filter(([i]) => this.expected.has(i)));
   }
 
-  private expectOthers(epoch: number, wait = EXPECT): void {
+  private expectOthers(epoch: number, wait = EXPECT, who: readonly number[] | null = null): void {
     if (!this.expected.size) return;
     window.setTimeout(() => {
-      if (epoch !== this.epoch || !this.expected.size) return;
-      const gone = [...this.expected];
-      this.expected.clear();
+      const gone = [...this.expected].filter((i) => !who || who.includes(i));
+      if (epoch !== this.epoch || !gone.length) return;
       for (const i of gone) {
+        this.expected.delete(i);
         this.names.delete(i); this.media.delete(i); this.ids.delete(i); this.marks.delete(i);
         if (this.isHost) this.relay({ t: 'leave', i }, i);
       }
+      if (this.isHost) this.nameHeirs();
       this.tune();
       this.on.roster(this.here);
     }, wait);
@@ -801,7 +804,7 @@ export class Session {
     this.everyone.add(i);
     this.keys.set(i, key);
     this.ids.set(i, id);
-    this.nameHeir();
+    this.nameHeirs();
     this.welcome(i, conn, others);
     this.relay({ t: 'join', i, id, name: this.nameOf(i) }, i);
     this.tellMarks();
@@ -820,14 +823,14 @@ export class Session {
     this.welcome(i, conn, [...this.everyone].filter((g) => g !== i));
     this.ids.set(i, conn.peer);
     this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
-    this.nameHeir();
+    this.nameHeirs();
     this.tellMarks();
     this.on.arrived(i);
     this.tune();
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, about: this.about, out: [...this.keptOut], code: this.code, room: this.room, heir: this.heir, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, about: this.about, out: [...this.keptOut], code: this.code, room: this.room, line: this.line, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
   }
 
   private guestOf(conn: DataConnection): number {
@@ -864,7 +867,7 @@ export class Session {
     if (this.sharer === from) this.sharer = to;
     if (this.film === from) this.film = to;
     if (this.hostIndex === from) this.hostIndex = to;
-    if (this.heir === from) this.heir = to;
+    this.line = this.line.map((i) => (i === from ? to : i));
     const wasMe = this.me === from;
     if (wasMe) this.me = to;
     if (this.me >= 0) {
@@ -883,7 +886,7 @@ export class Session {
     this.names.delete(i); this.media.delete(i);
     this.tune();
     this.relay({ t: 'leave', i }, i);
-    this.nameHeir();
+    this.nameHeirs();
     this.on.roster(this.here);
     if (this.sharer === i) this.shareEnded(i);
   }
@@ -909,7 +912,7 @@ export class Session {
     else if (data.t === 'ask') this.on.ask(i, data.ask);
     else if (data.t === 'cue') this.on.cue(i, data.mark, data.ok);
     else if (data.t === 'leave') { if (data.i === i) this.dismiss(i); }
-    else if (data.t === 'ready') { if (i === this.heir) this.ready = data.n; }
+    else if (data.t === 'ready') { if (i === this.line[0]) this.ready = data.n; }
     else if (data.t === 'share' && data.by === i) {
       if (data.on && this.locked) void this.links.get(i)?.send({ t: 'share', on: false, by: i } satisfies Message);
       else if (data.on) {
@@ -987,11 +990,11 @@ export class Session {
     } else if (data.t === 'media') { this.media.set(data.by, data.id); this.tune(); }
     else if (data.t === 'show') { this.showing = data.on; this.on.show(data.on); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); }
-    else if (data.t === 'heir') { this.heir = data.i; this.tune(); this.tellReady(); }
+    else if (data.t === 'line') { this.line = data.line; this.tune(); this.tellReady(); }
     else if (data.t === 'marks') { for (const [i, mark] of data.marks) if (this.here.includes(i)) this.marks.set(i, mark); }
     else if (data.t === 'handover') {
       if (this.me < 0) return;
-      this.heir = data.to;
+      this.line = [data.to, ...this.line.filter((i) => i !== data.to)];
       this.mourn(true, true);
     } else if (data.t === 'lock') { this.locked = data.on; this.on.changed(); }
     else if (data.t === 'open') { const turned = this.isPublic !== data.on; this.isPublic = data.on; this.about = data.about; this.on.changed(); if (turned && this.me >= 0) this.on.opened(data.on); }
@@ -1050,51 +1053,83 @@ export class Session {
 
   private ends(conn: DataConnection): void {
     this.atDoor.delete(conn); this.reports.delete(conn);
-    if (this.spares.delete(conn)) { this.tellReady(); if (this.mourning) this.grieve(); }
-    if (this.spare === conn) { this.spare = null; if (this.mourning) this.grieve(); }
+    const id = this.spares.get(conn);
+    if (id !== undefined) {
+      if (this.signs.has(conn)) this.dropped.add(id);
+      this.dropSpare(conn);
+      this.tellReady();
+      if (this.mourning) this.grieve();
+    }
     if (this.links.get(-1) === conn) { this.hostLost(); return; }
-    if (this.isHost && this.guestOf(conn) >= 0) this.nameHeir();
+    if (this.isHost && this.guestOf(conn) >= 0) this.nameHeirs();
   }
 
-  private nameHeir(): void {
-    if (this.links.get(this.heir)?.open) return;
-    this.heir = [...this.links].find(([, c]) => c.open)?.[0] ?? -1; this.ready = 0;
-    this.send({ t: 'heir', i: this.heir });
+  private nameHeirs(): void {
+    const open = [...this.links].filter(([, c]) => c.open).map(([i]) => i), line = [...this.line.filter((i) => open.includes(i) || this.expected.has(i)), ...open.filter((i) => !this.line.includes(i))];
+    if (line.join() === this.line.join()) return;
+    this.nameLine(line);
+  }
+
+  private nameLine(line: number[]): void {
+    if (line[0] !== this.line[0]) this.ready = 0;
+    this.line = line;
+    this.send({ t: 'line', line });
     this.tellMarks();
   }
 
   private tellMarks(): void {
     const marks = [...this.marks].filter(([i, mark]) => mark && this.links.has(i));
-    if (marks.length) void this.links.get(this.heir)?.send({ t: 'marks', marks } satisfies Message);
+    if (marks.length) this.send({ t: 'marks', marks });
   }
 
   private tellReady(): void {
-    if (!this.isHost && this.heir === this.me && this.me >= 0) this.send({ t: 'ready', n: [...this.spares.keys()].filter((c) => c.open).length });
+    if (!this.isHost && this.line[0] === this.me && this.me >= 0) this.send({ t: 'ready', n: [...this.spares.keys()].filter((c) => c.open).length });
   }
 
-  private keepSpare(): void {
-    if (this.mourning || this.returning || !this.self) return;
-    const now = Date.now(), to = !this.isHost && this.me >= 0 && this.heir >= 0 && this.heir !== this.me ? this.ids.get(this.heir) : undefined, had = this.spare;
-    if (had && (had.peer !== to || (!had.open && now - this.spareAt > SPARE_LIMIT))) { this.spare = null; had.close(); }
-    if (!to || this.spare || this.self.disconnected || (now - this.spareAt < SPARE_RETRY && this.spareTo === to)) return;
-    const conn = this.self.connect(to, { reliable: true });
-    if (!conn) return;
-    this.spare = conn; this.spareAt = now; this.spareTo = to;
-    conn.on('open', () => { if (this.spare === conn && this.mourning) this.askIn(); });
+  private keepSpares(): void {
+    if (this.mourning || this.returning || !this.self || this.me < 0) return;
+    const now = Date.now(), { self } = this, wanted = new Set(this.here.filter((i) => i !== this.me && i !== this.hostIndex && !this.links.has(i)).flatMap((i) => this.ids.get(i) ?? []));
+    for (const [conn, id] of [...this.spares]) if (!wanted.has(id) || (!conn.open && now - (this.tries.get(id)?.at ?? now) > SPARE_LIMIT)) { this.dropSpare(conn); conn.close(); }
+    for (const id of [...this.tries.keys(), ...this.dropped, ...this.left]) if (!wanted.has(id)) { this.tries.delete(id); this.dropped.delete(id); this.left.delete(id); }
+    if (this.isHost || self.disconnected) return;
+    const kept = new Set(this.spares.values());
+    for (const id of wanted) {
+      const { at, n } = this.tries.get(id) ?? { at: -Infinity, n: 0 };
+      if (kept.has(id) || this.left.has(id) || id < self.id || now - at < Math.min(SPARE_REST, SPARE_RETRY * 2 ** (n - 1))) continue;
+      this.tries.set(id, { at: now, n: n + 1 });
+      const conn = self.connect(id, { reliable: true });
+      if (conn) this.holdSpare(conn, id);
+    }
+  }
+
+  private holdSpare(conn: DataConnection, id: string): void {
+    this.spares.set(conn, id);
+    conn.on('open', () => {
+      if (!this.spares.has(conn)) return;
+      this.signs.set(conn, Date.now()); this.dropped.delete(id);
+      const tried = this.tries.get(id);
+      if (tried) tried.n = 1;
+      this.tellReady();
+      if (this.mourning) { void conn.send({ t: 'lost' } satisfies Message); this.grieve(); }
+    });
     this.listen(conn);
   }
 
+  private dropSpare(conn: DataConnection): void {
+    this.spares.delete(conn); this.signs.delete(conn); this.reports.delete(conn);
+    if (this.askedOf === conn) this.askedOf = null;
+  }
+
   private forgetSpares(): void {
-    const all = [this.spare, ...this.spares.keys()];
-    this.spare = null; this.spareAt = 0; this.spares.clear(); this.reports.clear(); this.mourning = null; this.ready = 0;
-    for (const conn of all) conn?.close();
+    const all = [...this.spares.keys()];
+    this.spares.clear(); this.signs.clear(); this.reports.clear(); this.tries.clear(); this.left.clear(); this.dropped.clear(); this.askedOf = null; this.mourning = null; this.ready = 0;
+    for (const conn of all) conn.close();
   }
 
   private standBy(conn: DataConnection): void {
     if (this.me < 0 || this.returning || this.whose(conn.peer) < 0) { conn.close(); return; }
-    this.spares.set(conn, conn.peer);
-    conn.on('open', () => this.tellReady());
-    this.listen(conn);
+    for (const [old, id] of [...this.spares]) if (id === conn.peer) { this.dropSpare(old); old.close(); }
+    this.holdSpare(conn, conn.peer);
   }
 
   private whose(id: string | undefined): number {
@@ -1103,21 +1138,37 @@ export class Session {
   }
 
   private fromSpare(conn: DataConnection, data: unknown): void {
-    if (!isMessage(data)) return;
-    if (conn === this.spare) {
-      if (data.t === 'welcome' && this.mourning) this.adopt(conn, data);
-      else if (data.t === 'still' && this.mourning) this.walkBack();
-      else if (data.t === 'lost') this.answerStill(conn);
-      else if (data.t === 'out') this.fail(PUT_OUT);
-    } else if (this.spares.has(conn)) {
-      if (data.t === 'still') { if (this.mourning && !this.mourning.sure) this.walkBack(); }
-      else if (data.t !== 'follow') return;
-      else if (this.isHost) this.takeIn(conn, data);
-      else {
-        this.reports.set(conn, { said: data, at: Date.now() });
-        if (this.mourning) this.grieve(); else this.answerStill(conn);
-      }
+    const id = this.spares.get(conn);
+    if (id === undefined || !isMessage(data)) return;
+    this.signs.set(conn, Date.now());
+    if (data.t === 'leave') this.parted(conn, id);
+    else if (data.t === 'welcome') { if (this.mourning) this.adopt(conn, data); }
+    else if (data.t === 'out') { if (conn === this.askedOf) this.fail(PUT_OUT); }
+    else if (data.t === 'still') { if (this.mourning && (!this.mourning.sure || conn === this.askedOf)) this.walkBack(); }
+    else if (data.t === 'lost') { void conn.send({ t: 'here' } satisfies Message); if (!this.isHost) this.answerStill(conn); }
+    else if (data.t !== 'follow') return;
+    else if (this.isHost) this.takeIn(conn, data);
+    else {
+      this.reports.set(conn, { said: data, at: Date.now() });
+      if (this.mourning) this.grieve(); else this.answerStill(conn);
     }
+  }
+
+  private parted(conn: DataConnection, id: string): void {
+    const i = this.whose(id);
+    this.dropSpare(conn);
+    this.left.add(id);
+    conn.close();
+    if (this.isHost && this.expected.has(i)) { this.forget(i); this.relay({ t: 'leave', i }, i); this.nameHeirs(); this.tune(); this.on.roster(this.here); }
+    else if (this.mourning) { this.seeOff(); this.grieve(); }
+  }
+
+  private seeOff(): void {
+    const gone = this.here.filter((i) => i !== this.me && i !== this.hostIndex && this.left.has(this.ids.get(i) ?? ''));
+    if (!gone.length) return;
+    for (const i of gone) this.forget(i);
+    this.tune();
+    this.on.roster(this.here);
   }
 
   private answerStill(conn: DataConnection): void {
@@ -1127,34 +1178,61 @@ export class Session {
 
   private mourn(sure: boolean, handed = false): void {
     if (this.isHost || this.me < 0 || this.returning) return;
-    const was = this.mourning;
-    this.mourning = { since: was?.since ?? Date.now(), sure: sure || !!was?.sure, handed: handed || !!was?.handed };
-    if (this.heir === this.me && !was && !sure) for (const conn of this.spares.keys()) if (conn.open) void conn.send({ t: 'lost' } satisfies Message);
-    if (this.heir !== this.me && this.spare?.open) this.askIn();
+    const was = this.mourning, now = Date.now();
+    this.mourning = { since: was?.since ?? now, sure: sure || !!was?.sure, handed: handed || !!was?.handed, asking: was?.asking ?? -1, turn: was?.turn ?? now };
+    if (!was) {
+      this.askedOf = null;
+      this.seeOff();
+      for (const conn of this.spares.keys()) if (conn.open) void conn.send({ t: 'lost' } satisfies Message);
+      window.setTimeout(() => this.grieve(), MUTE);
+    }
     this.grieve();
   }
 
-  private askIn(): void {
-    this.askedIn = Date.now();
-    if (this.self && this.spare) void this.spare.send({ t: 'follow', k: this.key, name: this.myName, id: this.self.id } satisfies Message);
+  private askIn(conn: DataConnection): void {
+    this.askedIn = Date.now(); this.askedOf = conn;
+    if (this.self) void conn.send({ t: 'follow', k: this.key, name: this.myName, id: this.self.id } satisfies Message);
+  }
+
+  private spareTo(i: number): DataConnection | undefined {
+    const id = this.ids.get(i);
+    return [...this.spares].find(([, x]) => x === id)?.[0];
+  }
+
+  private isAway(i: number): boolean {
+    const id = this.ids.get(i) ?? '', conn = this.spareTo(i), since = this.mourning?.since ?? Infinity;
+    if (this.left.has(id) || !conn) return this.left.has(id) || this.dropped.has(id);
+    return conn.open && (isCut(conn) || (Date.now() - since >= MUTE && (this.signs.get(conn) ?? 0) < since));
+  }
+
+  private get order(): number[] {
+    const { here, line } = this;
+    return [...line.filter((i) => here.includes(i)), ...successors(here, -1).filter((i) => !line.includes(i))];
   }
 
   private grieve(): void {
     const m = this.mourning;
     if (!m) return;
-    const now = Date.now(), waited = now - m.since, shut = m.sure || this.links.get(-1)?.open !== true;
-    if (this.heir === this.me) {
-      const others = this.here.filter((i) => i !== this.me && i !== this.hostIndex);
+    const now = Date.now(), shut = m.sure || this.links.get(-1)?.open !== true, given = this.line[0] === this.hostIndex;
+    if (given && !this.here.includes(this.hostIndex)) { this.walkBack(); return; }
+    const next = given ? this.hostIndex : this.order.find((i) => i === this.me || (i !== this.hostIndex && !this.isAway(i))) ?? this.me;
+    if (next !== m.asking) { m.asking = next; m.turn = now; }
+    const late = now - m.turn >= MOURNING;
+    if (next === this.me) {
+      const others = this.here.filter((i) => i !== this.me && i !== this.hostIndex && !this.isAway(i));
       const agree = new Set([...this.reports].filter(([c, r]) => c.open && now - r.at < FRESH).map(([c]) => this.whose(this.spares.get(c)))), n = others.filter((i) => agree.has(i)).length;
-      if (m.sure || (n > 0 && (n === others.length || (waited >= DOUBT && n * 2 > others.length)))) { this.inherit(m.handed); return; }
-      if (waited >= MOURNING || (shut && ![...this.spares.keys()].some((c) => c.open))) this.walkBack();
-    } else if (waited >= MOURNING || (shut && !this.spare && this.heir !== this.hostIndex)) this.walkBack();
-    else if (this.spare?.open && now - this.askedIn >= LISTENING) this.askIn();
+      if (m.sure || (n > 0 && (n === others.length || (now - m.since >= DOUBT && n * 2 > others.length)))) { this.inherit(m.handed); return; }
+      if (late || (shut && !others.some((i) => this.spareTo(i)?.open))) this.walkBack();
+      return;
+    }
+    const conn = this.spareTo(next);
+    if (late || (shut && !conn && !given)) this.walkBack();
+    else if (conn?.open && (conn !== this.askedOf || now - this.askedIn >= LISTENING)) this.askIn(conn);
   }
 
   private walkBack(): void {
-    const { hostIndex, heir, mourning } = this, all = mourning?.handed ? this.here : successors(this.here, hostIndex), there = heir === this.me || heir === hostIndex || this.spare !== null;
-    this.rehome(!there ? successors(successors(all, heir), hostIndex) : all.includes(heir) ? [heir, ...successors(all, heir)] : successors(all, hostIndex), mourning?.handed ? 'Changing host' : 'Lost the room · getting back in');
+    const { hostIndex, mourning } = this;
+    this.rehome(this.order.filter((i) => i === this.me || ((mourning?.handed || i !== hostIndex) && !this.isAway(i))), mourning?.handed ? 'Changing host' : 'Lost the room · getting back in');
   }
 
   private forget(i: number): void {
@@ -1163,14 +1241,14 @@ export class Session {
 
   private inherit(stays: boolean): void {
     const was = this.hostIndex, line = this.links.get(-1), name = this.ids.get(was), reports = [...this.reports].filter(([c]) => c.open);
-    const epoch = ++this.epoch;
+    const away = this.here.filter((i) => i !== this.me && i !== was && this.isAway(i)), epoch = ++this.epoch;
     clearTimeout(this.timer);
     this.mourning = null; this.reports.clear(); this.links.clear(); this.heard.clear();
     if (stays && line && name) { this.once.add(name); this.spares.set(line, name); } else { this.forget(was); line?.close(); }
     this.expected = new Set(this.here.filter((i) => i !== this.me));
     this.everyone = new Set([this.me]); this.ids.set(this.me, this.self!.id); this.names.set(this.me, this.myName);
     this.keys = new Map([[this.me, this.key]]); this.known.add(this.key);
-    this.isHost = true; this.named = false; this.hostIndex = this.me; this.heir = -1; this.ready = 0;
+    this.isHost = true; this.named = false; this.hostIndex = this.me; this.line = this.line.filter((i) => i !== this.me); this.ready = 0;
     this.sharer = this.film === was && !stays ? -1 : this.film;
     if (this.sharer !== this.me && !this.fromStudio) {
       const shown = this.stream;
@@ -1183,13 +1261,14 @@ export class Session {
     this.on.changed();
     for (const [conn, { said }] of reports) this.takeIn(conn, said);
     this.tune();
+    if (away.length) this.expectOthers(epoch, DROPPED, away);
     this.expectOthers(epoch, EXPECT_LONGER);
     void this.takeName(epoch);
   }
 
   private takeIn(conn: DataConnection, { k, name, id }: Said<'follow'>): void {
     const vouched = this.spares.get(conn), i = this.whose(vouched);
-    this.spares.delete(conn);
+    this.dropSpare(conn);
     if (i < 0 || this.everyone.has(i)) { conn.close(); return; }
     if (this.unwelcome(this.marks.get(i) ?? null, k)) { this.turnAway(conn); return; }
     this.names.set(i, name);
@@ -1245,7 +1324,7 @@ export class Session {
     const line = this.links.get(-1);
     if (data.you !== this.me) return;
     this.epoch++;
-    if (this.spare === conn) this.spare = null;
+    this.dropSpare(conn);
     this.links.clear(); this.heard.clear();
     this.links.set(-1, conn); this.heard.set(-1, Date.now());
     if (line !== conn) line?.close();
@@ -1260,7 +1339,7 @@ export class Session {
       this.expected = new Set(this.here.filter((i) => i !== this.me));
     }
     this.mourning = null;
-    this.me = data.you; this.hostIndex = data.host; this.heir = data.heir; this.locked = data.lock; this.isPublic = data.open; this.about = data.about; this.keptOut = data.out; this.move(data.code); this.room = data.room;
+    this.me = data.you; this.hostIndex = data.host; this.line = data.line; this.locked = data.lock; this.isPublic = data.open; this.about = data.about; this.keptOut = data.out; this.move(data.code); this.room = data.room;
     this.asked = false; this.returning = false; this.plan = null; this.showing = data.show;
     this.everyone = new Set([...data.taken, data.you]);
     for (const i of this.everyone) this.expected.delete(i);
@@ -1281,6 +1360,7 @@ export class Session {
     this.shareAgain();
     this.enterStudio();
     this.tune();
+    this.tellReady();
     this.askTime();
   }
 
@@ -1288,7 +1368,7 @@ export class Session {
     if (!this.isHost || !this.peer || !this.broker || this.giving || to === this.me || !this.links.has(to)) return;
     const { epoch, broker } = this, from = Date.now(), target = this.links.get(to);
     this.giving = true;
-    if (this.heir !== to) { this.heir = to; this.ready = 0; this.send({ t: 'heir', i: to }); this.tellMarks(); }
+    if (this.line[0] !== to) this.nameLine([to, ...this.line.filter((i) => i !== to)]);
     let next: Peer | null = null, tried = this.self !== this.peer;
     if (!tried) void this.start(epoch, broker, null).then((peer) => { next = peer; if (!this.giving) peer.destroy(); }, () => {}).finally(() => { tried = true; });
     const look = (): void => {
@@ -1302,7 +1382,7 @@ export class Session {
   }
 
   private hand(to: number, next: Peer | null): void {
-    this.heir = to;
+    this.line = [to, ...this.line.filter((i) => i !== to)];
     this.send({ t: 'handover', to });
     const line = this.links.get(to)!, others = [...this.links.values(), ...this.atDoor].filter((c) => c !== line), { me, self } = this;
     window.setTimeout(() => { for (const conn of others) conn.close(); }, PART);
@@ -1322,7 +1402,7 @@ export class Session {
     this.links.set(-1, line); this.heard.set(-1, Date.now());
     this.expected = new Set(this.here.filter((i) => i !== me));
     this.everyone = new Set([me]);
-    this.mourning = { since: Date.now(), sure: true, handed: true };
+    this.mourning = { since: Date.now(), sure: true, handed: true, asking: to, turn: Date.now() };
     void line.send({ t: 'follow', k: this.key, name: this.myName, id: this.self!.id } satisfies Message);
     this.on.roster(this.here);
     this.on.changed();
@@ -1333,7 +1413,7 @@ export class Session {
     this.forgetSpares();
     if (wasSharing) this.carried = this.stream;
     this.isHost = false;
-    this.heir = -1;
+    this.line = [];
     this.asked = false;
     this.atDoor.clear();
     const epoch = ++this.epoch;

@@ -21,7 +21,7 @@ export interface GuestState {
   k?: number[];
 }
 
-export const PROTOCOL = 53;
+export const PROTOCOL = 54;
 
 export const NAME_LIMIT = 14;
 
@@ -81,7 +81,7 @@ export type Message =
   | { t: 'hello'; v?: number; taken: number[] }
   | { t: 'pick'; v?: number; i: number; k: string; name: string }
   | { t: 'mismatch' }
-  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; open: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][]; about: string; out: KeptOut[]; code: string; room: string; heir: number }
+  | { t: 'welcome'; you: number; taken: number[]; sharing: number; host: number; lock: boolean; open: boolean; show: boolean; channel: number; ids: [number, string][]; names: [number, string][]; studio: string; media: [number, string][]; about: string; out: KeptOut[]; code: string; room: string; line: number[] }
   | { t: 'full' }
   | { t: 'stale' }
   | { t: 'moved'; code: string }
@@ -92,11 +92,12 @@ export type Message =
   | { t: 'leave'; i: number }
   | { t: 'swap'; from: number; to: number }
   | { t: 'handover'; to: number }
-  | { t: 'heir'; i: number }
+  | { t: 'line'; line: number[] }
   | { t: 'marks'; marks: [number, string][] }
   | { t: 'ready'; n: number }
   | { t: 'follow'; k: string; name: string; id: string }
   | { t: 'lost' }
+  | { t: 'here' }
   | { t: 'still' }
   | { t: 'taken'; studio: string }
   | { t: 'share'; on: boolean; by: number }
@@ -134,6 +135,7 @@ const address = (v: unknown): v is string => typeof v === 'string' && v.length >
 const studioName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{32}$/.test(v);
 const mediaId = (v: unknown): v is string => typeof v === 'string' && /^([A-Za-z0-9_-]{8,80}\.[A-Za-z0-9_-]{32})?$/.test(v);
 const index = (v: unknown): v is number => num(v) && Number.isInteger(v) && v >= -1 && v < 64;
+const places = (v: unknown): v is number[] => Array.isArray(v) && v.length < 64 && v.every((i) => index(i) && i >= 0);
 
 const isBandit = (v: unknown): v is number => index(v) && v >= 0 && v < MACHINES;
 const some = (v: unknown, max: number): v is number => num(v) && v >= 0 && v <= max;
@@ -176,12 +178,12 @@ export function isMessage(v: unknown): v is Message {
   if (typeof v !== 'object' || v === null) return false;
   const m = v as Record<string, unknown>;
   switch (m.t) {
-    case 'full': case 'stale': case 'out': case 'mismatch': case 'over': case 'lost': case 'still': return true;
+    case 'full': case 'stale': case 'out': case 'mismatch': case 'over': case 'lost': case 'here': case 'still': return true;
     case 'hello': return Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);
     case 'leave': return index(m.i) && m.i >= 0;
     case 'pick': return index(m.i) && m.i >= 0 && validKey(m.k) && validName(m.name);
     case 'handover': return index(m.to) && m.to >= 0;
-    case 'heir': return index(m.i);
+    case 'line': return places(m.line);
     case 'marks': return Array.isArray(m.marks) && m.marks.length < 64 && m.marks.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validMark(p[1]));
     case 'ready': return index(m.n) && m.n >= 0;
     case 'follow': return validKey(m.k) && validName(m.name) && address(m.id);
@@ -218,7 +220,7 @@ export function isMessage(v: unknown): v is Message {
     case 'ping': return num(m.c);
     case 'pong': return num(m.c) && num(m.h);
     case 'chat': return index(m.by) && m.by >= 0 && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 200;
-    case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && index(m.heir) && typeof m.lock === 'boolean' && typeof m.open === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
+    case 'welcome': return index(m.you) && m.you >= 0 && index(m.sharing) && index(m.host) && m.host >= 0 && places(m.line) && typeof m.lock === 'boolean' && typeof m.open === 'boolean' && typeof m.show === 'boolean' && index(m.channel) && m.channel >= 0
       && Array.isArray(m.ids) && m.ids.length < 64 && m.ids.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && address(p[1]))
       && Array.isArray(m.names) && m.names.length < 64 && m.names.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && validName(p[1]))
       && [m.code, m.room].every((c) => typeof c === 'string' && validCode(c)) && isAbout(m.about) && areKeptOut(m.out) && studioName(m.studio) && Array.isArray(m.media) && m.media.length < 64 && m.media.every((p) => Array.isArray(p) && p.length === 2 && index(p[0]) && p[0] >= 0 && mediaId(p[1])) && Array.isArray(m.taken) && m.taken.length < 64 && m.taken.every((n) => index(n) && n >= 0);

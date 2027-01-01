@@ -170,7 +170,7 @@ describe('guest number 0, when somebody else is host', () => {
     a.s.startShare(stream('film')); await run(1500); c.s.setLock(true); await run(200); expect([shown(b), shown(c)]).toEqual([null, null]); expect(a.heard(/^unshare/)).toEqual(['unshare host', 'unshare host']); expect(a.s.mayShare).toBe(false);
   });
   it('is missed at once on leaving, and takes the room over when its turn comes', async () => {
-    const [a, b, c] = await zero(); c.s.close(); await run(20000); settled([a, b], 0, [0, 1]); b.s.close(); await run(500); expect(a.roster).toEqual([0]);
+    const [a, b, c] = await zero(); c.s.close(); await run(20000); settled([a, b], 1, [0, 1]); b.s.close(); await run(500); settled([a], 0, [0]);
   });
   it('is let go of at once by a host who is not', async () => { const [a, b, c] = await zero(); a.s.close(); await run(500); expect([b.roster, c.roster]).toEqual([[1, 2], [1, 2]]); });
 });
