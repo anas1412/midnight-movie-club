@@ -3,7 +3,7 @@ import { ARM_DROP } from './cast/build';
 import { weigh } from './body';
 import { surface } from './cast/fittings';
 import { nails } from './cast/paws';
-import { JOINTS } from './grasp';
+import { INDEX, JOINTS } from './grasp';
 import { meshField } from './mesher';
 import type { Rig } from './rig';
 import { fieldAt, type Prim, type V3 } from './sdf';
@@ -164,7 +164,7 @@ function glove(rig: Rig, prims: Prim[], wrist: V3, w: NonNullable<Wear['gloves']
 function otherHand(rig: Rig, g: BufferGeometry): BufferGeometry {
   const from = g.getAttribute('skinIndex');
   if (!from) return g;
-  const other = new Map(['fore', 'hand', ...JOINTS].map((n) => [rig.indexOf(`${n}L`), rig.indexOf(`${n}R`)])), out = g.clone();
+  const other = new Map(['fore', 'hand', ...JOINTS, ...INDEX].map((n) => [rig.indexOf(`${n}L`), rig.indexOf(`${n}R`)])), out = g.clone();
   out.setAttribute('skinIndex', new BufferAttribute(Float32Array.from(from.array, (i) => other.get(i) ?? i), 4));
   return out;
 }

@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { BoneSpec } from './spec';
+import type { Rig } from './rig';
 import type { V3 } from './sdf';
 import { ARM_DROP } from './cast/build';
 
@@ -9,10 +10,10 @@ export interface Hand {
   fingers: Digit[]; thumb: Digit;
 }
 
-export interface Grasp { fingers: number; tips: number; thumb: Vector3; x: number; y: number }
+export interface Grasp { fingers: number; tips: number; thumb: Vector3; x: number; y: number; points?: boolean }
 
 const { cos, sin, hypot, max, min } = Math;
-export const JOINTS = ['handGrip', 'handTips', 'handThumb'] as const;
+export const JOINTS = ['handGrip', 'handTips', 'handThumb'] as const, INDEX = ['handIndex', 'handIndexTip'] as const;
 const mean = (h: Hand, of: (d: Digit) => V3): [number, number] => [0, 1].map((i) => h.fingers.reduce((n, d) => n + of(d)[i], 0) / h.fingers.length) as [number, number];
 const roots = (h: Hand): [number, number] => mean(h, (d) => d.from), knuckles = (h: Hand): [number, number] => mean(h, (d) => d.knuckle);
 
@@ -23,6 +24,8 @@ export function fingerBones(wrist: V3, h: Hand): BoneSpec[] {
     return [
       { name: `handGrip${s}`, parent: `hand${s}`, pos: at(...root, 0) },
       { name: `handTips${s}`, parent: `handGrip${s}`, pos: at(...knuckle, 0) },
+      { name: `handIndex${s}`, parent: `handGrip${s}`, pos: at(...root, 0) },
+      { name: `handIndexTip${s}`, parent: `handTips${s}`, pos: at(...knuckle, 0) },
       { name: `handThumb${s}`, parent: `hand${s}`, pos: at(...h.thumb.from) },
     ];
   });
@@ -68,6 +71,17 @@ const turnOut = (v: Vector3, side: number): Vector3 => v.set(side * (cos(ARM_DRO
 export function closed(g: Grasp, h: Hand, side: number, out: [Quaternion, Quaternion, Quaternion]): void {
   out[0].setFromAxisAngle(Z, -side * g.fingers); out[1].setFromAxisAngle(Z, -side * g.tips);
   out[2].setFromUnitVectors(turnOut(was.copy(way(h.thumb)), side).normalize(), turnOut(now.copy(g.thumb), side).normalize());
+}
+
+const straight = new Quaternion(), unbent = new Quaternion(), reach = new Vector3();
+export const bendsOf = ({ fingers: [d] }: Hand): [number, number] => [[d.from, d.knuckle], [d.knuckle, d.tip]].map(([p, q]) => Math.atan2(p[1] - q[1], q[0] - p[0])) as [number, number];
+export function pointed(rig: Rig, [base, tip]: readonly [number, number], s: 'L' | 'R', k: number): void {
+  const [grip, tips, first, last] = ['handGrip', 'handTips', ...INDEX].map((n) => rig.bone(`${n}${s}`)), side = s === 'L' ? 1 : -1;
+  straight.setFromAxisAngle(Z, side * base); unbent.setFromAxisAngle(Z, side * tip);
+  first.quaternion.identity().slerp(spun.copy(grip.quaternion).invert().multiply(straight), k);
+  reach.copy(tips.position).applyQuaternion(first.quaternion).sub(tips.position).applyQuaternion(spun.copy(tips.quaternion).invert());
+  last.position.copy(reach);
+  last.quaternion.identity().slerp(spun.copy(grip.quaternion).multiply(tips.quaternion).invert().multiply(unbent), k);
 }
 
 export function heldAt(g: Grasp, side: number, at: Vector3, turn: Quaternion): void {

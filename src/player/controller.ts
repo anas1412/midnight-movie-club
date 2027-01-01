@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { Character } from '../characters/character';
 import type { Motion } from '../characters/animator';
 import type { DanceName } from '../characters/dances';
-import { LASTS, type Doing, type Emote } from '../characters/emotes';
+import { HELD, LASTS, NOD, type Doing, type Emote } from '../characters/emotes';
 import type { Hold } from '../characters/holding';
 import { DOWN, JUMP, riseAt } from '../characters/jump';
 import type { Touch } from '../characters/tail';
@@ -171,6 +171,8 @@ export class Player {
     return this.doing;
   }
 
+  private get pointing(): boolean { return this.doing?.what === 'point'; }
+
   settle(): void { this.doing = null; }
 
   private get moving(): boolean {
@@ -182,7 +184,7 @@ export class Player {
     if (!this.active || !this.present || this.moving || (what === 'dance' && this.seat)) return;
     if (this.doing?.what === what) {
       if (what === 'dance') this.doing.dance = dance;
-      if (what === 'applaud') this.until = this.doing.t + LASTS[what];
+      if (HELD.has(what)) this.until = this.doing.t + LASTS[what];
       return;
     }
     this.doing = { what, t: 0, dance };
@@ -194,7 +196,7 @@ export class Player {
     const far = this.remote;
     if (this.doing) this.doing.t += dt;
     if (!far) {
-      if (this.doing && (this.moving || (this.doing.t >= this.until && !(this.doing.what === 'applaud' && this.active && this.input.isHeld('applaud'))))) this.doing = null;
+      if (this.doing && (this.moving || (this.doing.t >= this.until && !(this.active && HELD.has(this.doing.what) && this.input.isHeld(this.doing.what))))) this.doing = null;
       return;
     }
     const e = far.emote, was = this.seen;
@@ -203,7 +205,7 @@ export class Player {
     else if (e && this.doing?.what === e.what) this.doing.dance = e.dance;
     this.stale = e && was && e.t === was.t ? this.stale + dt : 0;
     this.seen = e;
-    if (this.doing && (!e || (e.what === 'applaud' || e.what === 'dance' ? this.stale > 1 : this.doing.t >= LASTS[e.what]))) this.doing = null;
+    if (this.doing && (!e || (HELD.has(e.what) || e.what === 'dance' ? this.stale > 1 : this.doing.t >= LASTS[e.what]))) this.doing = null;
   }
 
   land(): void {
@@ -362,7 +364,7 @@ export class Player {
         this.x = p.x; this.z = p.z;
       } else {
         this.speed = lerp(this.speed, 0, damp(10, dt));
-        const to = this.facing ?? (this.view.firstPerson && !this.still && !this.doing ? this.view.yaw + Math.PI : null);
+        const to = this.facing ?? (this.pointing || (this.view.firstPerson && !this.still && !this.doing) ? this.view.yaw + Math.PI : null);
         if (this.active && to !== null) {
           this.yaw += angleDelta(this.yaw, to) * damp(8, dt);
           const p = { x: this.x, z: this.z };
@@ -398,9 +400,9 @@ export class Player {
       m.gazePitch = far.gazePitch;
     } else if (this.active) {
       const turn = angleDelta(this.yaw, this.view.yaw + Math.PI);
-      const reach = 1 - clamp((Math.abs(turn) - 1.3) / 0.9, 0, 1);
+      const reach = this.pointing ? 1 : 1 - clamp((Math.abs(turn) - 1.3) / 0.9, 0, 1);
       m.gazeYaw = turn * reach;
-      m.gazePitch = this.view.pitch * 0.6 * reach;
+      m.gazePitch = this.view.pitch * NOD * reach;
     } else if (watch) {
       const dx = watch.x - this.x, dz = watch.z - this.z;
       m.gazeYaw = angleDelta(this.yaw, Math.atan2(dx, dz));

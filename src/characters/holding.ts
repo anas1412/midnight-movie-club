@@ -107,6 +107,7 @@ export class Holder {
     this.stoop = leanFor(this.reach, rig, [[-1, this.machine(COFFEE.up, new Vector3())], [-1, this.machine(COFFEE.down, new Vector3())], [1, this.machine(COFFEE.cup, new Vector3())]]);
   }
 
+  get sight(): number | null { return this.raised ? this.seen.z - 0.3 : null; }
   get grown(): number { return this.size; }
 
   update(dt: number, wish: Hold | null, seated: boolean): { k: number; g: Gesture; free: boolean } | null {

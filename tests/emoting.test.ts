@@ -7,6 +7,7 @@ import { Bindings, DEFAULT_BINDINGS } from '../src/core/bindings';
 import type { Input } from '../src/core/input';
 import { isMessage } from '../src/net/protocol';
 import type { FollowCamera } from '../src/player/camera';
+import { angleDelta } from '../src/core/math';
 import { Player } from '../src/player/controller';
 import type { Seat } from '../src/player/seats';
 import { pointedAt } from '../src/ui/wheel';
@@ -16,14 +17,14 @@ const ONCE = EMOTES.filter((what) => what !== 'dance');
 const seat = { x: 0, y: 0.43, z: 0, yaw: 0, tail: 1, width: 0.6, front: 0.45, arm: 0.2, occupant: null } as unknown as Seat;
 
 function guest(active: boolean) {
-  const keys = { x: 0, z: 0, clap: false }, shown: { emote?: Motion['emote'] } = {}, began: Emote[] = [];
+  const keys = { x: 0, z: 0, clap: false, point: false }, shown: { emote?: Motion['emote'] } = {}, began: Emote[] = [];
   const body = { name: active ? 'me' : 'them', radius: 0.3, tailReach: 1, noseReach: 0.3, height: 1.4, group: { visible: true }, place() {}, eyes: (v: Vector3) => v, anchor: (v: Vector3) => v,
     update: (_: number, m: Motion) => { shown.emote = m.emote && { ...m.emote }; } } as unknown as Character;
   const view = { yaw: 0, pitch: 0, inside: false, firstPerson: false, snap() {}, update() {} } as unknown as FollowCamera;
-  const p = new Player(body, { axis: () => keys, isHeld: (a: string) => a === 'applaud' && keys.clap } as unknown as Input, view, [], { halfWidth: 1e3, halfDepth: 1e3, height: 3 }, [], { x: 0, z: 0, yaw: 0 });
+  const p = new Player(body, { axis: () => keys, isHeld: (a: string) => (a === 'applaud' && keys.clap) || (a === 'point' && keys.point) } as unknown as Input, view, [], { halfWidth: 1e3, halfDepth: 1e3, height: 3 }, [], { x: 0, z: 0, yaw: 0 });
   p.present = true; p.active = active;
   p.began = (what) => began.push(what);
-  return { p, keys, shown, began, run: (s: number, each?: () => void) => { for (let i = 0; i < Math.round(s / DT); i++) { p.update(DT); each?.(); } } };
+  return { p, view, keys, shown, began, run: (s: number, each?: () => void) => { for (let i = 0; i < Math.round(s / DT); i++) { p.update(DT); each?.(); } } };
 }
 
 describe('an emote', () => {
@@ -67,6 +68,21 @@ describe('an emote', () => {
     sat.p.setSeat({ ...seat }); sat.p.emote('dance'); sat.run(0.2);
     expect(sat.shown.emote).toBeNull();
     expect(sat.began).toEqual([]);
+  });
+  it('a point lasts as long as its key is held, and turns the guest to where they look', () => {
+    const me = guest(true);
+    me.keys.point = true; me.view.yaw = 0.5; me.p.emote('point'); me.run(8);
+    expect(me.shown.emote?.what).toBe('point');
+    expect(Math.abs(angleDelta(me.p.yaw, me.view.yaw + Math.PI))).toBeLessThan(0.02);
+    me.keys.point = false; me.run(0.05);
+    expect(me.shown.emote).toBeNull();
+  });
+  it('a seated guest points to the side and behind them without looking ahead again', () => {
+    const me = guest(true);
+    me.p.setSeat({ ...seat }); me.view.yaw = Math.PI + 1.9; me.run(0.1);
+    expect(me.p.gaze.yaw).toBeLessThan(1);
+    me.p.emote('point'); me.run(0.1);
+    expect(me.p.gaze.yaw).toBeCloseTo(1.9);
   });
   it('applause lasts as long as its key is held, and a tap is a few claps', () => {
     const me = guest(true);
@@ -144,7 +160,7 @@ it('is told in words to those who cannot see it', () => {
 
 it('has keys of its own', () => {
   const b = new Bindings(), all = Object.values(DEFAULT_BINDINGS).flat();
-  expect(['KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4'].map((k) => b.actionFor(k))).toEqual(['emotes', ...EMOTES]);
+  expect(['KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit6'].map((k) => b.actionFor(k))).toEqual(['emotes', ...EMOTES]);
   expect(new Set(all).size).toBe(all.length);
 });
 

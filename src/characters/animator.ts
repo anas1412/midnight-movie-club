@@ -1,8 +1,8 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import { Cape, capeHem, type Hang, type Leg, type Place } from './cape';
-import { Emoter, type Doing } from './emotes';
-import { JOINTS } from './grasp';
+import { Emoter, NOD, type Doing } from './emotes';
+import { INDEX, JOINTS } from './grasp';
 import { HandsOn, type Hands } from './hands';
 import type { Hold, Holder } from './holding';
 import type { Face } from './face';
@@ -229,8 +229,8 @@ export class Animator {
     }
     const ph = this.phase, breath = Math.sin(t * 1.7);
 
-    const act = this.emoter.update(dt, m.emote ?? null, m.seated, m.beat), k = act?.k ?? 0, g = act?.g, dance = g?.body ?? null;
     const held = this.holder?.update(dt, m.hold ?? null, m.seated) ?? null, hk = held?.k ?? 0, h = held?.g;
+    const act = this.emoter.update(dt, m.emote ?? null, m.seated, m.beat, { yaw: m.gazeYaw, pitch: m.gazePitch / NOD, left: !held, sight: this.holder?.sight ?? null }), k = act?.k ?? 0, g = act?.g, dance = g?.body ?? null;
 
     if (this.holder && m.hands) this.table ??= new HandsOn(rig, this.holder.reach);
     const rest = rig.rest('hips');
@@ -277,7 +277,8 @@ export class Animator {
       const bend = HANG.fore + walk * (0.35 + 0.3 * Math.max(0, -side * Math.cos(ph))) + run * 0.6 + sit * 0.78 + tuck * 0.12 + j.arms * 0.3 + j.wind * 0.2;
       rot(0, -side * bend, 0, rig.bone(`fore${s}`).quaternion);
       rot(0, -side * HANG.hand, 0, rig.bone(`hand${s}`).quaternion);
-      for (const n of JOINTS) rig.bone(`${n}${s}`).quaternion.identity();
+      for (const n of [...JOINTS, ...INDEX]) rig.bone(`${n}${s}`).quaternion.identity();
+      rig.bone(`handIndexTip${s}`).position.set(0, 0, 0);
     }
     if (h) this.emoter.arms(h, hk);
     const dealt = this.table?.update(dt, m.hands ?? null, [!h?.uses[0], !h?.uses[1]]);

@@ -14,6 +14,7 @@ export interface Choice<T extends string> { id: T; name: string; icon: IconName;
 export const EMOTE_CHOICES: readonly Choice<Emote>[] = [
   { id: 'wave', name: 'Wave', icon: 'wave', key: 'wave' }, { id: 'applaud', name: 'Applaud', icon: 'applaud', key: 'applaud' },
   { id: 'laugh', name: 'Laugh', icon: 'laugh', key: 'laugh' }, { id: 'dance', name: 'Dance', icon: 'dance', key: 'dance' },
+  { id: 'point', name: 'Point', icon: 'point', key: 'point' },
 ];
 export const DANCE_CHOICES: readonly Choice<DanceName>[] = [
   { id: 'charleston', name: 'Charleston', icon: 'charleston' }, { id: 'shimmy', name: 'Shimmy', icon: 'shimmy' },
