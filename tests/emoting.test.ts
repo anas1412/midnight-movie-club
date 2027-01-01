@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Motion } from '../src/characters/animator';
 import type { Character } from '../src/characters/character';
-import { EMOTES, LASTS, saysOf, type Emote } from '../src/characters/emotes';
+import { EMOTES, LASTS, NOD, saysOf, type Emote } from '../src/characters/emotes';
 import { Bindings, DEFAULT_BINDINGS } from '../src/core/bindings';
 import type { Input } from '../src/core/input';
 import { isMessage } from '../src/net/protocol';
@@ -83,6 +83,27 @@ describe('an emote', () => {
     expect(me.p.gaze.yaw).toBeLessThan(1);
     me.p.emote('point'); me.run(0.1);
     expect(me.p.gaze.yaw).toBeCloseTo(1.9);
+  });
+  it('a guest looks as far up or down as their player does, in the share the others are told of', () => {
+    const me = guest(true);
+    me.view.pitch = 0.5; me.view.yaw = Math.PI; me.run(0.1);
+    expect(me.p.gaze.pitch).toBeCloseTo(0.5 * NOD);
+  });
+  it('a second tap goes on from the first, and a wave is not made longer by it', () => {
+    for (const [what, longer] of [['point', true], ['applaud', true], ['wave', false]] as const) {
+      const me = guest(true);
+      me.p.emote(what); me.run(LASTS[what] - 0.5); me.p.emote(what); me.run(1);
+      expect(me.shown.emote?.what === what, what).toBe(longer);
+      me.run(LASTS[what]);
+      expect(me.shown.emote, what).toBeNull();
+    }
+  });
+  it('a guest who waves in first person stays as they stand, and one who does nothing turns with the view', () => {
+    const me = guest(true), view = me.view as { firstPerson: boolean; yaw: number };
+    view.firstPerson = true; view.yaw = Math.PI + 1; me.p.emote('wave'); me.run(1);
+    expect(me.p.yaw).toBeCloseTo(0);
+    me.run(3);
+    expect(me.p.yaw).toBeCloseTo(1, 1);
   });
   it('applause lasts as long as its key is held, and a tap is a few claps', () => {
     const me = guest(true);
