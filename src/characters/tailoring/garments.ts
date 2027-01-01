@@ -233,6 +233,10 @@ export function jacket(t: Cutter, w: NonNullable<Wear['jacket']>, cloth: Cloth, 
     rope(c, s, () => 0.0013, 4);
     rope(c, line(30).map((k) => { const y = mix(y0 + 0.02, yB - 0.004, k); return t.front(-cut.edge!(y), y, e + 0.0042); }), () => 0.0013, 4);
   }
+  if (w.piping && !coat) for (const side of [1, -1]) {
+    const q = line(36).map((k) => { const y = mix(yHem + 0.012, yB - 0.004, k); return t.front(side * Math.abs(cut.edge!(y)), y, e + 0.0042); });
+    if (side < 0) rope(bolt(w.piping), q, () => 0.0016, 5);
+  }
   if (skirts) t.pair(cloth, line(8).map((v) => line(4).map((u) => { const x = a * 0.6 + v * 0.022 + (u - 0.5) * 0.02, y = form.level(waist).y - 0.075 - v * 0.085; return { ...skirts(x, y, 0.0034), uv: [x, y] as [number, number], on: undefined }; })), { borders: ['free', 'free', 'free', 'free'], thick: 0.0026 });
   const px = form.level(hip).a * 0.52, py = form.level(mix(bottom, waist, 0.62)).y, long = a * 0.54;
   if (w.pockets === 'flap') {

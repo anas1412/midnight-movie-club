@@ -1,4 +1,4 @@
-export type Weave = 'worsted' | 'herringbone' | 'flannel' | 'poplin' | 'satin' | 'quilted' | 'velvet' | 'knit' | 'fairisle' | 'rib' | 'gold' | 'pearl';
+export type Weave = 'worsted' | 'herringbone' | 'flannel' | 'poplin' | 'satin' | 'quilted' | 'velvet' | 'knit' | 'fairisle' | 'rib' | 'leather' | 'gold' | 'pearl';
 
 export const SILVER = 0xc3c8d0;
 

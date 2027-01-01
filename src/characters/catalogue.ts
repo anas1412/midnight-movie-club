@@ -9,12 +9,12 @@ const CARDS: readonly Record<string, Card>[] = [
   {
     'Bare head': ['', ''], 'Blue ribbon': ['Ribbons', 'blue'],
     'Brown fedora': ['Fedoras', 'brown'], 'Black fedora': ['Fedoras', 'black'], 'Cream fedora': ['Fedoras', 'pale'], 'Gold fedora': ['Fedoras', 'metal'],
-    'Bowler': ['Formal', 'black'], 'Top hat': ['Formal', 'black'], 'Crimson top hat': ['Formal', 'red'], 'Flat cap': ['Caps', 'brown'], 'Officer cap': ['Caps', 'blue'], 'Ivory top hat': ['Formal', 'pale'], 'Emerald fedora': ['Fedoras', 'green'],
+    'Bowler': ['Formal', 'black'], 'Top hat': ['Formal', 'black'], 'Crimson top hat': ['Formal', 'red'], 'Flat cap': ['Caps', 'brown'], 'Flying helmet': ['Caps', 'brown'], 'Bellhop cap': ['Caps', 'red'], 'Straw boater': ['Formal', 'pale'], 'Officer cap': ['Caps', 'blue'], 'Ivory top hat': ['Formal', 'pale'], 'Emerald fedora': ['Fedoras', 'green'],
     'Fez': ['Berets and fez', 'red'], 'Black beret': ['Berets and fez', 'black'], 'Red beret': ['Berets and fez', 'red'],
   },
   {
-    'Trench coat': ['Coats', 'brown'], 'Officer coat and cape': ['Coats', 'blue'],
-    'Tweed suit': ['Suits', 'brown'], 'Waistcoat and tie': ['Suits', 'red'], 'Mourning coat': ['Suits', 'black'],
+    'Trench coat': ['Coats', 'brown'], 'Aviator': ['Coats', 'brown'], 'Officer coat and cape': ['Coats', 'blue'],
+    'Tweed suit': ['Suits', 'brown'], 'Waistcoat and tie': ['Suits', 'red'], 'Mourning coat': ['Suits', 'black'], 'Bellhop': ['Suits', 'red'], 'Boating blazer': ['Suits', 'blue'],
     'White dinner jacket': ['Evening', 'pale'], 'Smoking jacket': ['Evening', 'green'], 'Velvet and gold': ['Evening', 'blue'],
     'Ringmaster': ['Evening', 'red'], 'Phantom': ['Evening', 'black'], 'Opening Night': ['Evening', 'green'], 'Opening Night in trousers': ['Evening', 'green'], 'Golden Reel': ['Evening', 'metal'],
     'Pullover and skirt': ['Knitwear', 'blue'], 'Pullover and trousers': ['Knitwear', 'blue'], 'Roll-neck and long skirt': ['Knitwear', 'pale'], 'Roll-neck and trousers': ['Knitwear', 'pale'],
@@ -24,9 +24,9 @@ const CARDS: readonly Record<string, Card>[] = [
     'Black leather': ['Leather', 'black'], 'Brown leather': ['Leather', 'brown'], 'Umber leather': ['Leather', 'brown'], 'Dark brown leather': ['Leather', 'brown'], 'Plum leather': ['Leather', 'red'], 'Gold': ['Leather', 'metal'],
   },
   {
-    'Bare feet': ['', ''], 'Brown lace-ups': ['Lace-ups', 'brown'], 'Black lace-ups': ['Lace-ups', 'black'], 'Tan lace-ups': ['Lace-ups', 'brown'],
-    'Work boots': ['Boots', 'brown'], 'Black boots': ['Boots', 'black'],
-    'Black patent': ['Evening', 'black'], 'Midnight patent': ['Evening', 'blue'], 'Velvet slippers': ['Evening', 'red'], 'Crimson patent': ['Evening', 'red'], 'Ivory patent': ['Evening', 'pale'],
+    'Bare feet': ['', ''], 'Brown lace-ups': ['Lace-ups', 'brown'], 'Black lace-ups': ['Lace-ups', 'black'], 'Tan lace-ups': ['Lace-ups', 'brown'], 'White lace-ups': ['Lace-ups', 'pale'],
+    'Work boots': ['Boots', 'brown'], 'Black boots': ['Boots', 'black'], 'Flying boots': ['Boots', 'brown'],
+    'Black patent': ['Evening', 'black'], 'Page patent': ['Evening', 'black'], 'Midnight patent': ['Evening', 'blue'], 'Velvet slippers': ['Evening', 'red'], 'Crimson patent': ['Evening', 'red'], 'Ivory patent': ['Evening', 'pale'],
     'Brown strap shoes': ['Straps and heels', 'brown'], 'Plum heels': ['Straps and heels', 'red'], 'Gold heels': ['Straps and heels', 'metal'],
   },
   {

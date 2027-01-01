@@ -4,6 +4,7 @@ import { skirtBones } from './cast/build';
 import { CAME_IN, HATS } from './cast/millinery';
 import { onFace, type FaceWear } from './cast/extras';
 import { PIECES, WARES, WHOLE, type Piece, type Ware } from './pieces';
+import { SPARE } from './spare';
 import type { CharacterSpec } from './spec';
 import { SILVER, type Wear } from './tailoring/wear';
 
@@ -11,10 +12,10 @@ export type Look = readonly [hat: number, clothes: number, gloves: number, shoes
 export const CAME_AS: Look = [0, 0, 0, 0, 0];
 export const RAILS = ['Hat', 'Clothes', 'Gloves', 'Shoes', 'Accessory'] as const;
 
-const SUITS = ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape', ...PIECES.map((p) => p.name)];
-const SHOES = ['Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots', 'Gold heels', 'Crimson patent', 'Ivory patent'];
+const SUITS = ['Trench coat', 'Smoking jacket', 'Pullover and skirt', 'White dinner jacket', 'Roll-neck and long skirt', 'Waistcoat and tie', 'Mourning coat', 'Tweed suit', 'Velvet and gold', 'Officer coat and cape', 'Bellhop', ...PIECES.map((p) => p.name), ...SPARE.map((s) => s.name)];
+const SHOES = ['Brown lace-ups', 'Velvet slippers', 'Brown strap shoes', 'Black patent', 'Plum heels', 'Work boots', 'Black lace-ups', 'Tan lace-ups', 'Midnight patent', 'Black boots', 'Page patent', 'Gold heels', 'Crimson patent', 'Ivory patent', ...SPARE.map((s) => s.shoes)];
 const patent = (color: number): NonNullable<Wear['shoes']> => ({ kind: 'laced', color, sock: 0x131316, shine: true });
-const NEW_SHOES: Record<string, Wear['shoes']> = { 'Crimson patent': patent(0x5a0c16), 'Ivory patent': patent(0xcfc4aa) };
+const NEW_SHOES: Record<string, Wear['shoes']> = { 'Crimson patent': patent(0x5a0c16), 'Ivory patent': patent(0xcfc4aa), ...Object.fromEntries(SPARE.map((s) => [s.shoes, s.wear.shoes])) };
 const GLOVES: readonly { name: string; wear: NonNullable<Wear['gloves']> }[] = [
   { name: 'White', wear: { color: 0xcfcabf } }, { name: 'Black leather', wear: { color: 0x17151a, shine: true } }, { name: 'Brown leather', wear: { color: 0x462c1a, shine: true } }, { name: 'Tan', wear: { color: 0x927448 } },
   { name: 'Navy', wear: { color: 0x263d5c } }, { name: 'Grey', wear: { color: 0x6d6e76 } }, { name: 'Plum leather', wear: { color: 0x3a1626, shine: true } }, { name: 'Crimson', wear: { color: 0x7a1420 } },
@@ -34,7 +35,7 @@ const notHisEither = (i: number, n: number): boolean => !!EXTRAS[n - 2]?.hers &&
 const made: CharacterSpec[] = [];
 const guest = (i: number): CharacterSpec => (made[i] ??= CAST[i]());
 const woman = (i: number): boolean => guest(i).wear.bust !== undefined;
-const suitOf = (n: number): Wear => (n < CAST.length ? guest(n).wear : PIECES[n - CAST.length].wear);
+const suitOf = (n: number): Wear => (n < CAST.length ? guest(n).wear : [...PIECES, ...SPARE][n - CAST.length].wear);
 const last = (n: number): { shoes: Wear['shoes']; hers: boolean } => (n < CAST.length ? { shoes: guest(n).wear.shoes, hers: woman(n) } : NEW_SHOES[SHOES[n]] ? { shoes: NEW_SHOES[SHOES[n]], hers: false } : { shoes: PIECES.find((p) => p.shoes === SHOES[n])!.wear.shoes, hers: true });
 
 const SOLD: readonly Record<string, readonly string[]>[] = RAILS.map((_, rail) => {

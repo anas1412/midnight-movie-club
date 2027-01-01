@@ -1,9 +1,9 @@
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { add, turned } from '../../render/geometry';
 import type { Rig } from '../rig';
 import { fieldAt, type Field, type V3 } from '../sdf';
 import type { CharacterSpec, Hat } from '../spec';
-import { beret, peak, ribbonBow, softHat, tassel } from './fittings';
+import { beret, peak, ribbonBow, softHat, surface, tassel } from './fittings';
 import { dome, drape, fedora, felted, flattened, onBrow, oval, perch, pressed, seat, topOf, type Brow, type Fedora } from './hats';
 import { SILVER } from '../tailoring/wear';
 
@@ -18,6 +18,7 @@ const ROOM: Record<string, Room> = {
   Crow: { crown: 0.092, z: 0.02, tip: 0.06 },
   Owl: { crown: 0.076, z: 0.05, tip: 0.24 },
   Penguin: { crown: 0.094, z: 0.015, tip: 0.05 },
+  Monkey: { crown: 0.084, z: 0.004, tip: 0.02 },
   Dragon: { crown: 0.104, z: 0.014, tip: 0.02, cut: { deep: 0.125, from: 1.4, fall: 0.05 } },
 };
 
@@ -168,6 +169,76 @@ const officer = (cloth: number, band: number) => (spec: CharacterSpec): Hat => {
   };
 };
 
+const golden = (): MeshStandardMaterial => new MeshStandardMaterial({ color: 0xd0a040, metalness: 1, roughness: 0.3, envMapIntensity: 4 });
+
+const pillbox = (spec: CharacterSpec): Hat => {
+  const room = ROOM[spec.name], r = Math.min(0.074, room.crown * 0.88), k = r / 0.074, fit = perch(spec.body, 0, room.z, r, room.tip * 0.6);
+  return {
+    mask: pressed(fit, 0.006, 0.004),
+    put: (rig, mats) => {
+      const { head, h } = at(rig), hat = seat(head, h, fit, 0.003), gold = golden(), high = 0.052 * k, shape = ([[r * 0.98, -0.003], [r, 0], [r * 1.03, high - 0.004], [r * 1.015, high], [r * 0.6, high + 0.004], [0, high + 0.005]] as [number, number][]);
+      hat.rotation.z = -0.13;
+      add(hat, felted(turned(shape, 48), shape), mats.felt(0x8c1420));
+      for (const [y, q] of [[0.004, 1.005], [0.015, 1.012], [high - 0.003, 1.03]]) add(hat, new TorusGeometry(r * q, 0.0023, 8, 56), gold, { y, rx: Math.PI / 2 });
+      add(hat, new SphereGeometry(0.0085 * k, 16, 10), gold, { y: high + 0.008 }).scale.y = 0.7;
+      return hat;
+    },
+  };
+};
+
+const boater = (spec: CharacterSpec): Hat => {
+  const { cut, fit } = rest(spec, (_, c) => c * 1.55), w = Math.max(1.16, narrowest(cut)), high = 0.03 + fit.rx * 0.42;
+  return {
+    mask: pressed(fit, fit.rx * (w - 1), 0),
+    put: (rig, mats) => {
+      const { head, h } = at(rig), hat = seat(head, h, fit), weave = mats.maps('straw'), straw = new MeshStandardMaterial({ color: 0xf0d79a, map: weave.map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap });
+      oval(hat, fit, [[0.98, 0], [w - 0.01, 0.0005], [w, 0.0025], [w - 0.01, 0.0045], [1.02, 0.005], [1, 0.007], [0.985, high - 0.004], [0.965, high], [0.6, high + 0.0015], [0, high + 0.002]], straw);
+      const band = (lo: number, hi: number, out: number, color: number): void => { oval(hat, fit, [[1.004 + out, lo], [1.002 + out, (lo + hi) / 2], [0.998 + out, hi]], mats.felt(color)); };
+      band(0.0055, 0.034, 0.008, 0x1f3a5c); band(0.0145, 0.025, 0.011, 0xa81626);
+      ribbonBow(hat, mats.felt(0x1f3a5c), { x: fit.rx * 1.016, y: 0.0198, z: 0, ry: Math.PI / 2 }, 0.028, 0.052);
+      return hat;
+    },
+  };
+};
+
+const flyer = (spec: CharacterSpec): Hat => {
+  const skull: Field = { prims: spec.body.filter((p) => p.bone === 'head' && !p.paint) }, eye = spec.eyes[0], top = topOf(spec.body, 0.01), cy = eye.pos[1] - 0.01, cz = 0.012, { PI, sin, cos, atan2, abs } = Math;
+  const out = (a: number, up: number): number => {
+    const d: V3 = [sin(a) * cos(up), sin(up), cos(a) * cos(up)];
+    let k = 0.3;
+    while (k > 0.02 && fieldAt(skull, d[0] * k, cy + d[1] * k, cz + d[2] * k) > 0) k -= 0.002;
+    return k;
+  };
+  const ease = (t: number): number => { const q = Math.min(1, Math.max(0, t)); return q * q * (3 - 2 * q); };
+  const front = atan2(eye.radius * 1.55 + 0.01, eye.pos[2] - cz), low = -0.75, wide = Math.max(0.75, atan2(eye.pos[0] + eye.radius * 1.5, eye.pos[2] - cz));
+  const edge = (a: number): number => { const q = abs(atan2(sin(a), cos(a))); return front + (low - front) * ease((q - wide) / 0.45); };
+  const spot = (a: number, up: number, off: number): V3 => { const k = out(a, up) + off; return [sin(a) * cos(up) * k, cy + sin(up) * k, cz + cos(a) * cos(up) * k]; };
+  return {
+    mask: (x, y, z) => { const dx = x, dy = y - cy, dz = z - cz; return (edge(atan2(dx, dz)) - atan2(dy, Math.hypot(dx, dz))) * 0.12 - 0.002; },
+    put: (rig, mats) => {
+      const { head, h } = at(rig), hat = new Group(), own = ([x, y, z]: V3): V3 => [x - h.x, y - h.y, z - h.z], weave = mats.maps('hide');
+      const hide = new MeshPhysicalMaterial({ color: 0x6b3c20, map: weave.map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap, roughness: 0.85 }), dark = mats.felt(0x24140c), gold = golden();
+      const shell = surface(30, 88, (r, c) => { const a = c * 2 * PI + PI, up = PI / 2 + (edge(a) - PI / 2) * r, seam = 0.0022 * Math.exp(-((sin(a) * cos(up) / 0.045) ** 2)); return own(spot(a, up, 0.009 + seam)); }, true), grain = shell.getAttribute('uv');
+      for (let i = 0; i < grain.count; i++) { const a = ((i % 89) / 88) * 2 * PI + PI, far = (PI / 2 - edge(a)) * (Math.floor(i / 89) / 30); grain.setXY(i, sin(a) * far * 1.5, cos(a) * far * 1.5); }
+      add(hat, shell, hide);
+      add(hat, new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 96 }, (_, i) => { const a = (i / 96) * 2 * PI; return new Vector3(...own(spot(a, edge(a), 0.0075))); }), true), 192, 0.0042, 8, true), dark);
+      const lift = Math.min(front + 0.36, 1.05), strap = (a: number, off: number): number => lift - (lift - 0.1) * ease((abs(atan2(sin(a), cos(a))) - 0.4) / 1.8) + off;
+      add(hat, surface(4, 88, (r, c) => { const a = c * 2 * PI + PI; return own(spot(a, strap(a, (r - 0.5) * 0.17), 0.0135)); }, true), dark);
+      const R = Math.min(0.034, (top - eye.pos[1]) * 0.36), turn = Math.asin(Math.min(0.9, (R * 1.12) / (out(0.3, lift) * cos(lift))));
+      for (const s of [1, -1]) {
+        const g = new Group(), p = spot(s * turn, lift, 0.014), n = new Vector3(sin(s * turn * 0.6) * cos(lift * 0.75), sin(lift * 0.75), cos(s * turn * 0.6) * cos(lift * 0.75));
+        g.position.set(...own(p)); g.lookAt(g.position.clone().add(n));
+        add(g, new CylinderGeometry(R * 0.98, R * 1.08, 0.016, 32, 1, true), dark, { rx: PI / 2 });
+        add(g, new TorusGeometry(R, 0.0042, 10, 36), gold, { z: 0.009 });
+        add(g, new SphereGeometry(R * 1.5, 28, 10, 0, 2 * PI, 0, Math.asin(1 / 1.5)).translate(0, -R * 1.5 * cos(Math.asin(1 / 1.5)), 0).rotateX(PI / 2), new MeshPhysicalMaterial({ color: 0x3a2a12, roughness: 0.06, clearcoat: 1, envMapIntensity: 3 }), { z: 0.008 });
+        hat.add(g);
+      }
+      head.add(hat);
+      return hat;
+    },
+  };
+};
+
 export const HATS: readonly { name: string; make: (spec: CharacterSpec) => Hat }[] = [
   { name: 'Brown fedora', make: soft(0x5a4030, 0x1f1713) }, { name: 'Black fedora', make: soft(0x17161a, 0x35343c) }, { name: 'Cream fedora', make: soft(0xd8c9a4, 0x2a1d18) },
   { name: 'Fez', make: fez }, { name: 'Black beret', make: round(0x17151a) }, { name: 'Red beret', make: round(0x8e1f2a) },
@@ -175,5 +246,6 @@ export const HATS: readonly { name: string; make: (spec: CharacterSpec) => Hat }
   { name: 'Officer cap', make: officer(0x1a2136, 0x0f1220) },
   { name: 'Crimson top hat', make: topperIn(0x42070f, 0x121014) }, { name: 'Gold fedora', make: soft(0xb98a2e, 0x17161a) },
   { name: 'Ivory top hat', make: topperIn(0xd9cfb8, 0x2a1a16) }, { name: 'Emerald fedora', make: soft(0x0f4a3a, 0xb98a2e) },
+  { name: 'Bellhop cap', make: pillbox }, { name: 'Straw boater', make: boater }, { name: 'Flying helmet', make: flyer },
 ];
-export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora', Penguin: 'Officer cap' };
+export const CAME_IN: Record<string, string> = { Fox: 'Brown fedora', Bear: 'Fez', Cat: 'Black beret', Rat: 'Flat cap', Crow: 'Bowler', Dragon: 'Black fedora', Penguin: 'Officer cap', Monkey: 'Bellhop cap' };

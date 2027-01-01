@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, ConeGeometry, Group, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, TubeGeometry, Vector3, type Material } from 'three';
+import { CatmullRomCurve3, ConeGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3, type Material } from 'three';
 import { add, rbox } from '../../render/geometry';
 import type { Rig } from '../rig';
 import { capsule, ellipsoid, fieldAt, type Field, type Prim, type V3 } from '../sdf';
@@ -88,6 +88,20 @@ export function snub(rig: Rig, at: V3, r: number, color: number, wide = 1.25): v
   }
   g.computeVertexNormals();
   add(rig.bone('head'), g, new MeshPhysicalMaterial({ color, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 3 }), { x: at[0], y: at[1] - rest.y, z: at[2] - rest.z });
+}
+
+export function nostrils(rig: Rig, prims: Prim[], o: { at: V3; r: number; lean: number; color: number }): Mesh[] {
+  const rest = rig.rest('head'), f: Field = { prims: prims.filter((p) => p.bone === 'head' && !p.paint) }, look = new MeshStandardMaterial({ color: o.color, roughness: 0.75 }), e = 1e-3;
+  return SIDES.map(([, side]) => {
+    const x = side * o.at[0], y = o.at[1];
+    let z = o.at[2] + 0.05;
+    while (z > o.at[2] - 0.05 && fieldAt(f, x, y, z) > 0) z -= 0.0005;
+    const out = new Vector3(fieldAt(f, x + e, y, z) - fieldAt(f, x - e, y, z), fieldAt(f, x, y + e, z) - fieldAt(f, x, y - e, z), fieldAt(f, x, y, z + e) - fieldAt(f, x, y, z - e)).normalize();
+    const hole = add(rig.bone('head'), new SphereGeometry(o.r, 20, 14), look, { x: x - rest.x, y: y - rest.y, z: z - rest.z, cast: false });
+    hole.scale.set(0.62, 1.15, 0.34);
+    hole.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), out).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), side * o.lean));
+    return hole;
+  });
 }
 
 export function teeth(rig: Rig, at: V3, wide: number, tall: number, material: Material): void {

@@ -1,6 +1,6 @@
 # Where the sounds come from
 
-All but the piano, the roulette's knocks and the slot machine's own voice are from freesound.org under Creative Commons 0 (public domain). Cut, levelled and turned into MP3.
+All but the piano, the roulette's knocks, the slot machine's own voice and the monkey are from freesound.org under Creative Commons 0 (public domain). Cut, levelled and turned into MP3.
 
 | Files | Freesound sound |
 | --- | --- |
@@ -17,6 +17,7 @@ All but the piano, the roulette's knocks and the slot machine's own voice are fr
 | call-owl | 465697 |
 | call-dragon | 85568 |
 | call-penguin | 150873, two calls from a colony on Gourdin Island |
+| call-monkey | not freesound: iNaturalist sound 986451 (observation 189333777), Creative Commons 0, the chatter of a white-headed langur in China |
 | rim, fret1 to fret6 | 59194, a wheel at the casino of Evian: the ball on the rim, and on the way down |
 | chips1 to chips5 | 633997, clay chips |
 | coin1 to coin3, pay1 to pay5 | 504763, coins dropped into an empty metal slot machine |

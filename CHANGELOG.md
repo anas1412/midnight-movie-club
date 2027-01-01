@@ -2,6 +2,14 @@
 
 What changed in Midnight Movie Club, newest first. Every change goes live at https://midnightmovie.club, so entries go by date, not by version. After an update that says so, everyone in a room has to refresh the page before they can meet again.
 
+## 2027-01-01
+
+Everyone in a room has to refresh the page after this update.
+
+### Added
+- An eleventh guest: the Monkey, a bellhop in a red jacket with brass buttons and a round cap worn at a tilt, with a long curled tail. He dances the Charleston, chatters like the real thing when he laughs and has a page in the Who's Who.
+- Three new outfits at everybody's mirror, free and cut to each guest: the bellhop's suit, a striped boating blazer with cream trousers, and an aviator's leather jacket with a fleece collar. Their hats are there too, the bellhop's cap, a straw boater and a flying helmet with goggles, and so are their shoes.
+
 ## 2026-12-31
 
 Everyone in a room has to refresh the page after this update.

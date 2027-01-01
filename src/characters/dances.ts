@@ -165,7 +165,7 @@ const STEPS = { charleston, shimmy, truckin: trucking, snakehips: snake } as con
 export type DanceName = keyof typeof STEPS;
 export const DANCES = Object.keys(STEPS) as DanceName[];
 const USUAL: Record<string, DanceName> = {
-  Fox: 'truckin', Bear: 'shimmy', Rabbit: 'charleston', Raccoon: 'snakehips', Cat: 'shimmy', Rat: 'charleston', Crow: 'snakehips', Owl: 'truckin', Dragon: 'snakehips', Penguin: 'shimmy', Spider: 'shimmy', Otter: 'charleston', Tortoise: 'truckin',
+  Fox: 'truckin', Bear: 'shimmy', Rabbit: 'charleston', Raccoon: 'snakehips', Cat: 'shimmy', Rat: 'charleston', Crow: 'snakehips', Owl: 'truckin', Dragon: 'snakehips', Penguin: 'shimmy', Monkey: 'charleston', Spider: 'shimmy', Otter: 'charleston', Tortoise: 'truckin',
 };
 export function usualOf(name: string): DanceName {
   const dance = USUAL[name];

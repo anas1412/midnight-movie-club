@@ -54,6 +54,7 @@ const WEAVES: Record<Exclude<Weave, 'gold' | 'pearl'>, { map: TextureName; tile:
   velvet: { map: 'pile', tile: 0.12, bump: 0.5, rough: 0.95, sheen: 1 },
   knit: { map: 'knit', tile: 0.044, bump: 0.8, rough: 1, sheen: 0.45 },
   fairisle: { map: 'fairisle', tile: 0.132, bump: 0.8, rough: 1, sheen: 0.25 },
+  leather: { map: 'hide', tile: 0.09, bump: 0.7, rough: 0.85, sheen: 0 },
   rib: { map: 'rib', tile: 0.044, bump: 1, rough: 1, sheen: 0.45 },
 };
 

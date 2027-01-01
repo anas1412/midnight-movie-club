@@ -73,6 +73,7 @@ export const BOOKS: readonly Book[] = [
       '# The Crow', 'The undertaker. Better company than you would think. Always the last to leave.',
       '# The Dragon', 'The collector. Rubies, first editions, favours. The wings are real. The rest came from somewhere, and it is best not to ask where.',
       '# The Penguin', 'The officer. Has never said of which navy. Salutes the projector, sits through the credits, and will not hear a word against the cold.',
+      '# The Monkey', 'The bellhop. Carries every bag but his own. Knows who is in which room, and for a banana he has never heard of you.',
     ],
   },
   {
