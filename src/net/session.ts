@@ -1168,7 +1168,7 @@ export class Session {
     this.mourning = null; this.reports.clear(); this.links.clear(); this.heard.clear();
     if (stays && line && name) { this.once.add(name); this.spares.set(line, name); } else { this.forget(was); line?.close(); }
     this.expected = new Set(this.here.filter((i) => i !== this.me));
-    this.everyone = new Set([this.me]); this.ids.set(this.me, this.self!.id);
+    this.everyone = new Set([this.me]); this.ids.set(this.me, this.self!.id); this.names.set(this.me, this.myName);
     this.keys = new Map([[this.me, this.key]]); this.known.add(this.key);
     this.isHost = true; this.named = false; this.hostIndex = this.me; this.heir = -1; this.ready = 0;
     this.sharer = this.film === was && !stays ? -1 : this.film;

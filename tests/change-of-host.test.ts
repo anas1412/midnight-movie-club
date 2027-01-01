@@ -32,7 +32,7 @@ const four = async (): Promise<[Player, Player, Player, Player]> => { const thre
 describe('a host who leaves', () => {
   it('is the only one anybody sees go, and the others never stand still', async () => {
     const [a, ...rest] = await four(); fresh(rest); a.s.close(); expect(await longestGap(rest, 5000)).toBeLessThan(300);
-    settled(rest, 1, [1, 2, 3]); for (const p of rest) { expect(rosters(p)).toEqual(['roster 1,2,3']); expect(p.heard(/^(note|assigned)/)).toEqual([]); }
+    settled(rest, 1, [1, 2, 3]); for (const p of rest) { expect(rosters(p)).toEqual(['roster 1,2,3']); expect(p.heard(/^(note|assigned)/)).toEqual([]); expect(p.roster.map((i) => p.s.nameOf(i))).toEqual(['B', 'C', 'D']); }
   });
   it('takes no voice but their own along, and not the screen somebody else shares', async () => {
     for (const up of [true, false]) {

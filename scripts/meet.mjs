@@ -102,7 +102,7 @@ if (met) {
   before = await screens([watcher]);
   await sleep(3000);
   for (const p of [sharer, watcher]) await p.ask('net.forget()');
-  await step('the host closes the page and the sharer takes the room over', () => host.close(), () => all([sharer, watcher], (p) => p.ask('net.status().host === 1 && net.status().roster.join() === "1,2"')), 40);
+  await step('the host closes the page and the one whose connection never dropped takes the room over', () => host.close(), () => all([sharer, watcher], (p) => p.ask('net.status().host === 2 && net.status().roster.join() === "1,2"')), 40);
   await step('the two who stayed never lost sight of each other', () => sleep(1500), () => all([[sharer, 2], [watcher, 1]], async ([p, other]) => { const { gap, rosters } = await p.ask('net.since()'); if (gap[other] >= 1000 || rosters.some((r) => !r.includes(other))) throw new Error(`${p.name}: ${JSON.stringify({ gap, rosters })}`); return true; }));
   await step('the screen is still there for the one who stayed', nothing, () => seesAnew([watcher], before), 40);
   await step('and so is the voice', nothing, () => hears(watcher, sharer));
