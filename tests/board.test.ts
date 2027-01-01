@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { RoomBoard, type Ask } from '../src/net/board';
 import type { Listing, Page } from '../src/net/directory';
 
-const cards = (n: number, from = 0): Listing[] => Array.from({ length: n }, (_, i) => ({ code: `AAAA${from + i}`, host: `Host ${from + i}`, guests: 1, showing: false }));
+const cards = (n: number, from = 0): Listing[] => Array.from({ length: n }, (_, i) => ({ code: `AAAA${from + i}`, host: `Host ${from + i}`, guests: 1, showing: false, about: '' }));
 let asks: Ask[], answers: ((p: Page | 'limited' | 'unreachable') => void)[], drawn: number, b: RoomBoard;
 const answer = async (p: Page | 'limited' | 'unreachable', which = answers.length - 1): Promise<void> => { answers[which](p); await Promise.resolve(); await Promise.resolve(); };
 beforeEach(() => { asks = []; answers = []; drawn = 0; b = new RoomBoard((a) => { asks.push(a); return new Promise((r) => { answers.push(r); }); }, () => { drawn++; }); });

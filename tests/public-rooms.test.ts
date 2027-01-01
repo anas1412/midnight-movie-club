@@ -39,7 +39,7 @@ describe('a private room', () => {
 describe('a public room', () => {
   it('is on the list from the start, by its host\'s name and with the proof that it is theirs', async () => {
     const a = h.player('A', 0), code = await openRoom(a, true);
-    expect(told).toEqual([{ code, token: expect.stringMatching(/^[0-9a-f]{32}$/), open: true, host: 'A', guests: 1, showing: false, v: PROTOCOL }]);
+    expect(told).toEqual([{ code, token: expect.stringMatching(/^[0-9a-f]{32}$/), open: true, host: 'A', guests: 1, showing: false, about: '', v: PROTOCOL }]);
     expect(FakePeer.net.peers.at(-1)!.id).toContain(code);
   });
   it('is told again when somebody comes or goes, and now and then so that it is not forgotten', async () => {
@@ -58,7 +58,7 @@ describe('a public room', () => {
     d.s.close(); expect(d.s.isPublic).toBe(false);
   });
   it('is made public or private by the host alone', async () => {
-    const [a, b, c] = await h.room(); b.s.setPublic(true); b.link().send({ t: 'open', on: true }); await run(3000);
+    const [a, b, c] = await h.room(); b.s.setPublic(true); b.link().send({ t: 'open', on: true, about: '' }); await run(3000);
     expect([a, b, c].map((p) => p.s.isPublic)).toEqual([false, false, false]); expect(told).toEqual([]);
   });
   it('is off the list as soon as it is private, even when the list was still being told', async () => {
@@ -85,6 +85,15 @@ describe('a public room', () => {
     const [a, b, c] = await h.room(); a.s.setPublic(true); await run(100); a.s.close(); await run(30000);
     expect(b.s.isHost).toBe(true); expect([b.s.isPublic, c.s.isPublic]).toEqual([true, true]);
     const last = told.at(-1)!; expect(last).toMatchObject({ code: b.s.code, open: true, host: 'B', guests: 2 }); expect(last.token).not.toBe(told[0].token);
+  });
+  it('carries a line about what is on, which only its host writes, and the next host keeps', async () => {
+    const [a, b, c] = await h.room(); a.s.setPublic(true); await run(100); b.s.setAbout('Mine'); b.link().send({ t: 'open', on: true, about: 'Mine' }); await run(100); expect(a.s.about).toBe('');
+    a.s.setAbout('  Horror   night '); await run(100); expect([a, b, c].map((p) => p.s.about)).toEqual(['Horror night', 'Horror night', 'Horror night']); expect(told.at(-1)!.about).toBe('Horror night'); expect(b.heard(/^opened/)).toEqual(['opened true']);
+    const d = h.player('D', 3); d.s.join(a.s.code); await run(2000); expect(d.s.about).toBe('Horror night');
+    a.s.close(); await run(30000); expect(told.at(-1)).toMatchObject({ host: 'B', about: 'Horror night' });
+  });
+  it('tells the list nothing of that line while it is private', async () => {
+    const [a] = await h.room(); a.s.setAbout('Secret'); a.s.setPublic(true); await run(100); a.s.setPublic(false); await run(100); expect(told.map((n) => n.about)).toEqual(['Secret', '']);
   });
   it('leaves nothing behind for the next room', async () => {
     const a = h.player('A', 0); await openRoom(a, true); a.s.close(); await run(1000); told.length = 0;

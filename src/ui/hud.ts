@@ -88,7 +88,7 @@ export class Hud {
     this.corner = el('div', 'corner-talk', this.root);
 
     const shade = el('div', 'menu-shade', this.root);
-    shade.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.menu')) this.onCarryOn?.(); });
+    shade.addEventListener('click', (e) => { if (!e.composedPath().includes(menu)) this.onCarryOn?.(); });
     const menu = el('div', 'menu', shade);
     this.roomRow = el('div', 'row', menu);
     this.code = el('span', 'menu-code', this.roomRow);
@@ -104,7 +104,7 @@ export class Hud {
     el('span', 'volume-of', house).textContent = 'House sounds';
     this.house = slider('Volume of the house: the clock, the front door, applause and laughter', onHouse);
     house.append(this.house);
-    this.people = new People(menu, onVoice, (i) => actions.giveHost(i), (i) => actions.giveRemote(i));
+    this.people = new People(menu, onVoice, (i) => actions.giveHost(i), (i) => actions.giveRemote(i), (i) => actions.remove(i));
     const keys = el('div', 'menu-keys', menu);
     this.lockRow = this.menuRow(keys, 'Who can share', 'lock');
     this.lockLabel = el('span', 'menu-value');

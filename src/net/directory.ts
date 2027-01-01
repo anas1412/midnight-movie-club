@@ -1,7 +1,7 @@
 import { OWN, type Broker } from './broker';
-import { cleanName, PROTOCOL, validCode } from './protocol';
+import { cleanAbout, cleanName, PROTOCOL, validCode } from './protocol';
 
-export interface Listing { code: string; host: string; guests: number; showing: boolean }
+export interface Listing { code: string; host: string; guests: number; showing: boolean; about: string }
 export interface Notice extends Listing { token: string; open: boolean; v: number }
 export interface Page { rooms: Listing[]; total: number }
 
@@ -22,7 +22,7 @@ export function readPage(data: unknown): Page {
   const read = !Array.isArray(rooms) ? [] : (rooms as (Partial<Listing> | null)[]).flatMap((r) => {
     const host = cleanName(r?.host);
     return r && typeof r.code === 'string' && validCode(r.code) && host && typeof r.guests === 'number' && r.guests > 0
-      ? [{ code: r.code, host, guests: r.guests, showing: r.showing === true }] : [];
+      ? [{ code: r.code, host, guests: r.guests, showing: r.showing === true, about: cleanAbout(r.about) }] : [];
   });
   return { rooms: read, total: typeof total === 'number' && total >= read.length ? total : read.length };
 }

@@ -18,6 +18,7 @@ export class FakeConn extends Emitter {
   other: FakeConn | null = null;
   cut = false;
   reliable = false;
+  metadata: unknown;
   constructor(public owner: FakePeer, public peer: string) { super(); }
 
   send(data: unknown): void {
@@ -124,7 +125,7 @@ export class FakeNet {
   }
 }
 
-export interface Browser { offline: boolean }
+export interface Browser { offline: boolean; mark?: string }
 
 export class FakePeer extends Emitter {
   static net: FakeNet;
@@ -205,6 +206,7 @@ export class FakePeer extends Emitter {
       if (!there) { setTimeout(() => { if (!this.destroyed) this.emit('error', { type: 'peer-unavailable' }); }, EXPIRE); return; }
       if (there.crashed || there.offline || there.destroyed) return;
       const back = new FakeConn(there, this.id);
+      if (this.broker === 'own' && this.browser.mark !== undefined) back.metadata = { mark: this.browser.mark };
       there.conns.push(back);
       conn.other = back; back.other = conn;
       there.emit('connection', back);

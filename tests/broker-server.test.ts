@@ -77,6 +77,44 @@ describe('who has signed in', () => {
   });
 });
 
+describe('the account behind a knock', () => {
+  const SECRET = 'shared by the two';
+  const passOf = (id?: string): string => { vi.stubEnv('ROOM_PASS_SECRET', SECRET); const pass = roomPass(id)!; vi.unstubAllEnvs(); return pass; };
+  const come = async (id: string, pass?: string): Promise<FakeSocket> => { await broker.fetch(new Request(`https://b.test/peerjs?${new URLSearchParams({ id, token: `of ${id}`, key: 'peerjs', ...(pass && { pass }) })}`)); return pairs.at(-1)!; };
+  const knock = async (guest: FakeSocket, room = ROOM, payload: Record<string, unknown> = {}): Promise<unknown> => {
+    await send(guest, { type: 'OFFER', dst: room, payload: { type: 'data', connectionId: 'c', ...payload } });
+    return ((ctx.getWebSockets(room)[0] as unknown as FakeSocket).sent.at(-1)!.payload as { metadata?: { mark?: string } }).metadata?.mark;
+  };
+  beforeEach(() => { broker = new Broker(ctx, { ROOM_PASS_SECRET: SECRET }); });
+  it('is told to the host as a code, the same each time they come, another for anybody else, and another in each room', async () => {
+    const other = 'midnight-movie-club-XYZ234'; await come(ROOM, passOf('google:1')); await come(other, passOf('google:1'));
+    const ana = await knock(await come('p1', passOf('google:2')));
+    vi.setSystemTime(Date.now() + 86_400_000);
+    expect(ana).toMatch(/^[0-9a-f]{24}$/); expect(await knock(await come('p2', passOf('google:2')))).toBe(ana);
+    expect(await knock(await come('p3', passOf('google:3')))).not.toBe(ana); expect(await knock(await come('p4', passOf('google:2')), other)).not.toBe(ana);
+  });
+  it('cannot be made up by the guest, and a pass that hides or alters it gives an empty one', async () => {
+    await come(ROOM, passOf('google:1')); const full = passOf('google:2'), [until, mark, account, sign] = full.split('.');
+    const ana = await knock(await come('p1', full)); expect(await knock(await come('p2', full), ROOM, { metadata: { mark: 'f'.repeat(24) } })).toBe(ana);
+    for (const [i, pass] of [`${until}.${mark}`, `${until}.${mark}.${account}`, `${until}.${mark}.${'A'.repeat(22)}.${sign}`].entries()) expect(await knock(await come(`q${i}`, pass), ROOM, { metadata: { mark: ana } }), pass).toBe('');
+  });
+  it('is not spoken of by a broker without the secret, which still takes out what a guest made up', async () => {
+    broker = new Broker(ctx, {}); await come(ROOM); expect(await knock(await come('p1'), ROOM, { metadata: { mark: 'f'.repeat(24) } })).toBeUndefined();
+  });
+  it('is left out of calls, which carry who is speaking', async () => {
+    await come(ROOM, passOf('google:1')); await send(await come('p1', passOf('google:2')), { type: 'OFFER', dst: ROOM, payload: { type: 'media', metadata: { kind: 'voice', from: 1 } } });
+    expect((ctx.getWebSockets(ROOM)[0] as unknown as FakeSocket).sent.at(-1)!.payload).toEqual({ type: 'media', metadata: { kind: 'voice', from: 1 } });
+  });
+});
+
+describe('the line a host writes about a public room', () => {
+  it('is on the list as written, can be taken off, and is refused when it is too long or not one line', async () => {
+    await join(ROOM); await notice({ about: 'Horror night' }); expect((await page()).rooms[0]).toMatchObject({ host: 'Edna', about: 'Horror night' });
+    for (const about of ['x'.repeat(81), 'two\nlines', ' ', 7, null]) expect(await notice({ about }), String(about)).toBe(400);
+    vi.setSystemTime(Date.now() + 2000); await notice({ about: '' }); expect((await page()).rooms[0]).toMatchObject({ about: '' });
+  });
+});
+
 describe('the names the broker keeps', () => {
   it('are given to whoever asks first, and held from everybody else', async () => {
     const host = await join(ROOM), thief = await join(ROOM, 'another');
@@ -173,10 +211,10 @@ describe('the broker\'s door', () => {
 });
 
 describe('the list of public rooms', () => {
-  it('has no room in it until its own host asks, and shows no more than the code, the name, the number and whether a film is on', async () => {
+  it('has no room in it until its own host asks, and shows no more than the code, the name, the number, whether a film is on and the host\'s line', async () => {
     await join(ROOM); expect(await listed()).toEqual([]);
     expect(await notice({ token: 'a guess' })).toBe(403); expect(await notice({ code: 'ZZZ999' })).toBe(403); expect(await listed()).toEqual([]);
-    expect(await notice()).toBe(200); expect(await listed()).toEqual([{ code: 'ABC234', host: 'Edna', guests: 2, showing: false }]);
+    expect(await notice()).toBe(200); expect(await listed()).toEqual([{ code: 'ABC234', host: 'Edna', guests: 2, showing: false, about: '' }]);
     expect(await notice({ guests: 3, showing: true })).toBe(200); vi.setSystemTime(Date.now() + 2000); expect(await listed()).toMatchObject([{ guests: 3, showing: true }]);
   });
   it('drops a room at once when it is made private or its host goes, and keeps it over a new line', async () => {

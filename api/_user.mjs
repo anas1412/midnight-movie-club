@@ -16,11 +16,16 @@ export function cookieOf(req, name) {
   return null;
 }
 
-export function roomPass() {
+const accountMark = (secret, id) => createHmac('sha256', secret).update(`account:${id}`).digest('base64url').slice(0, 22);
+
+export function roomPass(id) {
   const secret = process.env.ROOM_PASS_SECRET?.trim();
   if (!secret) return null;
   const until = Date.now() + PASS_STAYS * 1000;
-  return `${until}.${createHmac('sha256', secret).update(`room:${until}`).digest('base64url')}`;
+  const signed = (text) => createHmac('sha256', secret).update(text).digest('base64url'), pass = `${until}.${signed(`room:${until}`)}`;
+  if (!id) return pass;
+  const mark = accountMark(secret, id);
+  return `${pass}.${mark}.${signed(`whose:${until}:${mark}`)}`;
 }
 
 export function visitPass({ id, name }) {

@@ -23,7 +23,7 @@ export class People {
   private rows = new Map<number, HTMLElement>();
 
   constructor(parent: HTMLElement, private change: (i: number, volume: number, muted: boolean) => void, private give: (i: number) => void,
-    private hand: (i: number | null) => void) {
+    private hand: (i: number | null) => void, private remove: (i: number) => void) {
     this.root = document.createElement('div');
     this.root.className = 'people';
     parent.appendChild(this.root);
@@ -64,7 +64,13 @@ export class People {
         crown.ariaLabel = crown.title;
         crown.append(icon('crown'));
         crown.addEventListener('click', () => { crown.blur(); this.give(p.i); });
-        row.append(crown);
+        const out = document.createElement('button');
+        out.type = 'button'; out.className = 'press crown';
+        out.title = `Remove ${p.name} from the room`;
+        out.ariaLabel = out.title;
+        out.append(icon('remove'));
+        out.addEventListener('click', () => this.sure(row, p));
+        row.append(crown, out);
       } else if (p.host) {
         const crown = icon('crown');
         crown.classList.add('crown', 'lit');
@@ -74,6 +80,21 @@ export class People {
       this.rows.set(p.i, row);
       this.root.appendChild(row);
     }
+  }
+
+  private sure(row: HTMLElement, p: Person): void {
+    const before = [...row.childNodes], ask = document.createElement('span');
+    ask.className = 'person-sure';
+    ask.textContent = `Keep ${p.name} out?`;
+    const press = (text: string, run: () => void): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'press'; b.textContent = text;
+      b.addEventListener('click', run);
+      return b;
+    };
+    const stay = press('Cancel', () => row.replaceChildren(...before));
+    row.replaceChildren(before[0], ask, press('Remove', () => { stay.click(); this.remove(p.i); }), stay);
+    stay.focus();
   }
 
   speaking(i: number, on: boolean): void {

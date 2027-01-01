@@ -166,7 +166,7 @@ const gpu = new GpuTimer(renderer);
 const post = new Post(renderer, scene, camera, quality);
 
 const menuActions: MenuActions = {
-  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {},
+  host: () => {}, setPublic: () => {}, page: () => {}, find: () => {}, quit: () => {}, join: () => {}, turn: () => {}, confirm: () => {}, copyLink: () => {}, back: () => {}, feedback: () => {}, giveHost: () => {}, giveRemote: () => {}, remove: () => {}, letIn: () => {}, setAbout: () => {}, leaf: () => {},
 };
 
 let afford = Infinity;
@@ -836,9 +836,10 @@ let usingView = 0;
 const propShot: Shot = { from: new Vector3(), at: new Vector3() };
 const PROP_PROMPTS: Record<PropName, string> = { book: 'Sign the guest book', phone: 'Use the telephone', board: 'See the rooms open tonight' };
 const atProp = (): PropName | null => (level !== hallLevel || player.seat || here.size < players.length ? null : propAt(player.x, player.z));
+const invitation = (): MenuStep => ({ step: 'invite', code: session.code, open: session.isPublic, about: session.about, out: session.keptOut.length });
 const propStep = (name: PropName): MenuStep => {
   const invited = validCode(roomParam) ? roomParam : '';
-  if (session.online && session.me >= 0) return name === 'book' && session.isHost ? { step: 'invite', code: session.code, open: session.isPublic } : { step: 'inside', code: session.code, host: session.isHost };
+  if (session.online && session.me >= 0) return name === 'book' && session.isHost ? invitation() : { step: 'inside', code: session.code, host: session.isHost };
   if (name === 'board') return RESTING.board;
   return name === 'book' ? { step: 'host' } : { step: 'code', code: invited };
 };
@@ -945,7 +946,7 @@ Object.assign(menuActions, {
     session.host(players.indexOf(player), open).then(
       (code) => {
         hud.setOnline(true); netLine();
-        if (using === 'book') book.show({ step: 'invite', code, open });
+        if (using === 'book') book.show(invitation());
         hud.say(`${open ? 'Public' : 'Private'} room ${code} is open`);
       },
       (why: Error) => { book.say(why.message === TOO_MANY || why.message === STRANGER ? why.message : 'Could not open the room. Check the connection and try again.'); book.show({ step: 'host' }); },
@@ -993,6 +994,27 @@ Object.assign(menuActions, {
   copyLink,
   feedback: () => feedbackBox.show(),
   giveHost: (i: number) => session.giveHost(i),
+  remove: (i: number) => {
+    const name = nameOf(i);
+    if (pastimes.playsForCoins(i)) { hud.say(`You are playing ${name} for coins. Finish the game first`); return; }
+    if (session.remove(i)) hud.say(`${name} is out until this room closes. The guest book can let them back in`);
+  },
+  letIn: (k: string) => {
+    const name = session.keptOut.find((o) => o.k === k)?.name;
+    session.letIn(k);
+    if (using === 'book') plates.book.show({ step: 'out', out: session.keptOut });
+    if (name) tell(`${name} may come in again`);
+  },
+  setAbout: (text: string) => {
+    session.setAbout(text);
+    if (using === 'book') plates.book.show(invitation());
+    tell(session.about ? 'It is on the board now' : 'Only your name is on the board now');
+  },
+  leaf: (to: 'invite' | 'about' | 'out') => {
+    if (using !== 'book' || !session.isHost) return;
+    plates.book.say('');
+    plates.book.show(to === 'about' ? { step: 'about', about: session.about } : to === 'out' ? { step: 'out', out: session.keptOut } : invitation());
+  },
   giveRemote: (i: number | null) => run({ do: 'give', to: i ?? session.me }),
   back: () => {
     if (calling && calling === using && session.me < 0) { session.close(); calling = null; }

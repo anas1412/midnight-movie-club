@@ -94,7 +94,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== 'GET') { res.status(405).json({ error: 'GET only' }); return; }
   if (step === 'me') {
-    const user = whoIs(req), pass = user && roomPass(), visit = user && visitPass(user);
+    const user = whoIs(req), pass = user && roomPass(user.id), visit = user && visitPass(user);
     res.status(200).json({ user, doors: home ? Object.keys(DOORS).filter(isOpen) : [], ...(pass && { pass }), ...(visit && { visit }) });
     return;
   }

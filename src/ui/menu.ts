@@ -1,4 +1,5 @@
 import type { RoomBoard } from '../net/board';
+import type { KeptOut } from '../net/protocol';
 
 export interface MenuActions {
   host(open: boolean): void;
@@ -14,6 +15,10 @@ export interface MenuActions {
   feedback(): void;
   giveHost(i: number): void;
   giveRemote(i: number | null): void;
+  remove(i: number): void;
+  letIn(k: string): void;
+  setAbout(text: string): void;
+  leaf(to: 'invite' | 'about' | 'out'): void;
 }
 
 export type MenuStep =
@@ -24,5 +29,7 @@ export type MenuStep =
   | { step: 'pick'; name: string; go: string }
   | { step: 'rooms'; board: RoomBoard; seats: number }
   | { step: 'closing'; others: number }
-  | { step: 'invite'; code: string; open: boolean }
+  | { step: 'invite'; code: string; open: boolean; about: string; out: number }
+  | { step: 'about'; about: string }
+  | { step: 'out'; out: readonly KeptOut[] }
   | { step: 'inside'; code: string; host: boolean };

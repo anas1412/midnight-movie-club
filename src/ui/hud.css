@@ -66,6 +66,7 @@ canvas#game { display: block; width: 100vw; height: 100vh; outline: none; positi
 .volume-of { flex: none; box-sizing: border-box; width: 8.6em; overflow: hidden; text-overflow: ellipsis; }
 .person .volume-of { width: 5.45em; }
 .person { min-height: 2.9em; }
+.person-sure { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people { margin: .4em 0; }
 .people:empty { display: none; }
 .face { flex: none; width: 2.65em; height: 2.65em; border-radius: 50%; object-fit: cover; background: #f1e6cf1a; margin-right: .15em; }

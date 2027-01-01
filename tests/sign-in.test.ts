@@ -165,7 +165,7 @@ describe('the pass to the rooms', () => {
   it('goes only to someone who has signed in, and only once the site has the secret', async () => {
     expect((await call('me', {}, { headers: { cookie } })).data).not.toHaveProperty('pass');
     vi.stubEnv('ROOM_PASS_SECRET', 'shared');
-    expect((await call('me', {}, { headers: { cookie } })).data.pass).toMatch(/^\d{13}\.[\w-]{43}$/);
+    expect((await call('me', {}, { headers: { cookie } })).data.pass).toMatch(/^\d{13}\.[\w-]{43}\.[\w-]{22}\.[\w-]{43}$/);
     expect((await call('me')).data).not.toHaveProperty('pass');
   });
   it('comes with one for counting visits, to the same people and only once the site has the secret for it', async () => {

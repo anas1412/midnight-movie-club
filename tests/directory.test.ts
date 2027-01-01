@@ -4,7 +4,7 @@ import { publicRooms, readPage, tellDirectory } from '../src/net/directory';
 import { PROTOCOL } from '../src/net/protocol';
 
 const OURS = parseServer('https://signal.test')!;
-const room = { code: 'ABC234', host: 'Edna', guests: 2, showing: true };
+const room = { code: 'ABC234', host: 'Edna', guests: 2, showing: true, about: 'Horror night' };
 const notice = { ...room, token: 'secret', open: true, v: PROTOCOL };
 const START = { from: 0, find: '' };
 let asked: [string, RequestInit][], answer: () => Promise<Response>;
@@ -21,6 +21,7 @@ describe('the list of public rooms, on the page', () => {
   it('leaves out a broken entry, and never says there are fewer rooms than it shows', () => {
     const bad = [{ guests: 0 }, { guests: '2' }, { code: 'abc' }, { code: 7 }, { host: '' }, { host: 5 }].map((b) => ({ ...room, ...b }));
     expect(readPage({ rooms: [...bad, null, { ...room, showing: 'yes' }], total: 40 })).toEqual({ rooms: [{ ...room, showing: false }], total: 40 });
+    expect(readPage({ rooms: [{ ...room, about: undefined }, { ...room, about: `  two\nlines ${'x'.repeat(60)}` }], total: 2 }).rooms.map((r) => r.about)).toEqual(['', `two lines ${'x'.repeat(30)}`]);
     for (const total of [0, '3', undefined]) expect(readPage({ rooms: [room], total }).total).toBe(1);
     for (const odd of [null, undefined, {}, { rooms: 'x' }]) expect(readPage(odd)).toEqual({ rooms: [], total: 0 });
   });

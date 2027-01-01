@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { household, Pace } from './pace.js';
-import { admits } from './pass.js';
+import { admits, whose } from './pass.js';
 
 const KEY = 'peerjs';
 const ALIVE = 75000;
@@ -22,6 +22,8 @@ const roomOf = (name) => (typeof name === 'string' && name.startsWith(ROOM) ? na
 
 const nameless = async (address) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`lines ${address}`)))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
 const isName = (v) => typeof v === 'string' && v.length > 0 && v.length <= 28 && v.trim() === v && !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u.test(v);
+const isAbout = (v) => v === undefined || v === '' || (typeof v === 'string' && v.length <= 80 && v.trim() === v && !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u.test(v));
+const markIn = async (room, account) => (account ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`guest ${room} ${account}`)))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('') : '');
 const isCount = (v, most) => Number.isInteger(v) && v > 0 && v <= most;
 
 function logConnect(url, request) {
@@ -97,7 +99,9 @@ export class Broker extends DurableObject {
     if (id.length > 128 || token.length > 128) return refuse({ type: 'ERROR', payload: { msg: 'Invalid id or token' } });
 
     if (!this.lines.takes(who)) return refuse(TOO_MANY);
-    if (this.env.ROOM_PASS_SECRET && !(await admits(this.env.ROOM_PASS_SECRET, q.get('pass')))) return refuse(STRANGER);
+    const secret = this.env.ROOM_PASS_SECRET, pass = q.get('pass');
+    if (secret && !(await admits(secret, pass))) return refuse(STRANGER);
+    const account = secret ? await whose(secret, pass) : undefined;
     const held = this.holder(id), before = held?.deserializeAttachment();
     if (roomOf(id) && before?.token !== token && !this.openings.takes(who)) return refuse(TOO_MANY);
     if (held) {
@@ -105,7 +109,7 @@ export class Broker extends DurableObject {
       try { held.close(1000, 'replaced'); } catch {}
     }
     this.ctx.acceptWebSocket(server, [id]);
-    server.serializeAttachment({ id, token, who, seen: Date.now(), ...(before?.room && { room: before.room }) });
+    server.serializeAttachment({ id, token, who, account, seen: Date.now(), ...(before?.room && { room: before.room }) });
     server.send(JSON.stringify({ type: 'OPEN' }));
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP);
     return new Response(null, { status: 101, webSocket: client });
@@ -136,18 +140,18 @@ export class Broker extends DurableObject {
     if (!this.looks.takes(who)) return Response.json({ why: 'too many' }, { status: 429 });
     const v = Number(q.get('v')), seats = Number(q.get('seats')), find = fold((q.get('find') ?? '').slice(0, 28)), from = Math.max(0, Math.trunc(Number(q.get('from'))) || 0);
     const fit = this.inOrder().filter((r) => r.v === v && r.guests < seats && r.name.includes(find));
-    return Response.json({ total: fit.length, rooms: fit.slice(from, from + PAGE).map(({ code, host, guests, showing }) => ({ code, host, guests, showing })) });
+    return Response.json({ total: fit.length, rooms: fit.slice(from, from + PAGE).map(({ code, host, guests, showing, about }) => ({ code, host, guests, showing, about: about ?? '' })) });
   }
 
   notice(said, who) {
     const no = (status, why) => Response.json({ why }, { status });
     if (!this.notices.takes(who)) return no(429, 'too many');
-    const { code, token, open, host, guests, showing, v } = said ?? {};
-    if (typeof code !== 'string' || typeof open !== 'boolean' || (open && !(isName(host) && isCount(guests, 64) && isCount(v, 1e6) && typeof showing === 'boolean'))) return no(400, 'no sense');
+    const { code, token, open, host, guests, showing, about, v } = said ?? {};
+    if (typeof code !== 'string' || typeof open !== 'boolean' || (open && !(isName(host) && isCount(guests, 64) && isCount(v, 1e6) && isAbout(about) && typeof showing === 'boolean'))) return no(400, 'no sense');
     const ws = this.holder(ROOM + code), me = ws?.deserializeAttachment();
     if (!me || me.token !== token) return no(403, 'not yours');
     if (open && !me.room && this.listed().filter((a) => a.who === me.who).length >= LISTED) return no(429, 'too many rooms');
-    ws.serializeAttachment({ ...me, room: open ? { host, guests, showing, v } : undefined });
+    ws.serializeAttachment({ ...me, room: open ? { host, guests, showing, v, ...(about && { about }) } : undefined });
     if (open !== Boolean(me.room)) this.order = null;
     return Response.json({ ok: true });
   }
@@ -165,7 +169,8 @@ export class Broker extends DurableObject {
       if (!this.knocks.takes(me.who)) { ws.send(JSON.stringify(TOO_MANY)); return; }
       console.log(JSON.stringify({ event: 'knock', room: roomOf(dst), peer: me.id, link: message.payload?.type ?? null }));
     }
-    const out = { type: message.type, src: me.id, dst, payload: message.payload };
+    const { payload } = message, out = { type: message.type, src: me.id, dst, payload };
+    if (message.type === 'OFFER' && roomOf(dst) && payload?.type === 'data') out.payload = { ...payload, metadata: me.account === undefined ? undefined : { mark: await markIn(roomOf(dst), me.account) } };
     const there = this.holder(dst);
     if (there) {
       try { there.send(JSON.stringify(out)); return; } catch {

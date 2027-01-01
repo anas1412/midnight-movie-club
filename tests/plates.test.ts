@@ -44,6 +44,8 @@ it.each<[PlateStyle, MenuStep]>([
   ['card', { step: 'busy', text: 'Ringing' }],
   ['book', { step: 'host' }],
   ['book', { step: 'closing', others: 2 }],
+  ['book', { step: 'about', about: 'Horror night' }],
+  ['book', { step: 'out', out: [{ k: 'a', name: 'Ana', mark: '' }] }],
 ])('every word on the %s stands out from the paper (%o)', (style, step) => {
   lay(style, step);
   expect(written.map((w) => w.text)).toContain('Nobody answers');
@@ -96,4 +98,24 @@ describe('Space', () => {
     press('KeyS'); press('Enter'); did = []; press('Space');
     expect(did).toEqual(['find']);
   });
+});
+
+describe('the line about a room', () => {
+  let did: string[] = [], press: (key: string) => void = () => {};
+  beforeEach(() => {
+    did = [];
+    vi.stubGlobal('HTMLInputElement', class {});
+    vi.stubGlobal('addEventListener', (on: string, fn: (e: object) => void) => { if (on === 'keydown') press = (key) => fn({ key, code: key, timeStamp: Infinity, preventDefault: () => {}, getModifierState: () => false }); });
+    const canvas = Object.assign(new EventTarget(), { style: {} }) as unknown as HTMLCanvasElement;
+    const act = new Proxy({}, { get: (_, what: string) => (...said: unknown[]) => { did.push([what, ...said].join(' ')); } }) as MenuActions;
+    const plates = new Plates(new Object3D(), 'book', new PerspectiveCamera(), canvas, { actionFor: () => 'interact' } as unknown as Bindings, act);
+    plates.active = true;
+    plates.show({ step: 'about', about: 'Jaz' });
+  });
+  it('is typed with any key, Space too, and put up with Enter', () => {
+    for (const key of ['z', ' ', 'é', 'e', 'Backspace', 'Enter']) press(key);
+    expect(did).toEqual(['setAbout Jazz é']);
+  });
+  it('stops at forty letters', () => { for (let i = 0; i < 60; i++) press('x'); press('Enter'); expect(did).toEqual([`setAbout Jaz${'x'.repeat(37)}`]); });
+  it('is left as it was with Esc', () => { press('z'); press('Escape'); expect(did).toEqual(['leaf invite']); });
 });
