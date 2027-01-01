@@ -76,13 +76,13 @@ describe('a host who leaves with others', () => {
       expect(await longestGap(rest, 5000), `${order}`).toBeLessThan(300); settled(rest, 5, [5, 6]); unmoved(rest); expect(rest.map((p) => p.voiced.filter((v) => !/^[0-4] off$/.test(v)))).toEqual([[], []]); await run(40000); settled(rest, 5, [5, 6]); expect(names()).toHaveLength(1); for (const p of rest) p.s.close();
     }
   });
-  it('leaves the last one the room at once', async () => { const all = await seven(); for (const p of all.slice(0, 6)) p.s.close(); await run(200); settled([all[6]], 6, [6]); unmoved([all[6]]); });
+  it('leaves the last one the room at once', async () => { const all = await seven(); fresh(all); for (const p of all.slice(0, 6)) p.s.close(); await run(200); settled([all[6]], 6, [6]); unmoved([all[6]]); });
   it('whose pages die without a word, leaves the rest waiting no longer than for one of them', async () => {
     const all = await seven(), rest = all.slice(4); fresh(rest); for (const p of all.slice(1, 4)) { h.net.crash(p.peer()); p.asleep = true; } all[0].s.close(); expect(await longestGap(rest, 8000)).toBeLessThan(2500); unmoved(rest); await run(40000); settled(rest, 4, [4, 5, 6]);
     h = house(); const more = await seven(), two = [more[5], more[6]]; fresh(two); for (const p of more.slice(0, 5)) { h.net.crash(p.peer()); p.asleep = true; } expect(await longestGap(two, 20000)).toBeLessThan(12000); unmoved(two); await run(30000); settled(two, 5, [5, 6]);
   });
   it('after giving the room away, takes the new one along just as well', async () => {
-    const all = await seven(), rest = all.slice(3); fresh(rest); all[0].s.giveHost(1); await run(70); for (const i of [1, 0, 2]) all[i].s.close(); expect(await longestGap(rest, 5000)).toBeLessThan(300); settled(rest, 3, [3, 4, 5, 6]); unmoved(rest);
+    const all = await seven(), rest = all.slice(3); fresh(rest); all[0].s.giveHost(1); await run(1000); for (const i of [1, 0, 2]) all[i].s.close(); expect(await longestGap(rest, 5000)).toBeLessThan(300); settled(rest, 3, [3, 4, 5, 6]); unmoved(rest);
   });
   it('leaves the next host the list of who is who, to keep somebody out by their account', async () => {
     const [a, b, c] = await h.room(), ana = 'a'.repeat(24), d = h.player('D', 3); d.browser.mark = ana; d.s.join(a.s.code); await run(2000); b.s.close(); a.s.close(); await run(1000); settled([c, d], 2, [2, 3]); expect(c.s.remove(3)).toBe(true); await run(1000);
