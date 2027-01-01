@@ -13,7 +13,7 @@ const note = (line: string): void => {
 };
 
 const heard = new Map<number, { x: number; at: number }>();
-let roster: number[] = [];
+let roster: number[] = [], rosters: number[][] = [], gap: Record<number, number> = {};
 const share = new ScreenShare(), voice = new Voice();
 const lines = new Set<number>();
 let screens = 0;
@@ -21,8 +21,8 @@ let screens = 0;
 const session = new Session(CAST, {
   door: (taken, refused) => { note(`door taken=${taken} refused=${refused}`); session.pick(taken.includes(want) ? pickFree(taken, CAST) : want); },
   assigned: (i) => note(`assigned ${i}`),
-  roster: (g) => { roster = [...g].sort((a, b) => a - b); note(`roster ${roster}`); },
-  state: (s) => heard.set(s.i, { x: s.x, at: Date.now() }),
+  roster: (g) => { roster = [...g].sort((a, b) => a - b); rosters.push(roster); note(`roster ${roster}`); },
+  state: (s) => { const at = Date.now(), last = heard.get(s.i); if (last) gap[s.i] = Math.max(gap[s.i] ?? 0, at - last.at); heard.set(s.i, { x: s.x, at }); },
   screen: (s) => { note(`screen ${s ? 'on' : 'off'}`); if (s) { screens++; share.watch(s); } else if (!share.own) share.stop(); },
   voice: (i, s) => { note(`voice ${i} ${s ? 'on' : 'off'}`); if (s) { lines.add(i); voice.attach(i, s, { volume: 1, muted: false }); } else { lines.delete(i); voice.detach(i); } },
   show: () => {}, channel: () => {}, chat: (by, text) => note(`chat ${by}: ${text}`),
@@ -75,6 +75,8 @@ Object.assign(window, {
     showScreen: () => share.start(),
     hideScreen: (): void => share.stop(),
     picture: () => ({ on: share.active, own: share.own, colours: coloursSeen(), at: share.video.currentTime, screens }),
+    forget: (): void => { gap = {}; rosters = []; },
+    since: () => ({ gap, rosters }),
     dropHostLink: (): boolean => { const pc = inner.links.get(-1)?.peerConnection; pc?.close(); return !!pc; },
   },
 });

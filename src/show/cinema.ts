@@ -76,7 +76,7 @@ export class Cinema {
   takeOver(ahead: number): void {
     const { reel, next } = this.told;
     this.told = { reel: null, next: [] };
-    if (reel) this.programme.adopt({ ...reel, t: reel.t - ahead }, next, performance.now());
+    if (reel) this.programme.adopt({ ...reel, t: reel.t - ahead }, next, this.house.now());
     this.changed();
   }
   roster(everyone: number[]): void {

@@ -606,7 +606,7 @@ export class Pastimes {
   askedDart(by: number, what: number, x: number, y: number): void { this.darts.asked(by, what, x, y); }
   askedChess(by: number, what: number, spot: number): void { this.chess.asked(by, what, spot); }
   askedPull(by: number, nth: number, what: number, spot: number): void { this.bandits[nth].asked(by, what, spot); }
-  arrived(i: number): void { for (const g of this.games) g.arrived(i); this.h.session.showSpread({ ...this.waiter.spread, by: -1, did: null }, i); }
+  arrived(i: number): void { this.keep(); for (const g of this.games) g.arrived(i); this.h.session.showSpread({ ...this.waiter.spread, by: -1, did: null }, i); }
 
   private dish(): Laying | null {
     const h = this.h.me().hold;

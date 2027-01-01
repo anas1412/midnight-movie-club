@@ -16,6 +16,13 @@ Everyone in a room has to refresh the page after this update.
 - An eleventh guest: the Monkey, a bellhop in a red jacket with brass buttons and a round cap worn at a tilt, with a long curled tail. He dances the Charleston, squeals like a real capuchin when he laughs and has a page in the Who's Who.
 - Three new outfits at everybody's mirror, free and cut to each guest: the bellhop's suit, a striped boating blazer with cream trousers, and an aviator's leather jacket with a fleece collar. Their hats are there too, the bellhop's cap, a straw boater and a flying helmet with goggles, and so are their shoes.
 
+### Changed
+- When the host leaves, the room goes on as if nothing had happened. The next host is connected to everybody beforehand and takes over in about a tenth of a second: only the host goes, and nobody else freezes, disappears, goes silent or loses the film. It used to take up to eight seconds, and much longer when the host's computer crashed. Giving the room to somebody in the Esc menu is just as quiet, and the lock on sharing now stays as it was. The next host is whoever has been in the room longest.
+- A guest whose connection drops for a moment stays in the others' sight while they come back, instead of vanishing and coming in again.
+
+### Fixed
+- A film no longer jumps for some guests after the host has changed.
+
 ## 2026-12-31
 
 Everyone in a room has to refresh the page after this update.

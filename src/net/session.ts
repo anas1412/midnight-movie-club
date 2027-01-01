@@ -26,14 +26,17 @@ export const inviteLink = (code: string): string => `${location.origin}${locatio
 
 const NOBODY = 'Guest';
 const PREFIX = 'midnight-movie-club-';
-const SILENCE = 10000;
+const SILENCE = 10000, DROPPED = 6000;
 const WATCH = 2000;
 const RETURN = [15000, 45000, 120000];
 const GRACE = 12000;
 const KNOCK = 12000;
 const OPEN_LIMIT = 8000;
 const CODE_TRIES = 3;
-const EXPECT = 10000;
+const EXPECT = 10000, EXPECT_LONGER = 30000;
+const QUIET = 8000, CUT_OFF = 4000, MOURNING = 4000, HEED = 500, DOUBT = 3000, LISTENING = 1000, FRESH = 3000;
+const SPARE_LIMIT = 10000, SPARE_RETRY = 2000, HAND_LIMIT = 4000, HAND_LOOK = 50, PART = 1000;
+const NAME_RETRY = [200, 400, 800, 1500], ASK_HOLDER = 4;
 const GOODBYE = 250;
 const SHOWN_OUT = 500, OLD_DOORS = 3;
 const FAILED = 'failed';
@@ -44,6 +47,10 @@ const refusal = (e: { type: string; message?: string }): 'limited' | 'stranger' 
 
 const markOf = (conn: DataConnection): string | null => { const mark = (conn.metadata as { mark?: unknown } | undefined)?.mark; return validMark(mark) ? mark : null; };
 
+type Said<T extends Message['t']> = Extract<Message, { t: T }>;
+const isCut = (conn: DataConnection | undefined): boolean => ['disconnected', 'failed', 'closed'].includes(conn?.peerConnection?.iceConnectionState ?? '');
+
+interface Mourning { since: number; sure: boolean; handed: boolean }
 interface Answer { peer: Peer; conn: DataConnection; broker: Broker; first: unknown }
 
 export interface SessionEvents {
@@ -102,7 +109,18 @@ export class Session {
   private showing = false;
   private tuned = 0;
   private peer: Peer | null = null;
+  private self: Peer | null = null;
+  private named = false;
   private broker: Broker | null = null;
+  private spare: DataConnection | null = null;
+  private spareAt = 0;
+  private spareTo = '';
+  private askedIn = 0;
+  private spares = new Map<DataConnection, string>();
+  private reports = new Map<DataConnection, { said: Said<'follow'>; at: number }>();
+  private mourning: Mourning | null = null;
+  private ready = 0;
+  private giving = false;
   private links = new Map<number, DataConnection>();
   private atDoor = new Set<DataConnection>();
   private heard = new Map<number, number>();
@@ -119,7 +137,7 @@ export class Session {
   private oldDoors: Peer[] = [];
   private shutDoors: Peer[] = [];
   private moving = false;
-  private onceHost = new Set<string>();
+  private once = new Set<string>();
   private voices = new Map<number, MediaConnection>();
   private mouth: MediaStream | null = null;
   private stream: MediaStream | null = null;
@@ -161,6 +179,7 @@ export class Session {
     };
     addEventListener('pagehide', () => this.close());
     setInterval(() => this.watch(), WATCH);
+    setInterval(() => this.heed(), HEED);
     addEventListener('online', () => this.watch());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.watch(); });
     document.addEventListener('resume', () => this.watch());
@@ -286,7 +305,7 @@ export class Session {
 
   async newCode(): Promise<boolean> {
     const { peer: old, broker, epoch, code: from, pass } = this;
-    if (!this.isHost || !old || !broker || this.moving) return false;
+    if (!this.isHost || !this.named || !old || !broker || this.moving) return false;
     this.moving = true;
     try {
       for (let k = 0; k < CODE_TRIES; k++) {
@@ -297,7 +316,7 @@ export class Session {
         this.peer = peer; this.code = code;
         this.oldDoors.push(old);
         if (this.oldDoors.length > OLD_DOORS) this.shutDoor(this.oldDoors[0]);
-        this.ids.set(this.me, peer.id);
+        if (this.self === old) { this.self = peer; this.ids.set(this.me, peer.id); }
         this.send({ t: 'moved', code });
         for (const conn of this.atDoor) if (conn.open) void conn.send({ t: 'moved', code } satisfies Message);
         if (this.onList || this.listing) void tellDirectory(broker, { code: from, token: pass, open: false, host: this.myName, guests: this.everyone.size, showing: false, about: '', v: PROTOCOL }).then((ok) => { if (!ok && epoch === this.epoch) this.shutDoor(old); });
@@ -319,7 +338,7 @@ export class Session {
 
   private closeDoors(): Peer[] {
     const doors = [...this.oldDoors, ...this.shutDoors];
-    this.oldDoors = []; this.shutDoors = []; this.known.clear(); this.onceHost.clear();
+    this.oldDoors = []; this.shutDoors = []; this.known.clear(); this.once.clear();
     return doors;
   }
 
@@ -361,7 +380,7 @@ export class Session {
   }
 
   private keepListed(): void {
-    if (!this.isHost || !this.broker || this.listing) return;
+    if (!this.isHost || !this.named || !this.broker || this.listing) return;
     const now = Date.now(), line = this.isPublic ? `${this.everyone.size} ${this.showing} ${this.myName} ${this.about}` : '';
     if (line === this.listedAs ? !line || now < this.listDue : this.listedAs === FAILED && now < this.listDue) return;
     const { epoch, listings } = this, open = this.isPublic;
@@ -388,7 +407,7 @@ export class Session {
 
   close(): void {
     if (!this.isHost) this.on.ownTime(this.clock.reset());
-    const told = this.isHost && this.links.size > 0;
+    const told = this.me >= 0 && [...this.links.values()].some((c) => c.open);
     if (told) this.send({ t: 'leave', i: this.me });
     this.epoch++;
     clearTimeout(this.timer);
@@ -396,10 +415,11 @@ export class Session {
     this.endVoices();
     this.studio.leave(); this.den = this.entering = ''; this.lost = 0;
     this.ids.clear(); this.keys.clear(); this.marks.clear(); this.names.clear(); this.media.clear(); this.met.clear();
-    const peers = [this.peer, ...this.closeDoors()], gone = (): void => { for (const p of peers) p?.destroy(); };
-    if (told) window.setTimeout(gone, GOODBYE); else gone();
-    this.peer = null; this.broker = null;
-    this.links.clear(); this.atDoor.clear(); this.heard.clear(); this.everyone.clear(); this.expected.clear();
+    const peers = [this.peer, this.self, ...this.closeDoors()], gone = (): void => { for (const p of peers) p?.destroy(); };
+    this.links.clear(); this.atDoor.clear(); this.forgetSpares();
+    if (told) { if (this.named) this.peer?.disconnect(); window.setTimeout(gone, GOODBYE); } else gone();
+    this.peer = this.self = null; this.broker = null; this.named = false;
+    this.heard.clear(); this.everyone.clear(); this.expected.clear();
     if (this.stream && this.sharer !== this.me) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.isHost = false; this.me = -1; this.hostIndex = -1; this.locked = false; this.isPublic = false; this.about = ''; this.keptOut = [];
@@ -423,11 +443,11 @@ export class Session {
   }
 
   private linkVoices(): void {
-    if (!this.peer || !this.mouth || this.me < 0) return;
-    for (const [i, call] of this.voices) if ((this.ids.get(i) !== call.peer && !(i === this.hostIndex && this.onceHost.has(call.peer))) || this.way(this.me, i) === 'studio') { call.close(); this.voices.delete(i); this.on.voice(i, null); }
+    if (!this.self || !this.mouth || this.me < 0) return;
+    for (const [i, call] of this.voices) if (!this.ids.has(i) || (this.ids.get(i) !== call.peer && !this.once.has(call.peer)) || this.way(this.me, i) === 'studio') { call.close(); this.voices.delete(i); this.on.voice(i, null); }
     for (const [i, id] of this.ids) {
       if (i <= this.me || this.voices.has(i) || this.way(this.me, i) !== 'direct') continue;
-      const call = this.peer.call(id, this.mouth, { metadata: { kind: 'voice', from: this.me } });
+      const call = this.self.call(id, this.mouth, { metadata: { kind: 'voice', from: this.me } });
       if (call) this.hear(i, call);
     }
   }
@@ -483,6 +503,7 @@ export class Session {
     }
     this.watchFilm();
     this.sendFilm();
+    this.keepSpare();
   }
 
   private watchFilm(): void {
@@ -496,12 +517,11 @@ export class Session {
   }
 
   private sendFilm(): void {
-    if (!this.peer || !this.stream) return;
-    const to: [number, string][] = this.isHost ? [...this.links].filter(([i]) => i !== this.sharer).map(([i, c]) => [i, c.peer])
-      : this.sharer === this.me ? [[this.hostIndex, PREFIX + this.code]] : [];
+    if (!this.self || !this.stream || this.mourning) return;
+    const to = (this.isHost ? [...this.links.keys()].filter((i) => i !== this.sharer) : this.sharer === this.me ? [this.hostIndex] : []).flatMap((i): [number, string][] => { const id = this.ids.get(i); return id ? [[i, id]] : []; });
     for (const [i, id] of to) {
       const way = this.way(this.sharer, i), open = this.sentTo.get(id);
-      if (way === 'direct' && !open) { const call = this.peer.call(id, this.stream); if (call) this.sentTo.set(id, call); }
+      if (way === 'direct' && !open) { const call = this.self.call(id, this.stream); if (call) this.sentTo.set(id, call); }
       else if (way === 'studio' && open) { open.close(); this.sentTo.delete(id); }
     }
     for (const [id, call] of this.sentTo) if (!to.some(([, x]) => x === id)) { call.close(); this.sentTo.delete(id); }
@@ -616,8 +636,12 @@ export class Session {
         if (!opened) { clearTimeout(limit); peer.destroy(); reject(e.type === 'unavailable-id' ? 'held' : refusal(e) ?? 'unreachable'); return; }
         if (e.type === 'unavailable-id' && peer === this.peer && this.isHost) this.nameLost();
       });
-      peer.on('call', (call) => { if (peer === this.peer || this.oldDoors.includes(peer)) this.receive(call); else call.close(); });
-      peer.on('connection', (conn) => { if (this.isHost && (peer === this.peer || this.oldDoors.includes(peer))) this.admit(conn, peer !== this.peer); else conn.close(); });
+      peer.on('call', (call) => { if (peer === this.peer || peer === this.self || this.oldDoors.includes(peer)) this.receive(call); else call.close(); });
+      peer.on('connection', (conn) => {
+        if (id && this.isHost && (peer === this.peer || this.oldDoors.includes(peer))) this.admit(conn, peer !== this.peer);
+        else if (!id && peer === this.self) this.standBy(conn);
+        else conn.close();
+      });
     }), () => Promise.reject<Peer>('unreachable'));
   }
 
@@ -629,9 +653,10 @@ export class Session {
       try {
         const peer = await this.start(epoch, b, PREFIX + this.code);
         if (epoch !== this.epoch) { peer.destroy(); throw 'cancelled'; }
-        this.peer = peer; this.broker = b;
-        this.isHost = true; this.hostIndex = this.me; this.locked = false; this.showing = false;
-        this.on.ownTime(this.clock.reset());
+        this.peer = this.self = peer; this.broker = b; this.named = true;
+        this.isHost = true; this.hostIndex = this.me; this.heir = -1;
+        if (!this.returning) { this.locked = false; this.showing = false; }
+        this.on.ownTime(this.returning ? 0 : this.clock.reset());
         this.everyone = new Set([this.me]);
         this.ids = new Map([[this.me, peer.id]]);
         this.keys = new Map([[this.me, this.key]]);
@@ -658,19 +683,19 @@ export class Session {
     return new Map([...map].filter(([i]) => this.expected.has(i)));
   }
 
-  private expectOthers(epoch: number): void {
+  private expectOthers(epoch: number, wait = EXPECT): void {
     if (!this.expected.size) return;
     window.setTimeout(() => {
       if (epoch !== this.epoch || !this.expected.size) return;
       const gone = [...this.expected];
       this.expected.clear();
       for (const i of gone) {
-        this.names.delete(i); this.media.delete(i);
+        this.names.delete(i); this.media.delete(i); this.ids.delete(i); this.marks.delete(i);
         if (this.isHost) this.relay({ t: 'leave', i }, i);
       }
       this.tune();
       this.on.roster(this.here);
-    }, EXPECT);
+    }, wait);
   }
 
   private async knock(epoch: number, list: Broker[]): Promise<Answer> {
@@ -706,28 +731,34 @@ export class Session {
   private enter(epoch: number, answer: Answer): void {
     if (epoch !== this.epoch) { answer.peer.destroy(); return; }
     const { peer, conn, broker } = answer;
-    this.peer = peer; this.broker = broker;
+    this.peer = this.self = peer; this.broker = broker; this.named = false;
     this.links.set(-1, conn);
     this.heard.set(-1, Date.now());
-    conn.on('data', (d) => { if (epoch === this.epoch) { this.heard.set(-1, Date.now()); this.fromHost(d); } });
-    conn.on('close', () => { if (epoch === this.epoch) this.hostLost(); });
+    this.listen(conn);
     this.fromHost(answer.first);
   }
 
   private watch(): void {
     const now = Date.now();
-    for (const peer of [this.peer, ...this.oldDoors]) if (peer && peer.disconnected && !peer.destroyed && navigator.onLine !== false) {
+    for (const peer of new Set([this.peer, this.self, ...this.oldDoors])) if (peer && peer.disconnected && !peer.destroyed && navigator.onLine !== false) {
       try { peer.reconnect(); } catch {}
     }
     for (const [i, at] of this.heard) {
       const conn = this.links.get(i);
-      if (now - at < SILENCE && conn?.open !== false) continue;
-      if (this.isHost) { this.dismiss(i); conn?.close(); }
-      else if (this.me >= 0 && !this.returning) this.hostLost();
+      const silent = now - at, shut = conn?.open === false;
+      if (this.isHost) { if (silent >= (shut ? DROPPED : SILENCE)) { this.dismiss(i); conn?.close(); } }
     }
+    this.heed();
     this.askTime();
     this.tune();
     this.keepListed();
+  }
+
+  private heed(): void {
+    if (this.isHost || this.me < 0 || this.returning) return;
+    const at = this.heard.get(-1);
+    if (this.mourning) this.grieve();
+    else if (at !== undefined && (Date.now() - at >= (isCut(this.links.get(-1)) ? CUT_OFF : QUIET) || this.links.get(-1)?.open === false)) this.mourn(false);
   }
 
   private admit(conn: DataConnection, oldDoor: boolean): void {
@@ -739,9 +770,8 @@ export class Session {
       void conn.send({ t: 'hello', v: PROTOCOL, taken: taken() } satisfies Message);
       let mine = -1;
       conn.on('data', (d) => {
-        const now = mine >= 0 ? this.guestOf(conn) : -1;
-        if (now >= 0) { this.heard.set(now, Date.now()); this.fromGuest(now, d); return; }
-        if (mine >= 0) return;
+        if (mine >= 0) { this.hears(conn, d); return; }
+        if (isMessage(d) && d.t === 'taken') { this.yields(conn, d.studio); return; }
         if (!isMessage(d) || d.t !== 'pick') {
           if ((d as { t?: unknown } | null)?.t === 'pick' && (d as { v?: unknown }).v !== PROTOCOL) void conn.send({ t: 'mismatch' } satisfies Message);
           return;
@@ -759,20 +789,22 @@ export class Session {
         this.known.add(d.k);
         if (back) this.readmit(mine, conn); else this.seat(mine, conn, d.k);
       });
-      conn.on('close', () => { this.atDoor.delete(conn); const now = this.guestOf(conn); if (now >= 0) this.dismiss(now); });
+      conn.on('close', () => this.ends(conn));
     });
   }
 
-  private seat(i: number, conn: DataConnection, key: string): void {
+  private seat(i: number, conn: DataConnection, key: string, id = conn.peer): void {
     const others = [...this.everyone];
     if (!this.expected.delete(i)) { this.media.delete(i); this.met.delete(i); }
     this.links.set(i, conn);
     this.heard.set(i, Date.now());
     this.everyone.add(i);
     this.keys.set(i, key);
+    this.ids.set(i, id);
+    this.nameHeir();
     this.welcome(i, conn, others);
-    this.ids.set(i, conn.peer);
-    this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
+    this.relay({ t: 'join', i, id, name: this.nameOf(i) }, i);
+    this.tellMarks();
     this.on.roster(this.here);
     this.on.arrived(i);
     this.tune();
@@ -788,12 +820,14 @@ export class Session {
     this.welcome(i, conn, [...this.everyone].filter((g) => g !== i));
     this.ids.set(i, conn.peer);
     this.relay({ t: 'join', i, id: conn.peer, name: this.nameOf(i) }, i);
+    this.nameHeir();
+    this.tellMarks();
     this.on.arrived(i);
     this.tune();
   }
 
   private welcome(i: number, conn: DataConnection, others: number[]): void {
-    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, about: this.about, out: [...this.keptOut], code: this.code, room: this.room, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
+    void conn.send({ t: 'welcome', you: i, taken: others, sharing: this.sharer, host: this.me, lock: this.locked, open: this.isPublic, about: this.about, out: [...this.keptOut], code: this.code, room: this.room, heir: this.heir, show: this.showing, channel: this.tuned, ids: [...this.ids].filter(([g]) => g !== i), names: [...this.names].filter(([g]) => g !== i), studio: this.den, media: [...this.media].filter(([g]) => g !== i) } satisfies Message);
   }
 
   private guestOf(conn: DataConnection): number {
@@ -830,6 +864,7 @@ export class Session {
     if (this.sharer === from) this.sharer = to;
     if (this.film === from) this.film = to;
     if (this.hostIndex === from) this.hostIndex = to;
+    if (this.heir === from) this.heir = to;
     const wasMe = this.me === from;
     if (wasMe) this.me = to;
     if (this.me >= 0) {
@@ -848,6 +883,7 @@ export class Session {
     this.names.delete(i); this.media.delete(i);
     this.tune();
     this.relay({ t: 'leave', i }, i);
+    this.nameHeir();
     this.on.roster(this.here);
     if (this.sharer === i) this.shareEnded(i);
   }
@@ -872,6 +908,8 @@ export class Session {
     else if (data.t === 'ping') void this.links.get(i)?.send({ t: 'pong', c: data.c, h: this.clock.now() } satisfies Message);
     else if (data.t === 'ask') this.on.ask(i, data.ask);
     else if (data.t === 'cue') this.on.cue(i, data.mark, data.ok);
+    else if (data.t === 'leave') { if (data.i === i) this.dismiss(i); }
+    else if (data.t === 'ready') { if (i === this.heir) this.ready = data.n; }
     else if (data.t === 'share' && data.by === i) {
       if (data.on && this.locked) void this.links.get(i)?.send({ t: 'share', on: false, by: i } satisfies Message);
       else if (data.on) {
@@ -916,27 +954,7 @@ export class Session {
       }
       this.on.door(data.taken, this.asked); this.asked = false;
     } else if (data.t === 'welcome') {
-      this.me = data.you; this.hostIndex = data.host; this.locked = data.lock; this.isPublic = data.open; this.about = data.about; this.keptOut = data.out; this.move(data.code); this.room = data.room;
-      this.asked = false; this.returning = false; this.plan = null;
-      this.everyone = new Set([...data.taken, data.you]);
-      for (const i of this.everyone) this.expected.delete(i);
-      this.ids = new Map(data.ids);
-      this.names = new Map([...this.kept(this.names), ...data.names]);
-      this.media = new Map([...this.kept(this.media), ...data.media]); this.met.clear();
-      this.film = data.sharing;
-      if (this.den !== data.studio) { this.studio.leave(); this.entering = ''; this.den = data.studio; }
-      this.on.note('');
-      this.on.assigned(data.you);
-      this.on.show(data.show);
-      this.tuned = data.channel;
-      this.on.channel(data.channel);
-      this.on.roster(this.here);
-      this.on.changed();
-      this.expectOthers(this.epoch);
-      this.shareAgain();
-      this.enterStudio();
-      this.tune();
-      this.askTime();
+      this.settle(data);
     } else if (data.t === 'reel') { this.clock.hint(data.h); if (this.me >= 0) this.on.reel(data.reel, data.next); }
     else if (data.t === 'pong') { this.clock.answer(data.c, data.h); if (!this.clock.sure) this.askTime(); }
     else if (data.t === 'stale') this.fail(STALE);
@@ -958,17 +976,23 @@ export class Session {
     else if (data.t === 'fed') { if (this.me >= 0) this.on.fed(data.by); }
     else if (data.t === 'join' || data.t === 'leave') {
       this.expected.delete(data.i);
-      if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); }
+      const over = data.t === 'leave' && data.i === this.hostIndex && this.me >= 0;
+      if (data.t === 'join') { this.everyone.add(data.i); this.ids.set(data.i, data.id); this.names.set(data.i, data.name); } else { this.everyone.delete(data.i); this.ids.delete(data.i); this.names.delete(data.i); this.media.delete(data.i); this.marks.delete(data.i); }
       this.tune();
       if (this.me >= 0) this.on.roster(this.here);
       else if (!this.returning) this.on.door([...this.everyone], false);
+      if (over) this.mourn(true);
     } else if (data.t === 'swap') {
       if (data.to === data.from) this.on.swapped(data.from, data.from); else this.rename(data.from, data.to);
     } else if (data.t === 'media') { this.media.set(data.by, data.id); this.tune(); }
-    else if (data.t === 'show') { this.on.show(data.on); }
+    else if (data.t === 'show') { this.showing = data.on; this.on.show(data.on); }
     else if (data.t === 'channel') { this.tuned = data.i; this.on.channel(data.i); }
+    else if (data.t === 'heir') { this.heir = data.i; this.tune(); this.tellReady(); }
+    else if (data.t === 'marks') { for (const [i, mark] of data.marks) if (this.here.includes(i)) this.marks.set(i, mark); }
     else if (data.t === 'handover') {
+      if (this.me < 0) return;
       this.heir = data.to;
+      this.mourn(true, true);
     } else if (data.t === 'lock') { this.locked = data.on; this.on.changed(); }
     else if (data.t === 'open') { const turned = this.isPublic !== data.on; this.isPublic = data.on; this.about = data.about; this.on.changed(); if (turned && this.me >= 0) this.on.opened(data.on); }
     else if (data.t === 'share' && data.on) {
@@ -987,7 +1011,7 @@ export class Session {
     if (code === this.code) return;
     const from = this.code, was = PREFIX + from, now = PREFIX + code, film = this.sentTo.get(was);
     this.code = code;
-    this.onceHost.add(was);
+    this.once.add(was);
     if (this.ids.get(this.hostIndex) === was) this.ids.set(this.hostIndex, now);
     if (film) { this.sentTo.delete(was); this.sentTo.set(now, film); }
     this.on.moved(from, code);
@@ -1005,19 +1029,308 @@ export class Session {
     }
     if (!this.peer) return;
     if (this.me < 0) { this.fail('The host left'); return; }
-    if (this.heir >= 0 && this.everyone.has(this.heir)) this.rehome([this.heir, ...successors(this.everyone, this.heir)], 'Changing host');
-    else this.rehome(successors(this.everyone, this.hostIndex), 'Lost the room · getting back in');
+    this.mourn(false);
+  }
+
+  private listen(conn: DataConnection): void {
+    conn.on('data', (d) => this.hears(conn, d));
+    conn.on('close', () => this.ends(conn));
+  }
+
+  private hears(conn: DataConnection, data: unknown): void {
+    if (this.links.get(-1) === conn) {
+      this.heard.set(-1, Date.now());
+      if (this.mourning && !this.mourning.sure) this.mourning = null;
+      this.fromHost(data);
+      return;
+    }
+    const i = this.guestOf(conn);
+    if (i >= 0) { this.heard.set(i, Date.now()); this.fromGuest(i, data); } else this.fromSpare(conn, data);
+  }
+
+  private ends(conn: DataConnection): void {
+    this.atDoor.delete(conn); this.reports.delete(conn);
+    if (this.spares.delete(conn)) { this.tellReady(); if (this.mourning) this.grieve(); }
+    if (this.spare === conn) { this.spare = null; if (this.mourning) this.grieve(); }
+    if (this.links.get(-1) === conn) { this.hostLost(); return; }
+    if (this.isHost && this.guestOf(conn) >= 0) this.nameHeir();
+  }
+
+  private nameHeir(): void {
+    if (this.links.get(this.heir)?.open) return;
+    this.heir = [...this.links].find(([, c]) => c.open)?.[0] ?? -1; this.ready = 0;
+    this.send({ t: 'heir', i: this.heir });
+    this.tellMarks();
+  }
+
+  private tellMarks(): void {
+    const marks = [...this.marks].filter(([i, mark]) => mark && this.links.has(i));
+    if (marks.length) void this.links.get(this.heir)?.send({ t: 'marks', marks } satisfies Message);
+  }
+
+  private tellReady(): void {
+    if (!this.isHost && this.heir === this.me && this.me >= 0) this.send({ t: 'ready', n: [...this.spares.keys()].filter((c) => c.open).length });
+  }
+
+  private keepSpare(): void {
+    if (this.mourning || this.returning || !this.self) return;
+    const now = Date.now(), to = !this.isHost && this.me >= 0 && this.heir >= 0 && this.heir !== this.me ? this.ids.get(this.heir) : undefined, had = this.spare;
+    if (had && (had.peer !== to || (!had.open && now - this.spareAt > SPARE_LIMIT))) { this.spare = null; had.close(); }
+    if (!to || this.spare || this.self.disconnected || (now - this.spareAt < SPARE_RETRY && this.spareTo === to)) return;
+    const conn = this.self.connect(to, { reliable: true });
+    if (!conn) return;
+    this.spare = conn; this.spareAt = now; this.spareTo = to;
+    conn.on('open', () => { if (this.spare === conn && this.mourning) this.askIn(); });
+    this.listen(conn);
+  }
+
+  private forgetSpares(): void {
+    const all = [this.spare, ...this.spares.keys()];
+    this.spare = null; this.spareAt = 0; this.spares.clear(); this.reports.clear(); this.mourning = null; this.ready = 0;
+    for (const conn of all) conn?.close();
+  }
+
+  private standBy(conn: DataConnection): void {
+    if (this.me < 0 || this.returning || this.whose(conn.peer) < 0) { conn.close(); return; }
+    this.spares.set(conn, conn.peer);
+    conn.on('open', () => this.tellReady());
+    this.listen(conn);
+  }
+
+  private whose(id: string | undefined): number {
+    for (const [i, x] of this.ids) if (x === id && i !== this.me) return i;
+    return -1;
+  }
+
+  private fromSpare(conn: DataConnection, data: unknown): void {
+    if (!isMessage(data)) return;
+    if (conn === this.spare) {
+      if (data.t === 'welcome' && this.mourning) this.adopt(conn, data);
+      else if (data.t === 'still' && this.mourning) this.walkBack();
+      else if (data.t === 'lost') this.answerStill(conn);
+      else if (data.t === 'out') this.fail(PUT_OUT);
+    } else if (this.spares.has(conn)) {
+      if (data.t === 'still') { if (this.mourning && !this.mourning.sure) this.walkBack(); }
+      else if (data.t !== 'follow') return;
+      else if (this.isHost) this.takeIn(conn, data);
+      else {
+        this.reports.set(conn, { said: data, at: Date.now() });
+        if (this.mourning) this.grieve(); else this.answerStill(conn);
+      }
+    }
+  }
+
+  private answerStill(conn: DataConnection): void {
+    const { epoch } = this, asked = Date.now();
+    window.setTimeout(() => { if (epoch === this.epoch && !this.mourning && !this.isHost && (this.heard.get(-1) ?? 0) > asked + LISTENING / 2 && conn.open) void conn.send({ t: 'still' } satisfies Message); }, LISTENING);
+  }
+
+  private mourn(sure: boolean, handed = false): void {
+    if (this.isHost || this.me < 0 || this.returning) return;
+    const was = this.mourning;
+    this.mourning = { since: was?.since ?? Date.now(), sure: sure || !!was?.sure, handed: handed || !!was?.handed };
+    if (this.heir === this.me && !was && !sure) for (const conn of this.spares.keys()) if (conn.open) void conn.send({ t: 'lost' } satisfies Message);
+    if (this.heir !== this.me && this.spare?.open) this.askIn();
+    this.grieve();
+  }
+
+  private askIn(): void {
+    this.askedIn = Date.now();
+    if (this.self && this.spare) void this.spare.send({ t: 'follow', k: this.key, name: this.myName, id: this.self.id } satisfies Message);
+  }
+
+  private grieve(): void {
+    const m = this.mourning;
+    if (!m) return;
+    const now = Date.now(), waited = now - m.since, shut = m.sure || this.links.get(-1)?.open !== true;
+    if (this.heir === this.me) {
+      const others = this.here.filter((i) => i !== this.me && i !== this.hostIndex);
+      const agree = new Set([...this.reports].filter(([c, r]) => c.open && now - r.at < FRESH).map(([c]) => this.whose(this.spares.get(c)))), n = others.filter((i) => agree.has(i)).length;
+      if (m.sure || (n > 0 && (n === others.length || (waited >= DOUBT && n * 2 > others.length)))) { this.inherit(m.handed); return; }
+      if (waited >= MOURNING || (shut && ![...this.spares.keys()].some((c) => c.open))) this.walkBack();
+    } else if (waited >= MOURNING || (shut && !this.spare && this.heir !== this.hostIndex)) this.walkBack();
+    else if (this.spare?.open && now - this.askedIn >= LISTENING) this.askIn();
+  }
+
+  private walkBack(): void {
+    const { hostIndex, heir, mourning } = this, all = mourning?.handed ? this.here : successors(this.here, hostIndex), there = heir === this.me || heir === hostIndex || this.spare !== null;
+    this.rehome(!there ? successors(successors(all, heir), hostIndex) : all.includes(heir) ? [heir, ...successors(all, heir)] : successors(all, hostIndex), mourning?.handed ? 'Changing host' : 'Lost the room · getting back in');
+  }
+
+  private forget(i: number): void {
+    this.everyone.delete(i); this.expected.delete(i); this.ids.delete(i); this.keys.delete(i); this.marks.delete(i); this.names.delete(i); this.media.delete(i);
+  }
+
+  private inherit(stays: boolean): void {
+    const was = this.hostIndex, line = this.links.get(-1), name = this.ids.get(was), reports = [...this.reports].filter(([c]) => c.open);
+    const epoch = ++this.epoch;
+    clearTimeout(this.timer);
+    this.mourning = null; this.reports.clear(); this.links.clear(); this.heard.clear();
+    if (stays && line && name) { this.once.add(name); this.spares.set(line, name); } else { this.forget(was); line?.close(); }
+    this.expected = new Set(this.here.filter((i) => i !== this.me));
+    this.everyone = new Set([this.me]); this.ids.set(this.me, this.self!.id);
+    this.keys = new Map([[this.me, this.key]]); this.known.add(this.key);
+    this.isHost = true; this.named = false; this.hostIndex = this.me; this.heir = -1; this.ready = 0;
+    this.sharer = this.film === was && !stays ? -1 : this.film;
+    if (this.sharer !== this.me && !this.fromStudio) {
+      const shown = this.stream;
+      this.endCalls(); this.stream = null;
+      if (this.sharer < 0 && shown) this.on.screen(null);
+    }
+    this.listing = false; this.listedAs = ''; this.listDue = 0; this.unlistedSaid = false; this.onList = false; this.listings++;
+    this.on.ownTime(0);
+    this.on.roster(this.here);
+    this.on.changed();
+    for (const [conn, { said }] of reports) this.takeIn(conn, said);
+    this.tune();
+    this.expectOthers(epoch, EXPECT_LONGER);
+    void this.takeName(epoch);
+  }
+
+  private takeIn(conn: DataConnection, { k, name, id }: Said<'follow'>): void {
+    const vouched = this.spares.get(conn), i = this.whose(vouched);
+    this.spares.delete(conn);
+    if (i < 0 || this.everyone.has(i)) { conn.close(); return; }
+    if (this.unwelcome(this.marks.get(i) ?? null, k)) { this.turnAway(conn); return; }
+    this.names.set(i, name);
+    this.known.add(k);
+    this.seat(i, conn, k, conn.peer === vouched && !vouched.startsWith(PREFIX) ? vouched : id);
+  }
+
+  private async takeName(epoch: number): Promise<void> {
+    const mine = (): boolean => epoch === this.epoch && this.isHost && !this.named;
+    for (let k = 0; mine() && this.broker; k++) {
+      let why: unknown;
+      try {
+        const peer = await this.start(epoch, this.broker, PREFIX + this.code);
+        if (!mine()) { peer.destroy(); return; }
+        this.peer = peer; this.named = true;
+        this.on.changed();
+        this.expectOthers(epoch);
+        this.keepListed();
+        return;
+      } catch (e) { why = e; }
+      if (!mine()) return;
+      if (why === 'held' && k % ASK_HOLDER === ASK_HOLDER - 1 && !(await this.askHolder(epoch))) return;
+      await new Promise((r) => window.setTimeout(r, NAME_RETRY[Math.min(k, NAME_RETRY.length - 1)]));
+    }
+  }
+
+  private async askHolder(epoch: number): Promise<boolean> {
+    if (!this.self || !this.broker) return true;
+    try {
+      const { conn, first } = await this.ask(epoch, this.self, this.broker);
+      if (!isMessage(first) || first.t !== 'hello') { conn.close(); return true; }
+      const stays = await new Promise<boolean>((resolve) => {
+        conn.on('data', (d) => { if (isMessage(d) && d.t === 'still') resolve(true); });
+        conn.on('close', () => resolve(false));
+        void conn.send({ t: 'taken', studio: this.den } satisfies Message);
+        window.setTimeout(() => resolve(false), LISTENING * 2);
+      });
+      conn.close();
+      if (!stays || epoch !== this.epoch) return true;
+      this.rehome([], 'The room moved while you were away · walking back in');
+      return false;
+    } catch { return true; }
+  }
+
+  private yields(conn: DataConnection, studio: string): void {
+    if (studio !== this.den) return;
+    const now = Date.now();
+    if ([...this.links].some(([i, c]) => c.open && now - (this.heard.get(i) ?? 0) < LISTENING)) { void conn.send({ t: 'still' } satisfies Message); return; }
+    this.rehome([], 'The room moved while you were away · walking back in');
+  }
+
+  private adopt(conn: DataConnection, data: Said<'welcome'>): void {
+    const line = this.links.get(-1);
+    if (data.you !== this.me) return;
+    this.epoch++;
+    if (this.spare === conn) this.spare = null;
+    this.links.clear(); this.heard.clear();
+    this.links.set(-1, conn); this.heard.set(-1, Date.now());
+    if (line !== conn) line?.close();
+    this.settle(data);
+  }
+
+  private settle(data: Said<'welcome'>): void {
+    const { mourning, film } = this, seamless = mourning !== null && data.you === this.me;
+    if (seamless) {
+      if (!mourning.handed) this.forget(this.hostIndex);
+      else { const id = this.ids.get(this.hostIndex); if (id) this.once.add(id); }
+      this.expected = new Set(this.here.filter((i) => i !== this.me));
+    }
+    this.mourning = null;
+    this.me = data.you; this.hostIndex = data.host; this.heir = data.heir; this.locked = data.lock; this.isPublic = data.open; this.about = data.about; this.keptOut = data.out; this.move(data.code); this.room = data.room;
+    this.asked = false; this.returning = false; this.plan = null; this.showing = data.show;
+    this.everyone = new Set([...data.taken, data.you]);
+    for (const i of this.everyone) this.expected.delete(i);
+    this.ids = new Map([...this.kept(this.ids), ...data.ids]);
+    this.names = new Map([...this.kept(this.names), ...data.names]);
+    this.media = new Map([...this.kept(this.media), ...data.media]);
+    if (!seamless) this.met.clear();
+    this.film = data.sharing;
+    if (seamless && this.sharer === this.me && data.sharing !== this.me) { this.carried = this.stream; this.endCalls(); this.stream = null; this.sharer = -1; }
+    else if (seamless && film >= 0 && film !== this.me && data.sharing < 0) { this.endCalls(); this.stream = null; this.fromStudio = false; this.on.screen(null); }
+    if (this.den !== data.studio) { this.studio.leave(); this.entering = ''; this.den = data.studio; }
+    if (!seamless) { this.on.note(''); this.on.assigned(data.you); }
+    this.on.show(data.show);
+    if (!seamless || this.tuned !== data.channel) { this.tuned = data.channel; this.on.channel(data.channel); }
+    this.on.roster(this.here);
+    this.on.changed();
+    this.expectOthers(this.epoch, seamless ? EXPECT_LONGER + EXPECT : EXPECT);
+    this.shareAgain();
+    this.enterStudio();
+    this.tune();
+    this.askTime();
   }
 
   giveHost(to: number): void {
-    if (!this.isHost || !this.peer || to === this.me || !this.links.has(to)) return;
+    if (!this.isHost || !this.peer || !this.broker || this.giving || to === this.me || !this.links.has(to)) return;
+    const { epoch, broker } = this, from = Date.now(), target = this.links.get(to);
+    this.giving = true;
+    if (this.heir !== to) { this.heir = to; this.ready = 0; this.send({ t: 'heir', i: to }); this.tellMarks(); }
+    let next: Peer | null = null, tried = this.self !== this.peer;
+    if (!tried) void this.start(epoch, broker, null).then((peer) => { next = peer; if (!this.giving) peer.destroy(); }, () => {}).finally(() => { tried = true; });
+    const look = (): void => {
+      const now = target ? this.guestOf(target) : -1;
+      if (epoch !== this.epoch || !this.isHost || now < 0) { this.giving = false; next?.destroy(); return; }
+      if ((!tried || this.ready < this.links.size - 1) && Date.now() - from < HAND_LIMIT) { window.setTimeout(look, HAND_LOOK); return; }
+      this.giving = false;
+      this.hand(now, next);
+    };
+    look();
+  }
+
+  private hand(to: number, next: Peer | null): void {
+    this.heir = to;
     this.send({ t: 'handover', to });
-    const line = [to, ...successors(this.everyone, to)], epoch = this.epoch;
-    window.setTimeout(() => { if (epoch === this.epoch && this.isHost) this.rehome(line, 'Changing host'); }, 400);
+    const line = this.links.get(to)!, others = [...this.links.values(), ...this.atDoor].filter((c) => c !== line), { me, self } = this;
+    window.setTimeout(() => { for (const conn of others) conn.close(); }, PART);
+    if (this.self === this.peer && !next) {
+      const order = [to, ...successors(this.everyone, to)], epoch = this.epoch;
+      window.setTimeout(() => { if (epoch === this.epoch && this.isHost) this.rehome(order, 'Changing host'); }, GOODBYE);
+      return;
+    }
+    this.epoch++;
+    for (const door of [...this.oldDoors, this.peer!]) { door.disconnect(); this.shutDoors.push(door); }
+    this.oldDoors = [];
+    this.peer = this.self = next ?? self;
+    this.ids.set(me, this.self!.id);
+    this.isHost = false; this.named = false; this.hostIndex = to; this.film = this.sharer;
+    if (this.sharer !== me) this.sharer = -1;
+    this.atDoor.clear(); this.links.clear(); this.heard.clear();
+    this.links.set(-1, line); this.heard.set(-1, Date.now());
+    this.expected = new Set(this.here.filter((i) => i !== me));
+    this.everyone = new Set([me]);
+    this.mourning = { since: Date.now(), sure: true, handed: true };
+    void line.send({ t: 'follow', k: this.key, name: this.myName, id: this.self!.id } satisfies Message);
+    this.on.roster(this.here);
+    this.on.changed();
   }
 
   private rehome(line: number[], note: string): void {
     const me = this.me, wasSharing = this.sharer === me;
+    this.forgetSpares();
     if (wasSharing) this.carried = this.stream;
     this.isHost = false;
     this.heir = -1;
@@ -1029,8 +1342,8 @@ export class Session {
     this.endCalled();
     this.ids.clear(); this.keys.clear(); this.marks.clear();
     this.links.clear(); this.heard.clear();
-    for (const p of [this.peer, ...this.closeDoors()]) p?.destroy();
-    this.peer = null;
+    for (const p of [this.peer, this.self, ...this.closeDoors()]) p?.destroy();
+    this.peer = this.self = null; this.named = false;
     if (this.stream && !wasSharing) this.on.screen(null);
     this.stream = null; this.sharer = -1; this.film = -1; this.fromStudio = false;
     this.expected = new Set(this.here.filter((i) => i !== me));
@@ -1067,7 +1380,7 @@ export class Session {
   private receive(call: MediaConnection): void {
     const meta = call.metadata as { kind?: unknown; from?: unknown } | undefined;
     if (meta?.kind === 'voice') { this.receiveVoice(call, meta.from, 0); return; }
-    const known = this.isHost ? !this.locked && [...this.links.values()].some((c) => c.peer === call.peer) : call.peer === PREFIX + this.code;
+    const known = this.isHost ? !this.locked && [...this.links.keys()].some((i) => this.ids.get(i) === call.peer) : call.peer === this.ids.get(this.hostIndex);
     if (!known) { call.close(); return; }
     this.calls.push(call);
     call.answer();

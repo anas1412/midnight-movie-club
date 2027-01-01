@@ -354,19 +354,23 @@ describe('a host who goes', () => {
     hearing([b, c]);
   });
 
-  it('leaves the room to the next guest in line when its browser crashes, once the broker lets go of its name', async () => {
+  it('leaves the room to the next guest in line soon after its browser crashes, long before the broker lets go of its name', async () => {
     const [a, b, c] = await room();
     const code = b.s.code;
-    net.crash(a.peer());
+    net.crash(a.peer()); a.asleep = true;
     let took = -1;
     const start = Date.now();
     for (let t = 0; t < 120000 && took < 0; t += 1000) { await run(1000); if (b.s.isHost) took = Date.now() - start; }
-    expect(took).toBeGreaterThan(net.linger);
-    expect(took).toBeLessThan(net.linger + 15000);
-    await run(15000);
-    expect(b.s.code).toBe(code);
+    expect(took).toBeLessThan(10000);
+    await run(1000);
     settled([b, c], 1, [1, 2]);
     hearing([b, c]);
+    await run(net.linger);
+    expect(b.s.code).toBe(code);
+    const d = player('D', 3);
+    d.s.join(code);
+    await run(2000);
+    settled([b, c, d], 1, [1, 2, 3]);
   });
 
   it('hands the room to the guest it names, and walks back in as itself', async () => {

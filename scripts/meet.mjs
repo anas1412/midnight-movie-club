@@ -82,7 +82,9 @@ let code = '';
 const met = await step('three browsers meet in one room', async () => {
   await all([host, sharer, watcher], async (p) => { while (!(await p.ask('Boolean(window.net)').catch(() => false))) await sleep(100); await p.ask('net.listen()'); return true; });
   code = await host.ask('net.host()');
-  await sharer.ask(`net.join('${code}')`); await watcher.ask(`net.join('${code}')`);
+  await sharer.ask(`net.join('${code}')`);
+  while (!(await host.ask('net.status().roster.includes(1)'))) await sleep(50);
+  await watcher.ask(`net.join('${code}')`);
 }, () => all([host, sharer, watcher], (p) => p.ask('net.status().roster.join() === "0,1,2"')));
 if (met) {
   await step('a voice line runs to every guest before anybody speaks', nothing, () => all([host, watcher], (p) => p.ask(`net.hasLine(${sharer.want})`)));
@@ -98,7 +100,10 @@ if (met) {
   await step('it comes back by itself after the sharer\'s connection drops', async () => { if (!(await sharer.ask('net.dropHostLink()'))) throw new Error('there was no connection to drop'); }, () => seesAnew([host, watcher], before), 40);
   await step('and the sharer is still heard', nothing, () => all([host, watcher], (p) => hears(p, sharer)));
   before = await screens([watcher]);
+  await sleep(3000);
+  for (const p of [sharer, watcher]) await p.ask('net.forget()');
   await step('the host closes the page and the sharer takes the room over', () => host.close(), () => all([sharer, watcher], (p) => p.ask('net.status().host === 1 && net.status().roster.join() === "1,2"')), 40);
+  await step('the two who stayed never lost sight of each other', () => sleep(1500), () => all([[sharer, 2], [watcher, 1]], async ([p, other]) => { const { gap, rosters } = await p.ask('net.since()'); if (gap[other] >= 1000 || rosters.some((r) => !r.includes(other))) throw new Error(`${p.name}: ${JSON.stringify({ gap, rosters })}`); return true; }));
   await step('the screen is still there for the one who stayed', nothing, () => seesAnew([watcher], before), 40);
   await step('and so is the voice', nothing, () => hears(watcher, sharer));
   await step('a screen no longer shared goes dark', () => sharer.ask('net.hideScreen()'), () => dark(watcher));
